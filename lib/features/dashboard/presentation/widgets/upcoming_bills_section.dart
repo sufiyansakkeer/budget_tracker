@@ -208,11 +208,12 @@ class _BillRow extends StatelessWidget {
     );
     // What the bill does to today's target (blueprint): nothing when it is
     // already set aside, less a day when it isn't linked, else its amount.
+    // Always a figure, so the end edge reads as one column.
     final Widget trailing = link.setAside
         ? Text(
-            'No change',
+            '${SafeToSpendCopy.amount(0, budgetCurrency ?? bill.currency)} a day',
             textAlign: TextAlign.end,
-            style: muted?.copyWith(fontSize: 14),
+            style: effectStyle,
           )
         : effect != null
         ? Column(

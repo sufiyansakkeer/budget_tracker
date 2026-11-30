@@ -34,39 +34,74 @@ class CurrencyFormatter {
     ).format(amount);
   }
 
-  // ── The Omani rial sign ──────────────────────────────────────────────────
+  // ── Signs newer than the system fonts ─────────────────────────────────────
 
   /// U+20C4 OMANI RIAL SIGN, introduced by the Central Bank of Oman in 2025
-  /// (Unicode 18.0). No system font draws it yet: the app bundles the glyph
-  /// as the `MonivoOmaniRial` fallback font (see
-  /// `AppTypography.fontFamilyFallback`), and text that the operating system
-  /// draws goes through [forSystemText].
+  /// (Unicode 18.0). See [newSigns].
   static const String omaniRialSign = '\u20C4';
+
+  /// U+20C3 UAE DIRHAM SIGN, introduced by the Central Bank of the UAE in
+  /// 2025 (Unicode 18.0). See [newSigns].
+  static const String uaeDirhamSign = '\u20C3';
 
   /// What stands in for [omaniRialSign] where the app's fonts can't reach:
   /// the abbreviation used before the sign, with the left-to-right mark that
   /// keeps it in front of the digits.
   static const String omaniRialFallback = 'ر.ع.\u200E';
 
+  /// Official signs that system fonts and speech engines don't know yet.
+  /// The app draws them from its bundled fonts (see
+  /// `AppTypography.fontFamilyFallback`); each one also carries what stands
+  /// in for it in text the operating system draws ([forSystemText]) and what
+  /// a screen reader says ([forSpeech]).
+  ///
+  /// The app writes each the way the Central Bank of Oman's guidelines ask
+  /// for the rial sign: before the figures, with a space, at their height.
+  static const Map<String, ({String systemText, String spoken})> newSigns = {
+    // Kyrgyzstani som, National Bank of the Kyrgyz Republic (Unicode 14.0).
+    '\u20C0': (systemText: 'som\u00A0', spoken: 'KGS'),
+    // Saudi riyal, Saudi Central Bank, 2025 (Unicode 17.0).
+    '\u20C1': (systemText: 'ر.س\u200E', spoken: 'SAR'),
+    // Maldivian rufiyaa, Maldives Monetary Authority (Unicode 18.0).
+    '\u20C2': (systemText: 'Rf\u00A0', spoken: 'MVR'),
+    uaeDirhamSign: (systemText: 'د.إ\u200E', spoken: 'AED'),
+    omaniRialSign: (systemText: omaniRialFallback, spoken: 'OMR'),
+  };
+
+  /// Whether [text] starts with one of [newSigns].
+  static bool startsWithNewSign(String text) =>
+      newSigns.keys.any(text.startsWith);
+
   /// [text] for surfaces the operating system draws with its own fonts
-  /// (notifications), which can't draw [omaniRialSign] yet: the sign and its
-  /// space become [omaniRialFallback].
-  static String forSystemText(String text) => text
-      .replaceAll('$omaniRialSign\u00A0', omaniRialFallback)
-      .replaceAll(omaniRialSign, omaniRialFallback);
+  /// (notifications), which can't draw [newSigns] yet: each sign and its
+  /// space become the abbreviation used before it.
+  static String forSystemText(String text) =>
+      _replaceNewSigns(text, (s) => s.systemText);
 
-  /// [text] for a screen reader: speech engines don't know [omaniRialSign]
-  /// yet and would skip it, so it is read as the currency code.
-  static String forSpeech(String text) => text
-      .replaceAll('$omaniRialSign\u00A0', 'OMR ')
-      .replaceAll(omaniRialSign, 'OMR ');
+  /// [text] for a screen reader: speech engines don't know [newSigns] yet
+  /// and would skip them, so each is read as its currency code.
+  static String forSpeech(String text) =>
+      _replaceNewSigns(text, (s) => '${s.spoken} ');
 
-  /// [symbol] as written in front of a number. The Omani rial sign takes
-  /// the space its guidelines require ("⃄ 10.500"), a no-break space so the
-  /// two never wrap apart; Arabic-script symbols get the mark from
+  static String _replaceNewSigns(
+    String text,
+    String Function(({String systemText, String spoken})) by,
+  ) {
+    var out = text;
+    for (final MapEntry(key: sign, value: stand) in newSigns.entries) {
+      if (!out.contains(sign)) continue;
+      out = out
+          .replaceAll('$sign\u00A0', by(stand))
+          .replaceAll(sign, by(stand));
+    }
+    return out;
+  }
+
+  /// [symbol] as written in front of a number. The new signs take a space
+  /// ("⃄ 10.500"), a no-break space so the two never wrap apart; Arabic-script symbols get the mark from
   /// [_isolateRtl].
   static String _beforeNumber(String symbol) =>
-      symbol == omaniRialSign ? '$symbol\u00A0' : _isolateRtl(symbol);
+      newSigns.containsKey(symbol) ? '$symbol\u00A0' : _isolateRtl(symbol);
 
   /// 0 when [amount] is whole at the precision amounts in [code] are
   /// entered with (the currency's minor units, never fewer than two, as
@@ -85,25 +120,42 @@ class CurrencyFormatter {
   // currency the rate provider knows, where that fallback would label a Thai
   // baht amount as rupees, so it resolves symbols with [resolveSymbol].
 
+  /// Official signs the rate provider doesn't list yet: it still gives
+  /// "som" for KGS, "ر.س" for SAR and the code for MVR. AED and OMR get
+  /// theirs from [availableCurrencies].
+  static const Map<String, String> _officialSigns = {
+    'KGS': '\u20C0',
+    'SAR': '\u20C1',
+    'MVR': '\u20C2',
+  };
+
   /// Display symbol for any ISO 4217 [code].
   ///
   /// Order: the app's own symbol for its settings currencies (so ₹, A$, ⃄
-  /// look the same everywhere), then the provider's [providerSymbol] unless a
-  /// settings currency already owns it (AUD must not borrow USD's bare `$`;
-  /// it becomes `AU$`), then the code itself.
+  /// look the same everywhere), then an official sign the provider doesn't
+  /// list yet ([_officialSigns]), then the provider's [providerSymbol]
+  /// unless a settings currency already owns it (AUD must not borrow USD's
+  /// bare `$`; it becomes `AU$`, and CNY's `¥` becomes `CN¥`), then the code
+  /// itself.
   static String resolveSymbol(String code, {String? providerSymbol}) {
     final upper = code.toUpperCase();
     for (final c in availableCurrencies) {
       if (c.code == upper) return c.symbol;
     }
+    final official = _officialSigns[upper];
+    if (official != null) return official;
     final candidate = providerSymbol?.trim() ?? '';
     if (candidate.isEmpty) return upper;
     final ownedByAnother = availableCurrencies.any(
       (c) => c.symbol == candidate,
     );
     if (!ownedByAnother) return candidate;
-    if (candidate.endsWith(r'$') && upper.length >= 2) {
+    if (upper.length >= 2 && candidate.endsWith(r'$')) {
       return '${upper.substring(0, 2)}\$';
+    }
+    // A bare sign (£, ¥) takes the country prefix, as "CN¥" and "FK£" do.
+    if (upper.length >= 2 && candidate.runes.length == 1) {
+      return '${upper.substring(0, 2)}$candidate';
     }
     return upper;
   }

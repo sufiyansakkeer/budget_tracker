@@ -6,6 +6,7 @@ import 'package:monivo/core/biometric/app_lock_event.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
+import 'package:monivo/features/dashboard/presentation/widgets/spending_track.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/repository/expense_repository.dart';
@@ -75,9 +76,9 @@ void main() {
     );
     await settle(tester);
 
-    // Today: the ring, left today, tomorrow's amount.
-    expect(find.byType(TargetRing), findsOneWidget);
-    expect(find.text('Left today'), findsOneWidget);
+    // Today: left today with its bar and sum, tomorrow's amount.
+    expect(find.byType(SpendingTrack), findsOneWidget);
+    expect(find.text('Left today'), findsNWidgets(2)); // label + sum's result
     expect(find.text("Tomorrow's target"), findsOneWidget);
 
     // Budget: the active budget's period and the money map.

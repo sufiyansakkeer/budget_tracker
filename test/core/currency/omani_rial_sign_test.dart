@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/currency/currency_formatter.dart';
+import 'package:monivo/core/currency/exact_decimal.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/app_typography.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/safe_to_spend_copy.dart';
@@ -85,16 +86,37 @@ void main() {
     });
   });
 
+  group('the UAE dirham sign', () {
+    const dirham = '⃃';
+
+    test('is the symbol for AED, before the figures with a space', () {
+      expect(CurrencyFormatter.uaeDirhamSign, dirham);
+      expect(currencyByCode('AED').symbol, dirham);
+      expect(CurrencyFormatter.format(1000, code: 'AED'), '$dirham\u00A01,000');
+      expect(SafeToSpendCopy.amount(-12.5, 'AED'), '−$dirham\u00A012.50');
+    });
+
+    test('text the system draws gets the old abbreviation', () {
+      expect(
+        CurrencyFormatter.forSystemText('Left today: $dirham\u00A07.50'),
+        'Left today: د.إ‎7.50',
+      );
+    });
+
+    test('screen readers hear the currency code', () {
+      expect(CurrencyFormatter.forSpeech('$dirham\u00A07.50 left'), 'AED 7.50 left');
+    });
+  });
+
   group('Arabic-script symbols in sentences', () {
     test('stay before the digits', () {
-      // Without the left-to-right mark "د.إ1,000" draws as "1,000د.إ".
-      expect(CurrencyFormatter.format(1000, code: 'AED'), 'د.إ‎1,000');
-      expect(SafeToSpendCopy.amount(1000, 'AED'), 'د.إ‎1,000');
-      expect(
-        "You've spent ${SafeToSpendCopy.amount(250, 'AED')} more than "
-            "${SafeToSpendCopy.amount(1000, 'AED')}.",
-        "You've spent د.إ‎250 more than د.إ‎1,000.",
+      // Without the left-to-right mark "د.ك1,000" draws as "1,000د.ك".
+      final kwd = CurrencyFormatter.formatDecimal(
+        ExactDecimal.parse('1000'),
+        symbol: 'د.ك',
+        decimalDigits: 0,
       );
+      expect(kwd, 'د.ك‎1,000');
     });
   });
 }

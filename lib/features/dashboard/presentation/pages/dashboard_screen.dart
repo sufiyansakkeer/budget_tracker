@@ -36,7 +36,6 @@ import '../widgets/safe_spending_hero.dart';
 import '../widgets/free_to_spend_summary.dart';
 import '../widgets/target_ring.dart';
 import '../widgets/tomorrow_card.dart';
-import '../widgets/why_target_row.dart';
 import '../widgets/safe_to_spend_breakdown_card.dart';
 import '../widgets/safe_to_spend_notices.dart';
 import '../widgets/notification_priming_card.dart';
@@ -144,9 +143,9 @@ class _DashboardContent extends StatelessWidget {
         ? const <RecentExpenseEntity>[]
         : _todays(state.recentExpenses, safeToSpend.today);
 
-    // Blueprint order: the date and the budgets running today, the ring,
-    // tomorrow's target; then today's expenses, why the target is what it
-    // is, and what is coming that changes it.
+    // Ledger order: the date and the budgets running today, today's figure
+    // with its sum, tomorrow's target; then today's expenses and what is
+    // coming that changes it.
     return _DashboardScroll(
       primary: [
         FadeSlideIn(index: _Stagger.top, child: _header(context, safeToSpend)),
@@ -205,16 +204,9 @@ class _DashboardContent extends StatelessWidget {
           today: safeToSpend?.today,
           todayOnly: safeToSpend != null,
         ),
-        if (safeToSpend != null) ...[
-          FadeSlideIn(
-            index: _Stagger.rest,
-            child: WhyTargetRow(
-              safeToSpend: safeToSpend,
-              onTap: () => SafeToSpendWorkingSheet.show(context, safeToSpend),
-            ),
-          ),
+        // How today's amount is worked out sits with the figure in the hero.
+        if (safeToSpend != null)
           ..._notices(context, safeToSpend, index: _Stagger.rest),
-        ],
         const SizedBox(height: _sectionGap),
         FadeSlideIn(
           index: _Stagger.bills,

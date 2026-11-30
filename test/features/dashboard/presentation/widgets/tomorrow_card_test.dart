@@ -27,32 +27,41 @@ void main() {
     expect(find.text('If you spend the rest'), findsOneWidget);
     // Spending exactly today's amount leaves tomorrow the same.
     expect(find.text('₹1,000'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('If you spend nothing more today')).dx,
-      lessThan(tester.getTopLeft(find.text('If you spend the rest')).dx),
+    // Two lines on one start edge, the first above the second.
+    final first = tester.getTopLeft(
+      find.text('If you spend nothing more today'),
     );
+    final second = tester.getTopLeft(find.text('If you spend the rest'));
+    expect(first.dx, second.dx);
+    expect(first.dy, lessThan(second.dy));
   });
 
-  testWidgets('the first outcome is highlighted (blueprint)', (tester) async {
+  testWidgets('two plain lines, not cards that look like a choice', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       harness(safeToSpend(periodSpent: 250, todaySpent: 250)),
     );
+    // No filled cell behind either outcome: neither is something to tap.
     final scheme = AppTheme.lightTheme.colorScheme;
-    Color? fill(String label) =>
-        (tester
-                    .widget<DecoratedBox>(
-                      find
-                          .ancestor(
-                            of: find.text(label),
-                            matching: find.byType(DecoratedBox),
-                          )
-                          .first,
-                    )
-                    .decoration
-                as BoxDecoration)
-            .color;
-    expect(fill('If you spend nothing more today'), scheme.primaryContainer);
-    expect(fill('If you spend the rest'), scheme.surfaceContainer);
+    final fills = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(TomorrowCard),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((b) => (b.decoration as BoxDecoration).color);
+    expect(fills, isNot(contains(scheme.primaryContainer)));
+    expect(fills, isNot(contains(scheme.surfaceContainer)));
+    // The title is set like its peers on Home ("Today", "Coming up").
+    final title = find.text("Tomorrow's target");
+    final peer = Theme.of(tester.element(title)).textTheme.titleMedium!;
+    final style = tester.widget<Text>(title).style!;
+    expect(
+      (style.fontSize, style.fontWeight),
+      (peer.fontSize, peer.fontWeight),
+    );
   });
 
   testWidgets('over today: what each later day loses instead of the rest', (

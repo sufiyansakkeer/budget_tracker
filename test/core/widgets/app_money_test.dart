@@ -49,9 +49,8 @@ void main() {
       expect(AppMoney.format(-0.001, currency: 'INR'), '₹0');
     });
 
-    test('an Arabic-script symbol is followed by a left-to-right mark', () {
-      final text = AppMoney.format(12.45, currency: 'AED');
-      expect(text, 'د.إ\u200E12.45');
+    test('the UAE dirham sign comes first, with a space', () {
+      expect(AppMoney.format(12.45, currency: 'AED'), '\u20C3\u00A012.45');
     });
 
     test('the Omani rial sign comes first, with a space', () {

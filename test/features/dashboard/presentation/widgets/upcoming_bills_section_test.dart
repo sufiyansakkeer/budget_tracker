@@ -118,8 +118,10 @@ void main() {
     await pump(tester, [bill('a', budgetId: 'personal')]);
 
     expect(find.text('By what each does to your daily target'), findsOne);
-    // Already set aside: no change, and no amount competing with it.
-    expect(find.text('No change'), findsOneWidget);
+    // Already set aside: nothing a day, as a figure like the other rows'
+    // effects, and no bill amount competing with it.
+    expect(find.text('₹0 a day'), findsOneWidget);
+    expect(find.text('No change'), findsNothing);
     expect(find.text('₹500'), findsNothing);
   });
 

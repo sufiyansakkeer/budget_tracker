@@ -72,7 +72,20 @@ class AppNotice extends StatelessWidget {
                   else
                     Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: action,
+                      // The action starts on the text's edge: no side
+                      // padding, the full 48dp height kept.
+                      child: TextButtonTheme(
+                        data: TextButtonThemeData(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(
+                              AppSizes.touchTarget,
+                              AppSizes.touchTarget,
+                            ),
+                          ).merge(TextButtonTheme.of(context).style),
+                        ),
+                        child: action!,
+                      ),
                     ),
                 ],
               ),

@@ -21,7 +21,9 @@ const List<CurrencyEntity> availableCurrencies = [
   CurrencyEntity(code: 'INR', symbol: '₹', name: 'Indian Rupee'),
   CurrencyEntity(code: 'USD', symbol: r'$', name: 'US Dollar'),
   CurrencyEntity(code: 'EUR', symbol: '€', name: 'Euro'),
-  CurrencyEntity(code: 'AED', symbol: 'د.إ', name: 'UAE Dirham'),
+  // The Central Bank of the UAE's sign (U+20C3, 2025); the app bundles its
+  // glyph.
+  CurrencyEntity(code: 'AED', symbol: '\u20C3', name: 'UAE Dirham'),
   // The Central Bank of Oman's sign (U+20C4, 2025); the app bundles its glyph.
   CurrencyEntity(code: 'OMR', symbol: '\u20C4', name: 'Omani Rial'),
   CurrencyEntity(code: 'GBP', symbol: '£', name: 'British Pound'),

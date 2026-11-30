@@ -99,7 +99,7 @@ void main() {
       expect(ready(e)['summary'], isNot(contains('\u20C4')));
     });
 
-    test('Arabic-script symbols stay before the digits, as on Home', () {
+    test('the UAE dirham sign stays before the digits, as on Home', () {
       // 100 AED over 22 days (4.54 a day); 1.25 spent today.
       final e = engine(amount: 100, spentToday: 1.25, currency: 'AED');
       final today = section(ready(e), 'today');
@@ -114,9 +114,12 @@ void main() {
         today['rest'],
         AppMoney.format(e.remainingToday, currency: 'AED', floored: true),
       );
-      expect(today['spent'], contains('\u200E'));
+      expect(today['spent'], startsWith('\u20C3\u00A0'));
       // Both figures in the budget line keep their symbol in front.
-      expect('\u200E'.allMatches(budget['left']! as String), hasLength(2));
+      expect(
+        '\u20C3\u00A0'.allMatches(budget['left']! as String),
+        hasLength(2),
+      );
       // Other currencies are untouched.
       final inr = section(ready(engine(spentToday: 400)), 'today');
       expect(inr['spent'], '₹400');
