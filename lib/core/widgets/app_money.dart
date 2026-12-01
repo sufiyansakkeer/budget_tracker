@@ -184,9 +184,10 @@ class AppMoney extends StatelessWidget {
       letterSpacing: size * 0.06,
     );
     final parts = f.parts;
-    // The Omani rial sign is set at the height of the figures, as the Central
-    // Bank's guidelines require; its own space separates it from them.
-    final prefixStyle = parts.prefix.startsWith(CurrencyFormatter.omaniRialSign)
+    // The new signs (⃄, ⃃) are set at the height of the figures, as the
+    // Central Bank of Oman's guidelines require; their own space separates
+    // them from the figures.
+    final prefixStyle = CurrencyFormatter.startsWithNewSign(parts.prefix)
         ? base.copyWith(color: muted)
         : symbol;
     return TextSpan(

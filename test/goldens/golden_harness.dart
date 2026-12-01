@@ -40,6 +40,16 @@ Future<void> loadAppFonts() async {
   }
   await rial.load();
 
+  // The other currency signs (UAE dirham, Saudi riyal, ₳ …), next fallback.
+  final signs = FontLoader('MonivoCurrencySigns');
+  for (final weight in ['Regular', 'Bold']) {
+    final bytes = File(
+      'assets/fonts/currency_signs/MonivoCurrencySigns-$weight.ttf',
+    ).readAsBytesSync();
+    signs.addFont(Future.value(ByteData.sublistView(bytes)));
+  }
+  await signs.load();
+
   final icons = _materialIconsFont();
   if (icons != null) {
     final loader = FontLoader('MaterialIcons')

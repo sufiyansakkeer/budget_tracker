@@ -26,9 +26,15 @@ class AppTypography extends ThemeExtension<AppTypography> {
   /// The bundled family declared in pubspec.yaml.
   static const String fontFamily = 'Manrope';
 
-  /// Bundled fonts for characters Manrope lacks and system fonts don't draw
-  /// yet: the Omani rial sign (U+20C4). Every text style lists it.
-  static const List<String> fontFamilyFallback = ['MonivoOmaniRial'];
+  /// Bundled fonts for characters Manrope lacks: the Omani rial sign
+  /// (U+20C4), then the other currency signs (the UAE dirham and Saudi riyal
+  /// signs, ₳, ₸, ₼ …), so every currency draws the same on every device
+  /// instead of falling back to whatever the system has. Every text style
+  /// lists them.
+  static const List<String> fontFamilyFallback = [
+    'MonivoOmaniRial',
+    'MonivoCurrencySigns',
+  ];
 
   /// Tabular (fixed-width) figures. Manrope's default digits are
   /// proportional, so every money role switches this on.

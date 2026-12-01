@@ -9,7 +9,7 @@ import 'package:monivo/features/dashboard/domain/entities/budget_daily_limit_ent
 import 'package:monivo/features/dashboard/presentation/widgets/dashboard_info.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/safe_spending_hero.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/safe_to_spend_copy.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
+import 'package:monivo/features/dashboard/presentation/widgets/spending_track.dart';
 
 import 'safe_to_spend_fixtures.dart';
 
@@ -48,7 +48,7 @@ void main() {
       expect(labels, contains("Over today's amount"));
     });
 
-    testWidgets('the ring: left today in the middle, of today\'s amount', (
+    testWidgets('the ledger: left today first, then the sum behind it', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -56,17 +56,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Blueprint: no title row; the ring and its centre say it all.
-      expect(find.text("Today's Safe Spending"), findsNothing);
-      expect(find.text('Left today'), findsOneWidget);
-      expect(find.text('₹750'), findsOneWidget);
-      expect(find.text('of ₹1,000 target'), findsOneWidget);
-      final ring = tester.widget<TargetRing>(find.byType(TargetRing));
-      expect((ring.spent, ring.target), (250.0, 1000.0));
-      // The large number is what is left; the target labels the circle.
+      // The figure, then the sum: today's amount − spent today = left today.
+      expect(find.text("Today's Safe Spending"), findsOneWidget);
+      expect(find.text('Spent today'), findsOneWidget);
+      expect(find.text('Left today'), findsNWidgets(2)); // label + result
+      expect(find.text('₹750'), findsNWidgets(2)); // figure + result
+      expect(find.text('₹1,000'), findsOneWidget);
+      expect(find.text('₹250'), findsOneWidget);
+      final track = tester.widget<SpendingTrack>(find.byType(SpendingTrack));
+      expect((track.spent, track.target), (250.0, 1000.0));
+      // The large figure comes first and starts on the page's edge, as the
+      // label above it does: nothing is centred.
+      final figure = find.text('₹750').first;
       expect(
-        tester.getTopLeft(find.text('₹750')).dy,
-        lessThan(tester.getTopLeft(find.text('of ₹1,000 target')).dy),
+        tester.getTopLeft(figure).dy,
+        lessThan(tester.getTopLeft(find.text("Today's Safe Spending")).dy),
+      );
+      expect(
+        tester.getTopLeft(figure).dx,
+        tester.getTopLeft(find.text('Left today').first).dx,
       );
       // The budget as a whole moved to the Budget tab (blueprint).
       expect(find.text('₹21,750 left of ₹22,000'), findsNothing);
@@ -81,12 +89,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Over today'), findsOneWidget);
+      expect(find.text('Over today'), findsNWidgets(2)); // label + result
       expect(find.text('Left today'), findsNothing);
-      expect(find.text('₹400'), findsOneWidget);
+      expect(find.text('₹400'), findsNWidgets(2));
       // Going over today's amount is recoverable, so it is caution (amber);
       // red is reserved for money already gone.
-      final label = tester.widget<Text>(find.text('Over today'));
+      final label = tester.widget<Text>(find.text('Over today').first);
       final tokens = AppTheme.lightTheme.extension<AppColorTokens>()!;
       expect(label.style?.color, tokens.warning);
       expect(label.style?.color, isNot(AppTheme.lightTheme.colorScheme.error));
@@ -131,9 +139,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // Tapping the ring opens the working (blueprint).
-      await tester.tap(find.byType(TargetRing));
+      await tester.tap(find.text("How it's worked out"));
       expect(opened, 1);
+
+      // Without a way to open it, the link isn't offered.
+      await tester.pumpWidget(harness(limitFor(safeToSpend())));
+      await tester.pumpAndSettle();
       expect(find.text("How it's worked out"), findsNothing);
     });
 
@@ -165,8 +176,9 @@ void main() {
       await tester.pumpWidget(harness(limitFor(entity)));
       await tester.pumpAndSettle();
 
-      expect(find.text('₹333.33'), findsOneWidget); // left today
-      expect(find.text('of ₹333.33 target'), findsOneWidget);
+      // Left today (figure and result) and today's amount, all floored.
+      expect(find.text('₹333.33'), findsNWidgets(3));
+      expect(find.text('₹333.34'), findsNothing);
     });
 
     testWidgets('bill payments today get a caption and are not spent today', (
@@ -191,9 +203,10 @@ void main() {
         findsOneWidget,
       );
       // Nothing of today's amount is used: the whole of it is left.
-      expect(find.text('₹1,000'), findsOneWidget);
-      expect(find.text('of ₹1,000 target'), findsOneWidget);
-      expect(tester.widget<TargetRing>(find.byType(TargetRing)).spent, 0);
+      // Today's amount, and all of it left (figure and result).
+      expect(find.text('₹1,000'), findsNWidgets(3));
+      expect(find.text('₹0'), findsOneWidget); // spent today
+      expect(tester.widget<SpendingTrack>(find.byType(SpendingTrack)).spent, 0);
     });
 
     testWidgets('shows one explanation line for the top reason', (
@@ -294,22 +307,22 @@ void main() {
     }
   });
 
-  group('the ring says what it measures (UX-071)', () {
-    testWidgets('with no amount today the ring is all track', (tester) async {
+  group('the bar says what it measures (UX-071)', () {
+    testWidgets('with no amount today the bar is all track', (tester) async {
       final entity = runningStatusFixtures['overcommitted']!();
       expect(entity.dailySafeToSpend, 0);
       await tester.pumpWidget(harness(limitFor(entity)));
       await tester.pumpAndSettle();
 
-      final ring = tester.widget<TargetRing>(find.byType(TargetRing));
-      expect((ring.spent, ring.target), (0.0, 0.0));
+      final track = tester.widget<SpendingTrack>(find.byType(SpendingTrack));
+      expect((track.spent, track.target), (0.0, 0.0));
       expect(find.byType(AppTrack), findsNothing);
     });
 
-    test('the info sheet explains the ring', () {
+    test('the info sheet explains the bar', () {
       final notes = DashboardInfo.safeSpending('INR').additionalNotes!;
-      expect(notes, contains("The ring is today's amount"));
-      expect(notes, contains('inner ring for the extra'));
+      expect(notes, contains("The bar is today's amount"));
+      expect(notes, contains('the extra in amber'));
     });
   });
 }

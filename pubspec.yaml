@@ -103,6 +103,7 @@ flutter:
     # Licence text for the bundled font, registered with LicenseRegistry in
     # main.dart so it appears under Settings → About → Open source licenses.
     - assets/fonts/manrope/OFL.txt
+    - assets/fonts/currency_signs/OFL.txt
 
   # Manrope (SIL Open Font License 1.1), bundled so the app stays offline.
   # Static instances cut from the google/fonts variable file with fontTools,
@@ -131,4 +132,13 @@ flutter:
         - asset: assets/fonts/omani_rial/MonivoOmaniRial-Medium.ttf
           weight: 500
         - asset: assets/fonts/omani_rial/MonivoOmaniRial-Bold.ttf
+          weight: 700
+    # Currency signs Manrope lacks (₳ ₸ ₼ …) and the new official signs
+    # (UAE dirham, Saudi riyal, rufiyaa, som). See
+    # assets/fonts/currency_signs/README.md.
+    - family: MonivoCurrencySigns
+      fonts:
+        - asset: assets/fonts/currency_signs/MonivoCurrencySigns-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/currency_signs/MonivoCurrencySigns-Bold.ttf
           weight: 700

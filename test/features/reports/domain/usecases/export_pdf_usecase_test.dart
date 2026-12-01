@@ -29,7 +29,7 @@ void main() {
       ExportPdfUseCase.pdfMoney(amount, currency, drawable: drawable);
 
   test('the bundled fonts draw the symbols the PDF needs', () {
-    for (final text in ['₹', '€', r'$', '£', '¥', '—', '•', '⃄']) {
+    for (final text in ['₹', '€', r'$', '£', '¥', '—', '•', '⃄', '⃃', '⃁', '₳']) {
       expect(drawable(text), isTrue, reason: text);
     }
   });
@@ -41,10 +41,14 @@ void main() {
     expect(money(12, 'OMR'), '⃄ 12');
     expect(money(9.99, 'USD'), r'$9.99');
     expect(money(1200, 'JPY'), '¥1,200');
+    expect(money(10.5, 'AED'), '⃃\u00A010.50', reason: 'the UAE dirham sign');
   });
 
   test('a symbol the fonts cannot draw is written as its ISO code', () {
-    // The dirham's Arabic letters have no glyph in the bundled fonts.
+    // Arabic letters (the old dirham abbreviation) have no glyph in the
+    // bundled fonts.
+    String money(double amount, String currency) =>
+        ExportPdfUseCase.pdfMoney(amount, currency, drawable: (_) => false);
     expect(drawable('د.إ'), isFalse);
     expect(money(10.5, 'AED'), 'AED 10.50');
     expect(money(10.5, 'AED'), isNot(contains('‎')));
@@ -92,7 +96,8 @@ void main() {
 
       final style = document.theme!.defaultTextStyle;
       expect(style.font, isA<pw.TtfFont>(), reason: 'not built-in Helvetica');
-      expect(style.fontFallback.single, isA<pw.TtfFont>());
+      expect(style.fontFallback, hasLength(2));
+      expect(style.fontFallback, everyElement(isA<pw.TtfFont>()));
       final bytes = await document.save();
       expect(latin1.decode(bytes.sublist(0, 8)), startsWith('%PDF'));
     });

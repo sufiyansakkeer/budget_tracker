@@ -50,7 +50,7 @@ internal class WidgetPayload private constructor(
         }
 
         fun parse(raw: String): WidgetPayload? {
-            val json = JSONObject(OmaniRialSign.forSystemFonts(raw))
+            val json = JSONObject(NewCurrencySigns.forSystemFonts(raw))
             // A format this version doesn't know: show "open the app" instead.
             if (json.optInt("v") != VERSION) return null
             val colors = json.optJSONObject("colors")
@@ -75,23 +75,34 @@ internal class WidgetPayload private constructor(
 }
 
 /**
- * U+20C4 OMANI RIAL SIGN (Central Bank of Oman, 2025). The app formats OMR
- * with it and draws it from a bundled font, but a launcher draws widgets with
- * system fonts only (it inflates them in a restricted context that cannot
- * load app fonts). Until the system font has the sign, the widget shows the
- * abbreviation the app used before it; once it does, the sign appears with no
- * change here.
+ * U+20C4 OMANI RIAL SIGN (Central Bank of Oman, 2025) and U+20C3 UAE DIRHAM
+ * SIGN (Central Bank of the UAE, 2025). The app formats OMR and AED with them
+ * and draws them from bundled fonts, but a launcher draws widgets with system
+ * fonts only (it inflates them in a restricted context that cannot load app
+ * fonts). Until the system font has a sign, the widget shows the abbreviation
+ * the app used before it; once it does, the sign appears with no change here.
  */
-internal object OmaniRialSign {
-    const val SIGN = "\u20C4"
-    private const val FALLBACK = "ر.ع.\u200E"
+internal object NewCurrencySigns {
+    /** Each sign and the abbreviation that stands in for it. */
+    private val FALLBACKS = mapOf(
+        "\u20C4" to "ر.ع.\u200E",
+        "\u20C3" to "د.إ\u200E",
+    )
 
-    private val systemDrawsSign: Boolean by lazy { Paint().hasGlyph(SIGN) }
+    private val systemDraws: Map<String, Boolean> by lazy {
+        val paint = Paint()
+        FALLBACKS.keys.associateWith { paint.hasGlyph(it) }
+    }
 
-    /** [text] with the sign (and its space) replaced when the system can't draw it. */
+    /** Whether [text] starts with a sign, which stands at the figures' height. */
+    fun startsWithSign(text: String): Boolean = FALLBACKS.keys.any { text.startsWith(it) }
+
+    /** [text] with each sign (and its space) replaced when the system can't draw it. */
     fun forSystemFonts(text: String): String =
-        if (systemDrawsSign) text
-        else text.replace("$SIGN\u00A0", FALLBACK).replace(SIGN, FALLBACK)
+        FALLBACKS.entries.fold(text) { out, (sign, fallback) ->
+            if (systemDraws[sign] == true || sign !in out) out
+            else out.replace("$sign\u00A0", fallback).replace(sign, fallback)
+        }
 }
 
 internal sealed interface WidgetContent
@@ -192,9 +203,9 @@ internal data class WidgetMoney(
             }
         }
         add(sign, small = false)
-        // The Omani rial sign stands at the height of the figures, as its
-        // guidelines require; other symbols are set at half size.
-        add(prefix, small = !prefix.startsWith(OmaniRialSign.SIGN))
+        // The rial and dirham signs stand at the height of the figures, as
+        // the rial's guidelines require; other symbols are set at half size.
+        add(prefix, small = !NewCurrencySigns.startsWithSign(prefix))
         add(whole, small = false)
         if (fraction) add(this.fraction, small = true)
         add(suffix, small = true)

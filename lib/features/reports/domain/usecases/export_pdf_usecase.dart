@@ -16,7 +16,7 @@ import '../services/report_filter_text.dart';
 import '../services/report_insight_generator.dart';
 
 /// The fonts a report PDF is drawn with: the app's own Manrope, and the
-/// bundled Omani Rial sign as a fallback.
+/// bundled Omani Rial sign and other currency signs as fallbacks.
 ///
 /// The PDF used the built-in Helvetica, which only has Latin-1 glyphs, so
 /// ₹, €, the Omani Rial sign, "—" and "•" were drawn as crossed boxes.
@@ -24,11 +24,13 @@ class PdfFonts {
   final ByteData regular;
   final ByteData bold;
   final ByteData omaniRial;
+  final ByteData currencySigns;
 
   const PdfFonts({
     required this.regular,
     required this.bold,
     required this.omaniRial,
+    required this.currencySigns,
   });
 
   static Future<PdfFonts> load() async => PdfFonts(
@@ -37,14 +39,21 @@ class PdfFonts {
     omaniRial: await rootBundle.load(
       'assets/fonts/omani_rial/MonivoOmaniRial-Medium.ttf',
     ),
+    currencySigns: await rootBundle.load(
+      'assets/fonts/currency_signs/MonivoCurrencySigns-Regular.ttf',
+    ),
   );
 
-  /// Whether the regular font or the Omani Rial fallback has a glyph for
+  /// Whether the regular font or one of the fallbacks has a glyph for
   /// every character of [text]. Checked on a scratch document, so nothing
   /// is added to the report.
   bool Function(String text) coverage() {
     final probe = PdfDocument();
-    final fonts = [PdfTtfFont(probe, regular), PdfTtfFont(probe, omaniRial)];
+    final fonts = [
+      PdfTtfFont(probe, regular),
+      PdfTtfFont(probe, omaniRial),
+      PdfTtfFont(probe, currencySigns),
+    ];
     return (text) => text.runes.every(
       (rune) => fonts.any((font) => font.isRuneSupported(rune)),
     );
@@ -109,7 +118,10 @@ class ExportPdfUseCase {
     final theme = pw.ThemeData.withFont(
       base: pw.Font.ttf(fonts.regular),
       bold: pw.Font.ttf(fonts.bold),
-      fontFallback: [pw.Font.ttf(fonts.omaniRial)],
+      fontFallback: [
+        pw.Font.ttf(fonts.omaniRial),
+        pw.Font.ttf(fonts.currencySigns),
+      ],
     );
     final document = pw.Document(theme: theme);
     final drawable = fonts.coverage();

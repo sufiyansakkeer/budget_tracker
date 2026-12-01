@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/tomorrow_card.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
+import 'package:monivo/features/dashboard/presentation/widgets/spending_track.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/notifications/notification_permission_notice.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
@@ -219,8 +220,8 @@ void main() {
     expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
   });
 
-  testWidgets('a running budget shows the hero, "Why ₹…?" and the '
-      'not-linked notice, in that order', (tester) async {
+  testWidgets('a running budget shows the hero, how its amount is worked '
+      'out and the not-linked notice, in that order', (tester) async {
     final entity = safeToSpend(
       unlinked: const UnlinkedCommitmentSummary(count: 1, total: 800),
     );
@@ -236,7 +237,7 @@ void main() {
     );
 
     final hero = find.byKey(const ValueKey('hero_b1'));
-    final free = find.byKey(const Key('whyTarget'));
+    final free = find.text("How it's worked out");
     final notice = find.text('Bills not linked');
     expect(hero, findsOneWidget);
     expect(free, findsOneWidget);
@@ -245,15 +246,16 @@ void main() {
     double top(Finder f) => tester.getTopLeft(f).dy;
     expect(top(hero), lessThan(top(free)));
     expect(top(free), lessThan(top(notice)));
+    // The working sits with the figure; no "Why ₹…?" row in the list.
+    expect(find.byKey(const Key('whyTarget')), findsNothing);
     // The budget is the chip at the top, said once (blueprint).
     expect(find.text('Groceries'), findsOneWidget);
     // The full working is one tap away, not always open on the page.
     expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
   });
 
-  testWidgets('"Why ₹…?" opens the working down to today\'s target', (
-    tester,
-  ) async {
+  testWidgets('"How it\'s worked out" opens the working down to today\'s '
+      'target', (tester) async {
     final entity = safeToSpend(periodSpent: 250, todaySpent: 250);
     await pump(
       tester,
@@ -266,8 +268,8 @@ void main() {
       ),
     );
 
-    await tester.ensureVisible(find.byKey(const Key('whyTarget')));
-    await tester.tap(find.byKey(const Key('whyTarget')));
+    await tester.ensureVisible(find.text("How it's worked out"));
+    await tester.tap(find.text("How it's worked out"));
     await tester.pumpAndSettle();
 
     // The sheet's own rule, under its "Why ₹1,000?" title (blueprint).
@@ -281,9 +283,13 @@ void main() {
     expect(find.byType(SafeToSpendBreakdownCard), findsOneWidget);
     expect(find.text('Spent today, not counting bills'), findsOneWidget);
     expect(find.text('Days left, including today'), findsOneWidget);
-    // (21,750 + 250) ÷ 22 days = ₹1,000, the hero's figure.
+    // (21,750 + 250) ÷ 22 days = ₹1,000, the hero's figure. Home's ledger
+    // under the sheet reads the same line, so look inside the sheet.
     expect(
-      find.bySemanticsLabel("Today's Safe Spending, ₹1,000"),
+      find.descendant(
+        of: find.byType(SafeToSpendBreakdownCard),
+        matching: find.bySemanticsLabel("Today's Safe Spending, ₹1,000"),
+      ),
       findsOneWidget,
     );
     // Tomorrow if nothing more is spent: 21,750 ÷ 21.
@@ -408,13 +414,15 @@ void main() {
       activeBudgetId: 'b1',
     );
 
-    testWidgets("the ring, then tomorrow's amount", (tester) async {
+    testWidgets("today's bar and sum, then tomorrow's amount", (tester) async {
       await pump(tester, loaded());
-      expect(find.byType(TargetRing), findsOneWidget);
+      // The ledger hero: a bar, not a ring.
+      expect(find.byType(SpendingTrack), findsOneWidget);
+      expect(find.byType(TargetRing), findsNothing);
       expect(find.byType(TomorrowCard), findsOneWidget);
       expect(
         tester.getTopLeft(find.byType(TomorrowCard)).dy,
-        greaterThan(tester.getBottomLeft(find.byType(TargetRing)).dy),
+        greaterThan(tester.getBottomLeft(find.byType(SpendingTrack)).dy),
       );
     });
 
@@ -466,12 +474,10 @@ void main() {
       expect(find.text('Nothing spent today yet.'), findsOneWidget);
     });
 
-    testWidgets('"Why ₹…?" sums the target up in one line (blueprint)', (
-      tester,
-    ) async {
+    testWidgets('the ledger sums the target up in one line', (tester) async {
       await pump(tester, loaded());
-      // (21,750 free + 250 spent today) ÷ 22 days = 1,000.
-      expect(find.text('Why ₹1,000?'), findsOneWidget);
+      // (21,750 free + 250 spent today) ÷ 22 days = 1,000, under the sum.
+      expect(find.text('Why ₹1,000?'), findsNothing);
       expect(find.text('₹22,000 ÷ 22 days left'), findsOneWidget);
     });
   });

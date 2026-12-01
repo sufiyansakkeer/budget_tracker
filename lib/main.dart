@@ -48,6 +48,13 @@ void _registerFontLicense() {
     final text = await rootBundle.loadString('assets/fonts/manrope/OFL.txt');
     yield LicenseEntryWithLineBreaks(const ['Manrope'], text);
   });
+  // The currency-signs fallback font carries glyphs from Noto (also OFL).
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString(
+      'assets/fonts/currency_signs/OFL.txt',
+    );
+    yield LicenseEntryWithLineBreaks(const ['Noto Sans'], text);
+  });
 }
 
 /// Global widget refresh listener — keeps the home-screen widget current

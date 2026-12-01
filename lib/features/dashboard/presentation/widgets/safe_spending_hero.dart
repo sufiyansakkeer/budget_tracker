@@ -15,28 +15,30 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../../budget/presentation/start_next_period.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
+import 'ledger.dart';
 import 'safe_to_spend_copy.dart';
 import 'spending_status.dart';
+import 'spending_track.dart';
 import 'target_ring.dart';
 import '../../../../core/widgets/app_animated_size.dart';
 
 /// The top of Today: Today's Safe Spending.
 ///
-/// Today's amount as a ring ([TargetRing]): spending runs round it, and the
-/// middle says what is left today (or how much over, in caution) out of
-/// the day's amount. Under it: the status as a word and an icon, and one
-/// line on why the amount is what it is. "How it's worked out"
-/// ([onShowWorking]) opens the full working. The budget as a whole lives on
-/// the Budget tab.
+/// What is left today (or how much over, in caution) at the start edge, with
+/// today's spending as a bar under it ([SpendingTrack]), then the sum behind
+/// it as a [Ledger]: today's amount, minus spent today, equals left. Under
+/// that: how today's amount is worked out in one line, "How it's worked
+/// out" ([onShowWorking]) for the full working, and the status as a word
+/// and an icon. The budget as a whole lives on the Budget tab.
 ///
 /// The widget only presents figures; it never computes money.
 class SafeSpendingHero extends StatelessWidget {
   final BudgetDailyLimitEntity limit;
 
-  /// Opens the breakdown (a tap on the ring); nothing when null.
+  /// Opens the breakdown ("How it's worked out"); hidden when null.
   final VoidCallback? onShowWorking;
 
-  /// Today's expenses in order, one arc each on the ring.
+  /// Today's expenses in order, one block each on the bar.
   final List<double>? segments;
 
   const SafeSpendingHero({
@@ -77,8 +79,8 @@ class _SafeToSpendHero extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final e = entity;
     final over = e.overToday > 0;
-    // Over today's target is recoverable (tomorrow absorbs it), so the
-    // middle says so in caution, never the red kept for money already gone.
+    // Over today's target is recoverable (tomorrow absorbs it), so it is
+    // said in caution, never the red kept for money already gone.
     final caution = context.tone(AppTone.caution).accent;
     final line = SafeToSpendCopy.heroLine(e);
     final spread = SafeToSpendCopy.overSpread(e);
@@ -86,52 +88,102 @@ class _SafeToSpendHero extends StatelessWidget {
       color: colorScheme.onSurfaceVariant,
       fontSize: 13,
     );
+    final label = over ? 'Over today' : 'Left today';
+    final daily = SafeToSpendCopy.safeAmount(e.dailySafeToSpend, e.currency);
+    final result = over
+        ? SafeToSpendCopy.amount(e.overToday, e.currency)
+        : SafeToSpendCopy.safeAmount(e.remainingToday, e.currency);
 
     final semantics = StringBuffer(SafeToSpendCopy.heroSemantics(e));
     if (spread != null) semantics.write(' $spread');
 
+    // Ledger blueprint (option B): the figure at the start edge with today's
+    // spending as a bar under it, then the sum behind it written out, then
+    // how the budget is doing. Nothing is centred.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: TargetRing(
-            spent: e.todayDiscretionary,
-            target: e.dailySafeToSpend,
-            segments: segments,
-            onTap: onShowWorking,
-            semanticsLabel: CurrencyFormatter.forSpeech(semantics.toString()),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  over ? 'Over today' : 'Left today',
-                  // Blueprint .lab: 13/600.
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: over ? caution : colorScheme.onSurfaceVariant,
-                  ),
+        Semantics(
+          container: true,
+          label: CurrencyFormatter.forSpeech(semantics.toString()),
+          excludeSemantics: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: over ? caution : colorScheme.onSurfaceVariant,
                 ),
-                AppMoney(
-                  amount: over ? e.overToday : e.remainingToday,
-                  currency: e.currency,
-                  role: MoneyRole.hero,
-                  floored: !over,
-                  split: true,
-                  color: over ? caution : null,
-                ),
-                Text(
-                  'of ${SafeToSpendCopy.safeAmount(e.dailySafeToSpend, e.currency)} target',
-                  style: muted,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppMoney(
+                amount: over ? e.overToday : e.remainingToday,
+                currency: e.currency,
+                role: MoneyRole.hero,
+                floored: !over,
+                split: true,
+                color: over ? caution : null,
+              ),
+              const SizedBox(height: AppSpacing.smd),
+              SpendingTrack(
+                spent: e.todayDiscretionary,
+                target: e.dailySafeToSpend,
+                segments: segments,
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: AppSpacing.smd),
+        Ledger(
+          lines: [
+            LedgerLine("Today's Safe Spending", daily),
+            LedgerLine(
+              'Spent today',
+              SafeToSpendCopy.amount(e.todayDiscretionary, e.currency),
+              op: '−',
+            ),
+            LedgerLine(
+              label,
+              result,
+              op: '=',
+              result: true,
+              valueColor: over ? caution : null,
+            ),
+          ],
+        ),
         const SizedBox(height: AppSpacing.xs),
-        // Everything below is in the ring's label already.
+        // Read aloud with the currency named (the rial sign is skipped by
+        // speech engines).
+        Semantics(
+          label: CurrencyFormatter.forSpeech(SafeToSpendCopy.targetWorking(e)),
+          excludeSemantics: true,
+          child: Text(SafeToSpendCopy.targetWorking(e), style: muted),
+        ),
+        if (onShowWorking != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              // Flush with the text above it.
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(
+                  AppSizes.touchTarget,
+                  AppSizes.touchTarget,
+                ),
+              ),
+              onPressed: onShowWorking,
+              child: const Text("How it's worked out"),
+            ),
+          ),
+        const SizedBox(height: AppSpacing.sm),
+        // The status and the lines that go with it; the figures are in the
+        // labels above already.
         ExcludeSemantics(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SafeToSpendStatusChip(status: e.status, wrapLabel: true),
               for (final text in [
@@ -141,12 +193,7 @@ class _SafeToSpendHero extends StatelessWidget {
                 ?line,
               ]) ...[
                 const SizedBox(height: AppSpacing.sm),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                  ),
-                  child: Text(text, style: muted, textAlign: TextAlign.center),
-                ),
+                Text(text, style: muted),
               ],
             ],
           ),
@@ -549,7 +596,11 @@ class SafeSpendingHeroSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = AppMotion.respectReducedMotion(context, AppMotion.medium);
+    // Home is opened many times a day: its swap stays under 300 ms.
+    final duration = AppMotion.respectReducedMotion(
+      context,
+      AppMotion.standard,
+    );
     return AppAnimatedSize(
       duration: duration,
       curve: AppMotion.standardCurve,

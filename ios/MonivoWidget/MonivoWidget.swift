@@ -34,7 +34,8 @@ struct WidgetPayload: Decodable {
 
     static func load() -> WidgetPayload? {
         let defaults = UserDefaults(suiteName: "group.com.sufiyan.monivo") ?? .standard
-        guard let raw = defaults.string(forKey: key), let data = raw.data(using: .utf8),
+        guard let stored = defaults.string(forKey: key),
+              let data = UaeDirhamSign.forSystemFonts(stored).data(using: .utf8),
               let payload = try? JSONDecoder().decode(WidgetPayload.self, from: data),
               payload.v == version
         else { return nil }
@@ -637,6 +638,31 @@ private struct Message: View {
             .foregroundStyle(colors.color("ink"))
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - UAE dirham sign
+
+/// U+20C3 UAE DIRHAM SIGN (Central Bank of the UAE, 2025). The app formats AED
+/// with it and draws it from a bundled font (assets/fonts/currency_signs). The
+/// widget doesn't bundle it: until the system font draws the sign, it shows
+/// the abbreviation the app used before it.
+enum UaeDirhamSign {
+    static let sign = "\u{20C3}"
+    static let fallback = "\u{062F}.\u{0625}\u{200E}"
+
+    static let systemDrawsSign: Bool = {
+        let system = CTFontCreateUIFontForLanguage(.system, 17, nil)!
+        var chars = Array(sign.utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: chars.count)
+        return CTFontGetGlyphsForCharacters(system, &chars, &glyphs, chars.count) && glyphs[0] != 0
+    }()
+
+    /// [text] with the sign (and its space) replaced when the system can't draw it.
+    static func forSystemFonts(_ text: String) -> String {
+        guard !systemDrawsSign, text.contains(sign) else { return text }
+        return text.replacingOccurrences(of: sign + "\u{00A0}", with: fallback)
+            .replacingOccurrences(of: sign, with: fallback)
     }
 }
 

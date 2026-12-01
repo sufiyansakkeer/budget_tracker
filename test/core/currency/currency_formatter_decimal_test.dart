@@ -26,6 +26,13 @@ void main() {
       );
     });
 
+    test('uses the official sign the provider does not list yet', () {
+      expect(CurrencyFormatter.resolveSymbol('AED', providerSymbol: 'د.إ'), '⃃');
+      expect(CurrencyFormatter.resolveSymbol('SAR', providerSymbol: 'ر.س'), '⃁');
+      expect(CurrencyFormatter.resolveSymbol('KGS', providerSymbol: 'som'), '⃀');
+      expect(CurrencyFormatter.resolveSymbol('MVR', providerSymbol: 'MVR'), '⃂');
+    });
+
     test('never borrows a symbol an app currency owns', () {
       expect(
         CurrencyFormatter.resolveSymbol('MXN', providerSymbol: r'$'),
@@ -33,7 +40,11 @@ void main() {
       );
       expect(
         CurrencyFormatter.resolveSymbol('CNY', providerSymbol: '¥'),
-        'CNY',
+        'CN¥',
+      );
+      expect(
+        CurrencyFormatter.resolveSymbol('FKP', providerSymbol: '£'),
+        'FK£',
       );
     });
 

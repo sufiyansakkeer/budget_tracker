@@ -480,9 +480,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.bySemanticsLabel(sign), findsNothing);
+      // The hero's summary and the ledger's first line both name it.
       expect(
         find.bySemanticsLabel(RegExp(r"^Today's Safe Spending, OMR \d")),
-        findsOneWidget,
+        findsNWidgets(2),
       );
       handle.dispose();
     });
