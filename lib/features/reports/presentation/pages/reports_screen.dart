@@ -166,10 +166,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Blueprint: Insights is Activity's other side, one switch away, so it
-    // shares Stream's header: same title, switch and icon positions.
+    // Reports is its own dock tab (decision D3); it shares Activity's
+    // header layout so the title and icons sit in the same places.
     final header = ActivityHeader(
-      insights: true,
+      title: 'Reports',
       actions: [
         BlocBuilder<ReportsBloc, ReportsState>(
           buildWhen: (a, b) => a.filter != b.filter,

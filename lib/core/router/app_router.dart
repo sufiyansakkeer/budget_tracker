@@ -8,7 +8,6 @@ import 'app_shell.dart';
 import '../../features/budget/presentation/pages/budget_details_screen.dart';
 import '../../features/budget/presentation/pages/budget_form_screen.dart';
 import '../../features/budget/presentation/pages/budget_list_screen.dart';
-import '../../features/budget/presentation/pages/budget_tab_screen.dart';
 import '../../features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import '../../features/dashboard/presentation/bloc/dashboard_event.dart';
 import '../../features/dashboard/presentation/pages/dashboard_screen.dart';
@@ -28,20 +27,19 @@ import '../../features/settings/presentation/bloc/settings_bloc.dart';
 import '../../features/settings/presentation/pages/palette_selection_screen.dart';
 import '../../features/settings/presentation/pages/settings_screen.dart';
 import '../../features/bills/presentation/bloc/bill_bloc.dart';
-import '../../features/bills/presentation/pages/bills_list_screen.dart';
 import '../../features/bills/presentation/pages/bill_form_screen.dart';
 import '../../features/bills/presentation/pages/bill_details_screen.dart';
 import '../../features/categories/presentation/bloc/category_bloc.dart';
 import '../../features/categories/presentation/pages/category_management_screen.dart';
 import '../../features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
 import '../../features/currency_converter/presentation/pages/currency_converter_screen.dart';
-import '../../features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import '../../features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 import '../../features/pay_later/presentation/bloc/tab_detail_bloc.dart';
 import '../../features/pay_later/presentation/bloc/tab_form_cubit.dart';
-import '../../features/pay_later/presentation/pages/pay_later_overview_screen.dart';
 import '../../features/pay_later/presentation/pages/tab_detail_screen.dart';
 import '../../features/pay_later/presentation/pages/tab_form_screen.dart';
+import '../../features/plan/presentation/pages/plan_screen.dart';
+import '../../features/plan/presentation/plan_tab.dart';
 import '../../features/widgets/home_widget_service.dart';
 
 /// Where the home-screen widget's "Add expense" leads: Home, with quick add
@@ -64,6 +62,30 @@ class AppRouter {
   static const String palettePath = '/app/settings/palette';
   static const String currencyConverterPath = '/app/settings/converter';
   static const String eveningReviewPath = '/app/review';
+
+  /// Plan: Budget | Bills | Pay later (decision D3). `?tab=` picks the tab
+  /// ([PlanTab.location]).
+  static const String planPath = PlanTab.path;
+
+  /// Where the old tab roots lead now: `/app/budgets`, `/app/bills` and
+  /// `/app/pay-later` open Plan on their tab, so links and deep links made
+  /// before Plan keep working. Screens under them (`/app/bills/add`,
+  /// `/app/pay-later/<id>`, `/app/budgets/all`…) are not redirected.
+  static String? legacyPlanRedirect(Uri uri) {
+    final tab = switch (uri.path) {
+      budgetsPath => PlanTab.budget,
+      billsPath => PlanTab.bills,
+      payLaterPath => PlanTab.payLater,
+      _ => null,
+    };
+    return tab?.location;
+  }
+
+  /// Plan on [tab]; the old tab roots ([legacyPlanRedirect]) build this
+  /// too, under the screens pushed from them.
+  static Widget _plan(GoRouterState state, [PlanTab? tab]) => PlanScreen(
+    initialTab: tab ?? PlanTab.fromQuery(state.uri.queryParameters['tab']),
+  );
 
   /// The root [Navigator]. Screens that must cover the bottom navigation
   /// (forms, details, pickers) are pushed here with `parentNavigatorKey`.
@@ -103,7 +125,7 @@ class AppRouter {
         return widgetRoute;
       }
 
-      return null;
+      return legacyPlanRedirect(state.uri);
     },
     routes: [
       GoRoute(
@@ -117,126 +139,9 @@ class AppRouter {
         ),
       ),
 
-      // ── Standalone routes (full-screen, not bottom-nav tabs) ──────────
+      // ── Standalone routes (full-screen, over the dock) ───────────────
       // These must come before the shell route so they match first when the
       // user pushes a secondary screen on top of the current tab.
-      GoRoute(
-        path: billsPath,
-        name: 'bills',
-        pageBuilder: (context, state) => AppPageTransitions.page(
-          context: context,
-          state: state,
-          transition: AppTransition.sharedAxisHorizontal,
-          child: BlocProvider(
-            create: (context) => getIt<BillBloc>(),
-            child: const BillsListScreen(),
-          ),
-        ),
-        routes: [
-          GoRoute(
-            path: 'add',
-            name: 'addBill',
-            pageBuilder: (context, state) => AppPageTransitions.page(
-              context: context,
-              state: state,
-              transition: AppTransition.fadeScale,
-              child: BlocProvider(
-                create: (context) => getIt<BillBloc>(),
-                child: const BillFormScreen(),
-              ),
-            ),
-          ),
-          GoRoute(
-            path: 'edit/:id',
-            name: 'editBill',
-            pageBuilder: (context, state) => AppPageTransitions.page(
-              context: context,
-              state: state,
-              transition: AppTransition.fadeScale,
-              child: BlocProvider(
-                create: (context) => getIt<BillBloc>(),
-                child: BillFormScreen(billId: state.pathParameters['id']),
-              ),
-            ),
-          ),
-          GoRoute(
-            path: ':id',
-            name: 'billDetails',
-            pageBuilder: (context, state) => AppPageTransitions.page(
-              context: context,
-              state: state,
-              transition: AppTransition.sharedAxisHorizontal,
-              child: BlocProvider(
-                create: (context) => getIt<BillBloc>(),
-                child: BillDetailsScreen(billId: state.pathParameters['id']!),
-              ),
-            ),
-          ),
-        ],
-      ),
-
-      GoRoute(
-        path: payLaterPath,
-        name: 'payLater',
-        parentNavigatorKey: rootNavigatorKey,
-        pageBuilder: (context, state) => AppPageTransitions.page(
-          context: context,
-          state: state,
-          transition: AppTransition.sharedAxisHorizontal,
-          child: BlocProvider(
-            create: (context) => getIt<PayLaterOverviewBloc>(),
-            child: const PayLaterOverviewScreen(),
-          ),
-        ),
-        routes: [
-          GoRoute(
-            path: 'new',
-            name: 'newPayLaterTab',
-            parentNavigatorKey: rootNavigatorKey,
-            pageBuilder: (context, state) => AppPageTransitions.page(
-              context: context,
-              state: state,
-              transition: AppTransition.fadeScale,
-              child: BlocProvider(
-                create: (context) => getIt<TabFormCubit>(),
-                child: TabFormScreen(
-                  currency: state.uri.queryParameters['currency'],
-                ),
-              ),
-            ),
-          ),
-          GoRoute(
-            path: ':id/edit',
-            name: 'editPayLaterTab',
-            parentNavigatorKey: rootNavigatorKey,
-            pageBuilder: (context, state) => AppPageTransitions.page(
-              context: context,
-              state: state,
-              transition: AppTransition.fadeScale,
-              child: BlocProvider(
-                create: (context) => getIt<TabFormCubit>(),
-                child: TabFormScreen(tabId: state.pathParameters['id']),
-              ),
-            ),
-          ),
-          // Last, so `new` and `:id/edit` match first.
-          GoRoute(
-            path: ':id',
-            name: 'payLaterTab',
-            parentNavigatorKey: rootNavigatorKey,
-            pageBuilder: (context, state) => AppPageTransitions.page(
-              context: context,
-              state: state,
-              transition: AppTransition.sharedAxisHorizontal,
-              child: BlocProvider(
-                create: (context) => getIt<TabDetailBloc>(),
-                child: TabDetailScreen(tabId: state.pathParameters['id']!),
-              ),
-            ),
-          ),
-        ],
-      ),
-
       GoRoute(
         path: eveningReviewPath,
         name: 'eveningReview',
@@ -262,6 +167,53 @@ class AppRouter {
         ),
       ),
 
+      // Settings: pushed over the dock from Plan's gear (decision D3).
+      GoRoute(
+        path: settingsPath,
+        name: 'settings',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (context, state) => AppPageTransitions.page(
+          context: context,
+          state: state,
+          transition: AppTransition.sharedAxisHorizontal,
+          child: BlocProvider(
+            create: (context) => getIt<SettingsBloc>(),
+            child: const SettingsScreen(),
+          ),
+        ),
+        routes: [
+          GoRoute(
+            path: 'palette',
+            name: 'palette',
+            parentNavigatorKey: rootNavigatorKey,
+            pageBuilder: (context, state) => AppPageTransitions.page(
+              context: context,
+              state: state,
+              transition: AppTransition.sharedAxisHorizontal,
+              child: const PaletteSelectionScreen(),
+            ),
+          ),
+          GoRoute(
+            path: 'converter',
+            name: 'currencyConverter',
+            parentNavigatorKey: rootNavigatorKey,
+            pageBuilder: (context, state) => AppPageTransitions.page(
+              context: context,
+              state: state,
+              transition: AppTransition.sharedAxisHorizontal,
+              // Started is dispatched once per visit, here — never
+              // from a build method.
+              child: BlocProvider(
+                create: (context) =>
+                    getIt<CurrencyConverterBloc>()
+                      ..add(const CurrencyConverterStarted()),
+                child: const CurrencyConverterScreen(),
+              ),
+            ),
+          ),
+        ],
+      ),
+
       // ── Shell route (bottom-navigation tabs) ─────────────────────────
       StatefulShellRoute(
         // The shell itself is a page so arriving from onboarding uses the
@@ -277,8 +229,8 @@ class AppRouter {
                 onAddHold: QuickAddSheet.show,
               ),
             ),
-        // Branches stay mounted (like an IndexedStack) but cross-fade when
-        // the user switches tabs.
+        // Branches stay mounted (like an IndexedStack) but move along a
+        // shared axis when the user switches tabs (spec §5 demo 6).
         navigatorContainerBuilder: (context, navigationShell, children) =>
             FadeThroughBranchContainer(
               currentIndex: navigationShell.currentIndex,
@@ -307,76 +259,6 @@ class AppRouter {
                     openQuickAdd: state.uri.queryParameters['quickAdd'] == '1',
                   ),
                 ),
-              ),
-            ],
-          ),
-          // Budget: the active budget's period (BudgetTabScreen); the list
-          // of all budgets is '/app/budgets/all'. Forms, details and the
-          // list cover the bar.
-          StatefulShellBranch(
-            preload: true,
-            routes: [
-              GoRoute(
-                path: budgetsPath,
-                name: 'budgets',
-                builder: (context, state) => const BudgetTabScreen(),
-                routes: [
-                  // Before ':id', which would otherwise match "all".
-                  GoRoute(
-                    path: 'all',
-                    name: 'allBudgets',
-                    parentNavigatorKey: rootNavigatorKey,
-                    pageBuilder: (context, state) => AppPageTransitions.page(
-                      context: context,
-                      state: state,
-                      transition: AppTransition.sharedAxisHorizontal,
-                      child: const BudgetListScreen(),
-                    ),
-                  ),
-                  GoRoute(
-                    path: 'create',
-                    name: 'createBudget',
-                    parentNavigatorKey: rootNavigatorKey,
-                    pageBuilder: (context, state) => AppPageTransitions.page(
-                      context: context,
-                      state: state,
-                      transition: AppTransition.fadeScale,
-                      // `?next=<id>`: Start next period (StartNextPeriod.location).
-                      child: BudgetFormScreen(
-                        nextAfterId: state.uri.queryParameters['next'],
-                      ),
-                    ),
-                  ),
-                  GoRoute(
-                    path: ':id',
-                    name: 'budgetDetails',
-                    parentNavigatorKey: rootNavigatorKey,
-                    pageBuilder: (context, state) => AppPageTransitions.page(
-                      context: context,
-                      state: state,
-                      transition: AppTransition.sharedAxisHorizontal,
-                      child: BudgetDetailsScreen(
-                        budgetId: state.pathParameters['id']!,
-                      ),
-                    ),
-                    routes: [
-                      GoRoute(
-                        path: 'edit',
-                        name: 'editBudget',
-                        parentNavigatorKey: rootNavigatorKey,
-                        pageBuilder: (context, state) =>
-                            AppPageTransitions.page(
-                              context: context,
-                              state: state,
-                              transition: AppTransition.fadeScale,
-                              child: BudgetFormScreen(
-                                budgetId: state.pathParameters['id'],
-                              ),
-                            ),
-                      ),
-                    ],
-                  ),
-                ],
               ),
             ],
           ),
@@ -463,8 +345,7 @@ class AppRouter {
               ),
             ],
           ),
-          // Insights: no tab of its own; opened from Activity, which stays
-          // selected (AppShellBranch.insights).
+          // Reports
           StatefulShellBranch(
             preload: true,
             routes: [
@@ -478,44 +359,182 @@ class AppRouter {
               ),
             ],
           ),
-          // More
+          // Plan: Budget | Bills | Pay later (decision D3). The old tab roots
+          // live here too: they redirect to Plan ([legacyPlanRedirect]), but
+          // a link straight to a screen under them builds Plan beneath it,
+          // so Back lands on the right tab. Those screens cover the dock.
           StatefulShellBranch(
             preload: true,
             routes: [
               GoRoute(
-                path: settingsPath,
-                name: 'settings',
-                builder: (context, state) => BlocProvider(
-                  create: (context) => getIt<SettingsBloc>(),
-                  child: const SettingsScreen(),
-                ),
+                path: planPath,
+                name: 'plan',
+                builder: (context, state) => _plan(state),
+              ),
+              GoRoute(
+                path: budgetsPath,
+                name: 'budgets',
+                builder: (context, state) => _plan(state, PlanTab.budget),
                 routes: [
+                  // Before ':id', which would otherwise match "all".
                   GoRoute(
-                    path: 'palette',
-                    name: 'palette',
+                    path: 'all',
+                    name: 'allBudgets',
                     parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
                       transition: AppTransition.sharedAxisHorizontal,
-                      child: const PaletteSelectionScreen(),
+                      child: const BudgetListScreen(),
                     ),
                   ),
                   GoRoute(
-                    path: 'converter',
-                    name: 'currencyConverter',
+                    path: 'create',
+                    name: 'createBudget',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      transition: AppTransition.fadeScale,
+                      // `?next=<id>`: Start next period (StartNextPeriod.location).
+                      child: BudgetFormScreen(
+                        nextAfterId: state.uri.queryParameters['next'],
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    name: 'budgetDetails',
                     parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
                       transition: AppTransition.sharedAxisHorizontal,
-                      // Started is dispatched once per visit, here — never
-                      // from a build method.
+                      child: BudgetDetailsScreen(
+                        budgetId: state.pathParameters['id']!,
+                      ),
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        name: 'editBudget',
+                        parentNavigatorKey: rootNavigatorKey,
+                        pageBuilder: (context, state) =>
+                            AppPageTransitions.page(
+                              context: context,
+                              state: state,
+                              transition: AppTransition.fadeScale,
+                              child: BudgetFormScreen(
+                                budgetId: state.pathParameters['id'],
+                              ),
+                            ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: billsPath,
+                name: 'bills',
+                builder: (context, state) => _plan(state, PlanTab.bills),
+                routes: [
+                  GoRoute(
+                    path: 'add',
+                    name: 'addBill',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      transition: AppTransition.fadeScale,
                       child: BlocProvider(
-                        create: (context) =>
-                            getIt<CurrencyConverterBloc>()
-                              ..add(const CurrencyConverterStarted()),
-                        child: const CurrencyConverterScreen(),
+                        create: (context) => getIt<BillBloc>(),
+                        child: const BillFormScreen(),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'edit/:id',
+                    name: 'editBill',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      transition: AppTransition.fadeScale,
+                      child: BlocProvider(
+                        create: (context) => getIt<BillBloc>(),
+                        child: BillFormScreen(
+                          billId: state.pathParameters['id'],
+                        ),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    name: 'billDetails',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      transition: AppTransition.sharedAxisHorizontal,
+                      child: BlocProvider(
+                        create: (context) => getIt<BillBloc>(),
+                        child: BillDetailsScreen(
+                          billId: state.pathParameters['id']!,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: payLaterPath,
+                name: 'payLater',
+                builder: (context, state) => _plan(state, PlanTab.payLater),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    name: 'newPayLaterTab',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      transition: AppTransition.fadeScale,
+                      child: BlocProvider(
+                        create: (context) => getIt<TabFormCubit>(),
+                        child: TabFormScreen(
+                          currency: state.uri.queryParameters['currency'],
+                        ),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: ':id/edit',
+                    name: 'editPayLaterTab',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      transition: AppTransition.fadeScale,
+                      child: BlocProvider(
+                        create: (context) => getIt<TabFormCubit>(),
+                        child: TabFormScreen(tabId: state.pathParameters['id']),
+                      ),
+                    ),
+                  ),
+                  // Last, so `new` and `:id/edit` match first.
+                  GoRoute(
+                    path: ':id',
+                    name: 'payLaterTab',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      transition: AppTransition.sharedAxisHorizontal,
+                      child: BlocProvider(
+                        create: (context) => getIt<TabDetailBloc>(),
+                        child: TabDetailScreen(
+                          tabId: state.pathParameters['id']!,
+                        ),
                       ),
                     ),
                   ),

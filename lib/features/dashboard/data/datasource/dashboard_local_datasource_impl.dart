@@ -78,8 +78,47 @@ class DashboardLocalDataSourceImpl implements DashboardLocalDataSource {
       ])
       ..limit(limit);
 
-    final expenses = await query.get();
+    return _toEntities(await query.get());
+  }
 
+  @override
+  Future<List<RecentExpenseEntity>> getExpensesOn({
+    required String budgetId,
+    required DateTime day,
+  }) async {
+    // Whole-day bounds rather than `date == day`: older rows can carry a
+    // time of day in `date`.
+    final query = database.select(database.expenses)
+      ..where(
+        (expense) =>
+            expense.budgetId.equals(budgetId) &
+            expense.date.isBiggerOrEqualValue(_startOfDay(day)) &
+            expense.date.isSmallerOrEqualValue(_endOfDay(day)),
+      );
+    final rows = await query.get();
+    // Oldest first by `time`'s time of day, the clock time every list
+    // shows. Sorted here rather than in SQL: `time`'s own date part can
+    // differ on imported rows, which would put them out of order.
+    // Fields, not a difference from midnight: a DST day has 23 or 25 hours.
+    int clockOf(Expense e) {
+      final t = e.time;
+      return (((t.hour * 60 + t.minute) * 60 + t.second) * 1000 +
+                  t.millisecond) *
+              1000 +
+          t.microsecond;
+    }
+
+    rows.sort((a, b) {
+      final byClock = clockOf(a).compareTo(clockOf(b));
+      if (byClock != 0) return byClock;
+      final byCreated = a.createdAt.compareTo(b.createdAt);
+      return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
+    });
+    return _toEntities(rows);
+  }
+
+  /// Expense rows as dashboard entities, with their categories, in order.
+  Future<List<RecentExpenseEntity>> _toEntities(List<Expense> expenses) async {
     if (expenses.isEmpty) return [];
 
     final categoryIds = expenses.map((e) => e.categoryId).toSet();
@@ -107,6 +146,7 @@ class DashboardLocalDataSourceImpl implements DashboardLocalDataSource {
         note: expense.note,
         date: DateTime(day.year, day.month, day.day, clock.hour, clock.minute),
         createdAt: expense.createdAt,
+        billId: expense.billId,
       );
     }).toList();
   }

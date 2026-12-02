@@ -174,15 +174,17 @@ class AppMoney extends StatelessWidget {
 
   static InlineSpan _splitSpans(_Formatted f, TextStyle base, Color muted) {
     final size = base.fontSize ?? 14;
-    final small = base.copyWith(fontSize: size * 0.5, letterSpacing: 0);
+    final small = AppTypography.figureAt(
+      base,
+      size: size * 0.5,
+    ).copyWith(letterSpacing: 0);
     // Letter spacing after the last glyph of the symbol opens a small gap
     // before the digits without adding a character, so the text still reads
     // exactly as the formatter wrote it.
-    final symbol = small.copyWith(
-      color: muted,
-      fontWeight: FontWeight.w700,
-      letterSpacing: size * 0.06,
-    );
+    final symbol = AppTypography.figureAt(
+      small,
+      weight: FontWeight.w700,
+    ).copyWith(color: muted, letterSpacing: size * 0.06);
     final parts = f.parts;
     // The new signs (⃄, ⃃) are set at the height of the figures, as the
     // Central Bank of Oman's guidelines require; their own space separates

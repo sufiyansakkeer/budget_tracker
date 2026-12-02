@@ -13,6 +13,10 @@ import 'package:monivo/features/pay_later/data/datasource/pay_later_local_dataso
 import 'package:monivo/features/pay_later/data/datasource/pay_later_local_datasource_impl.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/expenses/domain/usecases/get_categories_usecase.dart';
+import 'package:monivo/features/dashboard/domain/services/bill_occurrence_enumerator.dart';
+import 'package:monivo/features/dashboard/domain/usecases/get_day_targets_usecase.dart';
+import 'package:monivo/features/dashboard/domain/usecases/get_today_expenses_usecase.dart';
+import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/expenses/presentation/bloc/expense_bloc.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_analytics_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
@@ -105,6 +109,44 @@ void main() {
     final other = getIt<PayLaterOverviewBloc>();
     addTearDown(other.close);
     expect(identical(bloc, other), isFalse);
+  });
+
+  test('the dashboard bloc reads Home\'s selectors through the registered '
+      'use cases', () async {
+    await initDependencyInjection(database: await createInMemoryDatabase());
+
+    expect(getIt.isRegistered<GetTodayExpensesUseCase>(), isTrue);
+    expect(
+      identical(
+        getIt<GetTodayExpensesUseCase>(),
+        getIt<GetTodayExpensesUseCase>(),
+      ),
+      isTrue,
+    );
+    final bloc = getIt<DashboardBloc>();
+    addTearDown(bloc.close);
+    expect(
+      identical(bloc.getTodayExpensesUseCase, getIt<GetTodayExpensesUseCase>()),
+      isTrue,
+    );
+    expect(
+      identical(bloc.getDayTargetsUseCase, getIt<GetDayTargetsUseCase>()),
+      isTrue,
+    );
+    expect(
+      identical(
+        bloc.getPayLaterOverviewUseCase,
+        getIt<GetPayLaterOverviewUseCase>(),
+      ),
+      isTrue,
+    );
+    expect(
+      identical(
+        bloc.billOccurrenceEnumerator,
+        getIt<BillOccurrenceEnumerator>(),
+      ),
+      isTrue,
+    );
   });
 
   test('the tab detail bloc is wired to the registered use cases', () async {

@@ -42,7 +42,9 @@ import '../../../../core/platform/system_ui_session.dart';
 import '../../../../core/files/file_delivery_service.dart';
 import '../../../../core/notifications/notification_permission_notice.dart';
 
-/// Settings, grouped by what the user is trying to change.
+/// Settings, grouped by what the user is trying to change, under the tiles
+/// for every feature beyond the dock ([MoreTiles]). Opened from Plan's
+/// gear.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -198,7 +200,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final bloc = context.read<SettingsBloc>();
     return Scaffold(
-      // Blueprint: the title is the page's own, large, as on Activity.
+      // Pushed over the dock from Plan's gear (decision D3), so it has its
+      // own way back.
+      appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
         bottom: false,
         child: BlocListener<SettingsBloc, SettingsState>(
@@ -316,20 +320,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: padding,
           children: [
-            Semantics(
-              header: true,
-              child: Text(
-                'More',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.7,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            // Blueprint: every feature beyond the daily view, one tap
-            // away, each with a live line.
+            // Every feature beyond the dock, one tap away, each with a live
+            // line (these were the More tab's; decision D3 moved them here).
             MoreTiles(
               key: const Key('moreTiles'),
               onData: () {

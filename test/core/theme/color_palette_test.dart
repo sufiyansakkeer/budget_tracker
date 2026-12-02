@@ -157,9 +157,12 @@ void main() {
       expect(ocean.colorScheme.primary, isNot(forest.colorScheme.primary));
     });
 
-    test('default palette matches original app colors for primary', () {
+    // C4 (decision D1): Default's primary is brandInk, tangerine as text.
+    test('default palette primary is the C4 brandInk', () {
       final light = AppTheme.buildLightTheme(ColorPalette.defaultPalette);
-      expect(light.colorScheme.primary, const Color(0xFF3155D4));
+      expect(light.colorScheme.primary, const Color(0xFFB83A0B));
+      final dark = AppTheme.buildDarkTheme(ColorPalette.defaultPalette);
+      expect(dark.colorScheme.primary, const Color(0xFFFF915F));
     });
 
     test(
@@ -234,11 +237,12 @@ void main() {
     });
   });
 
-  group('Default palette preserves existing appearance', () {
-    test('default palette light primary matches original', () {
+  group('Default palette is authored to C4', () {
+    test('default palette light primary and secondary are the C4 inks', () {
       final colors = getPaletteColors(ColorPalette.defaultPalette);
-      expect(colors.lightScheme.primary, const Color(0xFF3155D4));
-      expect(colors.lightScheme.secondary, const Color(0xFF159A9C));
+      expect(colors.lightScheme.primary, const Color(0xFFB83A0B));
+      expect(colors.lightScheme.secondary, const Color(0xFF2E5BFF));
+      expect(colors.lightScheme.tertiary, const Color(0xFF009670));
     });
 
     test('default palette dark primary is lighter than light', () {
@@ -319,8 +323,12 @@ void main() {
 
         // Colour belongs to accents and selection. The page and the
         // container levels keep at most a cast of the palette's hue, so no
-        // palette paints every card pink or navy.
+        // palette paints every card pink or navy. Default is exempt: C4
+        // authors its dark ground as deep enamel blue and its track as a
+        // 3:1 slate (docs/design/c4-spec.md §1.1); its levels are pinned
+        // exactly in theme_contrast_test.dart instead.
         test('$where surfaces stay near-neutral', () {
+          if (palette == ColorPalette.defaultPalette) return;
           final tokens = AppColorTokens.fromPalette(palette, brightness);
           final levels = {
             'background': tokens.background,

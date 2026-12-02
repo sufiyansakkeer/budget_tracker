@@ -3,19 +3,32 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../budget/domain/entities/budget_error.dart';
+import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/repository/budget_repository.dart';
 import '../../../budget/domain/usecases/get_budget_summary_usecase.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/repository/bill_repository.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
+import '../../domain/entities/recent_expense_entity.dart';
+import '../../domain/entities/today_expense.dart';
+import '../../domain/services/bill_occurrence_enumerator.dart';
+import '../../domain/services/unlinked_occurrences.dart';
+import '../../domain/usecases/get_day_targets_usecase.dart';
 import '../../domain/usecases/get_recent_expenses_usecase.dart';
 import '../../domain/usecases/get_safe_to_spend_usecase.dart';
 import '../../domain/usecases/get_smart_insights_usecase.dart';
 import '../../domain/usecases/get_spending_targets_usecase.dart';
 import '../../domain/usecases/get_spending_pace_usecase.dart';
+import '../../domain/usecases/get_today_expenses_usecase.dart';
 import '../../domain/entities/spending_pace.dart';
+import '../../../pay_later/domain/entities/pay_later_failure.dart';
+import '../../../pay_later/domain/entities/pay_later_overview.dart';
+import '../../../pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
+import '../line/line_stop.dart';
 import '../../../../core/events/refresh_bus.dart';
 import 'dashboard_event.dart';
 import 'dashboard_state.dart';
@@ -32,6 +45,22 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   /// Optional: without it the dashboard simply shows no pace chart.
   final GetSpendingPaceUseCase? getSpendingPaceUseCase;
 
+  /// Home's read-only selectors (C4). Each is optional: without it the
+  /// matching [DashboardLoaded] field is simply empty.
+  ///
+  /// Every expense of the active budget today ([DashboardLoaded.todayExpenses]).
+  final GetTodayExpensesUseCase? getTodayExpensesUseCase;
+
+  /// The per-day targets ([DashboardLoaded.dayTargets]).
+  final GetDayTargetsUseCase? getDayTargetsUseCase;
+
+  /// Pay later, for each today expense's tab name and the settle-up stops
+  /// on the line ([DashboardLoaded.lineStops]).
+  final GetPayLaterOverviewUseCase? getPayLaterOverviewUseCase;
+
+  /// Decides which bill occurrences no budget sets aside (not-linked stops).
+  final BillOccurrenceEnumerator billOccurrenceEnumerator;
+
   /// Source of "today" (time of day stripped once per load). Tests inject a
   /// fixed clock.
   final DateTime Function() _clock;
@@ -45,6 +74,10 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     required this.budgetRepository,
     required this.billRepository,
     this.getSpendingPaceUseCase,
+    this.getTodayExpensesUseCase,
+    this.getDayTargetsUseCase,
+    this.getPayLaterOverviewUseCase,
+    this.billOccurrenceEnumerator = const BillOccurrenceEnumerator(),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now,
        super(const DashboardInitial()) {
@@ -69,12 +102,21 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     // A new calendar day: today's amount, "Spent today" and the day count
     // all move, even though no data changed.
     _dayChangeSubscription = RefreshBuses.day.changes.listen((_) => refresh());
+
+    // A tab's name, settle-up day or purchases change Home's tab names and
+    // settle-up stops.
+    if (getPayLaterOverviewUseCase != null) {
+      _payLaterSubscription = RefreshBuses.payLater.changes.listen(
+        (_) => refresh(),
+      );
+    }
   }
 
   StreamSubscription<void>? _refreshSubscription;
   StreamSubscription<void>? _budgetSwitchSubscription;
   StreamSubscription<void>? _billRefreshSubscription;
   StreamSubscription<void>? _dayChangeSubscription;
+  StreamSubscription<void>? _payLaterSubscription;
 
   @override
   Future<void> close() {
@@ -82,6 +124,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     _budgetSwitchSubscription?.cancel();
     _billRefreshSubscription?.cancel();
     _dayChangeSubscription?.cancel();
+    _payLaterSubscription?.cancel();
     return super.close();
   }
 
@@ -180,13 +223,22 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         return;
 
       case BudgetSuccess(:final data):
-        final recentExpenses = await getRecentExpensesUseCase(
-          budgetId: activeId,
-          referenceDate: today,
-        );
-        final upcomingBills = await _upcomingBills(today);
-        final hasBills = await _hasBills(upcomingBills);
-        final perBudget = await _perBudgetLimits(today);
+        // Independent reads run together. Only the recent expenses may
+        // fail the load (as before); every other read recovers on its own.
+        final loads = await Future.wait<Object?>([
+          getRecentExpensesUseCase(budgetId: activeId, referenceDate: today),
+          _billsSection(today),
+          _perBudgetLimits(today),
+          _todayExpenses(activeId, today),
+          _dayTargets(activeId, today),
+          _lineInputs(),
+        ]);
+        final recentExpenses = loads[0] as List<RecentExpenseEntity>;
+        final (upcomingBills, hasBills) = loads[1] as (List<BillEntity>?, bool);
+        final perBudget = loads[2] as PerBudgetSpendingTargetSuccess?;
+        final todayRows = loads[3] as List<RecentExpenseEntity>;
+        final dayTargets = loads[4] as Map<DateTime, DayTarget>;
+        final lineInputs = loads[5] as _LineInputs;
 
         // Load per-budget daily spending limits (primary data source).
         List<BudgetDailyLimitEntity> budgetDailyLimits = [];
@@ -217,6 +269,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         // A newer load started while this one was awaiting; let it publish.
         if (!isCurrent()) return;
 
+        final overview = lineInputs.overview;
         emit(
           DashboardLoaded(
             budgetSummary: data,
@@ -229,8 +282,147 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             activeBudgetId: activeId,
             activeBudgetArchived: activeArchived,
             spendingPace: spendingPace,
+            todayExpenses: [
+              for (final expense in todayRows)
+                TodayExpense(
+                  expense: expense,
+                  tabName: overview?.tabForPurchase(expense.id)?.name,
+                ),
+            ],
+            dayTargets: dayTargets,
+            lineStops: activeSafeToSpend == null
+                ? const []
+                : _lineStops(activeSafeToSpend, activeId, lineInputs),
           ),
         );
+    }
+  }
+
+  /// The upcoming bills (null when unreadable) and whether any bill exists.
+  Future<(List<BillEntity>?, bool)> _billsSection(DateTime today) async {
+    final upcoming = await _upcomingBills(today);
+    return (upcoming, await _hasBills(upcoming));
+  }
+
+  /// Every expense of budget [budgetId] on [today], oldest first; empty
+  /// when there is no use case or it cannot be read.
+  Future<List<RecentExpenseEntity>> _todayExpenses(
+    String budgetId,
+    DateTime today,
+  ) async {
+    final useCase = getTodayExpensesUseCase;
+    if (useCase == null) return const [];
+    try {
+      return await useCase(budgetId: budgetId, day: today);
+    } catch (error, stackTrace) {
+      _logRecovered('Could not read today\'s expenses', error, stackTrace);
+      return const [];
+    }
+  }
+
+  /// Budget [budgetId]'s target per day up to [today]; empty when there is
+  /// no use case or it cannot be read.
+  Future<Map<DateTime, DayTarget>> _dayTargets(
+    String budgetId,
+    DateTime today,
+  ) async {
+    final useCase = getDayTargetsUseCase;
+    if (useCase == null) return const {};
+    try {
+      return await useCase(budgetId, referenceDate: today);
+    } catch (error, stackTrace) {
+      _logRecovered('Could not read the day targets', error, stackTrace);
+      return const {};
+    }
+  }
+
+  /// What the line's stops are built from beyond the engine result. Each
+  /// read recovers on its own (null), so one failure loses only its stops.
+  Future<_LineInputs> _lineInputs() async {
+    final reads = await Future.wait<Object?>([
+      _recover('Could not read bills for the line', billRepository.getBills),
+      _recover(
+        'Could not read budgets for the line',
+        budgetRepository.getAllBudgets,
+      ),
+      _payLaterOverview(),
+    ]);
+    return _LineInputs(
+      bills: reads[0] as List<BillEntity>?,
+      budgets: reads[1] as List<BudgetEntity>?,
+      overview: reads[2] as PayLaterOverview?,
+    );
+  }
+
+  /// The Pay later overview, or null when there is no use case or it
+  /// cannot be read.
+  Future<PayLaterOverview?> _payLaterOverview() async {
+    final useCase = getPayLaterOverviewUseCase;
+    if (useCase == null) return null;
+    final result = await _recover('Could not read Pay later', useCase.call);
+    switch (result) {
+      case PayLaterSuccess(:final data):
+        return data;
+      case PayLaterError(:final failure):
+        developer.log(
+          '[Dashboard] Could not read Pay later: ${failure.message}',
+          name: 'Dashboard',
+        );
+        return null;
+      case null:
+        return null;
+    }
+  }
+
+  /// [read]'s result, or null (logged) when it throws.
+  Future<T?> _recover<T>(String what, Future<T> Function() read) async {
+    try {
+      return await read();
+    } catch (error, stackTrace) {
+      _logRecovered(what, error, stackTrace);
+      return null;
+    }
+  }
+
+  /// The stops on the active budget's line. Reads [entity]; changes
+  /// nothing. If building them fails, only the end stop is kept.
+  List<LineStop> _lineStops(
+    SafeToSpendEntity entity,
+    String activeId,
+    _LineInputs inputs,
+  ) {
+    try {
+      final bills = inputs.bills;
+      final budgets = inputs.budgets;
+      BudgetEntity? active;
+      for (final budget in budgets ?? const <BudgetEntity>[]) {
+        if (budget.id == activeId) active = budget;
+      }
+      final committedIds = {for (final c in entity.commitments) c.billId};
+      return buildLineStops(
+        entity: entity,
+        billsById: {
+          for (final bill in bills ?? const <BillEntity>[])
+            if (committedIds.contains(bill.id)) bill.id: bill,
+        },
+        unlinkedOccurrences: bills == null || budgets == null || active == null
+            ? const []
+            : unlinkedOccurrences(
+                enumerator: billOccurrenceEnumerator,
+                budget: active,
+                bills: bills,
+                budgetsById: {for (final b in budgets) b.id: b},
+                today: entity.today,
+              ),
+        settleUps: inputs.overview?.upcoming ?? const [],
+      );
+    } catch (error, stackTrace) {
+      _logRecovered('Could not place the stops on the line', error, stackTrace);
+      final end = entity.endDate.dateOnly;
+      return [
+        if (end.isAfter(entity.today.dateOnly))
+          LineStop(day: end, kind: LineStopKind.end, title: ''),
+      ];
     }
   }
 
@@ -365,4 +557,18 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     }
     return DashboardError(message: failure.message);
   }
+}
+
+/// The reads [DashboardBloc] builds the line's stops from; null when that
+/// read failed.
+class _LineInputs {
+  final List<BillEntity>? bills;
+  final List<BudgetEntity>? budgets;
+  final PayLaterOverview? overview;
+
+  const _LineInputs({
+    required this.bills,
+    required this.budgets,
+    required this.overview,
+  });
 }

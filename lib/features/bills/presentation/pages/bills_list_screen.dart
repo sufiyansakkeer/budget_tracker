@@ -35,7 +35,10 @@ import '../../../../core/navigation/push_unique.dart';
 /// and what they add up to per currency, so amounts in different currencies
 /// are never summed.
 class BillsListScreen extends StatefulWidget {
-  const BillsListScreen({super.key});
+  /// Inside Plan, whose app bar heads it: no app bar of its own.
+  final bool embedded;
+
+  const BillsListScreen({super.key, this.embedded = false});
 
   @override
   State<BillsListScreen> createState() => _BillsListScreenState();
@@ -130,10 +133,12 @@ class _BillsListScreenState extends State<BillsListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bills'),
-        actions: [InfoIcon(content: _info)],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Bills'),
+              actions: [InfoIcon(content: _info)],
+            ),
       body: BlocConsumer<BillBloc, BillState>(
         listenWhen: (prev, curr) =>
             prev.status != curr.status &&

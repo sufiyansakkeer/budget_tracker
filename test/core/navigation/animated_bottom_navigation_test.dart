@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/navigation/animated_bottom_navigation.dart';
 import 'package:monivo/core/navigation/app_nav_destinations.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
 
 void main() {
   Widget harness({
@@ -50,15 +51,21 @@ void main() {
     expect(taps, [3, 1]);
   });
 
-  test('the selected tab keeps its outlined icon (blueprint)', () {
-    for (final d in appNavDestinations) {
-      expect(d.selectedIcon, d.icon, reason: d.label);
-    }
-  });
+  test(
+    'icons: outlined when idle, filled when selected where a fill exists',
+    () {
+      final byId = {for (final d in appNavDestinations) d.id: d};
+      expect(byId['today']!.icon, Icons.route_outlined);
+      expect(byId['today']!.selectedIcon, Icons.route);
+      expect(byId['activity']!.icon, Icons.format_list_bulleted);
+      expect(byId['reports']!.icon, Icons.show_chart);
+      expect(byId['plan']!.icon, Icons.map_outlined);
+      expect(byId['plan']!.selectedIcon, Icons.map);
+    },
+  );
 
-  testWidgets('animates the indicator when the selection changes', (
-    tester,
-  ) async {
+  testWidgets('the pill moves without animating (spec §5: switches '
+      'instantly)', (tester) async {
     var selected = 0;
     late StateSetter setSelected;
     await tester.pumpWidget(
@@ -80,23 +87,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    AnimatedContainer indicator(int i) => tester.widget<AnimatedContainer>(
-      find.descendant(
-        of: find.byKey(appNavDestinations[i].key),
-        matching: find.byType(AnimatedContainer),
-      ),
+    Finder pill(int i) => find.descendant(
+      of: find.byKey(appNavDestinations[i].key),
+      matching: find.byKey(const Key('nav_pill')),
     );
-    // The blueprint's pill: 52 × 30, a dot of 30 when idle.
-    expect(indicator(0).constraints?.maxWidth, 52);
-    expect(indicator(1).constraints?.maxWidth, 30);
+    expect(pill(0), findsOneWidget);
+    expect(pill(1), findsNothing);
 
     setSelected(() => selected = 1);
     await tester.pump();
-    // Mid-animation the widget already targets the new sizes…
-    expect(indicator(1).constraints?.maxWidth, 52);
-    expect(indicator(0).constraints?.maxWidth, 30);
-    // …and the animation finishes.
-    await tester.pumpAndSettle();
+    // Held while the old page leaves (80 ms), then swapped whole.
+    expect(pill(0), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(pill(1), findsOneWidget);
+    expect(pill(0), findsNothing);
+    expect(tester.getSize(pill(1)), const Size(56, 30));
     expect(tester.hasRunningAnimations, isFalse);
   });
 
@@ -112,10 +117,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(harness(selectedIndex: 3, onSelected: (_) {}));
-    final settings = tester.getSemantics(find.byKey(appNavDestinations[3].key));
-    expect(settings.hasFlag(SemanticsFlag.isButton), isTrue);
-    expect(settings.hasFlag(SemanticsFlag.isSelected), isTrue);
-    expect(settings.label, contains('More'));
+    final plan = tester.getSemantics(find.byKey(appNavDestinations[3].key));
+    expect(plan.hasFlag(SemanticsFlag.isButton), isTrue);
+    expect(plan.hasFlag(SemanticsFlag.isSelected), isTrue);
+    expect(plan.label, contains('Plan'));
 
     final home = tester.getSemantics(find.byKey(appNavDestinations[0].key));
     expect(home.hasFlag(SemanticsFlag.isSelected), isFalse);
@@ -147,7 +152,9 @@ void main() {
     }
   });
 
-  testWidgets('uses palette colours, not hard-coded ones', (tester) async {
+  testWidgets('uses the C4 line tokens, not hard-coded colours', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       harness(selectedIndex: 0, onSelected: (_) {}, theme: AppTheme.darkTheme),
     );
@@ -160,10 +167,73 @@ void main() {
           )
           .first,
     );
-    // The bar sits on the theme's navigation surface (Material 3's
-    // surfaceContainer), never on a literal colour.
-    final navTheme = AppTheme.darkTheme.navigationBarTheme;
-    expect(material.color, navTheme.backgroundColor);
-    expect(material.color, AppTheme.darkTheme.colorScheme.surfaceContainer);
+    final line = AppTheme.darkTheme.extension<LineTokens>()!;
+    // The dock sits on `nav-bg` under a `hair` top line.
+    expect(material.color, line.navBg);
+    final border =
+        tester
+                .widgetList<DecoratedBox>(
+                  find.descendant(
+                    of: find.byType(AnimatedBottomNavigation),
+                    matching: find.byType(DecoratedBox),
+                  ),
+                )
+                .map((b) => b.decoration)
+                .whereType<BoxDecoration>()
+                .firstWhere((d) => d.border != null)
+                .border!
+            as Border;
+    expect(border.top.color, line.hair);
+    expect(border.top.width, 1);
+  });
+
+  testWidgets('dock padding 6 / 4 / 22 around 56 dp items', (tester) async {
+    await tester.pumpWidget(harness(selectedIndex: 0, onSelected: (_) {}));
+    final dock = tester.getRect(find.byType(AnimatedBottomNavigation));
+    final today = tester.getRect(find.byKey(appNavDestinations[0].key));
+    expect(today.height, 56);
+    expect(today.top - dock.top, 1 + 6, reason: 'hairline + 6 dp');
+    expect(dock.bottom - today.bottom, 22);
+    expect(today.left - dock.left, 4);
+  });
+
+  testWidgets('labels: 12 dp, fg 700 when active, muted 600 otherwise; '
+      'capped at 16 dp under large text', (tester) async {
+    await tester.pumpWidget(harness(selectedIndex: 0, onSelected: (_) {}));
+    final scheme = AppTheme.lightTheme.colorScheme;
+    TextStyle styleOf(String label) => tester
+        .widget<DefaultTextStyle>(
+          find
+              .ancestor(
+                of: find.text(label),
+                matching: find.byType(DefaultTextStyle),
+              )
+              .first,
+        )
+        .style;
+    expect(styleOf('Today').fontSize, 12);
+    expect(styleOf('Today').fontWeight, FontWeight.w700);
+    expect(styleOf('Today').color, scheme.onSurface);
+    expect(styleOf('Plan').fontWeight, FontWeight.w600);
+    expect(styleOf('Plan').color, scheme.onSurfaceVariant);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            bottomNavigationBar: AnimatedBottomNavigation(
+              destinations: appNavDestinations,
+              selectedIndex: 0,
+              onDestinationSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final scaled = tester.getSize(find.text('Activity'));
+    expect(scaled.height, lessThanOrEqualTo(16 * 1.25));
+    expect(tester.takeException(), isNull);
   });
 }

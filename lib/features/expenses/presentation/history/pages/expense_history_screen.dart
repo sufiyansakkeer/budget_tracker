@@ -544,14 +544,13 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   // ── Header ───────────────────────────────────────────────────────────────
 
   /// The shared Activity header: the title, the budget menu under it,
-  /// search, filter and the menu, then the Stream | Insights switch.
+  /// search, filter and the menu.
   Widget _buildHeader(ExpenseHistoryState state) {
     final theme = Theme.of(context);
     final caption = state.isCombinedMode
         ? 'Each expense keeps its own budget'
         : null;
     return ActivityHeader(
-      insights: false,
       // Blueprint: the title alone; the budgets shown are named only when
       // several are viewed together.
       below: [

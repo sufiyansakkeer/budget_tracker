@@ -137,72 +137,77 @@ const Color _warningDark = Color(0xFFDEB17C);
 const Color _infoDark = Color(0xFF79ADD2);
 
 // =============================================================================
-// Default Palette  (indigo / teal / violet)
+// Default Palette  (C4 "Line": tangerine / cobalt / green on porcelain and
+// midnight enamel)
 // =============================================================================
 //
-// The benchmark: indigo for action, teal and violet as quieter accents, on
-// near-neutral surfaces with a slight cool bias. Its look is unchanged. The
-// dark primary and the container "on" colours used to be written as one
-// colour and shown as another (the contrast engine rewrote them); they are
-// now written as the colours the app was already showing.
+// Authored from docs/design/c4-spec.md §1.1 (decision D1). Tangerine never
+// carries text, so the scheme's primary, the colour the app writes links,
+// accents and selected icons in, is brandInk (B83A0B light, FF915F dark);
+// the tangerine fill itself (brand, action) lives in LineTokens. Secondary
+// is the bills cobalt and tertiary the savings green. Every container is the
+// raised fill, with its accent's ink on it (light cobalt and green are
+// deepened to AA there: 2348D9 is the spec's focus cobalt, 00795B the green
+// at 4.5:1). Light is porcelain, dark a deep enamel blue: the dark surface
+// is saturated on purpose, so AppColorTokens leaves Default's uncapped.
 
 final PaletteColors _defaultPalette = PaletteColors(
   lightScheme: const ColorScheme(
     brightness: Brightness.light,
-    primary: Color(0xFF3155D4),
+    primary: Color(0xFFB83A0B),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFD1D8EF),
-    onPrimaryContainer: Color(0xFF2E52D3),
-    secondary: Color(0xFF159A9C),
-    onSecondary: Color(0xFF002425),
-    secondaryContainer: Color(0xFFCFF1F2),
-    onSecondaryContainer: Color(0xFF107678),
-    tertiary: Color(0xFF7B4DCB),
-    onTertiary: Color(0xFFFFFFFF),
-    tertiaryContainer: Color(0xFFDDD4ED),
-    onTertiaryContainer: Color(0xFF7140C7),
+    primaryContainer: Color(0xFFE9EBF2),
+    onPrimaryContainer: Color(0xFFB83A0B),
+    secondary: Color(0xFF2E5BFF),
+    onSecondary: Color(0xFFFFFFFF),
+    secondaryContainer: Color(0xFFE9EBF2),
+    onSecondaryContainer: Color(0xFF2348D9),
+    tertiary: Color(0xFF009670),
+    onTertiary: Color(0xFF0E1530),
+    tertiaryContainer: Color(0xFFE9EBF2),
+    onTertiaryContainer: Color(0xFF00795B),
     error: _errorLight,
     onError: _onErrorLight,
     errorContainer: _errorContainerLight,
     onErrorContainer: _onErrorContainerLight,
     surface: Color(0xFFFFFFFF),
-    onSurface: Color(0xFF17191F),
+    onSurface: Color(0xFF0E1530),
   ),
   darkScheme: const ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFF869DEC),
-    onPrimary: Color(0xFF0B1947),
-    primaryContainer: Color(0xFF283971),
-    onPrimaryContainer: Color(0xFF8EA4ED),
-    secondary: Color(0xFF31B6B5),
-    onSecondary: Color(0xFF114040),
-    secondaryContainer: Color(0xFF306969),
-    onSecondaryContainer: Color(0xFFA4E7E6),
-    tertiary: Color(0xFFB79FDF),
-    onTertiary: Color(0xFF24143D),
-    tertiaryContainer: Color(0xFF463267),
-    onTertiaryContainer: Color(0xFFB79FDF),
+    primary: Color(0xFFFF915F),
+    onPrimary: Color(0xFF0A1230),
+    primaryContainer: Color(0xFF18244F),
+    onPrimaryContainer: Color(0xFFFF915F),
+    secondary: Color(0xFF7E9BFF),
+    onSecondary: Color(0xFF0A1230),
+    secondaryContainer: Color(0xFF18244F),
+    onSecondaryContainer: Color(0xFF7E9BFF),
+    tertiary: Color(0xFF2BB88C),
+    onTertiary: Color(0xFF0A1230),
+    tertiaryContainer: Color(0xFF18244F),
+    onTertiaryContainer: Color(0xFF2BB88C),
     error: _errorDark,
     onError: _onErrorDark,
     errorContainer: _errorContainerDark,
     onErrorContainer: _onErrorContainerDark,
-    surface: Color(0xFF141418),
-    onSurface: Color(0xFFF2F2F6),
+    surface: Color(0xFF111B40),
+    onSurface: Color(0xFFF2F4FF),
   ),
   incomeLight: _incomeLight,
   expenseLight: _expenseLight,
   successLight: _successLight,
   warningLight: _warningLight,
   infoLight: _infoLight,
-  primaryGradientStartLight: const Color(0xFF244ACA),
-  primaryGradientEndLight: const Color(0xFF496AE9),
+  primaryGradientStartLight: const Color(0xFFB83A0B),
+  primaryGradientEndLight: const Color(0xFFCF410C),
   incomeDark: _incomeDark,
   expenseDark: _expenseDark,
   successDark: _successDark,
   warningDark: _warningDark,
   infoDark: _infoDark,
-  primaryGradientStartDark: const Color(0xFF7188D5),
-  primaryGradientEndDark: const Color(0xFF96ADFE),
+  primaryGradientStartDark: const Color(0xFFFF7A3D),
+  primaryGradientEndDark: const Color(0xFFFF915F),
 );
 
 // =============================================================================

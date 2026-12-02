@@ -12,6 +12,10 @@ class RecentExpenseEntity extends Equatable {
   final DateTime date;
   final DateTime createdAt;
 
+  /// The bill this expense paid, when it settled a set-aside bill
+  /// occurrence (committed spending); null for ordinary spending.
+  final String? billId;
+
   const RecentExpenseEntity({
     required this.id,
     required this.amount,
@@ -22,6 +26,7 @@ class RecentExpenseEntity extends Equatable {
     this.note,
     required this.date,
     required this.createdAt,
+    this.billId,
   });
 
   @override
@@ -35,5 +40,6 @@ class RecentExpenseEntity extends Equatable {
     note,
     date,
     createdAt,
+    billId,
   ];
 }

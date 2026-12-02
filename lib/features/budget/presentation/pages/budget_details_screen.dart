@@ -54,6 +54,7 @@ import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/constants/app_copy.dart';
+import '../../../plan/presentation/plan_tab.dart';
 
 /// Entry point for a selected budget: what is left on one surface (bar
 /// with a tick for today, the period, spent, spent today, expenses), then
@@ -708,7 +709,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
             title: _tabTitle(budget),
             onShowWorking: () => SafeToSpendWorkingSheet.show(context, e),
             onChangeTarget: () => _changeTarget(budget),
-            onOpenBills: () => context.pushUnique('/app/bills'),
+            onOpenBills: () => context.go(PlanTab.bills.location),
             onOpenSpent: () => context.go('/app/expenses'),
             onAllBudgets: () => context.pushUnique('/app/budgets/all'),
             onOpenOther: (other) =>

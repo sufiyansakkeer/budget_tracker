@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_spacing.dart';
-import 'activity_switch.dart';
 
-/// The top of both sides of Activity (blueprint `ACT_TOP`): the title with
-/// its actions, then the Stream | Insights switch. Stream and Insights use
-/// this one widget so switching sides keeps the title, the icons and the
-/// switch in place; only what is below them changes.
+/// The top of Activity and of Reports: the title with its actions. Since
+/// decision D3 Reports is a dock tab of its own, so there is no Stream |
+/// Insights switch under the title any more.
 class ActivityHeader extends StatelessWidget {
-  /// Whether Insights is the side on screen.
-  final bool insights;
+  /// The page's title.
+  final String title;
 
   /// Icon buttons at the end of the title row.
   final List<Widget> actions;
@@ -19,7 +17,7 @@ class ActivityHeader extends StatelessWidget {
 
   const ActivityHeader({
     super.key,
-    required this.insights,
+    this.title = 'Activity',
     this.actions = const [],
     this.below = const [],
   });
@@ -52,7 +50,7 @@ class ActivityHeader extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
                         child: Text(
-                          'Activity',
+                          title,
                           style: theme.textTheme.headlineMedium?.copyWith(
                             fontSize: 28,
                             fontWeight: FontWeight.w800,
@@ -69,15 +67,6 @@ class ActivityHeader extends StatelessWidget {
               ...actions,
             ],
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            0,
-            AppSpacing.md,
-            AppSpacing.sm,
-          ),
-          child: ActivitySwitch(insights: insights),
         ),
       ],
     );

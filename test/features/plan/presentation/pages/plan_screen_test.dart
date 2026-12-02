@@ -1,0 +1,218 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:monivo/core/di/injection.dart';
+import 'package:monivo/core/router/app_router.dart';
+import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
+import 'package:monivo/features/pay_later/domain/entities/pay_later_tab.dart';
+import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_analytics_usecase.dart';
+import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
+import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
+import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
+import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
+import 'package:monivo/features/plan/presentation/plan_tab.dart';
+
+import '../../../../helpers/pay_later_fakes.dart';
+import '../../../../helpers/pay_later_fixtures.dart';
+
+Widget _fakeBody(BuildContext _, PlanTab tab) =>
+    Center(child: Text('${tab.id} body'));
+
+/// Plan (spec §3.5 item 1): app bar "Plan" with a "Settings" gear, then
+/// Budget | Bills | Pay later tabs, 48 dp, the selected one `fg` 700 over a
+/// 4 dp `brand` bar inset 20 %.
+void main() {
+  final line = AppTheme.lightTheme.extension<LineTokens>()!;
+
+  late GoRouter router;
+
+  Future<void> pump(
+    WidgetTester tester, {
+    String location = '/app/plan',
+    PlanBodyBuilder? bodyBuilder = _fakeBody,
+  }) async {
+    router = GoRouter(
+      initialLocation: location,
+      routes: [
+        GoRoute(
+          path: AppRouter.planPath,
+          builder: (_, state) => PlanScreen(
+            initialTab: PlanTab.fromQuery(state.uri.queryParameters['tab']),
+            bodyBuilder: bodyBuilder,
+          ),
+        ),
+        GoRoute(
+          path: AppRouter.settingsPath,
+          builder: (_, _) => const Scaffold(body: Text('settings page')),
+        ),
+        GoRoute(
+          path: '${AppRouter.payLaterPath}/new',
+          builder: (_, _) => const Scaffold(body: Text('new tab')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  TabController tabs(WidgetTester tester) =>
+      tester.widget<TabBar>(find.byType(TabBar)).controller!;
+
+  testWidgets('app bar "Plan" with a Settings gear', (tester) async {
+    await pump(tester);
+
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('Plan')),
+      findsOneWidget,
+    );
+    final title = tester.widget<Text>(
+      find.descendant(of: find.byType(AppBar), matching: find.text('Plan')),
+    );
+    expect(title.style?.fontSize, 22);
+    expect(title.style?.fontWeight, FontWeight.w700);
+
+    final gear = find.byKey(const Key('planSettings'));
+    expect(gear, findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    final size = tester.getSize(gear);
+    expect(size.width, greaterThanOrEqualTo(48));
+    expect(size.height, greaterThanOrEqualTo(48));
+
+    await tester.tap(gear);
+    await tester.pumpAndSettle();
+    expect(find.text('settings page'), findsOneWidget);
+  });
+
+  testWidgets('three 48 dp tabs: Budget | Bills | Pay later', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester);
+
+    for (final tab in PlanTab.values) {
+      expect(find.byKey(tab.key), findsOneWidget);
+      expect(tester.getSize(find.byKey(tab.key)).height, 48);
+    }
+    expect(
+      [for (final t in PlanTab.values) t.label],
+      ['Budget', 'Bills', 'Pay later'],
+    );
+    expect(find.text('Budget'), findsOneWidget);
+    expect(find.text('Bills'), findsOneWidget);
+    expect(find.text('Pay later'), findsOneWidget);
+
+    // Real tabs: the selected one says so.
+    final budget = tester.getSemantics(find.byKey(PlanTab.budget.key));
+    expect(budget.hasFlag(SemanticsFlag.isSelected), isTrue);
+    final bills = tester.getSemantics(find.byKey(PlanTab.bills.key));
+    expect(bills.hasFlag(SemanticsFlag.isSelected), isFalse);
+    handle.dispose();
+  });
+
+  testWidgets('selected tab is fg 700 over a 4 dp brand bar inset 20 %', (
+    tester,
+  ) async {
+    await pump(tester);
+
+    final bar = tester.widget<TabBar>(find.byType(TabBar));
+    expect(bar.labelColor, AppTheme.lightTheme.colorScheme.onSurface);
+    expect(
+      bar.unselectedLabelColor,
+      AppTheme.lightTheme.colorScheme.onSurfaceVariant,
+    );
+    expect(bar.labelStyle?.fontWeight, FontWeight.w700);
+    expect(bar.unselectedLabelStyle?.fontWeight, FontWeight.w600);
+    final indicator = bar.indicator! as PlanTabIndicator;
+    expect(indicator.color, line.brand);
+    expect(indicator.thickness, 4);
+    expect(indicator.inset, 0.2);
+    expect(bar.indicatorSize, TabBarIndicatorSize.tab);
+
+    // The bar sits on the tab's foot, 60 % of its width, centred.
+    const tabRect = Rect.fromLTWH(0, 0, 100, 48);
+    final r = indicator.barRect(tabRect, TextDirection.ltr);
+    expect(r, const Rect.fromLTRB(20, 44, 80, 48));
+  });
+
+  testWidgets('opens on the tab in the link', (tester) async {
+    await pump(tester, location: PlanTab.payLater.location);
+    expect(tabs(tester).index, PlanTab.payLater.index);
+    expect(find.text('payLater body'), findsOneWidget);
+  });
+
+  testWidgets('a new link moves to its tab', (tester) async {
+    await pump(tester);
+    expect(tabs(tester).index, 0);
+
+    router.go(PlanTab.bills.location);
+    await tester.pumpAndSettle();
+    expect(tabs(tester).index, PlanTab.bills.index);
+    expect(find.text('bills body'), findsOneWidget);
+  });
+
+  testWidgets('choosing a tab updates the link', (tester) async {
+    await pump(tester);
+
+    await tester.tap(find.byKey(PlanTab.payLater.key));
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.toString(),
+      PlanTab.payLater.location,
+    );
+    expect(find.text('payLater body'), findsOneWidget);
+  });
+
+  group('the real Pay later body', () {
+    late List<PayLaterTab> payLaterTabs;
+
+    setUp(() {
+      payLaterTabs = [payLaterTab('t1')];
+      final now = DateTime(2026, 11, 2, 10);
+      final getTabs = FakeGetTabsUseCase(payLaterTabs);
+      final ledger = FakeGetTabLedgerUseCase(
+        tabs: payLaterTabs,
+        clock: () => now,
+      );
+      ledger.purchases['t1'] = [
+        payLaterExpense('a', amount: 3).copyWith(
+          date: DateTime(2026, 11, 1),
+          time: DateTime(2026, 11, 1, 12),
+        ),
+      ];
+      getIt.registerFactory<PayLaterOverviewBloc>(
+        () => PayLaterOverviewBloc(
+          getOverview: GetPayLaterOverviewUseCase(
+            getTabs: getTabs,
+            getLedger: ledger,
+            clock: () => now,
+          ),
+          getAnalytics: GetPayLaterAnalyticsUseCase(
+            getTabs: getTabs,
+            getLedger: ledger,
+            clock: () => now,
+          ),
+        ),
+      );
+    });
+
+    tearDown(() => getIt.unregister<PayLaterOverviewBloc>());
+
+    testWidgets('pay_later_in_two_taps: its totals show, with no second app '
+        'bar', (tester) async {
+      await pump(
+        tester,
+        location: PlanTab.payLater.location,
+        bodyBuilder: null,
+      );
+
+      expect(find.byType(PayLaterOverviewScreen), findsOneWidget);
+      expect(find.byKey(const Key('payLaterTotals')), findsOneWidget);
+      expect(find.text('Owed'), findsOneWidget);
+      // Plan's app bar is the only one.
+      expect(find.byType(AppBar), findsOneWidget);
+    });
+  });
+}

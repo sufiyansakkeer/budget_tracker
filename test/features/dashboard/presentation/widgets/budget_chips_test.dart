@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/features/dashboard/domain/entities/budget_daily_limit_entity.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/budget_chips.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
 
 import 'safe_to_spend_fixtures.dart';
 
@@ -37,18 +37,25 @@ void main() {
     ),
   );
 
-  testWidgets('one chip per running budget: name and amount a day', (
-    tester,
-  ) async {
+  // C4 (spec §3.1 item 1): the selected chip is its name (today's amount
+  // is the figure right under it); the others show their amount a day.
+  testWidgets('one chip per running budget: the others with their amount a '
+      'day, in a group named Budgets', (tester) async {
+    final handle = tester.ensureSemantics();
     await tester.pumpWidget(harness([household, personal]));
     await tester.pumpAndSettle();
 
     expect(find.text('Household'), findsOneWidget);
-    expect(find.text('₹1,000 a day'), findsOneWidget);
+    expect(find.text('₹1,000 a day'), findsNothing);
     expect(find.text('Personal'), findsOneWidget);
     expect(find.text('₹500 a day'), findsOneWidget);
-    // Each carries a small ring of its own day.
-    expect(find.byType(MiniTargetRing), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Budgets'), findsOneWidget);
+    // The amount a day is still read for the selected one.
+    expect(
+      tester.getSemantics(find.byKey(const Key('budget_chip_h'))).label,
+      contains('a day'),
+    );
+    handle.dispose();
   });
 
   testWidgets('the active budget is selected; another switches to it', (
@@ -95,11 +102,11 @@ void main() {
     expect(find.byKey(const Key('budget_chip_h')), findsOneWidget);
   });
 
-  testWidgets('pills: the selected one filled with the brand container', (
-    tester,
-  ) async {
+  testWidgets('pills: the selected one raised with a 2 dp ink border, the '
+      'others outlined in track (C4 spec §1.4)', (tester) async {
     await tester.pumpWidget(harness([household, personal]));
-    final scheme = AppTheme.lightTheme.colorScheme;
+    final theme = AppTheme.lightTheme;
+    final line = theme.extension<LineTokens>()!;
     Material chip(String id) => tester.widget<Material>(
       find
           .descendant(
@@ -108,19 +115,19 @@ void main() {
           )
           .first,
     );
-    expect(chip('h').color, scheme.primaryContainer);
-    expect(chip('h').shape, isA<StadiumBorder>());
+    expect(chip('h').color, line.raised);
+    final selected = chip('h').shape! as StadiumBorder;
+    expect(selected.side.color, theme.colorScheme.onSurface);
+    expect(selected.side.width, 2);
     expect(chip('p').color, Colors.transparent);
-    expect(
-      tester
-          .getSize(
-            find.descendant(
-              of: find.byKey(const Key('budget_chip_h')),
-              matching: find.byType(MiniTargetRing),
-            ),
-          )
-          .width,
-      30,
-    );
+    final other = chip('p').shape! as StadiumBorder;
+    expect(other.side.color, line.track);
+    expect(other.side.width, 1.5);
+    for (final id in ['h', 'p']) {
+      expect(
+        tester.getSize(find.byKey(Key('budget_chip_$id'))).height,
+        greaterThanOrEqualTo(48),
+      );
+    }
   });
 }

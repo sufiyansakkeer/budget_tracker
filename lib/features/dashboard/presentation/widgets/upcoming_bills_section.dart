@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
@@ -13,6 +14,7 @@ import '../../../bills/domain/entities/bill_enums.dart';
 import '../../../bills/presentation/pages/bill_widgets.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'safe_to_spend_copy.dart';
+import '../../../plan/presentation/plan_tab.dart';
 
 /// "Coming up": overdue bills first, then the next unpaid ones, as compact
 /// rows, each saying when it is due and which budget pays it. Bills stay one
@@ -110,8 +112,9 @@ class UpcomingBillsSection extends StatelessWidget {
           ? '1 bill is overdue'
           : '$overdue bills are overdue',
       action: TextButton(
-        onPressed: () =>
-            context.pushUnique(seeAll ? '/app/bills' : '/app/bills/add'),
+        onPressed: () => seeAll
+            ? context.go(PlanTab.bills.location)
+            : context.pushUnique('/app/bills/add'),
         child: Text(seeAll ? 'See all' : 'Add bill'),
       ),
       child: bills.isEmpty

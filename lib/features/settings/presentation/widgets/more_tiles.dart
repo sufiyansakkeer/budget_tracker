@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/di/injection.dart';
@@ -19,6 +20,7 @@ import '../../../expenses/domain/usecases/get_categories_usecase.dart';
 import '../../../pay_later/domain/entities/pay_later_failure.dart';
 import '../../../pay_later/domain/entities/pay_later_overview.dart';
 import '../../../pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
+import '../../../plan/presentation/plan_tab.dart';
 
 /// The live line under each More tile. Anything that could not be read
 /// keeps its plain description ([fallback]).
@@ -156,9 +158,10 @@ class MoreTileValues {
   }
 }
 
-/// The top of More: every feature beyond the daily view as a tile with a
-/// live line ("1 overdue", "₹3,460 owed"), one tap away. "Your data" scrolls
-/// to the data settings below ([onData]).
+/// The top of Settings (the More tab's tiles until decision D3): every
+/// feature beyond the dock as a tile with a live line ("1 overdue",
+/// "₹3,460 owed"), one tap away. Bills and Pay later open their Plan tabs.
+/// "Your data" scrolls to the data settings below ([onData]).
 class MoreTiles extends StatefulWidget {
   /// Reads the live lines; [MoreTileValues.read] in the app.
   final Future<MoreTileValues> Function() load;
@@ -215,14 +218,14 @@ class _MoreTilesState extends State<MoreTiles> {
         Icons.receipt_long_outlined,
         'Bills',
         v.bills,
-        '/app/bills',
+        PlanTab.bills.location,
       ),
       (
         'more_payLater',
         Icons.credit_card_outlined,
         'Pay later',
         v.payLater,
-        '/app/pay-later',
+        PlanTab.payLater.location,
       ),
       (
         'more_categories',
@@ -271,6 +274,10 @@ class _MoreTilesState extends State<MoreTiles> {
                   line: line,
                   onTap: path == null
                       ? widget.onData
+                      // Bills and Pay later are Plan tabs: places in the
+                      // dock, not screens to push over Settings.
+                      : path.startsWith(PlanTab.path)
+                      ? () => context.go(path)
                       : () => context.pushUnique(path),
                 ),
               ),

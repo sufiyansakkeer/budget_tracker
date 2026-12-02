@@ -36,7 +36,10 @@ import '../widgets/tab_visuals.dart';
 /// Pay later overview (spec §7): what is owed per currency, this month's
 /// activity, every tab, recent purchases and payments, and the charts.
 class PayLaterOverviewScreen extends StatefulWidget {
-  const PayLaterOverviewScreen({super.key});
+  /// Inside Plan, whose app bar heads it: no app bar of its own.
+  final bool embedded;
+
+  const PayLaterOverviewScreen({super.key, this.embedded = false});
 
   /// How many recent purchases and payments show before "See all".
   static const recentCount = 5;
@@ -98,7 +101,9 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
           );
         }
         return Scaffold(
-          appBar: AppBar(title: const Text('Pay later')),
+          appBar: widget.embedded
+              ? null
+              : AppBar(title: const Text('Pay later')),
           body: _fabCollapse.listen(child: AppStateSwitcher(child: body)),
           floatingActionButton: overview == null || overview.isEmpty
               ? null

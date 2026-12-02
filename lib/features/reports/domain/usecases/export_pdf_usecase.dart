@@ -15,7 +15,8 @@ import '../entities/report_failure.dart';
 import '../services/report_filter_text.dart';
 import '../services/report_insight_generator.dart';
 
-/// The fonts a report PDF is drawn with: the app's own Manrope, and the
+/// The fonts a report PDF is drawn with: the app's own Bricolage Grotesque
+/// (its static cuts), and the
 /// bundled Omani Rial sign and other currency signs as fallbacks.
 ///
 /// The PDF used the built-in Helvetica, which only has Latin-1 glyphs, so
@@ -34,8 +35,12 @@ class PdfFonts {
   });
 
   static Future<PdfFonts> load() async => PdfFonts(
-    regular: await rootBundle.load('assets/fonts/manrope/Manrope-Regular.ttf'),
-    bold: await rootBundle.load('assets/fonts/manrope/Manrope-Bold.ttf'),
+    regular: await rootBundle.load(
+      'assets/fonts/bricolage/BricolageGrotesque-Regular.ttf',
+    ),
+    bold: await rootBundle.load(
+      'assets/fonts/bricolage/BricolageGrotesque-Bold.ttf',
+    ),
     omaniRial: await rootBundle.load(
       'assets/fonts/omani_rial/MonivoOmaniRial-Medium.ttf',
     ),

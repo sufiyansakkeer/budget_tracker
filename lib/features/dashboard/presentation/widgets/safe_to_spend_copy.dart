@@ -323,6 +323,11 @@ abstract final class SafeToSpendCopy {
         'next ${_count(days, 'day')}.';
   }
 
+  /// Over today's amount on the last day of the period: there is no later
+  /// day to share it (C4 Home, in place of the share line and strip).
+  static const String overOnLastDay =
+      'It’s the last day of the period, so no later day shares it.';
+
   /// "Spend nothing more today and tomorrow's amount is about ₹880." from
   /// the engine's preview; null on the last day.
   static String? tomorrowPreview(SafeToSpendEntity e) {

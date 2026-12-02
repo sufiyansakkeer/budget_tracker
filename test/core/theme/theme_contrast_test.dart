@@ -27,10 +27,13 @@ void main() {
     );
   }
 
-  // Default is authored to the blueprint (docs/design/monivo-blueprint.html,
-  // :root): its neutrals are pinned exactly, and its hairline, input fill,
-  // track and drag handle are as quiet as the blueprint draws them, so the
-  // derived palettes' visibility floors don't apply to it.
+  // Default is authored to C4 (docs/design/c4-spec.md §1.1, decision D1)
+  // with the blueprint's status fills (docs/design/monivo-blueprint.html,
+  // :root): its neutrals are pinned exactly, and its hairline and input fill
+  // are as quiet as the spec draws them, so the derived palettes'
+  // visibility floors don't apply to it. C4 has two text levels, so ink3 is
+  // muted. C4's `track` is the 3:1 slate border (the outline); the trough
+  // behind progress fills (surfaceContainerHighest) is the quiet `hair`.
   group('Default palette is the blueprint', () {
     String hex(Color c) =>
         '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
@@ -38,14 +41,15 @@ void main() {
       (
         Brightness.light,
         {
-          'page': '#F3F3F6',
+          'page': '#F4F5F9',
           'card': '#FFFFFF',
-          'inset': '#ECECF1',
-          'track': '#E3E3E9',
-          'hairline': '#E2E2E8',
-          'ink': '#17191F',
-          'ink2': '#4E505A',
-          'ink3': '#666874',
+          'inset': '#E9EBF2',
+          'trough': '#DADDE8',
+          'outline': '#7E87A5',
+          'hairline': '#DADDE8',
+          'ink': '#0E1530',
+          'ink2': '#4A5372',
+          'ink3': '#4A5372',
           'okFill': '#D7EDE1',
           'cautionFill': '#F5E6D3',
           'errorFill': '#EED3D4',
@@ -55,14 +59,15 @@ void main() {
       (
         Brightness.dark,
         {
-          'page': '#101013',
-          'card': '#1B1B20',
-          'inset': '#222228',
-          'track': '#2E2E35',
-          'hairline': '#2B2B32',
-          'ink': '#F2F2F6',
-          'ink2': '#C4C5CE',
-          'ink3': '#9EA0AB',
+          'page': '#0A1230',
+          'card': '#111B40',
+          'inset': '#18244F',
+          'trough': '#2A3766',
+          'outline': '#5E6CA3',
+          'hairline': '#2A3766',
+          'ink': '#F2F4FF',
+          'ink2': '#B3BBDD',
+          'ink3': '#B3BBDD',
           'okFill': '#173A2A',
           'cautionFill': '#45331C',
           'errorFill': '#6E2B2E',
@@ -80,7 +85,8 @@ void main() {
           'page': hex(theme.scaffoldBackgroundColor),
           'card': hex(theme.cardTheme.color!),
           'inset': hex(c.surfaceContainer),
-          'track': hex(c.surfaceContainerHighest),
+          'trough': hex(c.surfaceContainerHighest),
+          'outline': hex(c.outline),
           'hairline': hex(c.outlineVariant),
           'ink': hex(c.onSurface),
           'ink2': hex(c.onSurfaceVariant),
@@ -90,6 +96,44 @@ void main() {
           'errorFill': hex(t.errorContainer),
           'infoFill': hex(t.infoContainer),
         }, want);
+      });
+    }
+  });
+
+  // Progress fills sit on the trough (surfaceContainerHighest): AppTrack,
+  // the budget and spending tracks, the target ring, LinearProgressIndicator
+  // and the slider. Every fill colour the app draws there must stand 3:1
+  // apart from it (WCAG 1.4.11), so used and remaining never read as one bar.
+  group('Default progress fills stand apart from the trough', () {
+    for (final brightness in Brightness.values) {
+      test(brightness.name, () {
+        final theme = brightness == Brightness.light
+            ? AppTheme.buildLightTheme(ColorPalette.defaultPalette)
+            : AppTheme.buildDarkTheme(ColorPalette.defaultPalette);
+        final c = theme.colorScheme;
+        final t = theme.extension<AppColorTokens>()!;
+        final trough = c.surfaceContainerHighest;
+        final fills = <String, Color>{
+          'progress indicator': theme.progressIndicatorTheme.color!,
+          'slider active': theme.sliderTheme.activeTrackColor!,
+          'primary': c.primary,
+          'onSurfaceVariant': c.onSurfaceVariant,
+          'onSurface 72%': over(c.onSurface.withValues(alpha: 0.72), trough),
+          for (final tone in AppTone.values) tone.name: t.tone(tone).accent,
+        };
+        for (final MapEntry(key: what, value: fill) in fills.entries) {
+          expectRatio(fill, trough, 3.0, '$what/trough', brightness.name);
+        }
+        expect(theme.progressIndicatorTheme.linearTrackColor, trough);
+        // The trough is still a visible shape on the card and the page.
+        expectRatio(trough, theme.cardTheme.color!, 1.3, 'trough/card', '');
+        expectRatio(
+          trough,
+          theme.scaffoldBackgroundColor,
+          1.2,
+          'trough/page',
+          '',
+        );
       });
     }
   });

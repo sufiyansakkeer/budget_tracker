@@ -12,25 +12,39 @@ import 'package:monivo/core/theme/app_theme.dart';
 /// that have nothing to do with the UI. Every golden test passes
 /// [goldenSkip] as its `skip:` and carries the `golden` tag.
 ///
-/// The real fonts are loaded (Manrope and the Omani rial sign from the app's
-/// assets, Material Icons from the Flutter SDK) so the images show the actual design instead of
-/// the test font's boxes.
+/// The real fonts are loaded (Bricolage, static and variable, and the
+/// currency-sign fallbacks from the app's assets, Material Icons from the
+/// Flutter SDK) so the images show the actual design instead of the test
+/// font's boxes.
 final bool goldenSkip = !Platform.isMacOS;
 
 bool _fontsLoaded = false;
 
 Future<void> loadAppFonts() async {
   if (_fontsLoaded) return;
-  final manrope = FontLoader('Manrope');
+  final bricolage = FontLoader('Bricolage');
   for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
     final bytes = File(
-      'assets/fonts/manrope/Manrope-$weight.ttf',
+      'assets/fonts/bricolage/BricolageGrotesque-$weight.ttf',
     ).readAsBytesSync();
-    manrope.addFont(Future.value(ByteData.sublistView(bytes)));
+    bricolage.addFont(Future.value(ByteData.sublistView(bytes)));
   }
-  await manrope.load();
+  await bricolage.load();
 
-  // The Omani rial sign (U+20C4), the theme's fallback after Manrope.
+  // The variable file: figures at 90% width and the C4 line labels.
+  final variable = FontLoader('BricolageVariable')
+    ..addFont(
+      Future.value(
+        ByteData.sublistView(
+          File(
+            'assets/fonts/bricolage/BricolageGrotesque-Variable.ttf',
+          ).readAsBytesSync(),
+        ),
+      ),
+    );
+  await variable.load();
+
+  // The Omani rial sign (U+20C4), the theme's fallback after Bricolage.
   final rial = FontLoader('MonivoOmaniRial');
   for (final weight in ['Light', 'Medium', 'Bold']) {
     final bytes = File(

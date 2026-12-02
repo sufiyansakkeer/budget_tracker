@@ -5,23 +5,22 @@ import '../navigation/animated_bottom_navigation.dart';
 import '../navigation/app_nav_destinations.dart';
 import '../navigation/nav_add_button.dart';
 
-/// The main application shell: hosts the [AnimatedBottomNavigation] and
-/// preserves each tab's navigation stack via [StatefulShellRoute].
+/// The main application shell: hosts the dock ([AnimatedBottomNavigation])
+/// and preserves each tab's navigation stack via [StatefulShellRoute].
 ///
-/// Tabs (see [appNavDestinations]): Today, Budget, [+], Activity, More.
-/// Branches are [AppShellBranch]: Insights is a branch without a tab and
-/// shows Activity selected.
+/// Tabs (see [appNavDestinations]): Today, Activity, [+], Reports, Plan.
+/// Tab i opens branch i ([AppShellBranch]).
 ///
-/// The shell is only responsible for navigation. Animation state lives in
-/// the bar; re-selecting the current tab pops that branch back to its root.
-/// What the add button opens comes from the router ([onAdd], [onAddHold]).
+/// The shell is only responsible for navigation. Re-selecting the current
+/// tab pops that branch back to its root. What the add button opens comes
+/// from the router ([onAdd], [onAddHold]).
 class AppShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
-  /// Tap on +: add anything.
+  /// Tap on +.
   final ValueChanged<BuildContext> onAdd;
 
-  /// Press and hold on +: straight to an expense.
+  /// Press and hold on +.
   final ValueChanged<BuildContext> onAddHold;
 
   const AppShell({
@@ -31,8 +30,7 @@ class AppShell extends StatelessWidget {
     required this.onAddHold,
   });
 
-  void _onDestinationSelected(int index) {
-    final branch = AppShellBranch.ofTab[index];
+  void _onDestinationSelected(int branch) {
     navigationShell.goBranch(
       branch,
       // Re-selecting the current tab pops it back to its root.
@@ -42,23 +40,19 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The + is this scaffold's docked button, raised over the bar's middle
-    // slot; floating snackbars rise above it on their own.
     return Scaffold(
       body: navigationShell,
-      floatingActionButton: Builder(
-        builder: (context) => NavAddButton(
-          onPressed: () => onAdd(context),
-          onLongPress: () => onAddHold(context),
-        ),
-      ),
-      floatingActionButtonLocation: NavAddButton.location,
       bottomNavigationBar: AnimatedBottomNavigation(
         destinations: appNavDestinations,
-        selectedIndex: AppShellBranch.tabOf(navigationShell.currentIndex),
+        selectedIndex: navigationShell.currentIndex,
         onDestinationSelected: _onDestinationSelected,
-        // The + is docked over this slot.
-        center: const SizedBox.shrink(),
+        // The + takes the dock's middle slot.
+        center: Builder(
+          builder: (context) => NavAddButton(
+            onPressed: () => onAdd(context),
+            onLongPress: () => onAddHold(context),
+          ),
+        ),
       ),
     );
   }

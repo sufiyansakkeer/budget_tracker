@@ -21,7 +21,7 @@ import 'package:monivo/features/expenses/presentation/history/bloc/expense_histo
 import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_event.dart';
 import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_state.dart';
 import 'package:monivo/features/expenses/presentation/history/pages/expense_history_screen.dart';
-import 'package:monivo/features/expenses/presentation/history/widgets/activity_switch.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/activity_header.dart';
 import 'package:monivo/features/expenses/presentation/widgets/transaction_row.dart';
 
 import '../expense_test_fakes.dart';
@@ -431,7 +431,7 @@ void main() {
     await pump(tester, size: const Size(1024, 800));
 
     for (final finder in [
-      find.byType(ActivitySwitch),
+      find.byType(ActivityHeader),
       find.byType(TransactionRow).first,
     ]) {
       final rect = tester.getRect(finder);

@@ -65,9 +65,11 @@ void main() {
             ),
           ),
         ),
+        // Pay later is Plan's tab since decision D3.
         GoRoute(
-          path: AppRouter.payLaterPath,
-          builder: (_, _) => const Scaffold(body: Text('Pay later overview')),
+          path: AppRouter.planPath,
+          builder: (_, state) =>
+              Scaffold(body: Text('Plan ${state.uri.queryParameters['tab']}')),
         ),
       ],
     );
@@ -237,7 +239,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('payLaterHome_OMR')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Pay later overview'), findsOneWidget);
+    expect(find.text('Plan payLater'), findsOneWidget);
   });
 
   testWidgets('the row follows tab changes announced on the bus', (
@@ -282,9 +284,11 @@ void main() {
             theme: StaticThemeBloc(const ThemeState()),
           ),
         ),
+        // Pay later is Plan's tab since decision D3.
         GoRoute(
-          path: AppRouter.payLaterPath,
-          builder: (_, _) => const Scaffold(body: Text('Pay later overview')),
+          path: AppRouter.planPath,
+          builder: (_, state) =>
+              Scaffold(body: Text('Plan ${state.uri.queryParameters['tab']}')),
         ),
       ],
     );
@@ -302,6 +306,6 @@ void main() {
     await tester.tap(tile);
     await tester.pumpAndSettle();
 
-    expect(find.text('Pay later overview'), findsOneWidget);
+    expect(find.text('Plan payLater'), findsOneWidget);
   });
 }

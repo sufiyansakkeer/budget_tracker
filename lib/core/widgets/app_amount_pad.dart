@@ -120,11 +120,11 @@ class _PadButton extends StatelessWidget {
         ? Icon(icon, color: theme.colorScheme.onSurface)
         : Text(
             label!,
-            style: context.appTypography.moneyTitle.copyWith(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.onSurface,
-            ),
+            style: AppTypography.figureAt(
+              context.appTypography.moneyTitle,
+              size: 22,
+              weight: FontWeight.w700,
+            ).copyWith(color: theme.colorScheme.onSurface),
           );
     Widget button = Semantics(
       button: true,

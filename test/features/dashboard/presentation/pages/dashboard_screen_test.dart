@@ -1,12 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/tomorrow_card.dart';
+import 'package:monivo/features/dashboard/domain/entities/today_expense.dart';
+import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/spending_track.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/notifications/notification_permission_notice.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
@@ -220,8 +218,10 @@ void main() {
     expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
   });
 
-  testWidgets('a running budget shows the hero, how its amount is worked '
-      'out and the not-linked notice, in that order', (tester) async {
+  // C4: a bill no budget sets aside is a stop on the line (with "Link bills"
+  // in its sheet), not a notice under the figure.
+  testWidgets('a running budget shows today, then how it’s worked out; a '
+      'bill not linked is a stop on the line, not a notice', (tester) async {
     final entity = safeToSpend(
       unlinked: const UnlinkedCommitmentSummary(count: 1, total: 800),
     );
@@ -233,29 +233,52 @@ void main() {
         insights: const [],
         budgetDailyLimits: [limitFor(entity)],
         activeBudgetId: 'b1',
+        lineStops: [
+          LineStop(
+            day: DateTime(2026, 8, 20),
+            kind: LineStopKind.notLinked,
+            title: 'Netflix',
+            amount: 800,
+            id: 'netflix',
+          ),
+          LineStop(
+            day: DateTime(2026, 8, 31),
+            kind: LineStopKind.end,
+            title: '',
+          ),
+        ],
       ),
     );
 
     final hero = find.byKey(const ValueKey('hero_b1'));
-    final free = find.text("How it's worked out");
-    final notice = find.text('Bills not linked');
+    final why = find.byKey(const Key('whyTarget'));
     expect(hero, findsOneWidget);
-    expect(free, findsOneWidget);
-    expect(notice, findsOneWidget);
-    expect(find.text('Link bills'), findsOneWidget);
-    double top(Finder f) => tester.getTopLeft(f).dy;
-    expect(top(hero), lessThan(top(free)));
-    expect(top(free), lessThan(top(notice)));
-    // The working sits with the figure; no "Why ₹…?" row in the list.
-    expect(find.byKey(const Key('whyTarget')), findsNothing);
-    // The budget is the chip at the top, said once (blueprint).
+    expect(why, findsOneWidget);
+    expect(find.text('How it’s worked out'), findsOneWidget);
+    expect(tester.getTopLeft(hero).dy, lessThan(tester.getTopLeft(why).dy));
+    expect(find.text('Bills not linked'), findsNothing);
+    // The budget is the chip at the top, said once.
     expect(find.text('Groceries'), findsOneWidget);
     // The full working is one tap away, not always open on the page.
     expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
+
+    final stop = find.byKey(const Key('lineStop_2026-08-20'));
+    await tester.ensureVisible(stop);
+    await tester.tap(stop);
+    await tester.pumpAndSettle();
+    expect(find.text('Thu 20 Aug, in 10 days'), findsOneWidget);
+    expect(
+      find.text(
+        'Not linked to a budget, so it is not set aside. Paying it will come '
+        'out of what you spend that day',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Link bills'), findsOneWidget);
   });
 
-  testWidgets('"How it\'s worked out" opens the working down to today\'s '
-      'target', (tester) async {
+  testWidgets('"How it’s worked out" opens the working down to today\'s '
+      'amount (C4 spec §3.1)', (tester) async {
     final entity = safeToSpend(periodSpent: 250, todaySpent: 250);
     await pump(
       tester,
@@ -268,34 +291,34 @@ void main() {
       ),
     );
 
-    await tester.ensureVisible(find.text("How it's worked out"));
-    await tester.tap(find.text("How it's worked out"));
+    await tester.ensureVisible(find.byKey(const Key('whyTarget')));
+    await tester.tap(find.byKey(const Key('whyTarget')));
     await tester.pumpAndSettle();
 
-    // The sheet's own rule, under its "Why ₹1,000?" title (blueprint).
+    // The sheet is titled by the link.
+    expect(find.text('How it’s worked out'), findsNWidgets(2));
+    expect(find.text('Groceries budget'), findsOneWidget);
+    expect(find.text('Spent so far'), findsOneWidget);
+    expect(find.text('Left in this budget'), findsOneWidget);
+    expect(find.text('Free to spend'), findsOneWidget);
     expect(
-      find.text(
-        "Spend less than the target and tomorrow's rises; spend more and it "
-        'falls; spend exactly the target and it stays the same.',
-      ),
+      find.text('Spent today (added back, so today’s amount stays fixed)'),
       findsOneWidget,
     );
-    expect(find.byType(SafeToSpendBreakdownCard), findsOneWidget);
-    expect(find.text('Spent today, not counting bills'), findsOneWidget);
-    expect(find.text('Days left, including today'), findsOneWidget);
-    // (21,750 + 250) ÷ 22 days = ₹1,000, the hero's figure. Home's ledger
-    // under the sheet reads the same line, so look inside the sheet.
+    expect(find.text('22 days left, today included'), findsNWidgets(2));
+    expect(find.text('22 days'), findsOneWidget);
+    // (21,750 + 250) ÷ 22 days = ₹1,000.00, today's figure.
     expect(
       find.descendant(
-        of: find.byType(SafeToSpendBreakdownCard),
-        matching: find.bySemanticsLabel("Today's Safe Spending, ₹1,000"),
+        of: find.byKey(const Key('workingTodaysSafe')),
+        matching: find.text('₹1,000.00'),
       ),
       findsOneWidget,
     );
-    // Tomorrow if nothing more is spent: 21,750 ÷ 21.
     expect(
       find.text(
-        "Spend nothing more today and tomorrow's amount is about ₹1,035.71.",
+        'Today’s amount is fixed until midnight. Spending today moves Left '
+        'today and tomorrow’s amount.',
       ),
       findsOneWidget,
     );
@@ -353,26 +376,12 @@ void main() {
       activeBudgetId: 'b1',
     );
 
-    testWidgets('the entrance cascade is short and the figure arrives with '
-        'the header (review: seven steps delayed when figures settle)', (
-      tester,
-    ) async {
+    // C4: nothing on Home cascades in; the platform carries the motion
+    // (Task 10).
+    testWidgets('Home has no entrance cascade', (tester) async {
       await pump(tester, loaded());
-      final indices = tester
-          .widgetList<FadeSlideIn>(find.byType(FadeSlideIn))
-          .map((w) => w.index)
-          .toList();
-      expect(indices, isNotEmpty);
-      expect(indices.reduce(math.max), lessThanOrEqualTo(3));
-      final heroEntrance = tester.widget<FadeSlideIn>(
-        find
-            .ancestor(
-              of: find.byKey(const ValueKey('hero_b1')),
-              matching: find.byType(FadeSlideIn),
-            )
-            .first,
-      );
-      expect(heroEntrance.index, 0);
+      expect(find.byType(FadeSlideIn), findsNothing);
+      expect(find.byKey(const ValueKey('hero_b1')), findsOneWidget);
     });
 
     // Blueprint: adding moved to the bar's + (AppShell), so Home has no
@@ -383,7 +392,7 @@ void main() {
     });
   });
 
-  group('Today (blueprint)', () {
+  group('Today (C4)', () {
     RecentExpenseEntity expense(String id, DateTime date) =>
         RecentExpenseEntity(
           id: id,
@@ -399,13 +408,16 @@ void main() {
 
     DashboardLoaded loaded({
       List<RecentExpenseEntity> recent = const [],
+      List<TodayExpense> today = const [],
+      double spentToday = 250,
       bool twoBudgets = false,
     }) => DashboardLoaded(
       budgetSummary: summaryFor('INR'),
       recentExpenses: recent,
+      todayExpenses: today,
       insights: const [],
       budgetDailyLimits: [
-        limitFor(safeToSpend(periodSpent: 250, todaySpent: 250)),
+        limitFor(safeToSpend(periodSpent: spentToday, todaySpent: spentToday)),
         if (twoBudgets)
           limitFor(
             safeToSpend(budgetId: 'b2', name: 'Personal', amount: 11000),
@@ -414,15 +426,17 @@ void main() {
       activeBudgetId: 'b1',
     );
 
-    testWidgets("today's bar and sum, then tomorrow's amount", (tester) async {
+    testWidgets("the line and the sum, then tomorrow's amount", (tester) async {
       await pump(tester, loaded());
-      // The ledger hero: a bar, not a ring.
-      expect(find.byType(SpendingTrack), findsOneWidget);
+      // The platform and line replace the bar and the ring.
+      expect(find.byKey(const Key('lineRow')), findsOneWidget);
       expect(find.byType(TargetRing), findsNothing);
-      expect(find.byType(TomorrowCard), findsOneWidget);
+      expect(find.byKey(const Key('theSum')), findsOneWidget);
+      final tomorrow = find.text('Tomorrow, if nothing more is spent today');
+      expect(tomorrow, findsOneWidget);
       expect(
-        tester.getTopLeft(find.byType(TomorrowCard)).dy,
-        greaterThan(tester.getBottomLeft(find.byType(SpendingTrack)).dy),
+        tester.getTopLeft(tomorrow).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(const Key('theSum'))).dy),
       );
     });
 
@@ -430,9 +444,14 @@ void main() {
       tester,
     ) async {
       await pump(tester, loaded());
-      expect(find.byKey(const Key('budget_chip_b1')), findsOneWidget);
-      // The date and the day of the period, above them (blueprint).
-      expect(find.text('Monday 10 August · day 10 of 31'), findsOneWidget);
+      final chip = find.byKey(const Key('budget_chip_b1'));
+      expect(chip, findsOneWidget);
+      // The chips are the screen's title: nothing above them.
+      expect(
+        tester.getTopLeft(chip).dy,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('hero_b1'))).dy),
+      );
+      expect(find.text('Monday 10 August · day 10 of 31'), findsNothing);
       expect(find.textContaining('Good '), findsNothing);
 
       await pump(tester, loaded(twoBudgets: true));
@@ -440,11 +459,28 @@ void main() {
       expect(find.byKey(const Key('budget_chip_b2')), findsOneWidget);
       // The chips replace the "Other budgets today" list.
       expect(find.text('Other budgets today'), findsNothing);
-      // They name the active budget, so the header does not repeat it.
+      // They name the active budget, so nothing repeats it.
       expect(find.text('Groceries'), findsOneWidget);
     });
 
-    testWidgets("the list under the ring is today's expenses only", (
+    testWidgets("the rows are today's expenses only", (tester) async {
+      final lunch = expense('lunch', DateTime(2026, 8, 10, 12, 40));
+      await pump(
+        tester,
+        loaded(
+          recent: [lunch, expense('older', DateTime(2026, 8, 9, 19))],
+          today: [TodayExpense(expense: lunch)],
+          spentToday: 180,
+        ),
+      );
+      expect(find.byKey(const ValueKey('recent_lunch')), findsOneWidget);
+      expect(find.byKey(const ValueKey('recent_older')), findsNothing);
+      // No section title or count: the rows sit under the platform.
+      expect(find.text('Recent'), findsNothing);
+      expect(find.text('1 expense · ₹180'), findsNothing);
+    });
+
+    testWidgets("without today's list, today's recent expenses stand in", (
       tester,
     ) async {
       await pump(
@@ -454,31 +490,35 @@ void main() {
             expense('lunch', DateTime(2026, 8, 10, 12, 40)),
             expense('older', DateTime(2026, 8, 9, 19)),
           ],
+          spentToday: 180,
         ),
       );
-      expect(find.text('Today'), findsOneWidget);
-      expect(find.text('Recent'), findsNothing);
-      expect(find.text('1 expense · ₹180'), findsOneWidget);
       expect(find.byKey(const ValueKey('recent_lunch')), findsOneWidget);
       expect(find.byKey(const ValueKey('recent_older')), findsNothing);
-      // No "See all" here: Activity is a tab away (blueprint).
     });
 
-    testWidgets('nothing today yet says so, with the history one tap away', (
-      tester,
-    ) async {
+    testWidgets('nothing today yet says so', (tester) async {
       await pump(
         tester,
-        loaded(recent: [expense('older', DateTime(2026, 8, 9, 19))]),
+        loaded(
+          recent: [expense('older', DateTime(2026, 8, 9, 19))],
+          spentToday: 0,
+        ),
       );
-      expect(find.text('Nothing spent today yet.'), findsOneWidget);
+      expect(find.text('Nothing spent yet today.'), findsOneWidget);
+      expect(find.text('All of it left today'), findsOneWidget);
     });
 
-    testWidgets('the ledger sums the target up in one line', (tester) async {
+    testWidgets('the sum: left in this budget − set aside now = free to '
+        'spend', (tester) async {
       await pump(tester, loaded());
-      // (21,750 free + 250 spent today) ÷ 22 days = 1,000, under the sum.
-      expect(find.text('Why ₹1,000?'), findsNothing);
-      expect(find.text('₹22,000 ÷ 22 days left'), findsOneWidget);
+      // 22,000 − 250 spent; nothing set aside.
+      expect(find.text('₹21,750'), findsOneWidget);
+      expect(find.text('− ₹0'), findsOneWidget);
+      expect(find.text('= ₹21,750'), findsOneWidget);
+      expect(find.text('left in this budget'), findsOneWidget);
+      expect(find.text('set aside now'), findsOneWidget);
+      expect(find.text('free to spend'), findsOneWidget);
     });
   });
 

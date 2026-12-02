@@ -59,6 +59,7 @@ import '../../features/categories/domain/usecases/load_categories_usecase.dart';
 import '../../features/categories/domain/usecases/save_category_usecase.dart';
 import '../../features/categories/presentation/bloc/category_bloc.dart';
 import '../../features/dashboard/domain/usecases/get_recent_expenses_usecase.dart';
+import '../../features/dashboard/domain/usecases/get_today_expenses_usecase.dart';
 import '../../features/dashboard/domain/usecases/get_linkable_bills_usecase.dart';
 import '../../features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import '../../features/dashboard/domain/usecases/get_day_targets_usecase.dart';
@@ -290,6 +291,10 @@ Future<void> initDependencyInjection({
     () => GetRecentExpensesUseCase(repository: getIt<DashboardRepository>()),
   );
 
+  getIt.registerLazySingleton<GetTodayExpensesUseCase>(
+    () => GetTodayExpensesUseCase(repository: getIt<DashboardRepository>()),
+  );
+
   getIt.registerLazySingleton<GetSmartInsightsUseCase>(
     () => const GetSmartInsightsUseCase(),
   );
@@ -346,6 +351,10 @@ Future<void> initDependencyInjection({
       budgetRepository: getIt<BudgetRepository>(),
       billRepository: getIt<BillRepository>(),
       getSpendingPaceUseCase: getIt<GetSpendingPaceUseCase>(),
+      getTodayExpensesUseCase: getIt<GetTodayExpensesUseCase>(),
+      getDayTargetsUseCase: getIt<GetDayTargetsUseCase>(),
+      getPayLaterOverviewUseCase: getIt<GetPayLaterOverviewUseCase>(),
+      billOccurrenceEnumerator: getIt<BillOccurrenceEnumerator>(),
     ),
   );
 

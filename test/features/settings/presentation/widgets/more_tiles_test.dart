@@ -137,15 +137,14 @@ void main() {
           ),
         ),
         for (final path in [
-          '/app/bills',
-          '/app/pay-later',
+          '/app/plan',
           '/app/categories',
           '/app/settings/converter',
           '/app/budgets/all',
         ])
           GoRoute(
             path: path,
-            builder: (_, _) => Scaffold(body: Text('page $path')),
+            builder: (_, state) => Scaffold(body: Text('page ${state.uri}')),
           ),
       ],
     );
@@ -161,9 +160,19 @@ void main() {
     await tester.tap(find.text('Your data'));
     expect(dataTaps, 1);
 
+    // Bills and Pay later are Plan tabs (decision D3): the tiles go there.
     for (final (title, path) in const [
-      ('Bills', '/app/bills'),
-      ('Pay later', '/app/pay-later'),
+      ('Bills', '/app/plan?tab=bills'),
+      ('Pay later', '/app/plan?tab=payLater'),
+    ]) {
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.text('page $path'), findsOneWidget, reason: title);
+      router.go('/more');
+      await tester.pumpAndSettle();
+    }
+    // The rest are screens pushed over Settings.
+    for (final (title, path) in const [
       ('Categories', '/app/categories'),
       ('Currency converter', '/app/settings/converter'),
       ('All budgets', '/app/budgets/all'),

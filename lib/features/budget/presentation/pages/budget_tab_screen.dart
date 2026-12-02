@@ -15,7 +15,10 @@ import 'budget_details_screen.dart';
 /// ([BudgetDetailsScreen.asTab]), following the active budget as it
 /// changes. With no budget, an invitation to create one.
 class BudgetTabScreen extends StatefulWidget {
-  const BudgetTabScreen({super.key});
+  /// Inside Plan, whose app bar heads it: no app bar of its own.
+  final bool embedded;
+
+  const BudgetTabScreen({super.key, this.embedded = false});
 
   @override
   State<BudgetTabScreen> createState() => _BudgetTabScreenState();
@@ -66,7 +69,7 @@ class _BudgetTabScreenState extends State<BudgetTabScreen> {
     }
     if (id == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Budget')),
+        appBar: widget.embedded ? null : AppBar(title: const Text('Budget')),
         body: EmptyState(
           icon: Icons.account_balance_wallet_outlined,
           title: 'Create your first budget',

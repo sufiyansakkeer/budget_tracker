@@ -40,13 +40,15 @@ void homeWidgetCallbackDispatcher(Uri? uri) {
   // Handle background widget taps if needed in the future.
 }
 
-/// The bundled Manrope font is under the SIL Open Font License, which asks
+/// The bundled Bricolage Grotesque font is under the SIL Open Font License, which asks
 /// for its notice to travel with the font; this lists it under Settings →
 /// About → Open source licenses. Read lazily, only when that page opens.
 void _registerFontLicense() {
   LicenseRegistry.addLicense(() async* {
-    final text = await rootBundle.loadString('assets/fonts/manrope/OFL.txt');
-    yield LicenseEntryWithLineBreaks(const ['Manrope'], text);
+    final text = await rootBundle.loadString(
+      'assets/fonts/bricolage/OFL.txt',
+    );
+    yield LicenseEntryWithLineBreaks(const ['Bricolage Grotesque'], text);
   });
   // The currency-signs fallback font carries glyphs from Noto (also OFL).
   LicenseRegistry.addLicense(() async* {

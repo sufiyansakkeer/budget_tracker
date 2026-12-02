@@ -126,11 +126,13 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
         ? colors.lightScheme
         : colors.darkScheme;
     final isDark = brightness == Brightness.dark;
+    final authored = palette == ColorPalette.defaultPalette;
     // Dark surfaces keep the palette's hue but not its full saturation: a
     // saturated dark surface turns vivid as the container levels lighten
     // (Violet reached 60% saturation at 36% lightness), and colour should
-    // come from the accents, not from every card.
-    final surface = isDark
+    // come from the accents, not from every card. Default's midnight enamel
+    // is authored saturated (C4), so it is left as written.
+    final surface = isDark && !authored
         ? _capSaturation(scheme.surface, _darkSurfaceMaxSaturation)
         : scheme.surface;
 
@@ -166,7 +168,11 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     final bg = isDark ? _darken(surface, 0.04) : step(away(0.035), 1.07);
     final cardColor = isDark ? step(away(0.045), 1.15) : surface;
     final container = isDark ? step(away(0.08), 1.3) : step(away(0.06), 1.12);
-    final containerHigh = isDark
+    // Default's levels are authored (C4); its accents are held to its own
+    // deepest text container.
+    final containerHigh = authored
+        ? (isDark ? _c4Dark : _c4Light).insetHigh
+        : isDark
         ? step(away(0.13), 1.55)
         : step(away(0.10), 1.22);
     final containerHighest = isDark
@@ -239,10 +245,11 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     Color onFill(Color accent, Color fill) =>
         Contrast.ensureContrast(accent, fill);
 
-    // Default is authored, not derived: the blueprint's neutrals and status
-    // fills (docs/design/monivo-blueprint.html, :root), exactly.
-    if (palette == ColorPalette.defaultPalette) {
-      final n = isDark ? _blueprintDark : _blueprintLight;
+    // Default is authored, not derived: the C4 neutrals
+    // (docs/design/c4-spec.md §1.1) and the blueprint's status fills
+    // (docs/design/monivo-blueprint.html, :root), exactly.
+    if (authored) {
+      final n = isDark ? _c4Dark : _c4Light;
       return AppColorTokens(
         primary: primary,
         secondary: secondary,
@@ -259,13 +266,15 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
         surface: surface,
         surfaceContainer: n.inset,
         surfaceContainerHigh: n.insetHigh,
+        // The trough behind progress fills, quiet like C4's hairline.
         surfaceContainerHighest: n.track,
         card: n.card,
         textPrimary: scheme.onSurface,
         textSecondary: n.ink2,
         textTertiary: n.ink3,
         divider: n.hairline,
-        outline: outline,
+        // C4's track is the 3:1 border for chips and fields.
+        outline: n.border,
         successContainer: n.okFill,
         warningContainer: n.cautionFill,
         errorContainer: n.errorFill,
@@ -449,32 +458,43 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
   /// The most saturation a dark-theme surface keeps.
   static const double _darkSurfaceMaxSaturation = 0.3;
 
-  /// The blueprint's neutrals and status fills for the Default palette
-  /// (docs/design/monivo-blueprint.html, `:root`). [insetHigh] has no
-  /// blueprint name; it sits halfway between the inset and the track.
-  static const _blueprintLight = _Neutrals(
-    page: Color(0xFFF3F3F6),
+  /// The Default palette's neutrals (docs/design/c4-spec.md §1.1: `bg` →
+  /// page, `surface` → card, `raised` → inset, `hair` → hairline, `track` →
+  /// border, `muted` → ink2) and the blueprint's status fills
+  /// (docs/design/monivo-blueprint.html, `:root`). C4 has two text levels,
+  /// so ink3 is `muted` too. [insetHigh] has no C4 name; it sits halfway
+  /// between `raised` and `hair`.
+  ///
+  /// C4's `track` is a 3:1 border and stroke ([_Neutrals.border], the
+  /// outline), not a fill: as the trough behind progress fills it left the
+  /// fills under 3:1 against it. The trough ([_Neutrals.track],
+  /// surfaceContainerHighest) is the quiet `hair` instead, which every fill
+  /// the app draws on it clears by 3:1.
+  static const _c4Light = _Neutrals(
+    page: Color(0xFFF4F5F9),
     card: Color(0xFFFFFFFF),
-    inset: Color(0xFFECECF1),
-    insetHigh: Color(0xFFE8E8ED),
-    track: Color(0xFFE3E3E9),
-    hairline: Color(0xFFE2E2E8),
-    ink2: Color(0xFF4E505A),
-    ink3: Color(0xFF666874),
+    inset: Color(0xFFE9EBF2),
+    insetHigh: Color(0xFFE2E4ED),
+    track: Color(0xFFDADDE8),
+    border: Color(0xFF7E87A5),
+    hairline: Color(0xFFDADDE8),
+    ink2: Color(0xFF4A5372),
+    ink3: Color(0xFF4A5372),
     okFill: Color(0xFFD7EDE1),
     cautionFill: Color(0xFFF5E6D3),
     errorFill: Color(0xFFEED3D4),
     infoFill: Color(0xFFD8E6F1),
   );
-  static const _blueprintDark = _Neutrals(
-    page: Color(0xFF101013),
-    card: Color(0xFF1B1B20),
-    inset: Color(0xFF222228),
-    insetHigh: Color(0xFF28282E),
-    track: Color(0xFF2E2E35),
-    hairline: Color(0xFF2B2B32),
-    ink2: Color(0xFFC4C5CE),
-    ink3: Color(0xFF9EA0AB),
+  static const _c4Dark = _Neutrals(
+    page: Color(0xFF0A1230),
+    card: Color(0xFF111B40),
+    inset: Color(0xFF18244F),
+    insetHigh: Color(0xFF212E5B),
+    track: Color(0xFF2A3766),
+    border: Color(0xFF5E6CA3),
+    hairline: Color(0xFF2A3766),
+    ink2: Color(0xFFB3BBDD),
+    ink3: Color(0xFFB3BBDD),
     okFill: Color(0xFF173A2A),
     cautionFill: Color(0xFF45331C),
     errorFill: Color(0xFF6E2B2E),
@@ -524,13 +544,15 @@ extension AppColorTokensExtension on BuildContext {
   }
 }
 
-/// One theme's authored neutrals (see [AppColorTokens._blueprintLight]).
+/// One theme's authored neutrals (see [AppColorTokens._c4Light]). [track]
+/// is the trough fill behind progress; [border] the 3:1 outline.
 class _Neutrals {
   final Color page;
   final Color card;
   final Color inset;
   final Color insetHigh;
   final Color track;
+  final Color border;
   final Color hairline;
   final Color ink2;
   final Color ink3;
@@ -545,6 +567,7 @@ class _Neutrals {
     required this.inset,
     required this.insetHigh,
     required this.track,
+    required this.border,
     required this.hairline,
     required this.ink2,
     required this.ink3,

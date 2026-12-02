@@ -610,5 +610,5 @@ Built by **[@sufiyansakkeer](https://github.com/sufiyansakkeer)**.
 
 ## License
 
-Released under the [MIT License](LICENSE). The bundled Manrope font is under the SIL Open
-Font License ([`OFL.txt`](assets/fonts/manrope/OFL.txt)).
+Released under the [MIT License](LICENSE). The bundled Bricolage Grotesque font is under the SIL
+Open Font License ([`OFL.txt`](assets/fonts/bricolage/OFL.txt)).

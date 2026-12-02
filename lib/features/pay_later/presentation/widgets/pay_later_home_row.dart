@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/navigation/push_unique.dart';
-import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_tone.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_list.dart';
@@ -13,6 +12,7 @@ import '../../../../core/widgets/fade_slide_in.dart';
 import '../../domain/entities/pay_later_overview.dart';
 import '../bloc/pay_later_summary_cubit.dart';
 import 'tab_tile.dart';
+import '../../../plan/presentation/plan_tab.dart';
 
 /// Home's "Pay later" section: what is owed on tabs, one line per currency
 /// (never added across currencies), the next settle-up day and what is
@@ -76,7 +76,7 @@ class _PayLaterSection extends StatelessWidget {
       title: 'Pay later',
       subtitle: overdueCount == 0 ? null : 'Something is overdue',
       action: TextButton(
-        onPressed: () => context.pushUnique(AppRouter.payLaterPath),
+        onPressed: () => context.go(PlanTab.payLater.location),
         child: const Text('See all'),
       ),
       child: AppGroupedList(
@@ -92,7 +92,7 @@ class _PayLaterSection extends StatelessWidget {
               ),
               title: 'Nothing owed',
               subtitle: 'Your tabs are settled',
-              onTap: () => context.pushUnique(AppRouter.payLaterPath),
+              onTap: () => context.go(PlanTab.payLater.location),
             ),
           for (final totals in owing)
             _CurrencyRow(
@@ -180,7 +180,7 @@ class _CurrencyRow extends StatelessWidget {
         textAlign: TextAlign.end,
       ),
       semanticLabel: 'Pay later, $spoken',
-      onTap: () => context.pushUnique(AppRouter.payLaterPath),
+      onTap: () => context.go(PlanTab.payLater.location),
     );
   }
 }

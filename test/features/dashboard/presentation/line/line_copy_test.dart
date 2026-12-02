@@ -1,0 +1,259 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import 'package:monivo/features/dashboard/presentation/line/home_copy.dart';
+import 'package:monivo/features/dashboard/presentation/line/line_copy.dart';
+import 'package:monivo/features/dashboard/presentation/line/line_geometry.dart';
+
+import '../widgets/c4_spec_fixtures.dart';
+
+LineGeometry _geometry(C4Scenario s, SafeToSpendEntity e) => LineGeometry(
+  rowWidth: 320,
+  safe: e.dailySafeToSpend,
+  spentInOrder: [
+    for (final t in c4TodayExpenses(s)) (t.expense.id, t.expense.amount),
+  ],
+  daysAfterToday: e.remainingDays - 1,
+  stops: c4Stops(s),
+  today: e.today,
+  shareOverspend: e.overTodayPerRemainingDay != null,
+);
+
+LineCopy _copy(C4Scenario s) {
+  final e = c4Entity(s);
+  return LineCopy.of(
+    e,
+    _geometry(s, e),
+    currencyCode: 'INR',
+    expenses: [
+      for (final t in c4TodayExpenses(s))
+        (id: t.expense.id, title: t.expense.note!, amount: t.expense.amount),
+    ],
+  );
+}
+
+void main() {
+  group('the spec fixtures hold the spec §8 figures', () {
+    test('default', () {
+      final e = c4Entity(C4Scenario.home);
+      expect(e.availableBalance, 24000);
+      expect(e.totalDeductions, 5200);
+      expect(e.freeToSpend, 18800);
+      expect(e.dailySafeToSpend, closeTo(868.1818, 1e-4));
+      expect(e.remainingToday, closeTo(568.1818, 1e-4));
+      expect(e.tomorrowIfNoMoreSpending, closeTo(895.238, 1e-3));
+      expect(e.remainingDays, 22);
+    });
+
+    test('over, morning, error, busy', () {
+      final over = c4Entity(C4Scenario.over);
+      expect(over.overToday, closeTo(131.818, 1e-3));
+      expect(over.overTodayPerRemainingDay, closeTo(6.277, 1e-3));
+      expect(over.tomorrowIfNoMoreSpending, closeTo(861.904, 1e-3));
+      expect(over.freeToSpend, 18100);
+      expect(c4Entity(C4Scenario.morning).freeToSpend, 19100);
+      final error = c4Entity(C4Scenario.billsUnavailable);
+      expect(error.dailySafeToSpend, closeTo(968.18, 1e-2));
+      expect(error.freeToSpend, 21000);
+      expect(error.totalDeductions, 3000);
+      final busy = c4Entity(C4Scenario.busy);
+      expect(busy.remainingToday, closeTo(108.18, 1e-2));
+      expect(busy.freeToSpend, 18340);
+    });
+  });
+
+  group('LineCopy, verbatim (spec §2–§4)', () {
+    test('default: figure, bracket, group label, stops', () {
+      final c = _copy(C4Scenario.home);
+      expect(c.figure, '₹868.18');
+      expect(c.today, 'today');
+      expect(c.status, 'On track');
+      expect(c.fixedLine, 'Today’s Safe Spending in ₹, fixed until midnight');
+      expect(c.bracketFigure, '₹568.18');
+      expect(c.bracketWords, 'left today');
+      expect(c.thenTitle, 'Then 21 days');
+      expect(c.thenSub, '1 mark = 1 day');
+      expect(
+        c.groupLabel,
+        'Today’s ₹868.18 drawn to scale as the platform at the start of the '
+        'line: spent ₹60, spent ₹120, spent ₹120, ₹568.18 left. Then 21 days '
+        'to 30 December, one mark per day',
+      );
+      expect(
+        c.listboxLabel,
+        'Today’s expenses on the platform. Arrow keys move between them, '
+        'Enter opens one.',
+      );
+      expect(c.optionLabel('chai'), 'Chai and samosa ₹60');
+      expect(c.optionLabel('auto'), 'Auto to office ₹120');
+      expect(c.stripLabel, isNull);
+      expect(c.stripSentence, isNull);
+    });
+
+    test('default stops: labels, sentences, sheet titles, list lines', () {
+      final c = _copy(C4Scenario.home);
+      final marks = {for (final m in c.stops) m.dayIndex: m};
+      expect(marks.keys, [6, 12, 21]);
+
+      final s15 = marks[6]!;
+      expect(s15.placement, StopPlacement.below);
+      expect(s15.date, '15 Dec');
+      expect(s15.rows.map((r) => r.label), ['Electricity', 'Ravi’s tab']);
+      expect(
+        s15.semantics,
+        '15 December: Electricity ₹2,200, set aside, and Ravi’s canteen '
+        'settle-up, already counted. Open details',
+      );
+      expect(s15.sheetTitle, 'Tue 15 Dec, in 6 days');
+      expect(s15.listLines.map((l) => '${l.date} ${l.text}'), [
+        '15 Dec Electricity ₹2,200, set aside',
+        '15 Dec Ravi’s settle-up, already counted',
+      ]);
+
+      final s21 = marks[12]!;
+      expect(s21.placement, StopPlacement.above);
+      expect(s21.aboveTitle, 'Netflix ₹649');
+      expect(s21.aboveSub, '21 Dec, not set aside');
+      expect(
+        s21.semantics,
+        '21 December: Netflix ₹649, not set aside. Open details',
+      );
+      expect(s21.sheetTitle, 'Mon 21 Dec, in 12 days');
+      expect(s21.listLines.single.text, 'Netflix ₹649, not set aside');
+
+      final s30 = marks[21]!;
+      expect(s30.placement, StopPlacement.above);
+      expect(s30.aboveTitle, '30 Dec');
+      expect(s30.aboveSub, 'end');
+      expect(s30.semantics, '30 December, end of the period. Open details');
+      expect(s30.sheetTitle, 'Wed 30 Dec, end of period');
+      expect(s30.listLines.single.text, 'end of the period');
+    });
+
+    test('over: bracket, strip, group label; no status', () {
+      final c = _copy(C4Scenario.over);
+      expect(c.status, isNull);
+      expect(c.bracketFigure, '₹131.82');
+      expect(c.bracketWords, 'over today');
+      expect(
+        c.groupLabel,
+        'Today’s ₹868.18 drawn to scale as the platform at the start of the '
+        'line: spent ₹60, spent ₹120, spent ₹120, spent ₹700, then ₹131.82 '
+        'over, past the end of today’s amount. Then 21 days to 30 December, '
+        'one mark per day; the overspend is shared by all 21 of them',
+      );
+      expect(
+        c.stripLabel,
+        '₹131.82 over today cut into 21 pieces of about ₹6.28, one for each '
+        'day after today, drawn at 10 times the platform’s scale',
+      );
+      expect(c.stripMagnify, '×10');
+      expect(
+        c.stripSentence,
+        'Shared by the next 21 days: about ₹6.28 less each, tomorrow about '
+        '₹861.90.',
+      );
+    });
+
+    test('morning: all of it left', () {
+      final c = _copy(C4Scenario.morning);
+      expect(c.bracketFigure, isNull);
+      expect(c.bracketWords, 'All of it left today');
+      expect(
+        c.groupLabel,
+        startsWith(
+          'Today’s ₹868.18 drawn to scale as the '
+          'platform at the start of the line: ₹868.18 left. Then 21 days',
+        ),
+      );
+    });
+
+    test('bills unavailable: 15 Dec is the tab only, the label says so', () {
+      final c = _copy(C4Scenario.billsUnavailable);
+      expect(c.figure, '₹968.18');
+      expect(c.status, 'Spend carefully');
+      expect(c.bracketFigure, '₹668.18');
+      expect(c.billsUnavailableTitle, 'Bills unavailable');
+      expect(c.billsUnavailableSub, 'Amount may be high');
+      final s15 = c.stops.first;
+      expect(s15.rows.map((r) => r.label), ['Ravi’s tab']);
+      expect(
+        s15.semantics,
+        '15 December: Ravi’s canteen settle-up, already counted. Open details',
+      );
+      expect(c.stops.map((m) => m.dayIndex), [6, 21]);
+    });
+
+    test('busy: ₹108.18 left today', () {
+      final c = _copy(C4Scenario.busy);
+      expect(c.bracketFigure, '₹108.18');
+      expect(c.status, 'Spend carefully');
+    });
+  });
+
+  group('HomeCopy, verbatim (spec §3.1)', () {
+    test('rows and the earlier row', () {
+      expect(
+        HomeCopy.rowSemantics('Lunch', '1:10 PM', '₹120'),
+        'Lunch, 1:10 PM, ₹120. Open',
+      );
+      expect(HomeCopy.earlierTitle(2), '2 earlier today');
+      expect(HomeCopy.earlierFrom('8:40 AM'), 'from 8:40 AM');
+      expect(
+        HomeCopy.earlierSemantics(2, '₹180'),
+        '2 earlier expenses today, ₹180 in all. Open the list',
+      );
+      expect(
+        HomeCopy.earlierSemantics(1, '₹30'),
+        '1 earlier expense today, ₹30 in all. Open the list',
+      );
+      expect(
+        HomeCopy.earlierSheetTitle(10, '₹660'),
+        '10 earlier today, ₹660 in all',
+      );
+    });
+
+    test('the sum, days, tomorrow and the change line', () {
+      final e = c4Entity(C4Scenario.home);
+      expect(HomeCopy.sumLeft(e), '₹24,000');
+      expect(HomeCopy.sumAside(e), '− ₹5,200');
+      expect(HomeCopy.sumFree(e), '= ₹18,800');
+      expect(HomeCopy.daysLeft(e), '22 days left, today included');
+      expect(HomeCopy.tomorrowValue(e), 'About ₹895.23');
+      expect(
+        HomeCopy.tomorrowValue(c4Entity(C4Scenario.billsUnavailable)),
+        'About ₹1,000.00',
+      );
+      expect(
+        HomeCopy.change(
+          delta: 12.97,
+          yesterdayResult: 285.21,
+          yesterday: DateTime(2026, 12, 8),
+          currency: 'INR',
+        ),
+        'Up ₹12.97 from yesterday. Tue closed ₹285.21 under.',
+      );
+      expect(
+        HomeCopy.change(
+          delta: -3.5,
+          yesterdayResult: -40,
+          yesterday: DateTime(2026, 12, 8),
+          currency: 'INR',
+        ),
+        'Down ₹3.50 from yesterday. Tue closed ₹40 over.',
+      );
+    });
+
+    test('stop-30 sheet: free to spend and the forecast', () {
+      final e = c4Entity(C4Scenario.home);
+      expect(
+        HomeCopy.endFree(e),
+        '₹18,800 is free to spend over the 22 days left, today included.',
+      );
+      expect(
+        HomeCopy.endForecast(e),
+        'Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your '
+        'average of ₹712.50 a day.',
+      );
+    });
+  });
+}

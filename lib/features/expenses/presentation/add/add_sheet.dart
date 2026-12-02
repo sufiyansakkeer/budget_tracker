@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../quick_add/quick_add_sheet.dart';
+import '../../../plan/presentation/plan_tab.dart';
 
 /// What the bar's + opens (blueprint): every way money moves, as a 2 × 2
 /// grid with the everyday expense filled. Holding + skips this and opens
@@ -29,6 +31,9 @@ class AddSheet extends StatelessWidget {
     if (choice == null || !context.mounted) return;
     if (choice == _quickAdd) {
       await openQuickAdd(context);
+    } else if (choice.startsWith(PlanTab.path)) {
+      // A Plan tab is a place in the dock, not a screen to push.
+      context.go(choice);
     } else {
       await context.pushUnique(choice);
     }
@@ -152,7 +157,7 @@ class AddSheet extends StatelessWidget {
               ),
               tile(
                 'addSheet_tabPayment',
-                '/app/pay-later',
+                PlanTab.payLater.location,
                 Icons.toll_outlined,
                 'Tab payment',
                 'Paid off some of a tab',

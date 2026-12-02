@@ -28,14 +28,10 @@ void main() {
             ),
           ),
         ),
-        for (final path in [
-          '/app/expenses/add',
-          '/app/bills/add',
-          '/app/pay-later',
-        ])
+        for (final path in ['/app/expenses/add', '/app/bills/add', '/app/plan'])
           GoRoute(
             path: path,
-            builder: (_, _) => Scaffold(body: Text('page $path')),
+            builder: (_, state) => Scaffold(body: Text('page ${state.uri}')),
           ),
       ],
     );
@@ -85,10 +81,12 @@ void main() {
     expect(find.text('Bill'), findsNothing);
   });
 
+  // Tab payment opens Plan on its Pay later tab (decision D3), going there
+  // rather than pushing a second dock over the first.
   for (final (choice, path) in const [
     ('Bill', '/app/bills/add'),
-    ('On a tab', '/app/expenses/add'),
-    ('Tab payment', '/app/pay-later'),
+    ('On a tab', '/app/expenses/add?payLater=1'),
+    ('Tab payment', '/app/plan?tab=payLater'),
   ]) {
     testWidgets('$choice opens $path', (tester) async {
       await open(tester);

@@ -19,6 +19,7 @@ import 'package:monivo/features/dashboard/presentation/pages/dashboard_screen.da
 import 'package:monivo/features/dashboard/presentation/widgets/dashboard_header.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 
+import '../features/dashboard/presentation/widgets/c4_spec_fixtures.dart';
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 import '../features/pay_later/presentation/fake_pay_later_summary_cubit.dart';
 import 'golden_harness.dart';
@@ -204,65 +205,67 @@ BudgetDailyLimitEntity _withUtilization(
   safeToSpend: limit.safeToSpend,
 );
 
+Widget _home(DashboardState state) {
+  final bloc = _StaticDashboardBloc(state);
+  addTearDown(bloc.close);
+  final payLater = FakePayLaterSummaryCubit();
+  addTearDown(payLater.close);
+  return MultiBlocProvider(
+    providers: [
+      BlocProvider<DashboardBloc>.value(value: bloc),
+      BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
+    ],
+    child: const DashboardScreen(),
+  );
+}
+
 void main() {
-  testWidgets('home', (tester) async {
-    DashboardHeader.clock = () => DateTime(2026, 10, 8, 15, 30);
-    addTearDown(() => DashboardHeader.clock = DateTime.now);
-    final bloc = _StaticDashboardBloc(_sampleState());
-    addTearDown(bloc.close);
-    final payLater = FakePayLaterSummaryCubit();
-    addTearDown(payLater.close);
-    await expectGoldenMatrix(
-      tester,
-      'home',
-      MultiBlocProvider(
-        providers: [
-          BlocProvider<DashboardBloc>.value(value: bloc),
-          BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
-        ],
-        child: const DashboardScreen(),
-      ),
-      size: const Size(360, 2000),
-    );
-  }, skip: goldenSkip);
+  // C4 Home in each spec state (docs/design/c4-spec.md §4), at the
+  // mockup's first-screen height (audit-out/c4/fold-*.png).
+  for (final (name, scenario) in [
+    ('home', C4Scenario.home),
+    ('home_over', C4Scenario.over),
+    ('home_morning', C4Scenario.morning),
+    ('home_error', C4Scenario.billsUnavailable),
+    ('home_busy', C4Scenario.busy),
+  ]) {
+    testWidgets(name, (tester) async {
+      await expectGoldenMatrix(
+        tester,
+        name,
+        _home(c4State(scenario)),
+        size: const Size(360, 750),
+      );
+    }, skip: goldenSkip);
+  }
 
   testWidgets('home tablet', (tester) async {
-    DashboardHeader.clock = () => DateTime(2026, 10, 8, 15, 30);
-    addTearDown(() => DashboardHeader.clock = DateTime.now);
-    final bloc = _StaticDashboardBloc(_sampleState());
-    addTearDown(bloc.close);
-    final payLater = FakePayLaterSummaryCubit();
-    addTearDown(payLater.close);
-    // Two columns from 840 dp: today's figure on the left, the rest beside.
+    // Two columns from 840 dp: today and its line on the left, the sum
+    // beside it.
     await expectGoldenMatrix(
       tester,
       'home_tablet',
-      MultiBlocProvider(
-        providers: [
-          BlocProvider<DashboardBloc>.value(value: bloc),
-          BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
-        ],
-        child: const DashboardScreen(),
-      ),
+      _home(c4State(C4Scenario.home)),
       size: const Size(1024, 1300),
     );
   }, skip: goldenSkip);
 
+  testWidgets('home, the earlier sample budget', (tester) async {
+    DashboardHeader.clock = () => DateTime(2026, 10, 8, 15, 30);
+    addTearDown(() => DashboardHeader.clock = DateTime.now);
+    await expectGoldenMatrix(
+      tester,
+      'home_sample',
+      _home(_sampleState()),
+      size: const Size(360, 1400),
+    );
+  }, skip: goldenSkip);
+
   testWidgets('home without a budget', (tester) async {
-    final bloc = _StaticDashboardBloc(const DashboardEmpty());
-    addTearDown(bloc.close);
-    final payLater = FakePayLaterSummaryCubit();
-    addTearDown(payLater.close);
     await expectGoldenMatrix(
       tester,
       'home_empty',
-      MultiBlocProvider(
-        providers: [
-          BlocProvider<DashboardBloc>.value(value: bloc),
-          BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
-        ],
-        child: const DashboardScreen(),
-      ),
+      _home(const DashboardEmpty()),
       size: const Size(360, 780),
     );
   }, skip: goldenSkip);

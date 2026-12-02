@@ -45,7 +45,7 @@ const List<PaletteOption> paletteOptions = [
   PaletteOption(
     palette: ColorPalette.defaultPalette,
     label: 'Default',
-    description: 'Indigo & teal',
+    description: 'Tangerine & navy',
   ),
   PaletteOption(
     palette: ColorPalette.blossomVapor,
