@@ -15,7 +15,6 @@ import 'package:monivo/features/dashboard/presentation/widgets/safe_spending_her
 import 'package:monivo/features/dashboard/presentation/widgets/tomorrow_card.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_group.dart';
-import 'package:monivo/features/expenses/presentation/add/add_sheet.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
 import 'package:monivo/features/expenses/presentation/widgets/today_impact.dart';
 import 'package:monivo/features/settings/presentation/widgets/more_tiles.dart';
@@ -49,7 +48,7 @@ void main() {
         TomorrowCard(safeToSpend: over),
         TodayImpact(before: safeToSpend(), after: under),
         TodayImpact(before: under, after: over),
-        // The Budget tab, its sheet and the add sheet.
+        // The Budget tab and its sheet.
         BudgetPeriodView(
           budget: _budgetOf(under),
           e: under,
@@ -89,7 +88,6 @@ void main() {
           ),
         ),
         MoreTiles(load: () async => MoreTileValues.fallback, onData: () {}),
-        const AddSheet(),
       ],
     ),
   );
@@ -115,7 +113,7 @@ void main() {
                 destinations: appNavDestinations,
                 selectedIndex: 0,
                 onDestinationSelected: (_) {},
-                center: NavAddButton(onPressed: () {}, onLongPress: () {}),
+                center: NavAddButton(onPressed: () {}),
               ),
             ),
           ),

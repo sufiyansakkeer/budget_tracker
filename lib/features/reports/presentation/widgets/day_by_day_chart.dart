@@ -1,0 +1,863 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/money_shape.dart';
+import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
+import 'day_by_day_table.dart';
+import 'day_figures.dart';
+import 'report_copy.dart';
+
+/// The chart's geometry at the spec's 320 × 188 reference (§3.4), which the
+/// painter scales to its width: days run from x 62 to 308, money from y 146
+/// (₹0) up to y 14 (the top of the scale).
+abstract final class DayByDayScale {
+  static const double width = 320;
+  static const double height = 188;
+  static const double x0 = 62;
+  static const double x1 = 308;
+  static const double top = 14;
+  static const double bottom = 146;
+
+  /// Day labels keep at least this far apart; denser days label every
+  /// few, always including the last.
+  static const double minLabelGap = 22;
+
+  /// y = 146 − v × 132 ÷ [max].
+  static double y(double v, double max) => bottom - v * (bottom - top) / max;
+
+  /// Space between a money label's end and the gridline it names.
+  static const double labelGap = 4;
+
+  /// The x of day [index] of [count], evenly spaced from [start] (x 62
+  /// unless the money labels need more room, see [plotStart]) to [x1].
+  static double x(int index, int count, {double start = x0}) => count <= 1
+      ? (start + x1) / 2
+      : start + index * (x1 - start) / (count - 1);
+
+  /// Where the days start. The money labels are drawn from x 0 at a fixed
+  /// 13.5 dp and the gridlines begin 10 before the first day, so a wide
+  /// label (a five-digit top, "₹12,000", on a 320 dp phone) moves the
+  /// days right rather than run into the lines. [widestLabel] is in dp;
+  /// [scale] is dp per reference unit.
+  static double plotStart({
+    required double widestLabel,
+    required double scale,
+  }) => math.max(x0, (widestLabel + labelGap) / scale + 10);
+
+  /// The space between days at the reference.
+  static double gap(int count, {double start = x0}) =>
+      count <= 1 ? double.infinity : (x1 - start) / (count - 1);
+
+  /// The stops' sizes in dp for [count] days at [scale] dp per reference
+  /// unit. Up to 16 between days they are the spec's (r 6 / 7.5 / 6.5);
+  /// closer, they shrink by gap ÷ 16, and never past half the space to the
+  /// next day, so neighbours never overlap. Rings keep at least 2 dp so an
+  /// over ring and its X, and today's dashes, stay readable.
+  static StopSizes stops({
+    required int count,
+    required double scale,
+    double start = x0,
+  }) {
+    final g = gap(count, start: start);
+    final k = math.min(1.0, g / 16);
+    final room = g.isFinite ? g * scale / 2 - 0.5 : double.infinity;
+    double fit(double nominal, double ring) =>
+        math.max(1.0, math.min(nominal * k * scale, room - ring / 2));
+    final underRing = math.max(1.0, 2 * k * scale);
+    final overRing = math.max(2.0, 3 * k * scale);
+    final todayRing = math.max(2.0, 2.5 * k * scale);
+    final over = fit(7.5, overRing);
+    return StopSizes(
+      under: fit(6, underRing),
+      underRing: underRing,
+      over: over,
+      overRing: overRing,
+      // The X spans ±3 of r 7.5 (spec §3.4), kept in proportion.
+      cross: over * 0.4,
+      crossStroke: math.max(1.2, 2.2 * k * scale),
+      today: fit(6.5, todayRing),
+      todayRing: todayRing,
+      dash: math.max(1.5, 3 * k * scale),
+    );
+  }
+
+  /// The top of the scale: twice a round half step at or above half of
+  /// [largest] (₹1,180 → ₹1,200, gridlines at ₹0, ₹600 and ₹1,200).
+  static double niceMax(double largest) {
+    final half = math.max(largest, 0) / 2;
+    if (half <= 0) return 2;
+    final magnitude = math
+        .pow(10, (math.log(half) / math.ln10).floor())
+        .toDouble();
+    final n = half / magnitude;
+    const steps = [1.0, 1.2, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0];
+    final step = steps.firstWhere((s) => s >= n - 1e-9, orElse: () => 10);
+    return 2 * step * magnitude;
+  }
+
+  /// Label every [labelStep]-th day.
+  static int labelStep(int count, {double start = x0}) {
+    if (count <= 1) return 1;
+    return math.max(1, (minLabelGap / gap(count, start: start)).ceil());
+  }
+
+  /// The fixed 13.5 dp chart label style in [color] (spec §1.3: the table
+  /// below repeats every value in text that scales).
+  static TextStyle labelStyle(Color color) => TextStyle(
+    fontFamily: AppTypography.fontFamily,
+    fontFamilyFallback: AppTypography.fontFamilyFallback,
+    fontSize: 13.5,
+    fontWeight: FontWeight.w600,
+    height: 1,
+    color: color,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
+  /// The width of [text] in [style], unscaled by the text size.
+  static double labelWidth(String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+}
+
+/// The stops' sizes in dp ([DayByDayScale.stops]): each radius, and the
+/// width of its ring.
+class StopSizes {
+  final double under;
+  final double underRing;
+  final double over;
+  final double overRing;
+
+  /// Half the X's span, and its stroke.
+  final double cross;
+  final double crossStroke;
+  final double today;
+  final double todayRing;
+
+  /// Today's ring dash and gap.
+  final double dash;
+
+  const StopSizes({
+    required this.under,
+    required this.underRing,
+    required this.over,
+    required this.overRing,
+    required this.cross,
+    required this.crossStroke,
+    required this.today,
+    required this.todayRing,
+    required this.dash,
+  });
+
+  /// How far the largest stop reaches from its centre, rings included.
+  double get reach => math.max(
+    under + underRing / 2,
+    math.max(over + overRing / 2, today + todayRing / 2),
+  );
+
+  /// How far a stop of this kind reaches from its centre.
+  double reachOf({required bool over, bool today = false}) => today
+      ? this.today + todayRing / 2
+      : (over ? this.over + overRing / 2 : under + underRing / 2);
+
+  @override
+  bool operator ==(Object other) =>
+      other is StopSizes &&
+      other.under == under &&
+      other.underRing == underRing &&
+      other.over == over &&
+      other.overRing == overRing &&
+      other.cross == cross &&
+      other.crossStroke == crossStroke &&
+      other.today == today &&
+      other.todayRing == todayRing &&
+      other.dash == dash;
+
+  @override
+  int get hashCode => Object.hash(
+    under,
+    underRing,
+    over,
+    overRing,
+    cross,
+    crossStroke,
+    today,
+    todayRing,
+    dash,
+  );
+}
+
+/// Reports' "Day by day" (spec §3.4): a chart in the platform grammar, each
+/// day's Safe Spending as the thick tangerine line and what was spent as
+/// stops, then a table of every value, newest first, each day a small
+/// platform.
+///
+/// Today's stop and its dashed link to yesterday are a layer of their own
+/// ([todayKey]) so a new expense can move just that stop (spec §5 demo 5).
+class DayByDay extends StatelessWidget {
+  /// The layer holding today's stop and its dashed link.
+  static const Key todayKey = ValueKey('dayByDayToday');
+
+  /// The plot (the scaled 320 × 188 drawing).
+  static const Key plotKey = ValueKey('dayByDayPlot');
+
+  /// Each day to show, oldest first.
+  final List<DayTarget> days;
+
+  /// The engine's today; the day that equals it is in progress. A day
+  /// outside [days] (a period that has ended) means no day is.
+  final DateTime? today;
+
+  final String currency;
+
+  const DayByDay({
+    super.key,
+    required this.days,
+    required this.today,
+    required this.currency,
+  });
+
+  static bool _sameDay(DateTime a, DateTime? b) =>
+      b != null && a.year == b.year && a.month == b.month && a.day == b.day;
+
+  @override
+  Widget build(BuildContext context) {
+    final figures = [
+      for (final d in days)
+        DayFigures.of(d, currency: currency, isToday: _sameDay(d.date, today)),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ChartCard(days: figures, currency: currency),
+        const SizedBox(height: 12),
+        DayByDayTable(days: figures, currency: currency),
+      ],
+    );
+  }
+}
+
+/// The colours the chart is drawn in.
+class _ChartColors {
+  final Color brand;
+  final Color spent;
+  final Color over;
+
+  /// The card (`surface`): fill inside rings.
+  final Color surface;
+
+  /// The 2 dp ring around an under stop: `surface`, dark `bg` (spec §3.4).
+  final Color stopRing;
+  final Color hair;
+  final Color muted;
+  final double targetWidth;
+
+  const _ChartColors({
+    required this.brand,
+    required this.spent,
+    required this.over,
+    required this.surface,
+    required this.stopRing,
+    required this.hair,
+    required this.muted,
+    required this.targetWidth,
+  });
+
+  factory _ChartColors.of(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    final dark = theme.brightness == Brightness.dark;
+    final surface = theme.cardTheme.color ?? theme.colorScheme.surface;
+    return _ChartColors(
+      brand: line.brand,
+      spent: line.spent,
+      over: line.over,
+      surface: surface,
+      stopRing: dark ? theme.scaffoldBackgroundColor : surface,
+      hair: line.hair,
+      muted: theme.colorScheme.onSurfaceVariant,
+      // 6 dp, dark 5 (spec §3.4).
+      targetWidth: dark ? 5 : 6,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ChartColors &&
+      other.brand == brand &&
+      other.spent == spent &&
+      other.over == over &&
+      other.surface == surface &&
+      other.stopRing == stopRing &&
+      other.hair == hair &&
+      other.muted == muted &&
+      other.targetWidth == targetWidth;
+
+  @override
+  int get hashCode => Object.hash(
+    brand,
+    spent,
+    over,
+    surface,
+    stopRing,
+    hair,
+    muted,
+    targetWidth,
+  );
+}
+
+/// The chart card: `surface`, radius 16, padding 12 / 8 / 10; dark adds a
+/// 1 dp `hair` border instead of a shadow (spec §1.4).
+class _ChartCard extends StatelessWidget {
+  final List<DayFigures> days;
+  final String currency;
+
+  const _ChartCard({required this.days, required this.currency});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = _ChartColors.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final finished = [
+      for (final d in days)
+        if (!d.isToday) d,
+    ];
+    final hasToday = days.any((d) => d.isToday);
+    final largest = days.fold<double>(
+      0,
+      (m, d) => math.max(m, math.max(d.spent, d.shownTarget)),
+    );
+    final max = DayByDayScale.niceMax(largest);
+    // Fixed 13.5 dp: the table below repeats every value in text that
+    // scales (spec §1.3, §6).
+    final labelStyle = DayByDayScale.labelStyle(colors.muted);
+    final moneyLabels = [
+      for (final v in [0.0, max / 2, max])
+        AppMoney.format(v, currency: currency),
+    ];
+    final widestLabel = moneyLabels
+        .map((t) => DayByDayScale.labelWidth(t, labelStyle))
+        .fold<double>(0, math.max);
+
+    final label = ReportCopy.chartLabel(
+      overDays: [
+        for (final d in finished)
+          if (d.over) d.date,
+      ],
+      underDays: finished.where((d) => !d.over).length,
+      todayInProgress: hasToday,
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: dark ? Border.all(color: colors.hair) : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              container: true,
+              image: true,
+              label: label,
+              child: ExcludeSemantics(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scale = constraints.maxWidth / DayByDayScale.width;
+                    final start = DayByDayScale.plotStart(
+                      widestLabel: widestLabel,
+                      scale: scale,
+                    );
+                    final stops = DayByDayScale.stops(
+                      count: days.length,
+                      scale: scale,
+                      start: start,
+                    );
+                    return AspectRatio(
+                      key: DayByDay.plotKey,
+                      aspectRatio: DayByDayScale.width / DayByDayScale.height,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CustomPaint(
+                            painter: _DayByDayPainter(
+                              days: days,
+                              max: max,
+                              start: start,
+                              stops: stops,
+                              moneyLabels: moneyLabels,
+                              colors: colors,
+                              labelStyle: labelStyle,
+                              axisLabel: ReportCopy.dayAxis([
+                                for (final d in days) d.date,
+                              ]),
+                            ),
+                          ),
+                          if (hasToday)
+                            CustomPaint(
+                              key: DayByDay.todayKey,
+                              painter: _TodayStopPainter(
+                                days: days,
+                                max: max,
+                                start: start,
+                                stops: stops,
+                                colors: colors,
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              child: _Legend(colors: colors, showToday: hasToday),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The legend: [tangerine bar] That day’s Safe Spending · [dot] Under ·
+/// [crossed ring] Over · [dashed ring] Today, so far.
+class _Legend extends StatelessWidget {
+  final _ChartColors colors;
+  final bool showToday;
+
+  const _Legend({required this.colors, required this.showToday});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = TextStyle(
+      fontFamily: AppTypography.fontFamily,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+      color: theme.colorScheme.onSurface,
+    );
+    Widget item(Widget mark, String text) => ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 24),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(child: mark),
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, style: style)),
+        ],
+      ),
+    );
+    return Wrap(
+      spacing: 14,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        item(
+          Container(
+            width: 18,
+            height: 6,
+            decoration: BoxDecoration(
+              color: colors.brand,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          ReportCopy.legendTarget,
+        ),
+        item(
+          const MoneyShape(kind: MoneyShapeKind.spent, size: 12),
+          ReportCopy.legendUnder,
+        ),
+        item(
+          const MoneyShape(kind: MoneyShapeKind.over, size: 15),
+          ReportCopy.legendOver,
+        ),
+        if (showToday)
+          item(
+            SizedBox.square(
+              dimension: 13,
+              child: CustomPaint(
+                painter: _DashedRingPainter(color: colors.spent),
+              ),
+            ),
+            ReportCopy.legendToday,
+          ),
+      ],
+    );
+  }
+}
+
+/// A 2 dp dashed ring, the legend's "Today, so far".
+class _DashedRingPainter extends CustomPainter {
+  final Color color;
+
+  const _DashedRingPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    _dashedCircle(
+      canvas,
+      size.center(Offset.zero),
+      size.shortestSide / 2 - 1,
+      paint,
+      3,
+      2.4,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DashedRingPainter old) => old.color != color;
+}
+
+/// Draws the chart at the 320 × 188 reference scaled to its width: the
+/// gridlines and their money labels, each day's target as the thick
+/// `brand` line, what was spent on finished days as the thin `spent` line
+/// with a stop per day (under a filled circle, over a crossed ring), the
+/// day numbers and the axis name. Today's stop is [_TodayStopPainter]'s.
+///
+/// Labels are a fixed 13.5 dp, not scaled with the drawing or the text
+/// size: the table repeats every value.
+class _DayByDayPainter extends CustomPainter {
+  final List<DayFigures> days;
+  final double max;
+
+  /// Where the days start ([DayByDayScale.plotStart]).
+  final double start;
+  final StopSizes stops;
+
+  /// The gridlines' labels: ₹0, half, the top.
+  final List<String> moneyLabels;
+  final _ChartColors colors;
+  final TextStyle labelStyle;
+  final String axisLabel;
+
+  const _DayByDayPainter({
+    required this.days,
+    required this.max,
+    required this.start,
+    required this.stops,
+    required this.moneyLabels,
+    required this.colors,
+    required this.labelStyle,
+    required this.axisLabel,
+  });
+
+  /// What this layer draws from [days]: every finished day, and only
+  /// today's target (today's stop is the other layer's), so spending today
+  /// repaints that layer alone.
+  static List<Object> _drawn(List<DayFigures> days) => [
+    for (final d in days) d.isToday ? (d.date, d.shownTarget) : d,
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / DayByDayScale.width;
+    final count = days.length;
+    Offset at(int i, double v) => Offset(
+      DayByDayScale.x(i, count, start: start) * s,
+      DayByDayScale.y(v, max) * s,
+    );
+
+    // Gridlines and their labels: ₹0, half, the top.
+    final grid = Paint()
+      ..color = colors.hair
+      ..strokeWidth = 1;
+    final values = [0.0, max / 2, max];
+    for (var k = 0; k < values.length; k++) {
+      final y = DayByDayScale.y(values[k], max) * s;
+      canvas.drawLine(Offset((start - 10) * s, y), Offset(size.width, y), grid);
+      _text(
+        canvas,
+        moneyLabels[k],
+        Offset(0, (DayByDayScale.y(values[k], max) + 4) * s),
+      );
+    }
+    if (count == 0) return;
+
+    // Each day's target: the thick line, round caps and joins.
+    final target = Paint()
+      ..color = colors.brand
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = colors.targetWidth * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (count == 1) {
+      final p = at(0, days.single.shownTarget);
+      canvas.drawLine(p.translate(-8 * s, 0), p.translate(8 * s, 0), target);
+    } else {
+      final path = Path();
+      for (var i = 0; i < count; i++) {
+        final p = at(i, days[i].shownTarget);
+        i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+      }
+      canvas.drawPath(path, target);
+    }
+
+    // What was spent on the finished days.
+    final finished = [
+      for (var i = 0; i < count; i++)
+        if (!days[i].isToday) i,
+    ];
+    if (finished.length > 1) {
+      final spentLine = Paint()
+        ..color = colors.spent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5 * s
+        ..strokeJoin = StrokeJoin.round;
+      final path = Path();
+      for (var k = 0; k < finished.length; k++) {
+        final p = at(finished[k], days[finished[k]].spent);
+        k == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+      }
+      canvas.drawPath(path, spentLine);
+    }
+
+    for (final i in finished) {
+      _stop(canvas, at(i, days[i].spent), days[i].over, stops, colors);
+    }
+
+    // Day numbers, then the axis name.
+    final step = DayByDayScale.labelStep(count, start: start);
+    for (var i = 0; i < count; i++) {
+      // Every step-th day, and always the last; a stepped label too close
+      // to the last one gives way to it.
+      final last = i == count - 1;
+      if (!last && (i % step != 0 || count - 1 - i < step)) continue;
+      _text(
+        canvas,
+        '${days[i].date.day}',
+        Offset(
+          DayByDayScale.x(i, count, start: start) * s,
+          (DayByDayScale.height - 20) * s,
+        ),
+        center: true,
+      );
+    }
+    _text(
+      canvas,
+      axisLabel,
+      Offset((start - 10) * s, (DayByDayScale.height - 1) * s),
+    );
+  }
+
+  /// A stop at [stops]' sizes: under a filled `spent` circle with a ring,
+  /// over a `surface` circle with an `over` ring and an X.
+  static void _stop(
+    Canvas canvas,
+    Offset c,
+    bool over,
+    StopSizes stops,
+    _ChartColors colors,
+  ) {
+    if (over) {
+      canvas.drawCircle(c, stops.over, Paint()..color = colors.surface);
+      canvas.drawCircle(
+        c,
+        stops.over,
+        Paint()
+          ..color = colors.over
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stops.overRing,
+      );
+      final cross = Paint()
+        ..color = colors.over
+        ..strokeWidth = stops.crossStroke
+        ..strokeCap = StrokeCap.round;
+      final x = stops.cross;
+      canvas.drawLine(c.translate(-x, -x), c.translate(x, x), cross);
+      canvas.drawLine(c.translate(x, -x), c.translate(-x, x), cross);
+    } else {
+      canvas.drawCircle(c, stops.under, Paint()..color = colors.spent);
+      canvas.drawCircle(
+        c,
+        stops.under,
+        Paint()
+          ..color = colors.stopRing
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stops.underRing,
+      );
+    }
+  }
+
+  /// [text] with its baseline at [baseline] (as SVG text sits), starting
+  /// at its x or centred on it.
+  void _text(
+    Canvas canvas,
+    String text,
+    Offset baseline, {
+    bool center = false,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: labelStyle),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    final ascent = painter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
+    painter.paint(
+      canvas,
+      Offset(
+        center ? baseline.dx - painter.width / 2 : baseline.dx,
+        baseline.dy - ascent,
+      ),
+    );
+    painter.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_DayByDayPainter old) =>
+      !listEquals(_drawn(old.days), _drawn(days)) ||
+      old.max != max ||
+      old.start != start ||
+      old.stops != stops ||
+      !listEquals(old.moneyLabels, moneyLabels) ||
+      old.colors != colors ||
+      old.labelStyle != labelStyle ||
+      old.axisLabel != axisLabel;
+}
+
+/// Today's stop and the dashed link from yesterday's, in a layer of their
+/// own: a dashed (3 3) ring r 6.5 in `spent`, `over` once today is over,
+/// and a dashed (3 4) 2.5 dp line from yesterday's stop.
+class _TodayStopPainter extends CustomPainter {
+  final List<DayFigures> days;
+  final double max;
+  final double start;
+  final StopSizes stops;
+  final _ChartColors colors;
+
+  const _TodayStopPainter({
+    required this.days,
+    required this.max,
+    required this.start,
+    required this.stops,
+    required this.colors,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final i = days.indexWhere((d) => d.isToday);
+    if (i < 0) return;
+    final s = size.width / DayByDayScale.width;
+    final count = days.length;
+    final today = days[i];
+    final c = Offset(
+      DayByDayScale.x(i, count, start: start) * s,
+      DayByDayScale.y(today.spent, max) * s,
+    );
+    if (i > 0) {
+      final before = days[i - 1];
+      final from = Offset(
+        DayByDayScale.x(i - 1, count, start: start) * s,
+        DayByDayScale.y(before.spent, max) * s,
+      );
+      // Starts at the edge of yesterday's stop, which sits below this
+      // layer, and ends at the edge of today's ring.
+      final d = c - from;
+      final length = d.distance;
+      if (length > 0) {
+        final unit = d / length;
+        final begin = from + unit * (stops.reachOf(over: before.over) + 1);
+        final end = c - unit * stops.reachOf(over: false, today: true);
+        if ((end - begin).distance > 0 &&
+            (end - from).distance > (begin - from).distance) {
+          _dashedLine(
+            canvas,
+            begin,
+            end,
+            Paint()
+              ..color = colors.spent
+              ..strokeWidth = 2.5 * s,
+            3 * s,
+            4 * s,
+          );
+        }
+      }
+    }
+    canvas.drawCircle(c, stops.today, Paint()..color = colors.surface);
+    _dashedCircle(
+      canvas,
+      c,
+      stops.today,
+      Paint()
+        ..color = today.over ? colors.over : colors.spent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stops.todayRing,
+      stops.dash,
+      stops.dash,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TodayStopPainter old) =>
+      !listEquals(old.days, days) ||
+      old.max != max ||
+      old.start != start ||
+      old.stops != stops ||
+      old.colors != colors;
+}
+
+void _dashedLine(
+  Canvas canvas,
+  Offset a,
+  Offset b,
+  Paint paint,
+  double on,
+  double off,
+) {
+  final d = b - a;
+  final length = d.distance;
+  if (length == 0) return;
+  final unit = d / length;
+  var t = 0.0;
+  while (t < length) {
+    final end = math.min(t + on, length);
+    canvas.drawLine(a + unit * t, a + unit * end, paint);
+    t = end + off;
+  }
+}
+
+void _dashedCircle(
+  Canvas canvas,
+  Offset center,
+  double r,
+  Paint paint,
+  double on,
+  double off,
+) {
+  if (r <= 0) return;
+  final rect = Rect.fromCircle(center: center, radius: r);
+  final circumference = 2 * math.pi * r;
+  var t = 0.0;
+  // Starts at the top, as an SVG circle's dashes start at 3 o'clock
+  // rotated; either reads the same at this size.
+  while (t < circumference) {
+    final end = math.min(t + on, circumference);
+    canvas.drawArc(rect, -math.pi / 2 + t / r, (end - t) / r, false, paint);
+    t = end + off;
+  }
+}

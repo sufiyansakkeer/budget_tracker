@@ -19,6 +19,7 @@ import 'package:monivo/features/budget/domain/usecases/get_budget_list_summary_u
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_tab_screen.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_list_items.dart';
 
@@ -1012,18 +1013,17 @@ void main() {
       matching: find.text(name),
     );
 
-    testWidgets('the period: what is left, how much is used against time', (
-      tester,
-    ) async {
+    testWidgets('the period (C4 §3.5): name and status, the total, the '
+        'track and its bracket', (tester) async {
       await tab(tester);
 
       expect(title('Household'), findsOneWidget);
-      expect(find.text('Left in this budget'), findsOneWidget);
-      // Left in the budget; with nothing set aside the Free pot is the same.
-      expect(find.text('₹25,103'), findsNWidgets(2));
-      // 34,897 of 60,000 used; 22 of 31 days still to go.
+      expect(find.byKey(const Key('budgetTabStatus')), findsOneWidget);
+      expect(find.text('₹60,000 budget', findRichText: true), findsOneWidget);
+      expect(find.byType(BudgetTrack), findsOneWidget);
+      // Left in the budget, said by the bracket.
       expect(
-        find.text('of ₹60,000 · 58% used with 71% of the period to go'),
+        find.text('₹25,103 left in this budget', findRichText: true),
         findsOneWidget,
       );
       // No app bar title, no back, no add button: it is a tab.
@@ -1032,30 +1032,38 @@ void main() {
       expect(find.byType(FloatingActionButton), findsNothing);
     });
 
-    testWidgets('where the money is: the map, then the pots in its order', (
-      tester,
-    ) async {
+    testWidgets('the key in the track\'s order, then the working, the days '
+        'and the actions', (tester) async {
       await tab(tester);
 
-      expect(find.text('Where the ₹60,000 is'), findsOneWidget);
-      expect(
-        find.text("Each square is one day of free money. Today's is filled."),
-        findsOneWidget,
-      );
-      expect(find.text('Pots'), findsOneWidget);
-      double y(String t) => tester.getTopLeft(find.text(t).last).dy;
+      double y(Finder f) => tester.getTopLeft(f.first).dy;
       final order = [
-        'Free to spend',
-        'Bills set aside',
-        'Savings goal',
-        'Kept aside',
         'Spent',
+        'Bills due',
+        'Kept aside',
+        'Savings goal',
+        'Free to spend',
       ];
       for (var i = 1; i < order.length; i++) {
-        expect(y(order[i - 1]), lessThan(y(order[i])), reason: order[i]);
+        expect(
+          y(find.byKey(Key('budgetKey_${order[i - 1]}'))),
+          lessThan(y(find.byKey(Key('budgetKey_${order[i]}')))),
+          reason: order[i],
+        );
       }
-      expect(find.text('13 expenses'), findsOneWidget);
-      expect(find.text('Change your daily target'), findsOneWidget);
+      expect(find.text('₹34,897'), findsWidgets);
+      expect(find.text('How it’s worked out'), findsOneWidget);
+      expect(find.byKey(const Key('budgetDay_0')), findsOneWidget);
+      expect(
+        find.text('One mark for each day of the period. Today is outlined.'),
+        findsOneWidget,
+      );
+      expect(find.text('Edit budget'), findsOneWidget);
+      expect(find.text('Start new budget period'), findsOneWidget);
+      expect(
+        y(find.text('How it’s worked out')),
+        lessThan(y(find.text('Edit budget'))),
+      );
     });
 
     testWidgets('other budgets, with all budgets one tap away', (tester) async {
@@ -1066,14 +1074,15 @@ void main() {
       expect(find.text('Personal'), findsOneWidget);
     });
 
-    testWidgets('"Change your daily target" previews, then applies', (
-      tester,
-    ) async {
+    testWidgets('the Savings goal key row opens "Change your daily '
+        'target", which previews, then applies', (tester) async {
       await tab(tester);
-      await tester.ensureVisible(find.text('Change your daily target'));
-      await tester.tap(find.text('Change your daily target'));
+      final savings = find.byKey(const Key('budgetKey_Savings goal'));
+      await tester.ensureVisible(savings);
+      await tester.tap(savings);
       await tester.pumpAndSettle();
 
+      expect(find.text('Change your daily target'), findsOneWidget);
       expect(find.text('Target from tomorrow'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Savings goal'),

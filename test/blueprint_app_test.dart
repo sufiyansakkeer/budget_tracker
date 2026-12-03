@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
 import 'package:monivo/core/biometric/app_lock_bloc.dart';
 import 'package:monivo/core/biometric/app_lock_event.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/day_marker.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/repository/expense_repository.dart';
 import 'package:monivo/main.dart';
@@ -88,19 +89,24 @@ void main() {
       findsOneWidget,
     );
 
-    // +: every way money moves.
+    // +: New expense, straight away (D4).
     await tester.tap(find.byKey(const Key('nav_add')));
     await settle(tester);
-    expect(find.text('Tab payment'), findsOneWidget);
-    await tester.tapAt(const Offset(20, 40)); // the scrim closes it
+    expect(find.text('New expense'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quickAddClose')));
     await settle(tester);
-    expect(find.text('Tab payment'), findsNothing);
+    expect(find.text('New expense'), findsNothing);
 
-    // Activity: today's header carries its ring and result.
+    // Activity: today's header carries its C4 marker and result.
     await tester.tap(find.byKey(const Key('nav_activity')));
     await settle(tester);
     expect(find.text('Activity'), findsWidgets);
-    expect(find.byType(MiniTargetRing), findsWidgets);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is DayMarker && w.kind == DayMarkerKind.today,
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining(' left'), findsWidgets);
 
     // Reports: a tab of its own now.
@@ -108,11 +114,13 @@ void main() {
     await settle(tester);
     expect(find.text('Reports'), findsWidgets);
 
-    // Plan opens on Budget: the active budget's period and the money map.
+    // Plan opens on Budget: the active budget's period, its total and the
+    // budget track (C4 spec §3.5).
     await tester.tap(find.byKey(const Key('nav_plan')));
     await settle(tester);
     expect(find.byKey(const Key('planTab_budget')), findsOneWidget);
-    expect(find.text('Where the ₹31,000 is'), findsOneWidget);
+    expect(find.text('₹31,000 budget', findRichText: true), findsOneWidget);
+    expect(find.byType(BudgetTrack), findsOneWidget);
 
     // Pay later in two taps from anywhere: Plan, then its tab.
     await tester.tap(find.byKey(const Key('planTab_payLater')));

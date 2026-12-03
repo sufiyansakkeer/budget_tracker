@@ -1,9 +1,11 @@
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_history_filter.dart';
+import 'package:monivo/features/reports/domain/entities/report_budget_days.dart';
 import 'package:monivo/features/reports/domain/entities/report_data.dart';
 import 'package:monivo/features/reports/domain/entities/report_failure.dart';
 import 'package:monivo/features/reports/domain/entities/report_overview.dart';
@@ -329,6 +331,149 @@ void main() {
     expect(bloc.state.period, ReportPeriod.thisMonth);
     expect(bloc.state.data?.range.period, ReportPeriod.thisMonth);
   });
+
+  group('opening on "This budget"', () {
+    test('an active budget is followed from the first load', () async {
+      final bloc = ReportsBloc(
+        getReportDataUseCase: _CountingReports(),
+        insightGenerator: const ReportInsightGenerator(),
+        budgetRepository: _SlowBudgets(),
+        clock: () => DateTime(2026, 8, 10),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const ReportsLoad(followBudget: true));
+      final state = await bloc.stream.firstWhere(
+        (s) => s.status == ReportsStatus.loaded,
+      );
+      expect(state.followsBudget, isTrue);
+      expect(state.period, ReportPeriod.custom);
+      expect(state.customStart, DateTime(2026, 8, 1));
+      expect(state.customEnd, DateTime(2026, 8, 10));
+    });
+
+    test('no active budget falls back to This month, not an error', () async {
+      final bloc = ReportsBloc(
+        getReportDataUseCase: _CountingReports(),
+        insightGenerator: const ReportInsightGenerator(),
+        budgetRepository: _NoBudgets(),
+        clock: () => DateTime(2026, 8, 10),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const ReportsLoad(followBudget: true));
+      final state = await bloc.stream.firstWhere(
+        (s) => s.status == ReportsStatus.loaded,
+      );
+      expect(state.followsBudget, isFalse);
+      expect(state.period, ReportPeriod.thisMonth);
+      expect(state.errorMessage, isNull);
+    });
+
+    test('a period chosen while the budget is read wins', () async {
+      final bloc = ReportsBloc(
+        getReportDataUseCase: _CountingReports(),
+        insightGenerator: const ReportInsightGenerator(),
+        budgetRepository: _SlowBudgets(),
+        clock: () => DateTime(2026, 8, 10),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const ReportsLoad(followBudget: true));
+      bloc.add(const ReportsPeriodChanged(ReportPeriod.lastWeek));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(bloc.state.followsBudget, isFalse);
+      expect(bloc.state.period, ReportPeriod.lastWeek);
+    });
+  });
+
+  group('C4: the budget\'s days (read only, for Day by day)', () {
+    final days = ReportBudgetDays(
+      days: [
+        DayTarget(
+          date: DateTime(2026, 8, 10),
+          target: 50,
+          spent: 20,
+          result: 30,
+        ),
+      ],
+      today: DateTime(2026, 8, 10),
+      endDate: DateTime(2026, 8, 31),
+    );
+
+    test('are read for the active budget with the report', () async {
+      final asked = <(String, DateTime)>[];
+      final bloc = ReportsBloc(
+        getReportDataUseCase: MockGetReportDataUseCase(
+          resultToReturn: ReportSuccess(buildData(ReportPeriod.thisMonth)),
+        ),
+        insightGenerator: const ReportInsightGenerator(),
+        budgetRepository: _SlowBudgets(),
+        budgetDays: (id, now) async {
+          asked.add((id, now));
+          return days;
+        },
+        clock: () => DateTime(2026, 8, 10, 9),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const ReportsLoad());
+      final state = await bloc.stream.firstWhere(
+        (s) => s.status == ReportsStatus.loaded,
+      );
+      expect(state.budgetDays, days);
+      expect(asked, [('aug', DateTime(2026, 8, 10, 9))]);
+    });
+
+    test('a failure leaves them out; the report still loads', () async {
+      final bloc = ReportsBloc(
+        getReportDataUseCase: MockGetReportDataUseCase(
+          resultToReturn: ReportSuccess(buildData(ReportPeriod.thisMonth)),
+        ),
+        insightGenerator: const ReportInsightGenerator(),
+        budgetRepository: _SlowBudgets(),
+        budgetDays: (_, _) async => throw Exception('engine busy'),
+        clock: () => DateTime(2026, 8, 10),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const ReportsLoad());
+      final state = await bloc.stream.firstWhere(
+        (s) => s.status == ReportsStatus.loaded,
+      );
+      expect(state.budgetDays, isNull);
+      expect(state.data, isNotNull);
+    });
+
+    test('a bill change reloads: bills move the targets', () async {
+      final reports = _CountingReports();
+      final bloc = ReportsBloc(
+        getReportDataUseCase: reports,
+        insightGenerator: const ReportInsightGenerator(),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const ReportsLoad());
+      await pumpEventQueue();
+      reports.calls = 0;
+
+      RefreshBuses.bills.notifyChanged();
+      await pumpEventQueue();
+
+      expect(reports.calls, 1);
+    });
+
+    test('without the reader there are none', () async {
+      final bloc = ReportsBloc(
+        getReportDataUseCase: MockGetReportDataUseCase(
+          resultToReturn: ReportSuccess(buildData(ReportPeriod.thisMonth)),
+        ),
+        insightGenerator: const ReportInsightGenerator(),
+        budgetRepository: _SlowBudgets(),
+        clock: () => DateTime(2026, 8, 10),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const ReportsLoad());
+      final state = await bloc.stream.firstWhere(
+        (s) => s.status == ReportsStatus.loaded,
+      );
+      expect(state.budgetDays, isNull);
+    });
+  });
 }
 
 /// An active budget that takes a while to read.
@@ -351,4 +496,13 @@ class _SlowBudgets implements BudgetRepository {
       updatedAt: DateTime(2026, 8, 1),
     );
   }
+}
+
+/// No active budget.
+class _NoBudgets implements BudgetRepository {
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
+  Future<BudgetEntity?> getActiveBudget() async => null;
 }

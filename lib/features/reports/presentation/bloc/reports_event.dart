@@ -16,13 +16,18 @@ class ReportsLoad extends ReportsEvent {
   final ReportPeriod period;
   final ExpenseHistoryFilter filter;
 
+  /// Opens on "This budget" when a budget is active; with none (or when it
+  /// can't be read) the report quietly uses [period] instead.
+  final bool followBudget;
+
   const ReportsLoad({
     this.period = ReportPeriod.thisMonth,
     this.filter = const ExpenseHistoryFilter(),
+    this.followBudget = false,
   });
 
   @override
-  List<Object?> get props => [period, filter];
+  List<Object?> get props => [period, filter, followBudget];
 }
 
 /// Refreshes the report, preserving the current period and filter.

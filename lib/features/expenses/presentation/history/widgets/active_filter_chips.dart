@@ -1,15 +1,26 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/currency/currency_formatter.dart';
 import '../../../../../core/currency/money_input.dart';
 import '../../../../../core/widgets/app_money.dart';
 import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_history_filter.dart';
+import '../activity_copy.dart';
+import 'activity_chip.dart';
 import 'quick_filter_chips.dart';
 import '../../../../../core/dates/date_range_format.dart';
 
-/// Displays the currently active filters as removable chips.
+/// One active filter: its chip's key suffix, its words and the filter
+/// without it. A kind's key is prefixed (`kind_Bills`), so it never clashes
+/// with a category of the same name.
+typedef ActiveFilter = ({
+  String key,
+  String label,
+  ExpenseHistoryFilter without,
+});
+
+/// The active filters as removable C4 chips, "Fuel ×", each read as
+/// "Remove filter: Fuel" (spec §3.3 empty state, §6), in one scrolling row.
 class ActiveFilterChips extends StatelessWidget {
   final ExpenseHistoryFilter filter;
   final List<ExpenseCategory> categories;
@@ -27,132 +38,128 @@ class ActiveFilterChips extends StatelessWidget {
     this.currency,
   });
 
-  String _amount(double value) => currency == null
-      ? MoneyInput.forInput(value)
-      : AppMoney.format(value, currency: currency);
+  /// [amount] as a chip says it: in [currency], or a plain number.
+  static String amountLabel(double amount, String? currency) => currency == null
+      ? MoneyInput.forInput(amount)
+      : AppMoney.format(amount, currency: currency);
+
+  /// The name a category filter shows: the category's, or its id.
+  static String categoryName(String id, List<ExpenseCategory> categories) {
+    final match = categories.where((c) => c.id == id);
+    return match.isNotEmpty ? match.first.name : id;
+  }
+
+  /// Every active part of [filter], in the order the chips show them.
+  static List<ActiveFilter> entries(
+    ExpenseHistoryFilter filter, {
+    required List<ExpenseCategory> categories,
+    String? currency,
+  }) {
+    final list = <ActiveFilter>[];
+    final category = filter.categoryId;
+    if (category != null) {
+      list.add((
+        key: categoryName(category, categories),
+        label: categoryName(category, categories),
+        without: filter.copyWithCategory(null),
+      ));
+    }
+    if (filter.kind != ExpenseKind.all) {
+      list.add((
+        key: 'kind_${filter.kind.label}',
+        label: filter.kind.label,
+        without: filter.copyWithKind(ExpenseKind.all),
+      ));
+    }
+    final preset = QuickDatePreset.of(filter);
+    if (preset != null) {
+      list.add((
+        key: preset.label,
+        label: preset.label,
+        without: filter.copyWithDateFrom(null).copyWithDateTo(null),
+      ));
+    } else if (filter.dateFrom != null && filter.dateTo != null) {
+      // A custom range reads as one chip: "12 – 15 Mar".
+      list.add((
+        key: AppDates.span(filter.dateFrom!, filter.dateTo!),
+        label: AppDates.span(filter.dateFrom!, filter.dateTo!),
+        without: filter.copyWithDateRange(from: null, to: null),
+      ));
+    } else {
+      if (filter.dateFrom != null) {
+        list.add((
+          key: 'From ${AppDates.day(filter.dateFrom!)}',
+          label: 'From ${AppDates.day(filter.dateFrom!)}',
+          without: filter.copyWithDateFrom(null),
+        ));
+      }
+      if (filter.dateTo != null) {
+        list.add((
+          key: 'To ${AppDates.day(filter.dateTo!)}',
+          label: 'To ${AppDates.day(filter.dateTo!)}',
+          without: filter.copyWithDateTo(null),
+        ));
+      }
+    }
+    if (filter.minAmount != null) {
+      list.add((
+        key: 'Min ${amountLabel(filter.minAmount!, currency)}',
+        label: 'Min ${amountLabel(filter.minAmount!, currency)}',
+        without: filter.copyWithMinAmount(null),
+      ));
+    }
+    if (filter.maxAmount != null) {
+      list.add((
+        key: 'Max ${amountLabel(filter.maxAmount!, currency)}',
+        label: 'Max ${amountLabel(filter.maxAmount!, currency)}',
+        without: filter.copyWithMaxAmount(null),
+      ));
+    }
+    for (final tag in filter.tags) {
+      list.add((
+        key: '#$tag',
+        label: '#$tag',
+        without: filter.copyWithoutTag(tag),
+      ));
+    }
+    if (filter.receiptOnly) {
+      list.add((
+        key: 'Has receipt',
+        label: 'Has receipt',
+        without: filter.copyWithReceiptOnly(false),
+      ));
+    }
+    return list;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final chips = <Widget>[];
-
-    if (filter.categoryId != null) {
-      final match = categories.where((c) => c.id == filter.categoryId);
-      final name = match.isNotEmpty ? match.first.name : filter.categoryId!;
-      chips.add(
-        _chip(
-          label: name,
-          onDeleted: () => onChanged(filter.copyWithCategory(null)),
+    final list = entries(filter, categories: categories, currency: currency);
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: ActivityCopy.activeFilters,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+        child: Row(
+          children: [
+            for (final f in list)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: ActivityChip(
+                  key: ValueKey('activeFilter_${f.key}'),
+                  label: f.label,
+                  removable: true,
+                  semanticsLabel: CurrencyFormatter.forSpeech(
+                    ActivityCopy.removeFilter(f.label),
+                  ),
+                  onTap: () => onChanged(f.without),
+                ),
+              ),
+          ],
         ),
-      );
-    }
-
-    final preset = QuickDatePreset.of(filter);
-    if (preset != null) {
-      chips.add(
-        _chip(
-          label: preset.label,
-          onDeleted: () =>
-              onChanged(filter.copyWithDateFrom(null).copyWithDateTo(null)),
-        ),
-      );
-    } else if (filter.dateFrom != null && filter.dateTo != null) {
-      // A custom range reads as one chip: "12 – 15 Mar".
-      chips.add(
-        _chip(
-          label: AppDates.span(filter.dateFrom!, filter.dateTo!),
-          onDeleted: () =>
-              onChanged(filter.copyWithDateRange(from: null, to: null)),
-        ),
-      );
-    } else {
-      if (filter.dateFrom != null) {
-        chips.add(
-          _chip(
-            label: 'From ${AppDates.day(filter.dateFrom!)}',
-            onDeleted: () => onChanged(filter.copyWithDateFrom(null)),
-          ),
-        );
-      }
-      if (filter.dateTo != null) {
-        chips.add(
-          _chip(
-            label: 'To ${AppDates.day(filter.dateTo!)}',
-            onDeleted: () => onChanged(filter.copyWithDateTo(null)),
-          ),
-        );
-      }
-    }
-
-    if (filter.minAmount != null) {
-      chips.add(
-        _chip(
-          label: 'Min ${_amount(filter.minAmount!)}',
-          onDeleted: () => onChanged(filter.copyWithMinAmount(null)),
-        ),
-      );
-    }
-
-    if (filter.maxAmount != null) {
-      chips.add(
-        _chip(
-          label: 'Max ${_amount(filter.maxAmount!)}',
-          onDeleted: () => onChanged(filter.copyWithMaxAmount(null)),
-        ),
-      );
-    }
-
-    for (final tag in filter.tags) {
-      chips.add(
-        _chip(
-          label: '#$tag',
-          onDeleted: () => onChanged(filter.copyWithoutTag(tag)),
-        ),
-      );
-    }
-
-    if (filter.kind != ExpenseKind.all) {
-      chips.add(
-        _chip(
-          label: '${filter.kind.label} only',
-          onDeleted: () => onChanged(filter.copyWithKind(ExpenseKind.all)),
-        ),
-      );
-    }
-
-    if (filter.receiptOnly) {
-      chips.add(
-        _chip(
-          label: 'Has receipt',
-          onDeleted: () => onChanged(filter.copyWithReceiptOnly(false)),
-        ),
-      );
-    }
-
-    if (chips.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        AppSpacing.xs,
-      ),
-      child: Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.xs,
-        children: chips,
-      ),
-    );
-  }
-
-  Widget _chip({required String label, required VoidCallback onDeleted}) {
-    return InputChip(
-      key: ValueKey('activeFilter_$label'),
-      label: Text(label),
-      onDeleted: onDeleted,
-      deleteIconColor: null,
-      deleteButtonTooltipMessage: CurrencyFormatter.forSpeech(
-        'Remove $label filter',
       ),
     );
   }

@@ -20,7 +20,6 @@ void main() {
   group('C4 dock and Plan', () {
     late GoRouter router;
     late int adds;
-    late int holds;
 
     final lineLight = AppTheme.lightTheme.extension<LineTokens>()!;
 
@@ -31,7 +30,6 @@ void main() {
 
     Widget buildApp({bool reduceMotion = false}) {
       adds = 0;
-      holds = 0;
       router = GoRouter(
         initialLocation: AppRouter.homePath,
         redirect: (_, state) => AppRouter.legacyPlanRedirect(state.uri),
@@ -45,7 +43,6 @@ void main() {
             builder: (context, state, navigationShell) => AppShell(
               navigationShell: navigationShell,
               onAdd: (_) => adds++,
-              onAddHold: (_) => holds++,
             ),
             navigatorContainerBuilder: (context, navigationShell, children) =>
                 FadeThroughBranchContainer(
@@ -359,18 +356,19 @@ void main() {
       });
     }
 
-    testWidgets('tapping + adds; holding + still goes straight to an expense', (
+    testWidgets('tapping + adds; holding it does nothing more (D4)', (
       tester,
     ) async {
       await pumpApp(tester);
 
       await tester.tap(find.byKey(const Key('nav_add')));
       await tester.pump();
-      expect((adds, holds), (1, 0));
+      expect(adds, 1);
 
+      // No press-and-hold any more: a long press is just a press.
       await tester.longPress(find.byKey(const Key('nav_add')));
-      await tester.pump();
-      expect((adds, holds), (1, 1));
+      await tester.pumpAndSettle();
+      expect(adds, 1);
       expect(bar(tester).selectedIndex, 0);
     });
 

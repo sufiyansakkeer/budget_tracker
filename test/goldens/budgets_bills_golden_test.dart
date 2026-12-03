@@ -19,6 +19,16 @@ import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dar
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dart';
 
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
+import 'package:monivo/features/dashboard/presentation/line/today_block.dart';
+import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
+import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
+import 'package:monivo/features/plan/presentation/plan_copy.dart';
+import 'package:monivo/features/plan/presentation/plan_tab.dart';
+
+import '../features/dashboard/presentation/widgets/c4_spec_fixtures.dart';
+import '../features/pay_later/presentation/c4_pay_later_fixture.dart';
 import '../helpers/bill_ui_fakes.dart';
 import '../helpers/pay_later_fakes.dart';
 import '../helpers/safe_to_spend_fakes.dart';
@@ -277,9 +287,94 @@ void main() {
       'bills_list',
       BlocProvider<BillBloc>(
         create: (_) => buildTestBillBloc(bills),
-        child: const BillsListScreen(),
+        // As Plan embeds it: "Add bill" at the top, no floating button.
+        child: const BillsListScreen(embedded: true),
       ),
       size: const Size(360, 1300),
+    );
+  }, skip: goldenSkip);
+
+  // C4 spec §3.5 with the spec's December figures (compare with
+  // design-artifacts/monivo-final/audit-out/c4/budget.png).
+  testWidgets('plan budget', (tester) async {
+    final e = c4Entity(C4Scenario.home);
+    BudgetEntity of(SafeToSpendEntity f) => _budget(
+      f.budgetId,
+      f.budgetName,
+      start: f.startDate,
+      end: f.endDate,
+      amount: f.budgetAmount,
+    );
+    await expectGoldenMatrix(
+      tester,
+      'plan_budget',
+      PlanScreen(
+        bodyBuilder: (context, tab) => tab != PlanTab.budget
+            ? const SizedBox.shrink()
+            : Scaffold(
+                body: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                  children: [
+                    BudgetPeriodView(
+                      budget: of(e),
+                      e: e,
+                      expenseCount: 21,
+                      others: [(of(c4Personal()), c4Personal())],
+                      title: Builder(
+                        builder: (context) => Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'December',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                            LineStatusChip(
+                              label: PlanCopy.status(e.status),
+                              status: e.status,
+                            ),
+                          ],
+                        ),
+                      ),
+                      onShowWorking: () {},
+                      onChangeTarget: () {},
+                      onOpenBills: () {},
+                      onOpenSpent: () {},
+                      onAllBudgets: () {},
+                      onOpenOther: (_) {},
+                      onEdit: () {},
+                      onStartNewPeriod: () {},
+                    ),
+                  ],
+                ),
+              ),
+      ),
+      size: const Size(360, 1700),
+    );
+  }, skip: goldenSkip);
+
+  // C4 spec §3.6 with the spec's tabs (compare with
+  // design-artifacts/monivo-final/audit-out/c4/pay-later.png).
+  testWidgets('plan pay later', (tester) async {
+    await expectGoldenMatrix(
+      tester,
+      'plan_pay_later',
+      PlanScreen(
+        initialTab: PlanTab.payLater,
+        bodyBuilder: (context, tab) => tab != PlanTab.payLater
+            ? const SizedBox.shrink()
+            : BlocProvider(
+                create: (_) => c4PayLaterBloc(),
+                child: const PayLaterOverviewScreen(embedded: true),
+              ),
+      ),
+      size: const Size(360, 1700),
     );
   }, skip: goldenSkip);
 }

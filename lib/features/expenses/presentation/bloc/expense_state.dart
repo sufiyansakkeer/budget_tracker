@@ -72,6 +72,10 @@ class ExpenseState extends Equatable {
   /// Quick add: the category shortcuts, most used first.
   final List<ExpenseCategory> frequentCategories;
 
+  /// Quick add: today's expenses in [quickAddBudget], oldest first, bill
+  /// payments left out: the preview platform's pieces (spec §2.11).
+  final List<ExpenseEntity> quickAddToday;
+
   const ExpenseState({
     this.status = ExpenseBlocStatus.initial,
     this.categories = const [],
@@ -88,6 +92,7 @@ class ExpenseState extends Equatable {
     this.quickAddBudget,
     this.quickAddInput,
     this.frequentCategories = const [],
+    this.quickAddToday = const [],
   });
 
   bool get isBusy =>
@@ -120,6 +125,7 @@ class ExpenseState extends Equatable {
     SafeToSpendInput? quickAddInput,
     bool clearQuickAddInput = false,
     List<ExpenseCategory>? frequentCategories,
+    List<ExpenseEntity>? quickAddToday,
   }) {
     return ExpenseState(
       status: status ?? this.status,
@@ -143,6 +149,7 @@ class ExpenseState extends Equatable {
           ? null
           : (quickAddInput ?? this.quickAddInput),
       frequentCategories: frequentCategories ?? this.frequentCategories,
+      quickAddToday: quickAddToday ?? this.quickAddToday,
     );
   }
 
@@ -163,5 +170,6 @@ class ExpenseState extends Equatable {
     quickAddBudget,
     quickAddInput,
     frequentCategories,
+    quickAddToday,
   ];
 }

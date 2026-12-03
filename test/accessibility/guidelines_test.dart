@@ -62,7 +62,7 @@ void main() {
                   destinations: appNavDestinations,
                   selectedIndex: 0,
                   onDestinationSelected: (_) {},
-                  center: NavAddButton(onPressed: () {}, onLongPress: () {}),
+                  center: NavAddButton(onPressed: () {}),
                 ),
               ),
             ),

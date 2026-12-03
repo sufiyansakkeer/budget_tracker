@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
-import '../../../../core/theme/app_colors_extension.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_money.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/info_content.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/presentation/widgets/category_visuals.dart';
@@ -17,9 +16,12 @@ import 'report_copy.dart';
 
 /// Which categories moved most versus the previous period.
 ///
-/// Shows up to [maxRows] categories ordered by the size of the change, with
-/// the current amount and a signed delta. Spending less reads as success,
-/// more as a warning; a category with no previous spending is marked "New".
+/// Shows up to [maxRows] categories ordered by the size of the change, each
+/// with its change as a percentage, or "New" when nothing was spent on it
+/// before. Kept below C4's "Where it went" (decision D5), which already
+/// states each category's amount and its change in money, so this card
+/// adds only what is its own: the percentage and "New" (each figure once
+/// per screen).
 class CategoryComparisonCard extends StatelessWidget {
   final List<CategoryComparison> comparison;
   final List<ExpenseCategory> categories;
@@ -112,8 +114,7 @@ class _ComparisonRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = context.appColors;
-    final color = CategoryVisuals.adaptiveColor(context, item.colorHex);
+    final ink = theme.colorScheme.onSurface;
     final diff = item.difference;
     // At the currency's precision (UX-087): "Same" only when the change
     // shows as nothing. A fixed 0.5 hid 400 fils of change in OMR.
@@ -124,7 +125,7 @@ class _ComparisonRow extends StatelessWidget {
     final IconData deltaIcon;
     final String deltaText;
     if (item.isNew) {
-      deltaColor = colors.info;
+      deltaColor = ink;
       deltaIcon = Icons.fiber_new_rounded;
       deltaText = 'New';
     } else if (flat) {
@@ -133,42 +134,42 @@ class _ComparisonRow extends StatelessWidget {
       deltaText = 'Same';
     } else {
       final up = diff > 0;
-      deltaColor = up ? colors.warning : colors.success;
-      deltaIcon = up
-          ? Icons.arrow_upward_rounded
-          : Icons.arrow_downward_rounded;
-      final pct = item.percentageChange;
-      deltaText = pct == null
-          ? '${up ? '+' : '−'}$change'
-          : '${up ? '+' : '−'}$change · ${pct.abs().toStringAsFixed(0)}%';
+      // C4: a change is ink, an arrow and a word, never a status colour.
+      deltaColor = ink;
+      deltaIcon = up ? Icons.north_east_rounded : Icons.south_east_rounded;
+      // Not new, so something was spent before and there is a percentage.
+      final pct = (item.percentageChange ?? 0).abs().round();
+      deltaText = '${up ? '+' : '−'}${pct < 1 ? '<1' : '$pct'}%';
     }
+    final spokenChange = deltaText.replaceFirst('+', '').replaceFirst('−', '');
 
     return Semantics(
-      label: CurrencyFormatter.forSpeech(
-        '${item.categoryName}: ${AppMoney.format(item.currentAmount, currency: currency)} this period, '
-        '${item.isNew
-            ? 'new'
-            : flat
-            ? 'unchanged'
-            : (diff > 0 ? 'up' : 'down')} '
-        '${flat || item.isNew ? '' : change}',
-      ),
+      label:
+          '${item.categoryName}: '
+          '${item.isNew
+              ? 'new'
+              : flat
+              ? 'unchanged'
+              : '${diff > 0 ? 'up' : 'down'} $spokenChange'}',
       child: ExcludeSemantics(
         child: Row(
           children: [
-            IconTile(icon: icon, color: color, size: AppSizes.avatarSm),
-            const SizedBox(width: AppSpacing.smd),
+            Icon(icon, size: 20, color: ink),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 item.categoryName,
-                style: theme.textTheme.bodyMedium,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            // The figures may take up to ~45% of the row; with large text
-            // the amount scales down and the change wraps, never overflows.
+            // The change may take up to ~45% of the row; with large text it
+            // wraps, never overflows.
             ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: MediaQuery.sizeOf(context).width * 0.45,
@@ -176,16 +177,6 @@ class _ComparisonRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  // Exact, and cross-faded rather than counted through
-                  // amounts that were never spent (UX-087).
-                  AppMoney(
-                    amount: item.currentAmount,
-                    currency: currency,
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
                   AnimatedSwitcher(
                     duration: AppMotion.respectReducedMotion(
                       context,
@@ -195,22 +186,17 @@ class _ComparisonRow extends StatelessWidget {
                       key: ValueKey(deltaText),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          deltaIcon,
-                          size: AppSizes.iconXs,
-                          color: deltaColor,
-                        ),
+                        Icon(deltaIcon, size: 15, color: deltaColor),
                         const SizedBox(width: AppSpacing.xxs),
                         Flexible(
                           child: Text(
                             deltaText,
                             textAlign: TextAlign.end,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: deltaColor,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                            style: AppTypography.figureAt(
+                              context.appTypography.moneyBody,
+                              size: 15,
+                              weight: FontWeight.w700,
+                            ).copyWith(color: deltaColor),
                           ),
                         ),
                       ],

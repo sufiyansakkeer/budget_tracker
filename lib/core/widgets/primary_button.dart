@@ -29,6 +29,10 @@ class PrimaryButton extends StatelessWidget {
   /// The key of the [FilledButton] itself, for finders that read it.
   final Key? buttonKey;
 
+  /// How far the button shrinks while pressed ([AppMotion.pressedScale]
+  /// by default; C4's save button uses 0.96).
+  final double pressedScale;
+
   const PrimaryButton({
     super.key,
     required this.label,
@@ -39,6 +43,7 @@ class PrimaryButton extends StatelessWidget {
     this.isDone = false,
     this.doneLabel = 'Saved',
     this.buttonKey,
+    this.pressedScale = AppMotion.pressedScale,
   });
 
   @override
@@ -103,7 +108,11 @@ class PrimaryButton extends StatelessWidget {
       ),
     );
 
-    final pressable = Pressable(enabled: enabled, child: button);
+    final pressable = Pressable(
+      enabled: enabled,
+      pressedScale: pressedScale,
+      child: button,
+    );
     if (isExpanded) {
       return SizedBox(width: double.infinity, child: pressable);
     }

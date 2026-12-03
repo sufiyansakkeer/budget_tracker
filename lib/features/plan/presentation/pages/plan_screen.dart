@@ -7,6 +7,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/info_icon.dart';
 import '../../../bills/presentation/bloc/bill_bloc.dart';
 import '../../../bills/presentation/pages/bills_list_screen.dart';
 import '../../../budget/presentation/pages/budget_tab_screen.dart';
@@ -45,6 +46,29 @@ class PlanScreen extends StatefulWidget {
   /// How long the tab bar and the pages take to follow a tapped tab:
   /// frequent motion, so 200 ms or less.
   static const Duration tabSwitch = Duration(milliseconds: 200);
+
+  /// Room each side of a tab's label (the TabBar default).
+  static const double labelPadding = 16;
+
+  /// Whether every tab's label, at its selected weight and the current text
+  /// size, fits a third of [width] with [labelPadding] each side.
+  static bool labelsFit(BuildContext context, TextStyle style, double width) {
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final each = width / PlanTab.values.length;
+    for (final tab in PlanTab.values) {
+      final painter = TextPainter(
+        text: TextSpan(text: tab.label, style: base),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final w = painter.width;
+      painter.dispose();
+      if (w + labelPadding * 2 > each) return false;
+    }
+    return true;
+  }
 
   /// The app's body for [tab].
   static Widget defaultBody(BuildContext context, PlanTab tab) => switch (tab) {
@@ -124,6 +148,11 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
       fontSize: 15,
       letterSpacing: 0,
     );
+    final fits = PlanScreen.labelsFit(
+      context,
+      label.copyWith(fontWeight: FontWeight.w700),
+      MediaQuery.sizeOf(context).width - 24,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -144,6 +173,17 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
           ),
         ),
         actions: [
+          // The bills list's explainer lives in its app bar, which the
+          // embedded list doesn't have: it shows here while Bills is open.
+          ListenableBuilder(
+            listenable: _tabs!,
+            builder: (context, _) => _tabs!.index == PlanTab.bills.index
+                ? const InfoIcon(
+                    key: Key('planBillsInfo'),
+                    content: BillsListScreen.info,
+                  )
+                : const SizedBox.shrink(),
+          ),
           IconButton(
             key: const Key('planSettings'),
             tooltip: 'Settings',
@@ -154,6 +194,11 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
         ],
         bottom: TabBar(
           controller: _tabs,
+          // Three equal tabs while every label fits; at large text sizes
+          // the tabs take their labels' width instead and scroll, so no
+          // label is cut short.
+          isScrollable: !fits,
+          tabAlignment: fits ? TabAlignment.fill : TabAlignment.start,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           indicator: PlanTabIndicator(color: line.brand),
           indicatorSize: TabBarIndicatorSize.tab,

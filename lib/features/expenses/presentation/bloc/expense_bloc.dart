@@ -145,8 +145,30 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
           categories: categories,
           expenses: expenses,
         ),
+        quickAddToday: budget == null
+            ? const []
+            : _todaysIn(expenses, budgetId: budget.id, now: now),
       ),
     );
+  }
+
+  /// [expenses] in [budgetId] dated [now]'s day, bill payments left out,
+  /// oldest first: today's pieces on Add's preview platform.
+  static List<ExpenseEntity> _todaysIn(
+    List<ExpenseEntity> expenses, {
+    required String budgetId,
+    required DateTime now,
+  }) {
+    final today = [
+      for (final e in expenses)
+        if (e.budgetId == budgetId &&
+            e.billId == null &&
+            e.date.year == now.year &&
+            e.date.month == now.month &&
+            e.date.day == now.day)
+          e,
+    ]..sort((a, b) => a.time.compareTo(b.time));
+    return List.unmodifiable(today);
   }
 
   /// Captures the current date/time once (from a single [DateTime.now()] call)

@@ -6,11 +6,13 @@ import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/line_tokens.dart';
+import 'package:monivo/features/bills/presentation/pages/bills_list_screen.dart';
 import 'package:monivo/features/pay_later/domain/entities/pay_later_tab.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_analytics_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
+import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
 
@@ -165,6 +167,54 @@ void main() {
     expect(find.text('payLater body'), findsOneWidget);
   });
 
+  testWidgets('the Bills explainer is in the app bar on Bills only', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester);
+    final info = find.byKey(const Key('planBillsInfo'));
+    final tooltip = 'About ${BillsListScreen.info.title}';
+
+    // Budget: no explainer.
+    expect(info, findsNothing);
+    expect(find.byTooltip(tooltip), findsNothing);
+
+    // Bills: before the gear, at least 48 dp, with its own label.
+    await tester.tap(find.byKey(PlanTab.bills.key));
+    await tester.pumpAndSettle();
+    expect(info, findsOneWidget);
+    expect(find.byTooltip(tooltip), findsOneWidget);
+    final size = tester.getSize(info);
+    expect(size.width, greaterThanOrEqualTo(48));
+    expect(size.height, greaterThanOrEqualTo(48));
+    expect(
+      tester.getCenter(info).dx,
+      lessThan(tester.getCenter(find.byKey(const Key('planSettings'))).dx),
+    );
+
+    // It opens the "Bills & reminders" explainer.
+    await tester.tap(info);
+    await tester.pumpAndSettle();
+    expect(find.text('Bills & reminders'), findsOneWidget);
+    expect(
+      find.textContaining('Due soon: unpaid and due today'),
+      findsOneWidget,
+    );
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    // Pay later: gone again.
+    await tester.tap(find.byKey(PlanTab.payLater.key));
+    await tester.pumpAndSettle();
+    expect(info, findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('a link straight to Bills shows the explainer', (tester) async {
+    await pump(tester, location: PlanTab.bills.location);
+    expect(find.byKey(const Key('planBillsInfo')), findsOneWidget);
+  });
+
   group('the real Pay later body', () {
     late List<PayLaterTab> payLaterTabs;
 
@@ -209,8 +259,15 @@ void main() {
       );
 
       expect(find.byType(PayLaterOverviewScreen), findsOneWidget);
-      expect(find.byKey(const Key('payLaterTotals')), findsOneWidget);
-      expect(find.text('Owed'), findsOneWidget);
+      // C4 §3.6: "… owed on 1 tab", then the line of tabs.
+      expect(find.byType(PayLaterHeadline), findsOneWidget);
+      expect(
+        find.textContaining('owed on 1 tab', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.byType(TabBranchLine), findsOneWidget);
+      // One filled action per screen: no floating button in the tab.
+      expect(find.byType(FloatingActionButton), findsNothing);
       // Plan's app bar is the only one.
       expect(find.byType(AppBar), findsOneWidget);
     });

@@ -9,10 +9,14 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../domain/entities/report_period.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/constants/app_copy.dart';
+import '../../../expenses/presentation/history/widgets/activity_chip.dart';
 
 /// The one place a report's dates are chosen: "This Budget" (the active
 /// budget's own period), the calendar presets and Custom. The filter sheet
 /// on Reports offers no dates, so the range shown is always the range used.
+///
+/// C4 chips (spec §3.4, `aria-label="Report period"`): outlined in
+/// `track`, the chosen one filled `fg` with `bg` text, as on Activity.
 ///
 /// The chosen chip is always scrolled into view: on a phone "This Month"
 /// starts past the right edge, so the choice read as cut off (UX-085).
@@ -103,43 +107,42 @@ class _PeriodSelectorState extends State<PeriodSelector> {
       key: const Key('periodSelectorScroll'),
       controller: _scroll,
       scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          if (widget.onBudget != null)
-            Padding(
-              key: _keyFor(_budget),
-              padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
-              child: ChoiceChip(
-                key: const Key('period_thisBudget'),
-                label: const Text('This budget'),
-                avatar: const Icon(Icons.account_balance_wallet_outlined),
-                showCheckmark: false,
-                selected: widget.followsBudget,
-                onSelected: (_) {
-                  AppHaptics.selection();
-                  widget.onBudget!();
-                },
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: 'Report period',
+        child: Row(
+          children: [
+            if (widget.onBudget != null)
+              Padding(
+                key: _keyFor(_budget),
+                padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
+                child: ActivityChip(
+                  key: const Key('period_thisBudget'),
+                  label: 'This budget',
+                  selected: widget.followsBudget,
+                  onTap: () {
+                    AppHaptics.selection();
+                    widget.onBudget!();
+                  },
+                ),
               ),
-            ),
-          for (final period in ReportPeriod.values)
-            Padding(
-              key: _keyFor(period),
-              padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
-              child: ChoiceChip(
-                key: Key('period_${period.name}'),
-                label: Text(AppTerms.sentenceCase(period.label)),
-                avatar: period.isCustom
-                    ? const Icon(Icons.date_range_rounded)
-                    : null,
-                showCheckmark: false,
-                selected: !widget.followsBudget && period == widget.selected,
-                onSelected: (_) {
-                  AppHaptics.selection();
-                  widget.onSelected(period);
-                },
+            for (final period in ReportPeriod.values)
+              Padding(
+                key: _keyFor(period),
+                padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
+                child: ActivityChip(
+                  key: Key('period_${period.name}'),
+                  label: AppTerms.sentenceCase(period.label),
+                  selected: !widget.followsBudget && period == widget.selected,
+                  onTap: () {
+                    AppHaptics.selection();
+                    widget.onSelected(period);
+                  },
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

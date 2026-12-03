@@ -12,7 +12,6 @@ import '../../features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import '../../features/dashboard/presentation/bloc/dashboard_event.dart';
 import '../../features/dashboard/presentation/pages/dashboard_screen.dart';
 import '../../features/dashboard/presentation/pages/evening_review_screen.dart';
-import '../../features/expenses/presentation/add/add_sheet.dart';
 import '../../features/expenses/presentation/bloc/expense_bloc.dart';
 import '../../features/expenses/presentation/history/bloc/expense_history_bloc.dart';
 import '../../features/expenses/presentation/history/pages/expense_history_screen.dart';
@@ -223,11 +222,7 @@ class AppRouter {
               context: context,
               state: state,
               transition: AppTransition.fadeThrough,
-              child: AppShell(
-                navigationShell: navigationShell,
-                onAdd: AddSheet.show,
-                onAddHold: QuickAddSheet.show,
-              ),
+              child: AppShell(navigationShell: navigationShell),
             ),
         // Branches stay mounted (like an IndexedStack) but move along a
         // shared axis when the user switches tabs (spec §5 demo 6).

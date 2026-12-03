@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import 'fade_slide_in.dart';
+import 'line_outline_button.dart';
 
 /// A reusable empty state with an icon, title, message and optional action.
 ///
@@ -24,6 +25,10 @@ class EmptyState extends StatelessWidget {
   final String? secondaryActionLabel;
   final VoidCallback? onSecondaryAction;
 
+  /// The action as an outline button: where the screen's one filled action
+  /// is elsewhere (the dock's + inside Plan).
+  final bool outlineAction;
+
   final bool _compact;
 
   const EmptyState({
@@ -36,6 +41,7 @@ class EmptyState extends StatelessWidget {
     this.onAction,
     this.secondaryActionLabel,
     this.onSecondaryAction,
+    this.outlineAction = false,
   }) : _compact = false;
 
   /// A smaller inline variant for use inside a scrolling page.
@@ -49,6 +55,7 @@ class EmptyState extends StatelessWidget {
     this.onAction,
     this.secondaryActionLabel,
     this.onSecondaryAction,
+    this.outlineAction = false,
   }) : _compact = true;
 
   @override
@@ -108,7 +115,13 @@ class EmptyState extends StatelessWidget {
           SizedBox(height: _compact ? AppSpacing.md : AppSpacing.lg),
           FadeSlideIn(
             index: 3,
-            child: _compact
+            child: outlineAction
+                ? LineOutlineButton(
+                    label: actionLabel!,
+                    icon: actionIcon ?? Icons.add_rounded,
+                    onPressed: onAction,
+                  )
+                : _compact
                 ? FilledButton.tonalIcon(
                     style: AppTheme.tonal(context),
                     onPressed: onAction,

@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
-import 'package:monivo/core/constants/app_spacing.dart';
 import 'package:monivo/core/di/injection.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
@@ -22,6 +24,8 @@ import 'package:monivo/features/expenses/presentation/pages/expense_details_scre
 import 'package:monivo/features/expenses/presentation/quick_add/quick_add_sheet.dart';
 
 import '../features/expenses/presentation/expense_test_fakes.dart';
+import '../features/expenses/presentation/history/c4_activity_fixture.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/quick_filter_chips.dart';
 import 'golden_harness.dart';
 import '../helpers/pay_later_fakes.dart';
 
@@ -126,6 +130,58 @@ void main() {
     );
   }, skip: goldenSkip);
 
+  // C4 Activity (spec §3.3) as the mockup draws it: spec §8's December,
+  // today Wed 9 Dec, 21 expenses on the day line. Fixed dates, so the
+  // image never changes with the calendar.
+  ExpenseHistoryState c4State({ExpenseHistoryFilter? filter}) {
+    final all = C4Activity.expenses();
+    final visible = filter == null ? all : const <ExpenseEntity>[];
+    return ExpenseHistoryState(
+      status: ExpenseHistoryStatus.loaded,
+      allExpenses: all,
+      visibleExpenses: visible,
+      pageExpenses: visible,
+      loadedExpenses: visible,
+      categories: defaultCategories,
+      filter: filter ?? const ExpenseHistoryFilter(),
+      summary: const CalculateExpenseSummaryUseCase()(visible),
+      budgetId: C4Activity.budget.id,
+      budgetName: C4Activity.budget.name,
+      budgetCurrency: 'INR',
+      dayTargets: C4Activity.dayTargets(),
+      extras: C4Activity.extras,
+    );
+  }
+
+  testWidgets('activity c4', (tester) async {
+    ExpenseGroupHeader.dateAfterToday = true;
+    await expectGoldenMatrix(
+      tester,
+      'activity_c4',
+      BlocProvider<ExpenseHistoryBloc>(
+        create: (_) => _StaticHistoryBloc(c4State()),
+        child: const ExpenseHistoryScreen(),
+      ),
+      size: const Size(360, 2000),
+    );
+  }, skip: goldenSkip);
+
+  testWidgets('activity c4 nothing matches the filters', (tester) async {
+    final week = QuickDatePreset.thisWeek.range();
+    final filter = const ExpenseHistoryFilter()
+        .copyWithCategory('fuel')
+        .copyWithKind(ExpenseKind.payLater)
+        .copyWithDateRange(from: week.$1, to: week.$2);
+    await expectGoldenMatrix(
+      tester,
+      'activity_c4_empty',
+      BlocProvider<ExpenseHistoryBloc>(
+        create: (_) => _StaticHistoryBloc(c4State(filter: filter)),
+        child: const ExpenseHistoryScreen(),
+      ),
+    );
+  }, skip: goldenSkip);
+
   testWidgets('expenses tablet', (tester) async {
     // Fixed days in a past year, drawn as "7 Oct 2025", so the image never
     // changes with the calendar (UX-062: the list keeps to the content
@@ -219,51 +275,123 @@ void main() {
     end: DateTime(2026, 10, 31),
   );
 
+  // C4 New expense (spec §3.2) as the mockup draws it: spec §8's default
+  // day (₹868.18 today, ₹300 spent in three pieces) with "Dinner", ₹250 and
+  // Food entered, so the preview shows the outlined piece, ₹318.18 left.
   testWidgets('quick add', (tester) async {
-    QuickAddSheet.clock = () => DateTime(2026, 10, 8, 14);
+    QuickAddSheet.clock = () => DateTime(2026, 11, 9, 20);
     addTearDown(() => QuickAddSheet.clock = DateTime.now);
     final categories = defaultCategories;
     ExpenseCategory byId(String id) => categories.firstWhere((c) => c.id == id);
+    final november = testBudget(
+      start: DateTime(2026, 11, 1),
+      end: DateTime(2026, 11, 30),
+    );
+    ExpenseEntity piece(String id, double amount, int hour, int minute) {
+      final day = DateTime(2026, 11, 9);
+      return ExpenseEntity(
+        id: id,
+        budgetId: november.id,
+        amount: amount,
+        categoryId: 'food',
+        date: day,
+        time: DateTime(2026, 11, 9, hour, minute),
+        createdAt: day,
+        updatedAt: day,
+      );
+    }
+
     final state = ExpenseState(
       categories: categories,
       quickAddLoad: QuickAddLoad.loaded,
-      quickAddBudget: october,
+      quickAddBudget: november,
+      quickAddInput: SafeToSpendInput(
+        budgetId: november.id,
+        budgetName: november.name,
+        currency: 'INR',
+        startDate: november.startDate,
+        endDate: november.endDate,
+        today: DateTime(2026, 11, 9),
+        budgetAmount: 30000,
+        periodSpent: 6000,
+        todaySpent: 300,
+        commitments: [
+          CommitmentOccurrence(
+            billId: 'electricity',
+            title: 'Electricity',
+            amount: 2200,
+            dueDate: DateTime(2026, 11, 15),
+            isOverdue: false,
+          ),
+        ],
+        reservedAmount: 1000,
+        savingsTarget: 2000,
+      ),
+      quickAddToday: [
+        piece('chai', 60, 8, 40),
+        piece('auto', 120, 9, 15),
+        piece('lunch', 120, 13, 10),
+      ],
       frequentCategories: [
         byId('food'),
         byId('grocery'),
-        byId('fuel'),
         byId('travel'),
+        byId('fuel'),
         byId('shopping'),
       ],
     );
-    await expectGoldenMatrix(
-      tester,
-      'quick_add',
-      Scaffold(
-        body: Align(
-          alignment: Alignment.bottomCenter,
-          // Drawn like the modal sheet: its colour and top radius.
-          child: Builder(
-            builder: (context) => Material(
-              color:
-                  Theme.of(context).bottomSheetTheme.backgroundColor ??
-                  Theme.of(context).colorScheme.surfaceContainerLow,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(AppSpacing.radiusXl),
-                ),
+    final sheet = Scaffold(
+      body: Align(
+        alignment: Alignment.bottomCenter,
+        // Drawn like the modal sheet: its colour and top radius.
+        child: Builder(
+          builder: (context) => Material(
+            color:
+                Theme.of(context).bottomSheetTheme.backgroundColor ??
+                Theme.of(context).colorScheme.surfaceContainerLow,
+            clipBehavior: Clip.antiAlias,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(LineShapes.sheetTop),
               ),
-              // The sheet draws its own drag handle.
-              child: BlocProvider<ExpenseBloc>(
-                create: (_) => _StaticExpenseBloc(state),
-                child: const QuickAddSheet(),
-              ),
+            ),
+            child: BlocProvider<ExpenseBloc>(
+              create: (_) => _StaticExpenseBloc(state),
+              child: const QuickAddSheet(),
             ),
           ),
         ),
       ),
-      size: const Size(360, 900),
     );
+
+    await loadAppFonts();
+    tester.view.devicePixelRatio = 2.0;
+    tester.view.physicalSize = const Size(360, 780) * 2.0;
+    addTearDown(tester.view.reset);
+    for (final brightness in Brightness.values) {
+      for (final scale in [1.0, 2.0]) {
+        // A fresh sheet for each image.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          goldenFrame(child: sheet, brightness: brightness, textScale: scale),
+        );
+        await tester.pumpAndSettle();
+        for (final d in ['2', '5', '0']) {
+          await tester.tap(find.byKey(Key('amountPad_$d')));
+          await tester.pump();
+        }
+        await tester.enterText(find.byKey(const Key('quickAddNote')), 'Dinner');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.tap(find.byKey(const Key('quickCategory_food')));
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/quick_add.${brightness.name}.${scale.toStringAsFixed(0)}x.png',
+          ),
+        );
+      }
+    }
   }, skip: goldenSkip);
 
   testWidgets('expense details', (tester) async {

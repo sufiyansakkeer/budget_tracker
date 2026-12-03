@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/core/constants/app_spacing.dart';
 import 'package:monivo/core/theme/app_theme.dart';
@@ -22,7 +21,8 @@ import 'package:monivo/features/expenses/presentation/history/bloc/expense_histo
 import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_state.dart';
 import 'package:monivo/features/expenses/presentation/history/pages/expense_history_screen.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/activity_header.dart';
-import 'package:monivo/features/expenses/presentation/widgets/transaction_row.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/day_marker.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/expense_history_item.dart';
 
 import '../expense_test_fakes.dart';
 
@@ -197,7 +197,8 @@ void main() {
     expect(find.text('Switch budget'), findsOneWidget);
     expect(find.text('Showing Personal'), findsOneWidget);
     expect(find.text('View budgets together'), findsOneWidget);
-    expect(find.text('Sort'), findsOneWidget);
+    // Fix round 1: sort lives in "Sort and filter", not here.
+    expect(find.text('Sort'), findsNothing);
   });
 
   test('sorted by amount, the first page is the newest days, so loading more '
@@ -430,14 +431,14 @@ void main() {
     seed([_expense('a', 120, note: 'Lunch'), _expense('b', 40, day: 4)]);
     await pump(tester, size: const Size(1024, 800));
 
-    for (final finder in [
-      find.byType(ActivityHeader),
-      find.byType(TransactionRow).first,
-    ]) {
-      final rect = tester.getRect(finder);
-      expect(rect.width, lessThanOrEqualTo(AppSizes.contentMaxWidth));
-      expect(rect.center.dx, closeTo(512, 1));
-    }
+    final header = tester.getRect(find.byType(ActivityHeader));
+    expect(header.width, lessThanOrEqualTo(AppSizes.contentMaxWidth));
+    expect(header.center.dx, closeTo(512, 1));
+    // C4 (spec §3.3): rows sit 60 dp in from the column's edge, past the
+    // day line, and 20 dp short of its other edge.
+    final row = tester.getRect(find.byType(ExpenseHistoryItem).first);
+    expect(row.left, closeTo(header.left + 60, 1));
+    expect(row.right, closeTo(header.right - 20, 1));
   });
 
   testWidgets('each day of the active budget shows its result (blueprint)', (
@@ -455,8 +456,14 @@ void main() {
     addTearDown(() => targets = const {});
     await pump(tester);
 
-    expect(find.text('+₹200 over'), findsOneWidget);
-    expect(find.byType(MiniTargetRing), findsOneWidget);
+    // C4 (spec §3.3): the last day of the targets is today, so it keeps
+    // today's marker and says how far over.
+    expect(find.text('₹1,200 of ₹1,000'), findsOneWidget);
+    expect(find.text('₹200 over'), findsOneWidget);
+    expect(
+      tester.widget<DayMarker>(find.byType(DayMarker)).kind,
+      DayMarkerKind.today,
+    );
   });
 
   group('tab payments and budget dates in the stream (blueprint)', () {
@@ -493,7 +500,7 @@ void main() {
 
       expect(find.text('Paid Cafeteria'), findsOneWidget);
       expect(find.text('not spending'), findsOneWidget);
-      expect(find.textContaining('on Cafeteria tab'), findsOneWidget);
+      expect(find.text('Pay later, Cafeteria'), findsOneWidget);
       expect(find.text('Personal started'), findsOneWidget);
       expect(find.text('₹30,000 · 31 days'), findsOneWidget);
       // A payment isn't spending: the day totals count the expenses only.

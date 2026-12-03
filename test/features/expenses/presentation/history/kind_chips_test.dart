@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_history_filter.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/active_filter_chips.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/activity_chip.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/quick_filter_chips.dart';
 
 void main() {
-  testWidgets('All, Expenses and Bills lead the chips (blueprint)', (
+  testWidgets('All leads; the kinds come before the date shortcuts (C4)', (
     tester,
   ) async {
     final picked = <ExpenseHistoryFilter>[];
@@ -25,7 +27,7 @@ void main() {
     for (final label in ['All', 'Expenses', 'Bills']) {
       expect(find.byKey(Key('kindFilter_$label')), findsOneWidget);
     }
-    final all = tester.widget<ChoiceChip>(
+    final all = tester.widget<ActivityChip>(
       find.byKey(const Key('kindFilter_All')),
     );
     expect(all.selected, isTrue);
@@ -58,8 +60,43 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Bills only'), findsOneWidget);
-    await tester.tap(find.byTooltip('Remove Bills only filter'));
+    // C4 (spec §3.3): the kind's own name, "Pay later ×", read as
+    // "Remove filter: …".
+    final handle = tester.ensureSemantics();
+    expect(find.text('Bills'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Remove filter: Bills'));
+    handle.dispose();
     expect(changed.single.kind, ExpenseKind.all);
+  });
+
+  testWidgets('a Bills category and the Bills kind get different keys '
+      '(fix round 1)', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: ActiveFilterChips(
+            filter: const ExpenseHistoryFilter(
+              categoryId: 'bills',
+            ).copyWithKind(ExpenseKind.bills),
+            categories: const [
+              ExpenseCategory(
+                id: 'bills',
+                name: 'Bills',
+                icon: 'receipt',
+                colorHex: '#000000',
+              ),
+            ],
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('activeFilter_Bills')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('activeFilter_kind_Bills')),
+      findsOneWidget,
+    );
   });
 }

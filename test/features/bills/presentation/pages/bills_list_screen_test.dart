@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
+import 'package:monivo/core/widgets/money_shape.dart';
 import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
 import 'package:monivo/features/bills/presentation/bloc/bill_bloc.dart';
@@ -71,6 +72,7 @@ void main() {
     Size size = const Size(400, 1400),
     double textScale = 1,
     List<BillEntity>? only,
+    bool embedded = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -88,13 +90,70 @@ void main() {
           ),
           child: BlocProvider<BillBloc>.value(
             value: bloc,
-            child: const BillsListScreen(),
+            child: BillsListScreen(embedded: embedded),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  group('Plan → Bills (C4, gap G6)', () {
+    testWidgets('inside Plan: "Add bill" is an outline button at the top, '
+        'with no floating button', (tester) async {
+      await pump(tester, embedded: true);
+
+      expect(find.byType(FloatingActionButton), findsNothing);
+      final add = find.byKey(const Key('billsAddButton'));
+      expect(add, findsOneWidget);
+      expect(
+        find.descendant(
+          of: add,
+          matching: find.byWidgetPredicate((w) => w is OutlinedButton),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getTopLeft(add).dy,
+        lessThan(tester.getTopLeft(find.byType(TextField)).dy),
+      );
+    });
+
+    testWidgets('each bill carries its money shape: set aside, not linked, '
+        'overdue, paid', (tester) async {
+      await pump(
+        tester,
+        embedded: true,
+        only: [
+          bill('rent', 1000, -3),
+          bill('power', 1850, 4, budgetId: 'oct'),
+          bill('netflix', 649, 12),
+          bill('gym', 300, -10, paid: true),
+        ],
+      );
+
+      MoneyShapeKind shapeOf(String id) => tester
+          .widget<MoneyShape>(
+            find.descendant(
+              of: find.byKey(ValueKey('bill_$id')),
+              matching: find.byType(MoneyShape),
+            ),
+          )
+          .kind;
+      expect(shapeOf('power'), MoneyShapeKind.bill);
+      expect(shapeOf('netflix'), MoneyShapeKind.branch);
+      expect(shapeOf('rent'), MoneyShapeKind.over);
+      expect(shapeOf('gym'), MoneyShapeKind.spent);
+      // The quick pay action is an outline button, 48 dp tall.
+      final pay = find.descendant(
+        of: find.byKey(const ValueKey('bill_power')),
+        matching: find.byKey(const ValueKey('markPaid')),
+      );
+      expect(tester.getSize(pay).height, greaterThanOrEqualTo(48));
+      expect(find.byType(FilledButton), findsNothing);
+    });
+  });
 
   testWidgets('groups bills by whether they hold money back: overdue, set '
       'aside, not linked, paid (blueprint)', (tester) async {
@@ -269,13 +328,17 @@ void main() {
         ],
       );
 
-      // Blueprint: the action is a small tonal button named for what it
-      // does, so the two never look the same.
+      // C4: the action is an outline button (the screen's one filled
+      // action is the dock's +), named for what it does, so the two never
+      // look the same.
       expect(
-        find.widgetWithText(FilledButton, 'Mark paid & record expense'),
+        find.widgetWithText(OutlinedButton, 'Mark paid & record expense'),
         findsOneWidget,
       );
-      expect(find.widgetWithText(FilledButton, 'Mark as paid'), findsOneWidget);
+      expect(
+        find.widgetWithText(OutlinedButton, 'Mark as paid'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('marking a one-time bill paid offers Undo, which puts it '

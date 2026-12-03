@@ -42,6 +42,11 @@ class AppMotion {
   static const Duration sheet = Duration(milliseconds: 300);
   static const Duration sheetExit = Duration(milliseconds: 220);
 
+  /// C4 New expense (spec §5 demo 2): rises over [addSheet], drops over
+  /// [addSheetExit].
+  static const Duration addSheet = Duration(milliseconds: 200);
+  static const Duration addSheetExit = Duration(milliseconds: 160);
+
   /// Dialog entrance and exit.
   static const Duration dialog = Duration(milliseconds: 220);
 

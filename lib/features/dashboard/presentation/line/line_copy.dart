@@ -256,6 +256,63 @@ class LineCopy {
     );
   }
 
+  /// Add's preview (spec §2.11): the platform said in words, the same
+  /// sentence as Home's without the days ("Today’s ₹868.18 drawn to scale
+  /// … spent ₹60, spent ₹120, spent ₹120, this expense ₹250, ₹318.18
+  /// left"), and the bracket's words. Left and over are [after]'s: the
+  /// engine's figures with the draft already counted.
+  factory LineCopy.preview(
+    SafeToSpendEntity after,
+    LineGeometry g, {
+    required String currencyCode,
+    List<LineExpense> expenses = const [],
+    double draft = 0,
+  }) {
+    final code = currencyCode;
+    final byId = {for (final x in expenses) x.id: x};
+    final left = after.remainingToday;
+    final over = after.overToday;
+    final isOver = over > 0;
+    final safe = safeFull(after.dailySafeToSpend, code);
+    final parts = <String>[
+      for (final p in g.pieces)
+        p.isDraft
+            ? 'this expense ${amount(draft, code)}'
+            : 'spent ${amount(byId[p.expenseId]?.amount ?? p.width / g.pxPerRupee, code)}',
+      if (left > 0) '${safeFull(left, code)} left',
+    ];
+    final bar = StringBuffer(
+      'Today’s $safe drawn to scale as the platform at the start of the '
+      'line: ${parts.join(', ')}',
+    );
+    if (isOver) {
+      bar.write(
+        ', then ${amount(over, code)} over, past the end of today’s amount',
+      );
+    }
+    return LineCopy._(
+      figure: safe,
+      today: 'today',
+      status: null,
+      fixedLine: '',
+      isOver: isOver,
+      bracketFigure: isOver ? amount(over, code) : safeFull(left, code),
+      bracketWords: isOver ? 'over today' : 'left today',
+      thenTitle: '',
+      thenSub: null,
+      groupLabel: bar.toString(),
+      listboxLabel: '',
+      options: const {},
+      stripLabel: null,
+      stripMagnify: null,
+      stripSentence: null,
+      overNote: null,
+      billsUnavailableTitle: null,
+      billsUnavailableSub: null,
+      stops: const [],
+    );
+  }
+
   /// "Chai and samosa ₹60": the listbox option for [expenseId].
   String optionLabel(String expenseId) => _options[expenseId] ?? '';
 

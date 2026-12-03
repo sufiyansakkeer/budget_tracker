@@ -106,7 +106,7 @@ class TodayBlock extends StatelessWidget {
               children: [
                 _FigureLine(copy: copy, maxWidth: constraints.maxWidth),
                 if (copy.status != null)
-                  _StatusChip(label: copy.status!, status: entity.status),
+                  LineStatusChip(label: copy.status!, status: entity.status),
               ],
             ),
             Text(copy.fixedLine, style: small),
@@ -265,12 +265,30 @@ class _FigureLine extends StatelessWidget {
 }
 
 /// The status: an icon and a word, in ink (only the icon takes `over` for
-/// Over and At risk).
-class _StatusChip extends StatelessWidget {
+/// Over and At risk). Shared with Plan → Budget's heading (spec §3.5).
+class LineStatusChip extends StatelessWidget {
   final String label;
   final SafeToSpendStatus status;
 
-  const _StatusChip({required this.label, required this.status});
+  /// Let the word wrap within the width it is given (it must then have a
+  /// bounded width); off, it keeps one line.
+  final bool wrap;
+
+  const LineStatusChip({
+    super.key,
+    required this.label,
+    required this.status,
+    this.wrap = false,
+  });
+
+  /// The word's style, for callers that measure the chip.
+  static const TextStyle textStyle = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w700,
+  );
+
+  /// The icon and the gap before the word.
+  static const double iconWidth = 16 + 4;
 
   @override
   Widget build(BuildContext context) {
@@ -286,19 +304,13 @@ class _StatusChip extends StatelessWidget {
       SafeToSpendStatus.notStarted ||
       SafeToSpendStatus.periodEnded => (Icons.schedule_rounded, false),
     };
+    final word = Text(label, style: textStyle.copyWith(color: ink));
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 16, color: warn ? context.line.over : ink),
         const SizedBox(width: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: ink,
-          ),
-        ),
+        if (wrap) Flexible(child: word) else word,
       ],
     );
   }

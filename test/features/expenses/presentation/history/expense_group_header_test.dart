@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_group.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/day_marker.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
 
 void main() {
@@ -40,35 +40,49 @@ void main() {
         ),
       );
 
+  DayMarkerKind marker(WidgetTester tester) =>
+      tester.widget<DayMarker>(find.byType(DayMarker)).kind;
+
   testWidgets('without a target: the day\'s total, as before', (tester) async {
     await pump(tester);
     expect(find.text('Spent ₹4,577'), findsOneWidget);
-    expect(find.byType(MiniTargetRing), findsNothing);
+    expect(marker(tester), DayMarkerKind.plain);
   });
 
-  testWidgets('over the day\'s target: a ring and how far over', (
+  testWidgets('over the day\'s target: a crossed ring and how far over (C4)', (
     tester,
   ) async {
     await pump(
       tester,
       target: DayTarget(date: day, target: 1016, spent: 4577, result: -3561),
     );
-    expect(find.byType(MiniTargetRing), findsOneWidget);
-    expect(find.text('+₹3,561 over'), findsOneWidget);
-    // The blueprint's 24dp ring.
-    expect(tester.getSize(find.byType(MiniTargetRing)).width, 24);
+    expect(marker(tester), DayMarkerKind.over);
+    expect(find.text('₹4,577 of ₹1,016'), findsOneWidget);
+    expect(find.text('₹3,561 over'), findsOneWidget);
+    // Spec §3.3: a 22 dp marker.
+    expect(tester.getSize(find.byType(DayMarker)).width, 22);
     expect(find.text('Spent ₹4,577'), findsNothing);
   });
 
-  testWidgets('under it: what was left', (tester) async {
+  testWidgets('under it: by how much, of the floored target (C4)', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     await pump(
       tester,
-      target: DayTarget(date: day, target: 867.62, spent: 570, result: 297.62),
+      target: DayTarget(
+        date: day,
+        target: 867.6299,
+        spent: 570,
+        result: 297.6299,
+      ),
     );
-    expect(find.text('₹297.62 left'), findsOneWidget);
+    expect(marker(tester), DayMarkerKind.under);
+    expect(find.text('₹297.62 under'), findsOneWidget);
     expect(
-      find.bySemanticsLabel(RegExp(r'₹297\.62 left of ₹867\.62')),
+      find.bySemanticsLabel(
+        RegExp(r'^Wed 7 Oct, ₹570 of ₹867\.62, ₹297\.62 under, 1 item$'),
+      ),
       findsOneWidget,
     );
     handle.dispose();

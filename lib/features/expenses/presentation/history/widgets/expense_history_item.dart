@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import '../../../../../core/constants/app_spacing.dart';
+import '../../../../../core/currency/currency_formatter.dart';
+import '../../../../../core/theme/contrast.dart';
+import '../../../../../core/theme/line_tokens.dart';
 import '../../../../../core/widgets/app_money.dart';
 import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_entity.dart';
 import '../../widgets/category_visuals.dart';
-import '../../widgets/transaction_row.dart';
 import '../../../../../core/dates/date_range_format.dart';
 
-/// A single expense row in the history list: a [TransactionRow] showing
-/// the time (the day is in the group header above it).
+/// One expense under its day on Activity's day line (spec §3.3 item 5):
+/// the category icon in ink, what it was, "Food, 1:10 PM", the tab it went
+/// on ("Pay later, Ravi's canteen"), and the amount at the right. At least
+/// 60 dp tall.
 ///
 /// Tapping opens the expense; pressing and holding offers edit, duplicate,
 /// move and delete.
@@ -30,7 +35,7 @@ class ExpenseHistoryItem extends StatelessWidget {
   /// Currency code used to format the amount.
   final String? currency;
 
-  /// The Pay later tab it was bought on, shown as "on Cafeteria tab".
+  /// The Pay later tab it was bought on, shown as "Pay later, Cafeteria".
   final String? tabName;
 
   const ExpenseHistoryItem({
@@ -45,12 +50,18 @@ class ExpenseHistoryItem extends StatelessWidget {
     this.tabName,
   });
 
+  /// Spec §1.4: Activity rows are 60 dp at least.
+  static const double minHeight = 60;
+
+  /// "Pay later, Ravi's canteen" (spec §3.3, the same words as Home).
+  static String onTab(String tab) => 'Pay later, $tab';
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = category != null
-        ? CategoryVisuals.adaptiveColor(context, category!.colorHex)
-        : theme.colorScheme.onSurfaceVariant;
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final dark = theme.brightness == Brightness.dark;
     final icon = category != null
         ? CategoryVisuals.iconFor(category!.icon)
         : Icons.category_rounded;
@@ -59,53 +70,149 @@ class ExpenseHistoryItem extends StatelessWidget {
     final hasNote = note != null && note.isNotEmpty;
     final time = AppDates.time(context, expense.time);
     final amount = AppMoney.format(expense.amount, currency: currency);
-    final onTab = tabName == null ? null : 'on $tabName tab';
-    final detail = hasNote ? categoryName : null;
+    final tab = tabName == null ? null : onTab(tabName!);
+    // Without a note the title is the category, so the line under it is
+    // the time alone.
+    final meta = hasNote ? '$categoryName, $time' : time;
+    final small = TextStyle(
+      fontSize: 13,
+      height: 1.35,
+      color: muted,
+      letterSpacing: dark ? 0.16 : null,
+    );
+    final hasReceipt = expense.receiptImagePath != null;
 
-    final row = TransactionRow(
-      icon: icon,
-      color: color,
-      title: hasNote ? note : categoryName,
-      detail: onTab == null
-          ? detail
-          : detail == null
-          ? onTab
-          : '$detail · $onTab',
-      when: time,
-      amount: expense.amount,
-      currency: currency,
-      hasReceipt: expense.receiptImagePath != null,
-      budgetName: budgetName,
-      action: onInfoTap == null
-          ? null
-          : IconButton(
-              onPressed: onInfoTap,
-              tooltip: infoActionLabel,
-              icon: Icon(
-                Icons.info_outline_rounded,
-                color: theme.colorScheme.onSurfaceVariant,
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          hasNote ? note : categoryName,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontSize: 15,
+            height: 1.35,
+            fontWeight: dark ? FontWeight.w700 : FontWeight.w600,
+            color: ink,
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.xs,
+          children: [
+            Text(meta, style: small),
+            if (hasReceipt)
+              Icon(
+                Icons.receipt_long_rounded,
+                size: AppSizes.inlineIcon(context),
+                color: muted,
               ),
-            ),
-      semanticLabel:
-          '${hasNote ? '$note, $categoryName' : categoryName}, $amount, '
-          '$time${onTab != null ? ', $onTab' : ''}'
-          '${budgetName != null ? ', budget $budgetName' : ''}'
-          '${expense.receiptImagePath != null ? ', receipt attached' : ''}',
+            if (budgetName != null) _BudgetTag(name: budgetName!),
+          ],
+        ),
+        if (tab != null) Text(tab, style: small),
+      ],
+    );
+
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: minHeight),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        // The amount may take up to 46 % of the row, then scales down, so
+        // the title keeps room at large text sizes; the figure never wraps.
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              SizedBox(width: 24, child: Icon(icon, size: 22, color: ink)),
+              const SizedBox(width: 12),
+              Expanded(child: text),
+              const SizedBox(width: 12),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.46),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: AppMoney(
+                    amount: expense.amount,
+                    currency: currency,
+                    color: ink,
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+              ),
+              if (onInfoTap != null)
+                IconButton(
+                  onPressed: onInfoTap,
+                  tooltip: infoActionLabel,
+                  icon: Icon(Icons.info_outline_rounded, color: muted),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final label = CurrencyFormatter.forSpeech(
+      '${hasNote ? '$note, $categoryName' : categoryName}, $amount, '
+      '$time${tab != null ? ', $tab' : ''}'
+      '${budgetName != null ? ', budget $budgetName' : ''}'
+      '${hasReceipt ? ', receipt attached' : ''}',
+    );
+    // One node for a screen reader; the info button's action is offered on
+    // the row instead.
+    final info = onInfoTap;
+    return Semantics(
+      button: true,
+      label: label,
       onTap: onTap,
       onLongPress: onLongPress,
-    );
-    // The row is one node for a screen reader, which hides the info
-    // button inside it; the same action is offered on the row instead.
-    final info = onInfoTap;
-    if (info == null) return row;
-    return Semantics(
-      customSemanticsActions: {
-        const CustomSemanticsAction(label: infoActionLabel): info,
-      },
-      child: row,
+      onLongPressHint: onLongPress == null ? null : 'more actions',
+      customSemanticsActions: info == null
+          ? null
+          : {const CustomSemanticsAction(label: infoActionLabel): info},
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: AppSpacing.borderRadiusSm,
+        child: row,
+      ),
     );
   }
 
   /// The row's screen-reader action for [onInfoTap].
   static const infoActionLabel = 'Expense and budget details';
+}
+
+class _BudgetTag extends StatelessWidget {
+  final String name;
+
+  const _BudgetTag({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fill = context.line.raised;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: AppSpacing.borderRadiusXs,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xxs,
+        ),
+        child: Text(
+          name,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: Contrast.ensureContrast(theme.colorScheme.onSurface, fill),
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
 }

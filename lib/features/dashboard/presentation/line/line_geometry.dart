@@ -103,9 +103,26 @@ class LineGeometry {
   /// Below this many px per day the day marks go weekly.
   static const double weeklyBelowPxPerDay = 3;
 
+  /// Share of the row the platform takes in Add's preview (spec §2.11).
+  static const double previewPlatformShare = 0.78;
+
+  /// Add's overrun stops this far short of the row's right edge (spec
+  /// §2.11: `22 % − 26 px` of room past the platform).
+  static const double previewOverrunTrim = 26;
+
+  /// Add's slashes sit this far in from the row's right edge.
+  static const double previewBreakInset = 3;
+
+  /// Width of the scale break's slashes.
+  static const double breakWidth = 12;
+
   final double rowWidth;
   final int daysAfterToday;
   final DateTime today;
+
+  /// Add's preview (spec §2.11): the platform alone, 78 % of the row, a
+  /// thin stub running on to the right edge; no days, stops or strip.
+  final bool isPreview;
 
   final double platformWidth;
   final double pxPerRupee;
@@ -137,6 +154,7 @@ class LineGeometry {
     required this.overrun,
     required this.strip,
     required this.stopMarks,
+    this.isPreview = false,
   });
 
   /// [safe] is today's safe amount (the platform's length in money).
@@ -166,40 +184,13 @@ class LineGeometry {
     final pxPerDay = days == 0 ? 0.0 : (rowWidth - dayStart) / days;
     final pxPerRupee = safe > 0 ? platformWidth / safe : 0.0;
 
-    // Pieces in time order, the draft last, clipped at the buffer stop.
-    final entries = <(String?, double, bool)>[
-      for (final (id, amount) in spentInOrder)
-        if (amount > 0) (id, amount, false),
-      if (draft > 0) (null, draft, true),
-    ];
-    final pieces = <PlatformPiece>[];
-    final notches = <double>[];
-    var cum = 0.0;
-    for (final (i, (id, amount, isDraft)) in entries.indexed) {
-      final a0 = cum;
-      final a1 = cum + amount;
-      cum = a1;
-      final inEnd = a1 < safe ? a1 : safe;
-      if (i > 0 && a0 < safe) notches.add(a0 * pxPerRupee);
-      if (inEnd > a0 + 1e-9) {
-        pieces.add(
-          PlatformPiece(
-            x: a0 * pxPerRupee,
-            width: (inEnd - a0) * pxPerRupee,
-            expenseId: id,
-            isDraft: isDraft,
-          ),
-        );
-      }
-    }
-
-    // Over agrees with the engine: any overspend counts (₹0.003 included);
-    // only float noise on an exact spend does not.
-    final over = cum - (safe > 0 ? safe : 0);
-    final isOver = over > overEpsilon;
-    final restStart = isOver || cum >= safe
-        ? platformWidth
-        : (safe > 0 ? cum * pxPerRupee : 0.0);
+    final (:pieces, :notches, :over, :isOver, :restStart) = _platform(
+      safe: safe,
+      spentInOrder: spentInOrder,
+      draft: draft,
+      platformWidth: platformWidth,
+      pxPerRupee: pxPerRupee,
+    );
 
     ({double start, double width, bool compressed})? overrun;
     StripGeometry? strip;
@@ -260,8 +251,8 @@ class LineGeometry {
       pxPerRupee: pxPerRupee,
       dayStart: dayStart,
       pxPerDay: pxPerDay,
-      pieces: List.unmodifiable(pieces),
-      notches: List.unmodifiable(notches),
+      pieces: pieces,
+      notches: notches,
       restStart: restStart,
       ringX: isOver ? null : restStart,
       overrun: overrun,
@@ -270,14 +261,130 @@ class LineGeometry {
     );
   }
 
+  /// Add's preview platform (spec §2.11), on its own scale: today's amount
+  /// takes 78 % of [rowWidth], with [spentInOrder] (oldest first) and the
+  /// [draft] last, outlined. Past the buffer stop a thin stub runs to the
+  /// row's right edge, broken by slashes 3 px in from it. An overspend is
+  /// drawn to scale after a 3 px gap, shortened to `22 % − 26 px` of the
+  /// row so it always ends before the slashes ([overrun]'s `compressed`).
+  factory LineGeometry.preview({
+    required double rowWidth,
+    required double safe,
+    required List<(String id, double amount)> spentInOrder,
+    double draft = 0,
+    required DateTime today,
+  }) {
+    final platformWidth = rowWidth * previewPlatformShare;
+    final pxPerRupee = safe > 0 ? platformWidth / safe : 0.0;
+    final (:pieces, :notches, :over, :isOver, :restStart) = _platform(
+      safe: safe,
+      spentInOrder: spentInOrder,
+      draft: draft,
+      platformWidth: platformWidth,
+      pxPerRupee: pxPerRupee,
+    );
+
+    ({double start, double width, bool compressed})? overrun;
+    if (isOver) {
+      final room = _atLeastZero(rowWidth - platformWidth - previewOverrunTrim);
+      final toScale = over * pxPerRupee;
+      overrun = safe > 0 && toScale <= room
+          ? (
+              start: platformWidth + overrunGap,
+              width: toScale,
+              compressed: false,
+            )
+          : (start: platformWidth + overrunGap, width: room, compressed: true);
+    }
+
+    return LineGeometry._(
+      rowWidth: rowWidth,
+      daysAfterToday: 0,
+      today: today,
+      platformWidth: platformWidth,
+      pxPerRupee: pxPerRupee,
+      dayStart: rowWidth,
+      pxPerDay: 0,
+      pieces: pieces,
+      notches: notches,
+      restStart: restStart,
+      ringX: isOver ? null : restStart,
+      overrun: overrun,
+      strip: null,
+      stopMarks: const [],
+      isPreview: true,
+    );
+  }
+
+  /// The platform's pieces in time order, the draft last, clipped at the
+  /// buffer stop, with their notches, how far over, and where the rest
+  /// starts.
+  static ({
+    List<PlatformPiece> pieces,
+    List<double> notches,
+    double over,
+    bool isOver,
+    double restStart,
+  })
+  _platform({
+    required double safe,
+    required List<(String id, double amount)> spentInOrder,
+    required double draft,
+    required double platformWidth,
+    required double pxPerRupee,
+  }) {
+    final entries = <(String?, double, bool)>[
+      for (final (id, amount) in spentInOrder)
+        if (amount > 0) (id, amount, false),
+      if (draft > 0) (null, draft, true),
+    ];
+    final pieces = <PlatformPiece>[];
+    final notches = <double>[];
+    var cum = 0.0;
+    for (final (i, (id, amount, isDraft)) in entries.indexed) {
+      final a0 = cum;
+      final a1 = cum + amount;
+      cum = a1;
+      final inEnd = a1 < safe ? a1 : safe;
+      if (i > 0 && a0 < safe) notches.add(a0 * pxPerRupee);
+      if (inEnd > a0 + 1e-9) {
+        pieces.add(
+          PlatformPiece(
+            x: a0 * pxPerRupee,
+            width: (inEnd - a0) * pxPerRupee,
+            expenseId: id,
+            isDraft: isDraft,
+          ),
+        );
+      }
+    }
+
+    // Over agrees with the engine: any overspend counts (₹0.003 included);
+    // only float noise on an exact spend does not.
+    final over = cum - (safe > 0 ? safe : 0);
+    final isOver = over > overEpsilon;
+    final restStart = isOver || cum >= safe
+        ? platformWidth
+        : (safe > 0 ? cum * pxPerRupee : 0.0);
+    return (
+      pieces: List<PlatformPiece>.unmodifiable(pieces),
+      notches: List<double>.unmodifiable(notches),
+      over: over,
+      isOver: isOver,
+      restStart: restStart,
+    );
+  }
+
   /// The buffer stop: the end of today's amount. Never moves.
   double get stopX => platformWidth;
 
   /// Left edge of the scale break's slashes.
-  double get breakStart => dayStart - breakLead;
+  double get breakStart => breakEnd - breakWidth;
 
-  /// Right edge of the scale break's slashes.
-  double get breakEnd => dayStart - breakTrail;
+  /// Right edge of the scale break's slashes: 2 px before the days, or in
+  /// Add's preview 3 px in from the row's right edge.
+  double get breakEnd =>
+      isPreview ? rowWidth - previewBreakInset : dayStart - breakTrail;
 
   /// Day marks go weekly when daily ones would crowd.
   bool get weeklyMarks => daysAfterToday > 0 && pxPerDay < weeklyBelowPxPerDay;

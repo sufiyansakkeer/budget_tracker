@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:monivo/core/dates/calendar_dates.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
@@ -130,23 +131,39 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Saves and lets the form close, stopping inside the "added" note's
+  /// 4 s (pumpAndSettle would run its countdown out).
+  Future<void> tapSaveKeepNote(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('saveExpenseButton')));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
   group('ExpensePrefill.fromQuery', () {
     test('reads what quick add hands over', () {
       final p = ExpensePrefill.fromQuery({
         'amount': '42.5',
+        'note': ' Petrol ',
         'category': 'fuel',
         'date': '2026-10-07',
         'budget': 'personal',
       });
       expect(p.amount, '42.5');
+      expect(p.note, 'Petrol');
       expect(p.categoryId, 'fuel');
       expect(p.date, DateTime(2026, 10, 7));
       expect(p.budgetId, 'personal');
     });
 
     test('ignores anything malformed', () {
-      final p = ExpensePrefill.fromQuery({'amount': 'abc', 'date': 'soon'});
+      final p = ExpensePrefill.fromQuery({
+        'amount': 'abc',
+        'date': 'soon',
+        'note': '  ',
+      });
       expect(p.amount, isNull);
+      expect(p.note, isNull);
       expect(p.date, isNull);
       expect(ExpensePrefill.fromQuery(const {}).isEmpty, isTrue);
     });
@@ -161,6 +178,7 @@ void main() {
       tester,
       prefill: ExpensePrefill(
         amount: '42',
+        note: 'Petrol',
         categoryId: 'fuel',
         date: day,
         budgetId: 'personal',
@@ -176,6 +194,7 @@ void main() {
     await tapSave(tester);
     final saved = expenses.store.values.single;
     expect(saved.amount, 42);
+    expect(saved.note, 'Petrol');
     expect(saved.categoryId, 'fuel');
     expect(saved.date, day);
     expect(saved.budgetId, 'personal');
@@ -206,11 +225,15 @@ void main() {
     await tester.enterText(amountField(), '120');
     await tester.tap(find.byKey(const Key('category_food')));
     await tester.pump();
-    await tapSave(tester);
+    await tapSaveKeepNote(tester);
 
     expect(expenses.store.values.single.amount, 120);
     expect(find.byType(ExpenseFormScreen), findsNothing);
-    expect(find.text('₹120 added'), findsOneWidget);
+    // C4: what it was (the category, without a note), with Undo.
+    expect(
+      find.textContaining('Food ₹120 added', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Undo on the note deletes the expense just added', (
@@ -222,10 +245,10 @@ void main() {
     await tester.enterText(amountField(), '120');
     await tester.tap(find.byKey(const Key('category_food')));
     await tester.pump();
-    await tapSave(tester);
+    await tapSaveKeepNote(tester);
     expect(expenses.store, hasLength(1));
 
-    await tester.tap(find.text('Undo'));
+    await tester.tap(find.byKey(const Key('undoAddAction')));
     await tester.pumpAndSettle();
     expect(expenses.store, isEmpty);
   });
@@ -807,16 +830,45 @@ void main() {
     });
   });
 
-  group('what it does to today, before saving (blueprint)', () {
+  group('what it does to today, before saving (C4 preview)', () {
     testWidgets('a new expense today shows left today as it is typed', (
       tester,
     ) async {
       await pumpForm(tester, safeToSpend: _TodayInput());
-      expect(find.text('Left today'), findsOneWidget);
+      // C4's preview platform (spec §2.11): 100 a day, nothing spent.
+      expect(
+        find.textContaining('₹100.00 left today', findRichText: true),
+        findsOneWidget,
+      );
 
       await tester.enterText(amountField(), '40');
       await tester.pump();
-      expect(find.text('₹60'), findsOneWidget);
+      expect(
+        find.textContaining(
+          '₹60.00 left today  was ₹100.00',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    // The form previews on every character typed: its region is not a
+    // live region, so a screen reader isn't read the sentence each time.
+    testWidgets('the preview is not read out on each keystroke', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpForm(tester, safeToSpend: _TodayInput());
+      SemanticsData region() => tester
+          .getSemantics(find.byKey(const Key('todayImpact')))
+          .getSemanticsData();
+      expect(region().hasFlag(SemanticsFlag.isLiveRegion), isFalse);
+      for (final text in ['4', '40']) {
+        await tester.enterText(amountField(), text);
+        await tester.pump();
+        expect(region().hasFlag(SemanticsFlag.isLiveRegion), isFalse);
+      }
+      handle.dispose();
     });
 
     testWidgets('editing an expense shows nothing', (tester) async {

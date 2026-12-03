@@ -97,6 +97,7 @@ import '../../features/reports/domain/repository/reports_repository.dart';
 import '../../features/reports/domain/services/analytics_service.dart';
 import '../../features/reports/domain/services/report_insight_generator.dart';
 import '../../features/reports/domain/usecases/get_report_data_usecase.dart';
+import '../../features/reports/domain/usecases/get_report_budget_days_usecase.dart';
 import '../../features/reports/presentation/bloc/reports_bloc.dart';
 import '../../features/bills/data/datasource/bill_local_datasource.dart';
 import '../../features/bills/data/datasource/bill_local_datasource_impl.dart';
@@ -500,11 +501,25 @@ Future<void> initDependencyInjection({
   );
 
   // Reports Feature - BLoC
+  // Reports Feature - the budget's days for C4's Day by day (read only).
+  getIt.registerLazySingleton<GetReportBudgetDaysUseCase>(
+    () => GetReportBudgetDaysUseCase(
+      safeToSpend: (budgetId, now) => getIt<GetSafeToSpendUseCase>()(
+        budgetId: budgetId,
+        referenceDate: now,
+      ),
+      dayTargets: (budgetId, now) =>
+          getIt<GetDayTargetsUseCase>()(budgetId, referenceDate: now),
+    ),
+  );
+
   getIt.registerFactory<ReportsBloc>(
     () => ReportsBloc(
       getReportDataUseCase: getIt<GetReportDataUseCase>(),
       insightGenerator: getIt<ReportInsightGenerator>(),
       budgetRepository: getIt<BudgetRepository>(),
+      budgetDays: (budgetId, now) =>
+          getIt<GetReportBudgetDaysUseCase>()(budgetId, now),
     ),
   );
 

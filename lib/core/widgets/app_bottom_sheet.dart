@@ -22,6 +22,9 @@ class AppBottomSheet {
   /// inside the bottom safe area. Use [isScrollControlled] (default true) for
   /// sheets whose height depends on content.
   ///
+  /// [enter] and [exit] are how long the sheet takes to rise and drop
+  /// (none with reduced motion).
+  ///
   /// [confirmClose], when given, runs before the sheet closes without a
   /// result (a swipe down, back, a tap outside), and the sheet closes only
   /// if it completes with true: a form uses it to ask before discarding what
@@ -36,13 +39,12 @@ class AppBottomSheet {
     bool isDismissible = true,
     bool useRootNavigator = true,
     Future<bool> Function()? confirmClose,
+    Duration enter = AppMotion.sheet,
+    Duration exit = AppMotion.sheetExit,
   }) {
     final animationStyle = AnimationStyle(
-      duration: AppMotion.respectReducedMotion(context, AppMotion.sheet),
-      reverseDuration: AppMotion.respectReducedMotion(
-        context,
-        AppMotion.sheetExit,
-      ),
+      duration: AppMotion.respectReducedMotion(context, enter),
+      reverseDuration: AppMotion.respectReducedMotion(context, exit),
     );
     Widget content(BuildContext sheetContext) {
       // The keyboard inset already changes frame by frame as the keyboard

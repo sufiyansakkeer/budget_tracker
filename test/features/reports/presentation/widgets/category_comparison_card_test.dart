@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
-import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/reports/domain/entities/category_comparison.dart';
 import 'package:monivo/features/reports/domain/entities/report_period.dart';
@@ -82,8 +81,18 @@ void main() {
     expect(find.textContaining('20%'), findsOneWidget, reason: 'food +20%');
     expect(find.textContaining('75%'), findsOneWidget, reason: 'fuel −75%');
     expect(find.text('New'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_downward_rounded), findsOneWidget);
+    // C4: the arrows of "Where it went" (arrow-up-right, -down-right).
+    expect(find.byIcon(Icons.north_east_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.south_east_rounded), findsOneWidget);
+  });
+
+  testWidgets('fix round 1: no amounts, which "Where it went" already says '
+      '(each figure once)', (tester) async {
+    await tester.pumpWidget(harness(const [up, down, fresh]));
+    await tester.pumpAndSettle();
+    expect(find.text('+20%'), findsOneWidget);
+    expect(find.text('−75%'), findsOneWidget);
+    expect(find.textContaining('₹'), findsNothing);
   });
 
   testWidgets('lists at most five categories', (tester) async {
@@ -144,15 +153,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Same'), findsNothing);
-      expect(
-        find.textContaining('+${AppMoney.format(0.4, currency: 'OMR')}'),
-        findsOneWidget,
-      );
-      // Exact, not rounded to 11.
-      expect(
-        find.text(AppMoney.format(10.65, currency: 'OMR')),
-        findsOneWidget,
-      );
+      // 0.400 of 10.250 (fix round 1: the percentage, not the amount).
+      expect(find.text('+4%'), findsOneWidget);
     });
 
     testWidgets('a change below one fils is "Same"', (tester) async {

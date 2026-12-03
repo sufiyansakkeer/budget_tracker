@@ -17,11 +17,29 @@ import 'line_stop.dart';
 /// [bracketHeight] tall, so the painter is [height] tall. Geometry numbers
 /// are drawn exactly; only the overrun and strip pieces get a 2 dp minimum
 /// visible width so a tiny overspend is still seen.
+///
+/// Add's preview ([LineGeometry.isPreview], spec §2.11) draws the platform
+/// alone: the thin stub runs on to the row's right edge (its end rounded)
+/// with the slashes 3 px in from it, there is no today-end tick and no
+/// days, the buffer stop reaches 5 px above and below the platform, and
+/// the bracket (8 tall) hangs 2 px under it: [previewHeight] in all.
 class PlatformPainter extends CustomPainter {
   static const double rowHeight = 26;
   static const double bracketGap = 3;
   static const double bracketHeight = 9;
   static const double height = rowHeight + bracketGap + bracketHeight;
+
+  /// Add's preview: the buffer stop's top and height (the platform's 14 px
+  /// plus 5 above and below), and the bracket's top and height.
+  static const double previewStopTop = 1;
+  static const double previewStopHeight = 24;
+  static const double previewBracketTop = 22;
+  static const double previewBracketHeight = 8;
+  static const double previewHeight = previewBracketTop + previewBracketHeight;
+
+  /// The painter's height for [g].
+  static double heightFor(LineGeometry g) =>
+      g.isPreview ? previewHeight : height;
 
   /// Smallest width an overrun or strip piece is drawn at.
   static const double minVisible = 2;
@@ -66,6 +84,22 @@ class PlatformPainter extends CustomPainter {
     final g = geometry;
     final w = g.rowWidth;
     final days = g.daysAfterToday;
+
+    if (g.isPreview) {
+      // The thin stub runs on to the row's right edge.
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTRB(g.stopX, 10, w, 16),
+          topRight: const Radius.circular(3),
+          bottomRight: const Radius.circular(3),
+        ),
+        _fill(line.brand),
+      );
+      _scaleBreak(canvas);
+      _platform(canvas);
+      _bracket(canvas);
+      return;
+    }
 
     // Thin stub from the buffer stop to the end of today.
     canvas.drawRect(
@@ -258,7 +292,9 @@ class PlatformPainter extends CustomPainter {
     }
 
     // The buffer stop: the end of today's amount. Never moves.
-    final stop = Rect.fromLTWH(g.stopX - 2.5, 0, 5, rowHeight);
+    final stop = g.isPreview
+        ? Rect.fromLTWH(g.stopX - 2.5, previewStopTop, 5, previewStopHeight)
+        : Rect.fromLTWH(g.stopX - 2.5, 0, 5, rowHeight);
     final stopHalo = dark ? 3.0 : 2.0;
     canvas.drawRRect(
       RRect.fromRectAndRadius(stop.inflate(stopHalo), const Radius.circular(4)),
@@ -330,13 +366,15 @@ class PlatformPainter extends CustomPainter {
       from = g.restStart;
       to = g.platformWidth;
     }
-    const top = rowHeight + bracketGap;
+    final top = g.isPreview ? previewBracketTop : rowHeight + bracketGap;
+    final tall = g.isPreview ? previewBracketHeight : bracketHeight;
+    final bottom = top + tall;
     final paint = _fill(ink);
-    canvas.drawRect(Rect.fromLTRB(from, height - 2, to, height), paint);
+    canvas.drawRect(Rect.fromLTRB(from, bottom - 2, to, bottom), paint);
     for (final x in [from, to - 3]) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, top, 3, bracketHeight),
+          Rect.fromLTWH(x, top, 3, tall),
           const Radius.circular(1),
         ),
         paint,

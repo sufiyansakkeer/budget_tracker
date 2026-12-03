@@ -74,7 +74,7 @@ void main() {
         home: Scaffold(
           body: SizedBox(
             width: 360,
-            child: CategoryTreemap(analytics: analytics, currency: 'INR'),
+            child: CategoryTreemap(analytics: analytics),
           ),
         ),
       ),
@@ -83,13 +83,38 @@ void main() {
     expect(find.byKey(const Key('treemap_c5')), findsOneWidget);
     expect(find.byKey(const Key('treemap_c6')), findsNothing);
     expect(find.byKey(const Key('treemap_other')), findsOneWidget);
-    // The largest block says its amount and share (blueprint).
+    // Fix round 1 (a): names only. "Where it went" above already states
+    // every amount and share, and each figure is said once per screen.
     expect(
       find.descendant(
         of: find.byKey(const Key('treemap_c0')),
-        matching: find.text('₹100 · 13%'),
+        matching: find.text('c0'),
       ),
       findsOneWidget,
     );
+    expect(find.textContaining('₹'), findsNothing);
+    expect(find.textContaining('%'), findsNothing);
+  });
+
+  testWidgets('each block tells a screen reader its category', (tester) async {
+    final handle = tester.ensureSemantics();
+    final analytics = [
+      for (var i = 0; i < 8; i++) cat('c$i', 100.0 - i * 10, 12.5),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            child: CategoryTreemap(analytics: analytics),
+          ),
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('c0'), findsOneWidget);
+    expect(find.bySemanticsLabel('c5'), findsOneWidget);
+    expect(find.bySemanticsLabel('2 more categories'), findsOneWidget);
+    handle.dispose();
   });
 }

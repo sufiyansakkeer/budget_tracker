@@ -17,6 +17,7 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/fade_slide_in.dart';
 import '../../../../core/widgets/info_content.dart';
 import '../../../../core/widgets/info_icon.dart';
+import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
 import '../../domain/entities/bill_entity.dart';
@@ -40,17 +41,10 @@ class BillsListScreen extends StatefulWidget {
 
   const BillsListScreen({super.key, this.embedded = false});
 
-  @override
-  State<BillsListScreen> createState() => _BillsListScreenState();
-}
-
-class _BillsListScreenState extends State<BillsListScreen> {
-  final TextEditingController _searchController = TextEditingController();
-
-  /// Folds the add button to its icon while the list scrolls down.
-  final AppFabCollapse _fabCollapse = AppFabCollapse();
-
-  static const _info = InfoContent(
+  /// What the bills list shows and how its groups and totals work. Shown
+  /// from the list's own app bar, or from Plan's while the Bills tab is
+  /// open (the list is embedded there without one).
+  static const info = InfoContent(
     title: 'Bills & reminders',
     whatIsThis:
         'Payments you want to remember, such as rent, utilities or '
@@ -82,6 +76,16 @@ class _BillsListScreenState extends State<BillsListScreen> {
         'a set number of days before. Notifications must be allowed on your '
         'device',
   );
+
+  @override
+  State<BillsListScreen> createState() => _BillsListScreenState();
+}
+
+class _BillsListScreenState extends State<BillsListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+
+  /// Folds the add button to its icon while the list scrolls down.
+  final AppFabCollapse _fabCollapse = AppFabCollapse();
 
   Map<String, BudgetEntity> _budgetsById = const {};
   StreamSubscription<void>? _budgetSubscription;
@@ -137,7 +141,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
           ? null
           : AppBar(
               title: const Text('Bills'),
-              actions: [InfoIcon(content: _info)],
+              actions: [InfoIcon(content: BillsListScreen.info)],
             ),
       body: BlocConsumer<BillBloc, BillState>(
         listenWhen: (prev, curr) =>
@@ -196,6 +200,8 @@ class _BillsListScreenState extends State<BillsListScreen> {
               actionLabel: 'Add bill',
               actionIcon: Icons.add_rounded,
               onAction: () => context.pushUnique('/app/bills/add'),
+              // Inside Plan the dock's + stays the one filled action.
+              outlineAction: widget.embedded,
             );
           } else {
             child = _buildContent(context, state);
@@ -204,14 +210,18 @@ class _BillsListScreenState extends State<BillsListScreen> {
           return _fabCollapse.listen(child: AppStateSwitcher(child: child));
         },
       ),
-      floatingActionButton: AppFab(
-        heroTag: 'bills_fab',
-        onPressed: () => context.pushUnique('/app/bills/add'),
-        icon: Icons.add_rounded,
-        label: 'Add bill',
-        tooltip: 'Add a new bill',
-        collapse: _fabCollapse,
-      ),
+      // Inside Plan the dock's + is the screen's one filled action, so
+      // "Add bill" is an outline button at the top of the list instead.
+      floatingActionButton: widget.embedded
+          ? null
+          : AppFab(
+              heroTag: 'bills_fab',
+              onPressed: () => context.pushUnique('/app/bills/add'),
+              icon: Icons.add_rounded,
+              label: 'Add bill',
+              tooltip: 'Add a new bill',
+              collapse: _fabCollapse,
+            ),
     );
   }
 
@@ -223,11 +233,25 @@ class _BillsListScreenState extends State<BillsListScreen> {
       key: const ValueKey('content'),
       onRefresh: _refresh,
       child: AppPageBody(
-        padding: AppSpacing.pagePaddingWithFab,
+        padding: widget.embedded
+            ? AppSpacing.pagePadding
+            : AppSpacing.pagePaddingWithFab,
         builder: (context, padding) => ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: padding,
           children: [
+            if (widget.embedded) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: LineOutlineButton(
+                  key: const Key('billsAddButton'),
+                  label: 'Add bill',
+                  icon: Icons.add_rounded,
+                  onPressed: () => context.pushUnique('/app/bills/add'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
             TextField(
               controller: _searchController,
               textInputAction: TextInputAction.search,

@@ -56,6 +56,9 @@ import '../../../../core/navigation/push_unique.dart';
 /// entered so far, read from the route's query.
 class ExpensePrefill {
   final String? amount;
+
+  /// What it was ("Dinner"), typed on quick add.
+  final String? note;
   final String? categoryId;
   final DateTime? date;
   final String? budgetId;
@@ -70,6 +73,7 @@ class ExpensePrefill {
 
   const ExpensePrefill({
     this.amount,
+    this.note,
     this.categoryId,
     this.date,
     this.budgetId,
@@ -77,7 +81,7 @@ class ExpensePrefill {
     this.payLater = false,
   });
 
-  /// From `?amount=250&category=food&date=2026-10-08&budget=…&tab=…`;
+  /// From `?amount=250&note=Dinner&category=food&date=2026-10-08&budget=…&tab=…`;
   /// anything malformed is ignored.
   factory ExpensePrefill.fromQuery(Map<String, String> query) {
     final amount = query['amount'];
@@ -86,6 +90,7 @@ class ExpensePrefill {
       amount: amount != null && (double.tryParse(amount) ?? 0) > 0
           ? amount
           : null,
+      note: (query['note'] ?? '').trim().isEmpty ? null : query['note']!.trim(),
       categoryId: query['category'],
       date: date == null ? null : DateTime(date.year, date.month, date.day),
       budgetId: query['budget'],
@@ -96,6 +101,7 @@ class ExpensePrefill {
 
   bool get isEmpty =>
       amount == null &&
+      note == null &&
       categoryId == null &&
       date == null &&
       budgetId == null &&
@@ -271,6 +277,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     final prefill = widget.prefill;
     if (prefill != null && !_isEditing && !_isDuplicating) {
       if (prefill.amount != null) _amountController.text = prefill.amount!;
+      if (prefill.note != null) _noteController.text = prefill.note!;
       _selectedCategoryId = prefill.categoryId;
       _date = prefill.date;
       _startDate = prefill.date;
@@ -874,10 +881,19 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final currency = _selectedBudget?.currency;
     _close();
-    if (!_isEditing && state.expense != null) {
+    final added = state.expense;
+    if (!_isEditing && added != null) {
+      final note = added.note?.trim() ?? '';
       ExpenseUndo.offerAdded(
         messenger,
-        state.expense!,
+        added,
+        title: note.isNotEmpty
+            ? note
+            : state.categories
+                      .where((c) => c.id == added.categoryId)
+                      .firstOrNull
+                      ?.name ??
+                  '',
         currency: currency,
         after: state.afterAdd,
       );

@@ -136,7 +136,10 @@ void main() {
     expect(find.text('New tab form'), findsOneWidget);
   });
 
-  testWidgets('tab tile shows owed and overdue badge', (tester) async {
+  Finder branch(String id) => find.byKey(Key('payLaterBranch_$id'));
+
+  testWidgets('a tab\'s branch ends at what it owes and says what is '
+      'overdue (C4 §3.6)', (tester) async {
     tabs.add(payLaterTab('t1', rhythm: weekly));
     // 2 Oct settles on 8 Oct (overdue); 1 Nov settles on 5 Nov.
     ledger.purchases['t1'] = [
@@ -147,24 +150,37 @@ void main() {
     await pump(tester);
 
     final owed = AppMoney.format(4.25, currency: 'OMR');
+    final overdue = AppMoney.format(3, currency: 'OMR');
     expect(
-      find.descendant(of: tile('t1'), matching: find.text(owed)),
+      find.descendant(of: branch('t1'), matching: find.text(owed)),
       findsOneWidget,
     );
+    // From before November: the October purchase.
     expect(
-      find.descendant(of: tile('t1'), matching: find.text('Overdue')),
+      find.descendant(
+        of: branch('t1'),
+        matching: find.text('From before November'),
+      ),
       findsOneWidget,
     );
     expect(
       find.descendant(
-        of: tile('t1'),
-        matching: find.textContaining('Settle up 5 Nov'),
+        of: branch('t1'),
+        matching: find.text('Thu 5 Nov, in 3 days. $overdue is overdue.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'In November you added ${AppMoney.format(1.25, currency: 'OMR')} '
+        'and paid ${AppMoney.format(0, currency: 'OMR')}. $overdue is overdue.',
       ),
       findsOneWidget,
     );
   });
 
-  testWidgets('a settled tab has no overdue badge', (tester) async {
+  testWidgets('a settled tab ends "Settled", with nothing overdue and no '
+      'Settle up', (tester) async {
     tabs.add(payLaterTab('t1'));
     ledger.purchases['t1'] = [purchase('a', 2, DateTime(2026, 10, 2))];
     ledger.payments['t1'] = [payment('p', 't1', 2, DateTime(2026, 10, 3))];
@@ -172,33 +188,34 @@ void main() {
     await pump(tester);
 
     expect(
-      find.descendant(of: tile('t1'), matching: find.text('Overdue')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: tile('t1'), matching: find.text('Settled')),
+      find.descendant(of: branch('t1'), matching: find.text('Settled')),
       findsOneWidget,
     );
+    expect(find.textContaining(RegExp(r'\d is overdue')), findsNothing);
+    expect(find.byKey(const Key('payLaterSettleUp_t1')), findsNothing);
   });
 
   testWidgets('totals show each currency on its own', (tester) async {
     tabs
       ..add(payLaterTab('omr'))
       ..add(payLaterTab('inr', name: 'Kirana', currency: 'INR'));
-    // Bought last month, so "Added this month" doesn't repeat the figure.
+    // Bought last month, so "added" this month doesn't repeat the figure.
     ledger.purchases['omr'] = [purchase('a', 5.5, DateTime(2026, 10, 1))];
     ledger.purchases['inr'] = [purchase('b', 300, DateTime(2026, 10, 1))];
 
     await pump(tester);
 
-    final totals = find.byKey(const Key('payLaterTotals'));
     for (final (amount, code) in [(5.5, 'OMR'), (300.0, 'INR')]) {
       expect(
         find.descendant(
-          of: totals,
-          matching: find.text(AppMoney.format(amount, currency: code)),
+          of: find.byKey(Key('payLaterTotals_$code')),
+          matching: find.text(
+            '${AppMoney.format(amount, currency: code)} owed on 1 tab',
+            findRichText: true,
+          ),
         ),
         findsOneWidget,
+        reason: code,
       );
     }
   });
@@ -225,6 +242,8 @@ void main() {
     expect(tile('old'), findsOneWidget);
     // Archived and settled: folded away until asked for.
     expect(tile('done'), findsNothing);
+    // Folded away below the line.
+    await scrollTo(tester, find.text('Archived tabs'));
     await tapVisible(tester, find.text('Archived tabs'));
     expect(tile('done'), findsOneWidget);
   });
@@ -299,121 +318,51 @@ void main() {
     expect(find.text('Tab detail t1'), findsOneWidget);
   });
 
-  testWidgets('add to a tab with one active tab opens the expense form on it', (
-    tester,
-  ) async {
+  testWidgets('no floating button: a screen has one filled action, the '
+      'dock\'s + (C4 §3)', (tester) async {
     tabs
       ..add(payLaterTab('t1'))
       ..add(payLaterTab('old', name: 'Old').copyWith(isArchived: true));
 
     await pump(tester);
-    await tester.tap(find.text('Add to a tab'));
-    await tester.pumpAndSettle();
 
-    expect(find.text('Add expense t1'), findsOneWidget);
-  });
-
-  testWidgets('add to a tab with several tabs asks which first', (
-    tester,
-  ) async {
-    tabs
-      ..add(payLaterTab('t1'))
-      ..add(payLaterTab('t2', name: 'Bakery'));
-
-    await pump(tester);
-    await tester.tap(find.text('Add to a tab'));
-    await tester.pumpAndSettle();
-    expect(find.text('Add to which tab?'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('pickTab_t2')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Add expense t2'), findsOneWidget);
-  });
-
-  Finder fabLabelled(String label) => find.descendant(
-    of: find.byType(FloatingActionButton),
-    matching: find.text(label),
-  );
-
-  testWidgets('with only archived tabs the button is New tab', (tester) async {
-    tabs.add(payLaterTab('old', name: 'Old').copyWith(isArchived: true));
-
-    await pump(tester);
+    expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.text('Add to a tab'), findsNothing);
-    await tester.tap(fabLabelled('New tab'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('New tab form'), findsOneWidget);
-  });
-
-  testWidgets('with an active tab the button is Add to a tab', (tester) async {
-    tabs
-      ..add(payLaterTab('t1'))
-      ..add(payLaterTab('old', name: 'Old').copyWith(isArchived: true));
-
-    await pump(tester);
-
-    expect(fabLabelled('Add to a tab'), findsOneWidget);
-    expect(fabLabelled('New tab'), findsNothing);
   });
 
   testWidgets('new tab opens the tab form', (tester) async {
     tabs.add(payLaterTab('t1'));
 
     await pump(tester);
-    await tester.tap(find.byKey(const Key('payLaterNewTabButton')));
-    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('payLaterNewTabButton')));
 
     expect(find.text('New tab form'), findsOneWidget);
   });
 
-  testWidgets('record payment with one tab owing opens that tab', (
+  testWidgets('with only archived tabs the line still ends at New tab', (
     tester,
   ) async {
+    tabs.add(payLaterTab('old', name: 'Old').copyWith(isArchived: true));
+
+    await pump(tester);
+    await tapVisible(tester, find.byKey(const Key('payLaterNewTabButton')));
+
+    expect(find.text('New tab form'), findsOneWidget);
+  });
+
+  testWidgets('Settle up on an owing tab opens that tab where payments '
+      'can\'t be recorded here', (tester) async {
     tabs
       ..add(payLaterTab('t1'))
       ..add(payLaterTab('t2', name: 'Bakery'));
     ledger.purchases['t2'] = [purchase('a', 1, DateTime(2026, 11, 1))];
 
     await pump(tester);
-    await tapVisible(
-      tester,
-      find.byKey(const Key('payLaterRecordPaymentButton')),
-    );
+    // Only tabs that owe have the button.
+    expect(find.byKey(const Key('payLaterSettleUp_t1')), findsNothing);
+    await tapVisible(tester, find.byKey(const Key('payLaterSettleUp_t2')));
 
     expect(find.text('Tab detail t2'), findsOneWidget);
-  });
-
-  testWidgets('record payment with several tabs owing asks which', (
-    tester,
-  ) async {
-    tabs
-      ..add(payLaterTab('t1'))
-      ..add(payLaterTab('t2', name: 'Bakery'))
-      ..add(payLaterTab('t3', name: 'Settled shop'));
-    ledger.purchases['t1'] = [purchase('a', 1, DateTime(2026, 11, 1))];
-    ledger.purchases['t2'] = [purchase('b', 1, DateTime(2026, 11, 1))];
-
-    await pump(tester);
-    await tapVisible(
-      tester,
-      find.byKey(const Key('payLaterRecordPaymentButton')),
-    );
-    expect(find.text('Pay which tab?'), findsOneWidget);
-    // Only tabs that owe are offered.
-    expect(find.byKey(const Key('pickTab_t3')), findsNothing);
-    await tester.tap(find.byKey(const Key('pickTab_t1')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Tab detail t1'), findsOneWidget);
-  });
-
-  testWidgets('no record payment while nothing is owed', (tester) async {
-    tabs.add(payLaterTab('t1'));
-
-    await pump(tester);
-
-    expect(find.byKey(const Key('payLaterRecordPaymentButton')), findsNothing);
   });
 
   testWidgets('currency switcher only when tabs span currencies', (
@@ -491,9 +440,7 @@ void main() {
     // Periods start 27 Oct, 3 Nov: the settle-up day is tomorrow.
     final onTomorrow = EveryDays(days: 7, anchor: DateTime(2026, 10, 27));
 
-    testWidgets('header and tile say today on the settle-up day', (
-      tester,
-    ) async {
+    testWidgets('the branch says today on the settle-up day', (tester) async {
       tabs.add(payLaterTab('t1', rhythm: onToday));
       ledger.purchases['t1'] = [purchase('a', 1, DateTime(2026, 10, 27))];
 
@@ -501,22 +448,14 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.byKey(const Key('payLaterTotals')),
-          matching: find.textContaining('Next settle-up today'),
+          of: branch('t1'),
+          matching: find.text('Mon 2 Nov, today'),
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: tile('t1'),
-          matching: find.textContaining('Settle up today'),
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('2 Nov'), findsNothing);
     });
 
-    testWidgets('header and tile say tomorrow the day before', (tester) async {
+    testWidgets('the branch says tomorrow the day before', (tester) async {
       tabs.add(payLaterTab('t1', rhythm: onTomorrow));
       ledger.purchases['t1'] = [purchase('a', 1, DateTime(2026, 11, 1))];
 
@@ -524,15 +463,8 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.byKey(const Key('payLaterTotals')),
-          matching: find.textContaining('Next settle-up tomorrow'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: tile('t1'),
-          matching: find.textContaining('Settle up tomorrow'),
+          of: branch('t1'),
+          matching: find.text('Tue 3 Nov, tomorrow'),
         ),
         findsOneWidget,
       );
@@ -558,37 +490,44 @@ void main() {
       for (final id in ['credit', 'settled']) {
         expect(
           find.descendant(
-            of: tile(id),
+            of: branch(id),
             matching: find.textContaining('Settle up'),
           ),
           findsNothing,
           reason: id,
         );
+        expect(find.byKey(Key('payLaterSettleUp_$id')), findsNothing);
       }
-      expect(find.textContaining('Next settle-up'), findsNothing);
+      expect(
+        find.descendant(of: branch('credit'), matching: find.text('In credit')),
+        findsOneWidget,
+      );
     });
   });
 
-  testWidgets('recent purchases show five and see all shows the rest', (
-    tester,
-  ) async {
+  testWidgets('every purchase this month is on its tab\'s branch, in date '
+      'order', (tester) async {
     tabs.add(payLaterTab('t1'));
     ledger.purchases['t1'] = [
-      for (var day = 1; day <= 7; day++)
-        purchase('e$day', 1, DateTime(2026, 10, day)),
+      for (var day = 1; day <= 2; day++)
+        purchase('e$day', day.toDouble(), DateTime(2026, 11, day)),
     ];
 
     await pump(tester);
-    final seeAll = find.byKey(const Key('recentPurchasesSeeAll'));
-    await tester.ensureVisible(seeAll);
-    await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('recentPurchase_e7')), findsOneWidget);
-    expect(find.byKey(const Key('recentPurchase_e2')), findsNothing);
-    await tester.tap(seeAll);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('recentPurchase_e2')), findsOneWidget);
-    expect(find.byKey(const Key('recentPurchase_e1')), findsOneWidget);
+    final rows = find.descendant(
+      of: branch('t1'),
+      matching: find.text('Purchase'),
+    );
+    expect(rows, findsNWidgets(2));
+    expect(
+      find.descendant(of: branch('t1'), matching: find.text('Sun 1 Nov')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(find.text('Sun 1 Nov')).dy,
+      lessThan(tester.getTopLeft(find.text('Mon 2 Nov')).dy),
+    );
   });
 
   testWidgets('a load failure offers try again', (tester) async {
@@ -628,10 +567,10 @@ void main() {
 
     expect(
       find.descendant(
-        of: tile('t1'),
+        of: branch('t1'),
         matching: find.text(AppMoney.format(2, currency: 'OMR')),
       ),
-      findsOneWidget,
+      findsNWidgets(2), // the purchase, and what the tab owes
     );
   });
 

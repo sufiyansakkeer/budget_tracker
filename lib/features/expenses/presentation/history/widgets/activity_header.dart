@@ -15,11 +15,19 @@ class ActivityHeader extends StatelessWidget {
   /// Lines under the title (the budgets viewed together, a caption).
   final List<Widget> below;
 
+  /// Replaces the title's style (C4 Activity: the app bar's 22/700).
+  final TextStyle? titleStyle;
+
+  /// The title's start inset (C4 Activity: the page's 20 dp side padding).
+  final double start;
+
   const ActivityHeader({
     super.key,
     this.title = 'Activity',
     this.actions = const [],
     this.below = const [],
+    this.titleStyle,
+    this.start = AppSpacing.md,
   });
 
   @override
@@ -29,8 +37,8 @@ class ActivityHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.md,
+          padding: EdgeInsetsDirectional.fromSTEB(
+            start,
             AppSpacing.md,
             AppSpacing.xs,
             AppSpacing.xs,
@@ -51,11 +59,13 @@ class ActivityHeader extends StatelessWidget {
                         alignment: AlignmentDirectional.centerStart,
                         child: Text(
                           title,
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.7,
-                          ),
+                          style:
+                              titleStyle ??
+                              theme.textTheme.headlineMedium?.copyWith(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.7,
+                              ),
                           maxLines: 1,
                         ),
                       ),

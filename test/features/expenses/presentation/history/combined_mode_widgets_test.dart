@@ -386,7 +386,8 @@ void main() {
         ),
       );
 
-      expect(find.text('No search results'), findsOneWidget);
+      // C4 empty state (spec §3.3), for a search alone.
+      expect(find.text('Nothing matches this search'), findsOneWidget);
       expect(find.text('Clear search'), findsOneWidget);
     });
   });

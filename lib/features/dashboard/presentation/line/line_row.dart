@@ -84,11 +84,12 @@ class LineRow extends StatelessWidget {
 
     if (_preview) {
       return Semantics(
+        key: const Key('linePreview'),
         image: true,
         label: copy.groupLabel,
         child: SizedBox(
           width: g.rowWidth,
-          height: PlatformPainter.height,
+          height: PlatformPainter.heightFor(g),
           child: CustomPaint(painter: painter()),
         ),
       );

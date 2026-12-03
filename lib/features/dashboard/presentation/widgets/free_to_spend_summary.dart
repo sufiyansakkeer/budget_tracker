@@ -31,7 +31,7 @@ abstract final class SafeToSpendWorkingSheet {
     return C4Sheet.show(
       context,
       title: HomeCopy.howWorkedOut,
-      builder: (context) => _Working(entity: e),
+      builder: (context) => SafeToSpendWorkingList(entity: e),
     );
   }
 }
@@ -39,10 +39,19 @@ abstract final class SafeToSpendWorkingSheet {
 /// One line of the working.
 typedef _Line = ({String op, String label, String value, bool strong});
 
-class _Working extends StatelessWidget {
+/// The working itself, for the sheet and for Plan → Budget, which shows
+/// it inline in a surface card (spec §3.5 item 6) without the note.
+class SafeToSpendWorkingList extends StatelessWidget {
   final SafeToSpendEntity entity;
 
-  const _Working({required this.entity});
+  /// "Today’s amount is fixed until midnight…" under the list.
+  final bool showNote;
+
+  const SafeToSpendWorkingList({
+    super.key,
+    required this.entity,
+    this.showNote = true,
+  });
 
   List<_Line> _lines() {
     final e = entity;
@@ -157,13 +166,14 @@ class _Working extends StatelessWidget {
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(
-            HomeCopy.workingNote,
-            style: TextStyle(fontSize: 14, height: 1.45, color: muted),
+        if (showNote)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              HomeCopy.workingNote,
+              style: TextStyle(fontSize: 14, height: 1.45, color: muted),
+            ),
           ),
-        ),
       ],
     );
   }
