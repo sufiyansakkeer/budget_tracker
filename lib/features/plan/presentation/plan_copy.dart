@@ -78,7 +78,9 @@ abstract final class PlanCopy {
       '${LineCopy.amount(shortfall, code)} short';
 
   /// The track's label: "Of ₹30,000: spent ₹6,000, bills due ₹2,200, kept
-  /// aside ₹1,000, savings goal ₹2,000, free to spend ₹18,800".
+  /// aside ₹1,000, savings goal ₹2,000, free to spend ₹18,800". A part
+  /// that is zero says what the key below it says ("bills due none", "kept
+  /// aside not set"), never "₹0".
   static String trackLabel({
     required double budget,
     required double spent,
@@ -94,9 +96,14 @@ abstract final class PlanCopy {
     final freeText = shortfall > 0
         ? short(shortfall, currency)
         : LineCopy.safeShort(free, currency);
-    return 'Of ${amt(budget)}: spent ${amt(spent)}, bills due '
-        '${billsAvailable ? amt(bills) : 'unavailable'}, kept aside '
-        '${amt(kept)}, savings goal ${amt(savings)}, '
+    final billsText = !billsAvailable
+        ? 'unavailable'
+        : bills > 0
+        ? amt(bills)
+        : none.toLowerCase();
+    String target(double v) => v > 0 ? amt(v) : notSet.toLowerCase();
+    return 'Of ${amt(budget)}: spent ${amt(spent)}, bills due $billsText, '
+        'kept aside ${target(kept)}, savings goal ${target(savings)}, '
         '${billsAvailable ? 'free to spend' : 'free to spend, bills not included'}'
         ' $freeText';
   }

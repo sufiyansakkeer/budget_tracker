@@ -5,6 +5,7 @@ import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/reports/domain/entities/category_comparison.dart';
 import 'package:monivo/features/reports/domain/entities/report_period.dart';
 import 'package:monivo/features/reports/presentation/widgets/category_comparison_card.dart';
+import 'package:monivo/features/reports/presentation/widgets/chart_card.dart';
 import 'package:monivo/features/reports/presentation/widgets/report_copy.dart';
 
 void main() {
@@ -55,6 +56,53 @@ void main() {
   ) async {
     expect(CategoryComparisonCard.hasComparison(const [fresh]), isFalse);
     expect(CategoryComparisonCard.hasComparison(const [up]), isTrue);
+  });
+
+  group('"This budget" info sheet (compared with the previous budget)', () {
+    test('the wording, verbatim', () {
+      expect(
+        ReportCopy.comparisonWhatPreviousBudget,
+        'Which categories you spent more or less on than at the start of '
+        'your previous budget.',
+      );
+      expect(
+        ReportCopy.comparisonHowPreviousBudget,
+        'For every category: Change = This period − Previous period. The '
+        'previous period is the start of your previous budget in the same '
+        'currency, as many days as this one, or fewer if that budget was '
+        'shorter. Categories are ordered by the size of the change, biggest '
+        'first.',
+      );
+    });
+
+    testWidgets('the card uses it when the stretch is the previous budget', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CategoryComparisonCard(
+                comparison: const [up],
+                categories: defaultCategories,
+                range: range,
+                currency: 'INR',
+                previousStart: DateTime(2026, 8, 1),
+                previousEnd: DateTime(2026, 8, 7),
+                previousBudget: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      final card = tester.widget<ChartCard>(find.byType(ChartCard));
+      expect(card.info?.whatIsThis, ReportCopy.comparisonWhatPreviousBudget);
+      expect(
+        card.info?.howIsItCalculated,
+        ReportCopy.comparisonHowPreviousBudget,
+      );
+    });
   });
 
   testWidgets('shows the compared window in the caption', (tester) async {

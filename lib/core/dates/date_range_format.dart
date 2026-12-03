@@ -90,18 +90,24 @@ abstract final class AppDates {
 
   /// The compact form: "30 Sep" (one day), "22 – 30 Sep" (one month),
   /// "28 Sep – 4 Oct". Outside the current year the year is added
-  /// ("22 – 30 Sep 2025", "20 Dec 2025 – 19 Jan 2026").
-  static String span(DateTime start, DateTime end, {DateTime? now}) {
+  /// ("22 – 30 Sep 2025", "20 Dec 2025 – 19 Jan 2026"); [withYear] adds it
+  /// always, for a document read later (the PDF report).
+  static String span(
+    DateTime start,
+    DateTime end, {
+    DateTime? now,
+    bool withYear = false,
+  }) {
     final sameDay =
         start.year == end.year &&
         start.month == end.month &&
         start.day == end.day;
-    final withYear = !_thisYear(start, now) || !_thisYear(end, now);
-    if (sameDay) return (withYear ? _dy : _d).format(start);
+    final year = withYear || !_thisYear(start, now) || !_thisYear(end, now);
+    if (sameDay) return (year ? _dy : _d).format(start);
     if (start.year != end.year) {
       return '${_dy.format(start)} – ${_dy.format(end)}';
     }
-    final endText = (withYear ? _dy : _d).format(end);
+    final endText = (year ? _dy : _d).format(end);
     if (start.month == end.month) return '${start.day} – $endText';
     return '${_d.format(start)} – $endText';
   }

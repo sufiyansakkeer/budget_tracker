@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/line_tokens.dart';
 import 'line_copy.dart';
 import 'line_geometry.dart';
@@ -68,6 +69,9 @@ class ShareStrip extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 34 * 14),
             child: Text(
               copy.stripSentence!,
+              semanticsLabel: CurrencyFormatter.speechLabel(
+                copy.stripSentence!,
+              ),
               style: TextStyle(
                 fontSize: 14,
                 height: 1.35,

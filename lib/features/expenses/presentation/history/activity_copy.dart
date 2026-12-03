@@ -69,15 +69,36 @@ abstract final class ActivityCopy {
   static const String clearSearch = 'Clear search';
 
   /// "Nothing matches these filters" (spec); one filter or a search alone
-  /// say so.
+  /// say so, and a search with filters names both.
   static String emptyTitle({required int filters, required bool search}) {
-    if (filters == 0 && search) return 'Nothing matches this search';
-    if (filters + (search ? 1 : 0) == 1) return 'Nothing matches this filter';
-    return 'Nothing matches these filters';
+    if (filters == 0) return 'Nothing matches this search';
+    if (search) {
+      return 'Nothing matches the search and '
+          '${filters == 1 ? 'filter' : 'filters'}';
+    }
+    return filters == 1
+        ? 'Nothing matches this filter'
+        : 'Nothing matches these filters';
   }
 
-  /// "No Fuel expense was paid later this week. These filters hide all 21
-  /// expenses in December."
+  /// What is hidden, then what hides it: "No Fuel expense was paid later
+  /// this week. These filters hide all 21 expenses in December." (spec).
+  ///
+  /// The first sentence is one noun phrase, in a fixed order so every
+  /// combination reads as English: "No [category] expense | bill payment",
+  /// then the amount ("of ₹500 or more", "between ₹100 and ₹500"), the
+  /// search ("matching “tea”"), the tags ("tagged #work and #team") and
+  /// "with a receipt"; then "was paid later" for Pay later, and the dates
+  /// last ("this week", "on 5 Dec", "in 12 – 15 Mar", "since 3 Mar", "up
+  /// to 3 Mar"). The "Expenses" kind ends with ", not counting bill
+  /// payments".
+  ///
+  /// Budget starts and ends are listed only when no other filter or search
+  /// is on, so with one the sentence says that instead of "No budget
+  /// started … of ₹500 or more".
+  ///
+  /// [combined] is true when several budgets are shown together (no
+  /// [budgetName]): "in these budgets".
   static String emptySentence({
     required ExpenseHistoryFilter filter,
     String? categoryName,
@@ -87,6 +108,7 @@ abstract final class ActivityCopy {
     required int filters,
     required int total,
     String? budgetName,
+    bool combined = false,
   }) {
     final what = _what(
       filter: filter,
@@ -95,18 +117,25 @@ abstract final class ActivityCopy {
       maxAmount: maxAmount,
       query: query,
     );
-    final many = filters + (query.isEmpty ? 0 : 1) > 1;
-    final subject = many
-        ? 'These filters hide'
-        : filters == 0
+    final search = query.isNotEmpty;
+    final subject = filters == 0
         ? 'This search hides'
-        : 'This filter hides';
+        : search
+        ? 'The search and ${filters == 1 ? 'filter' : 'filters'} hide'
+        : filters == 1
+        ? 'This filter hides'
+        : 'These filters hide';
     final count = total == 1 ? 'the only expense' : 'all $total expenses';
-    final where = budgetName == null ? ' in these budgets' : ' in $budgetName';
+    final where = budgetName != null
+        ? ' in $budgetName'
+        : combined
+        ? ' in these budgets'
+        : '';
     return '$what $subject $count$where.';
   }
 
-  /// "No Fuel expense was paid later this week."
+  /// The first sentence of [emptySentence]: "No Fuel expense was paid
+  /// later this week."
   static String _what({
     required ExpenseHistoryFilter filter,
     String? categoryName,
@@ -114,13 +143,17 @@ abstract final class ActivityCopy {
     String? maxAmount,
     required String query,
   }) {
-    final cat = categoryName == null ? '' : '$categoryName ';
-    final b = StringBuffer(switch (filter.kind) {
-      ExpenseKind.budgets => 'No budget started or ended',
-      ExpenseKind.bills => 'No ${cat}bill payment',
-      ExpenseKind.payLater => 'No ${cat}expense was paid later',
-      _ => 'No ${cat}expense',
-    });
+    if (filter.kind == ExpenseKind.budgets) {
+      final others =
+          query.isNotEmpty || filter.copyWithKind(ExpenseKind.all).isActive;
+      return others
+          ? 'Budget starts and ends show only when no other filter or search '
+                'is on.'
+          : 'No budget started or ended.';
+    }
+    final b = StringBuffer('No ');
+    if (categoryName != null) b.write('$categoryName ');
+    b.write(filter.kind == ExpenseKind.bills ? 'bill payment' : 'expense');
     if (minAmount != null && maxAmount != null) {
       b.write(' between $minAmount and $maxAmount');
     } else if (minAmount != null) {
@@ -128,23 +161,43 @@ abstract final class ActivityCopy {
     } else if (maxAmount != null) {
       b.write(' of $maxAmount or less');
     }
-    if (filter.receiptOnly) b.write(' with a receipt');
-    if (filter.tags.isNotEmpty) {
-      b.write(' tagged ${filter.tags.map((t) => '#$t').join(', ')}');
-    }
     if (query.isNotEmpty) b.write(' matching “$query”');
+    if (filter.tags.isNotEmpty) {
+      b.write(' tagged ${_and([for (final t in filter.tags) '#$t'])}');
+    }
+    if (filter.receiptOnly) b.write(' with a receipt');
+    if (filter.kind == ExpenseKind.payLater) b.write(' was paid later');
     final preset = QuickDatePreset.of(filter);
     final from = filter.dateFrom, to = filter.dateTo;
     if (preset != null) {
       b.write(' ${preset.label.toLowerCase()}');
     } else if (from != null && to != null) {
-      b.write(' in ${AppDates.span(from, to)}');
+      // One day reads "on 5 Dec"; a stretch "in 12 – 15 Mar".
+      b.write(
+        _sameDay(from, to)
+            ? ' on ${AppDates.day(from)}'
+            : ' in ${AppDates.span(from, to)}',
+      );
     } else if (from != null) {
       b.write(' since ${AppDates.day(from)}');
     } else if (to != null) {
       b.write(' up to ${AppDates.day(to)}');
     }
+    // "Expenses" leaves bill payments out: say so, or "No expense" would
+    // be untrue when a bill payment matches. At the end, so an amount is
+    // never read as the bill payment's.
+    if (filter.kind == ExpenseKind.expenses) {
+      b.write(', not counting bill payments');
+    }
     b.write('.');
     return b.toString();
   }
+
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  /// "#a", "#a and #b", "#a, #b and #c": every tag must match.
+  static String _and(List<String> items) => items.length == 1
+      ? items.single
+      : '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}';
 }

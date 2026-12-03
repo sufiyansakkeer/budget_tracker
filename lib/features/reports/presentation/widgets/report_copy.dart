@@ -189,6 +189,20 @@ abstract final class ReportCopy {
 
   // ── Kept sections (decision D5) and the app bar ───────────────────────
 
+  /// "Categories vs previous period" explained when "This budget" is
+  /// compared with the start of the previous budget (invented copy).
+  /// It doesn't say "the same number of days": when the previous budget
+  /// was shorter, the stretch is shorter too.
+  static const String comparisonWhatPreviousBudget =
+      'Which categories you spent more or less on than at the start of your '
+      'previous budget.';
+  static const String comparisonHowPreviousBudget =
+      'For every category: Change = This period − Previous period. The '
+      'previous period is the start of your previous budget in the same '
+      'currency, as many days as this one, or fewer if that budget was '
+      'shorter. Categories are ordered by the size of the change, biggest '
+      'first.';
+
   /// The category shares as areas, kept below "Where it went".
   static const String shares = 'Share of spending';
   static const String export = 'Export CSV or PDF';

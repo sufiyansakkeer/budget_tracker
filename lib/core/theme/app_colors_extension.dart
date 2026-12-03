@@ -9,7 +9,7 @@ import 'contrast.dart';
 /// current [Brightness].
 ///
 /// These tokens are the single source every theme is built from. A palette
-/// supplies *identity* (hues chosen to look like "Ocean" or "Sunset"); the
+/// supplies *identity* (hues chosen to look like "Lagoon" or "Olive Grove"); the
 /// tokens turn that identity into colours that are guaranteed to be legible
 /// on the surfaces they are drawn on, in both light and dark:
 ///
@@ -129,9 +129,10 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     final authored = palette == ColorPalette.defaultPalette;
     // Dark surfaces keep the palette's hue but not its full saturation: a
     // saturated dark surface turns vivid as the container levels lighten
-    // (Violet reached 60% saturation at 36% lightness), and colour should
-    // come from the accents, not from every card. Default's midnight enamel
-    // is authored saturated (C4), so it is left as written.
+    // (the retired Violet palette reached 60% saturation at 36% lightness),
+    // and colour should come from the accents, not from every card.
+    // Default's midnight enamel is authored saturated (C4), so it is left as
+    // written.
     final surface = isDark && !authored
         ? _capSaturation(scheme.surface, _darkSurfaceMaxSaturation)
         : scheme.surface;

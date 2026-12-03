@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_spacing.dart';
+import '../../../../../core/currency/currency_formatter.dart';
 import '../../../../../core/theme/app_typography.dart';
 import '../../../../../core/widgets/app_money.dart';
 import '../../../domain/entities/expense_history_summary.dart';
@@ -83,6 +84,7 @@ class SummaryCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
                 child: Text(
                   line,
+                  semanticsLabel: CurrencyFormatter.speechLabel(line),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

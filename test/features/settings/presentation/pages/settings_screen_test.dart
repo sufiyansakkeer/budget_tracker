@@ -214,14 +214,17 @@ void main() {
     });
 
     testWidgets('the palette row shows the current palette', (tester) async {
-      await pump(tester, theme: const ThemeState(palette: ColorPalette.forest));
+      await pump(
+        tester,
+        theme: const ThemeState(palette: ColorPalette.oliveGrove),
+      );
 
       final row = find.ancestor(
         of: find.text('Color palette'),
         matching: find.byType(ListTile),
       );
       expect(
-        find.descendant(of: row, matching: find.text('Forest')),
+        find.descendant(of: row, matching: find.text('Olive Grove')),
         findsOneWidget,
       );
     });

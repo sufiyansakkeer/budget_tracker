@@ -259,12 +259,27 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('4 expenses in Household.'), findsOneWidget);
-    // From the comparison with the 9 days before (22 – 30 Sep).
+    // Household is the first budget: "This budget" has no previous budget
+    // to compare with, so nothing is compared, even with spending of its
+    // own dated before it started (22 – 30 Sep).
+    expect(find.textContaining(' than 22 – 30 Sep'), findsNothing);
+    expect(find.textContaining('rose the most'), findsNothing);
+    expect(find.text('Bars are to scale.'), findsOneWidget);
+    expect(find.text('Categories vs previous period'), findsNothing);
+  });
+
+  testWidgets('a calendar period still compares with the days just before '
+      'it', (tester) async {
+    await pump(tester, period: ReportPeriod.lastWeek);
+    // 28 Sep – 4 Oct against 21 – 27 Sep, from the active budget.
     expect(
       find.text(
-        '₹3,000 more than 22 – 30 Sep. Fuel fell the most, ₹500 less. '
-        'Food rose the most, ₹2,500 more.',
+        '₹6,500 more than 21 – 27 Sep. Fuel rose the most, ₹5,500 more.',
       ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Bars are to scale. The comparison is with 21 – 27 Sep.'),
       findsOneWidget,
     );
   });
@@ -692,7 +707,7 @@ void main() {
     setUp(() async {
       await getIt.reset();
       demoExpenses = MemoryExpenseRepository();
-      demoBudgets = ListBudgetRepository([ReportsDemo.budget()], 'december');
+      demoBudgets = ListBudgetRepository(ReportsDemo.budgets(), 'december');
       getIt.registerSingleton<ManageBudgetUseCase>(
         ManageBudgetUseCase(
           repository: demoBudgets,
@@ -761,13 +776,28 @@ void main() {
       expect(find.text('21 expenses in December.'), findsOneWidget);
     });
 
-    testWidgets('headline says what changed, from the comparison the report '
-        'already has (the 9 days before)', (tester) async {
+    testWidgets('headline says what changed against the first 9 days of the '
+        'previous budget (1 – 9 Nov)', (tester) async {
       await pumpDemo(tester);
       expect(
         find.text(
-          '₹780 less than 22 – 30 Nov. Shopping fell the most, ₹360 less. '
+          '₹780 less than 1 – 9 Nov. Shopping fell the most, ₹360 less. '
           'Health rose the most, ₹130 more.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the card compares with the same 9 days of November', (
+      tester,
+    ) async {
+      await pumpDemo(tester);
+      expect(find.text('Compared with 1 – 9 Nov (9 days)'), findsOneWidget);
+      // Shopping ₹580 against ₹940: 38% down.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('comparison_shopping')),
+          matching: find.text('−38%'),
         ),
         findsOneWidget,
       );
@@ -810,7 +840,7 @@ void main() {
     ) async {
       await pumpDemo(tester);
       expect(
-        find.text('Bars are to scale. The comparison is with 22 – 30 Nov.'),
+        find.text('Bars are to scale. The comparison is with 1 – 9 Nov.'),
         findsOneWidget,
       );
       double y(String id) =>
@@ -829,8 +859,8 @@ void main() {
       expect(bar('grocery').value, 1);
       expect(bar('food').value, closeTo(1220 / 1930, 1e-9));
       expect(bar('shopping').value, closeTo(580 / 1930, 1e-9));
-      expect(find.text('₹220 less than 22 – 30 Nov'), findsOneWidget);
-      expect(find.text('₹100 more than 22 – 30 Nov'), findsOneWidget);
+      expect(find.text('₹220 less than 1 – 9 Nov'), findsOneWidget);
+      expect(find.text('₹100 more than 1 – 9 Nov'), findsOneWidget);
       expect(find.text('32%'), findsOneWidget);
     });
 

@@ -584,6 +584,9 @@ class _ReportContent extends StatelessWidget {
               categories: data.categories,
               range: range,
               currency: currency,
+              previousStart: data.previousStart,
+              previousEnd: data.previousEnd,
+              previousBudget: data.comparisonStart != null,
             ),
           ),
         if (showPlan)

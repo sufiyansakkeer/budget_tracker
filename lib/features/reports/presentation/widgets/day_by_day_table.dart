@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
@@ -170,24 +171,26 @@ class _DayRow extends StatelessWidget {
       size: 14,
       weight: FontWeight.w500,
     ).copyWith(color: ink, height: 1.3, letterSpacing: 0);
+    final amountsSpan = TextSpan(
+      children: [
+        TextSpan(
+          text: AppMoney.format(day.spent, currency: currency),
+          style: figure,
+        ),
+        const TextSpan(text: ReportCopy.of),
+        TextSpan(
+          text: AppMoney.format(
+            day.shownTarget,
+            currency: currency,
+            floored: true,
+          ),
+          style: figure,
+        ),
+      ],
+    );
     final amounts = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: AppMoney.format(day.spent, currency: currency),
-            style: figure,
-          ),
-          const TextSpan(text: ReportCopy.of),
-          TextSpan(
-            text: AppMoney.format(
-              day.shownTarget,
-              currency: currency,
-              floored: true,
-            ),
-            style: figure,
-          ),
-        ],
-      ),
+      amountsSpan,
+      semanticsLabel: CurrencyFormatter.speechLabel(amountsSpan.toPlainText()),
       style: words,
     );
 
@@ -224,6 +227,7 @@ class _DayRow extends StatelessWidget {
                 TextSpan(text: ' $word'),
               ],
             ),
+            semanticsLabel: CurrencyFormatter.speechLabel('$amount $word'),
             style: TextStyle(
               fontFamily: AppTypography.fontFamily,
               fontFamilyFallback: AppTypography.fontFamilyFallback,

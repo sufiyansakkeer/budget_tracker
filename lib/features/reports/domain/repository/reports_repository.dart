@@ -18,18 +18,27 @@ abstract class ReportsRepository {
     DateTime? customEnd,
   });
 
-  /// Expenses of the active budget matching [filter].
+  /// Expenses of the active budget matching [filter], or of [budgetId]'s
+  /// budget when given (the previous budget "This budget" is compared
+  /// with). Only that one budget's expenses are read: never pooled.
   ///
   /// The filter's date range is pushed into SQL, so a one-week report does
   /// not read a budget's whole history; the remaining clauses (category,
   /// amount, tags, receipt) are applied in Dart.
-  Future<List<ExpenseEntity>> getFilteredExpenses(ExpenseHistoryFilter filter);
+  Future<List<ExpenseEntity>> getFilteredExpenses(
+    ExpenseHistoryFilter filter, {
+    String? budgetId,
+  });
 
   /// Loads all categories.
   Future<List<ExpenseCategory>> getCategories();
 
   /// Returns the active budget, if one exists.
   Future<BudgetEntity?> getCurrentBudget();
+
+  /// Every budget, archived ones included (read only), to find the budget
+  /// before the active one.
+  Future<List<BudgetEntity>> getAllBudgets();
 
   /// Returns the total spending for the active budget.
   Future<double> getCurrentMonthSpent();

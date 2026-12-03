@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/constants/app_motion.dart';
 import '../../../../../core/constants/app_spacing.dart';
+import '../../../../../core/currency/currency_formatter.dart';
 import '../../../../../core/feedback/app_haptics.dart';
 import '../../../../../core/theme/app_colors_extension.dart';
 import '../../../../../core/theme/app_typography.dart';
@@ -737,6 +738,9 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
             TextSpan(text: parts.after),
           ],
         ),
+        semanticsLabel: CurrencyFormatter.speechLabel(
+          '${parts.before}${parts.amount}${parts.after}',
+        ),
         style: TextStyle(
           fontSize: 15,
           height: 1.45,
@@ -885,6 +889,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           filters: active.length,
           total: state.allExpenses.length,
           budgetName: state.isCombinedMode ? null : state.budgetName,
+          combined: state.isCombinedMode,
         ),
         onAddFirst: () => QuickAddSheet.show(context),
         onClearFilters: () {

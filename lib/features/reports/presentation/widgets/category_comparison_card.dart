@@ -29,6 +29,15 @@ class CategoryComparisonCard extends StatelessWidget {
   final String currency;
   final int maxRows;
 
+  /// The stretch compared with (`ReportData.previousStart` / `previousEnd`);
+  /// null for the same number of days just before [range].
+  final DateTime? previousStart;
+  final DateTime? previousEnd;
+
+  /// Whether that stretch is the start of the previous budget ("This
+  /// budget"), which the explanation then says.
+  final bool previousBudget;
+
   const CategoryComparisonCard({
     super.key,
     required this.comparison,
@@ -36,6 +45,9 @@ class CategoryComparisonCard extends StatelessWidget {
     required this.range,
     required this.currency,
     this.maxRows = 5,
+    this.previousStart,
+    this.previousEnd,
+    this.previousBudget = false,
   });
 
   /// Whether there is something to compare against.
@@ -47,26 +59,28 @@ class CategoryComparisonCard extends StatelessWidget {
     final theme = Theme.of(context);
     final rows = comparison.take(maxRows).toList();
     final iconById = {for (final c in categories) c.id: c.icon};
-    final days = range.dayCount;
-    final previousStart = range.start.addDays(-days);
-    final previousEnd = range.start.addDays(-1);
+    final from = previousStart ?? range.start.addDays(-range.dayCount);
+    final to = previousEnd ?? range.start.addDays(-1);
+    final days = calendarDaysBetween(from, to) + 1;
     final s = CurrencyFormatter.symbolFor(currency);
 
     return ChartCard(
       title: 'Categories vs previous period',
       caption:
-          'Compared with ${ReportCopy.span(previousStart, previousEnd)} '
+          'Compared with ${ReportCopy.span(from, to)} '
           '($days ${days == 1 ? 'day' : 'days'})',
       info: InfoContent(
         title: 'Categories vs previous period',
-        whatIsThis:
-            'Which categories you spent more or less on than in the same '
-            'number of days just before this period.',
-        howIsItCalculated:
-            'For every category: Change = This period − Previous period, '
-            'where the previous period has the same length and ends the day '
-            'before this one starts. Categories are ordered by the size of '
-            'the change, biggest first.',
+        whatIsThis: previousBudget
+            ? ReportCopy.comparisonWhatPreviousBudget
+            : 'Which categories you spent more or less on than in the same '
+                  'number of days just before this period.',
+        howIsItCalculated: previousBudget
+            ? ReportCopy.comparisonHowPreviousBudget
+            : 'For every category: Change = This period − Previous period, '
+                  'where the previous period has the same length and ends '
+                  'the day before this one starts. Categories are ordered by '
+                  'the size of the change, biggest first.',
         example:
             'Food this period: ${s}6,000\n'
             'Food previous period: ${s}5,000\n'
@@ -143,14 +157,17 @@ class _ComparisonRow extends StatelessWidget {
     }
     final spokenChange = deltaText.replaceFirst('+', '').replaceFirst('−', '');
 
+    // Said with any new currency sign read as its code (it holds a
+    // percentage today, but a category name may carry one).
     return Semantics(
-      label:
-          '${item.categoryName}: '
-          '${item.isNew
-              ? 'new'
-              : flat
-              ? 'unchanged'
-              : '${diff > 0 ? 'up' : 'down'} $spokenChange'}',
+      label: CurrencyFormatter.forSpeech(
+        '${item.categoryName}: '
+        '${item.isNew
+            ? 'new'
+            : flat
+            ? 'unchanged'
+            : '${diff > 0 ? 'up' : 'down'} $spokenChange'}',
+      ),
       child: ExcludeSemantics(
         child: Row(
           children: [

@@ -222,14 +222,14 @@ final PaletteColors _auroraVioletPalette = PaletteColors(
     secondaryContainer: Color(0xFFDDF4FA),
     onSecondaryContainer: Color(0xFF005A70),
     tertiary: Color(0xFF0F9F6E), // Fresh mint accent
-    onTertiary: Color(0xFFFFFFFF),
+    onTertiary: Color(0xFF00291B), // Dark label: white is 3.4:1 on the mint
     tertiaryContainer: Color(0xFFDDF6EC),
     onTertiaryContainer: Color(0xFF0A6B4A),
     error: _errorLight,
     onError: _onErrorLight,
     errorContainer: _errorContainerLight,
     onErrorContainer: _onErrorContainerLight,
-    surface: Color(0xFFFBFAFF), // Faint violet-white, softer than pure white
+    surface: Color(0xFFFDFCFF), // Faint violet-white, softer than pure white
     onSurface: Color(0xFF15112B),
   ),
   darkScheme: const ColorScheme(
@@ -250,7 +250,7 @@ final PaletteColors _auroraVioletPalette = PaletteColors(
     onError: _onErrorDark,
     errorContainer: _errorContainerDark,
     onErrorContainer: _onErrorContainerDark,
-    surface: Color(0xFF14102B), // Deep indigo-black
+    surface: Color(0xFF171526), // Deep indigo-black, at the 0.3 cap
     onSurface: Color(0xFFEDE9FF),
   ),
   incomeLight: _incomeLight,
@@ -272,19 +272,11 @@ final PaletteColors _auroraVioletPalette = PaletteColors(
 );
 
 // =============================================================================
-// Ocean Palette  (deep ocean blue / muted cyan / soft coral)
-// =============================================================================
-//
-// A deep, slightly green-leaning blue, clearly apart from Default's indigo,
-// with a desaturated cyan beside it and coral as the one warm note.
-// Surfaces carry a cool cast; the dark theme is graphite, not navy.
-
-// =============================================================================
 // Midnight Indigo Palette  (indigo / steel blue-grey / saffron)
 // =============================================================================
 //
-// A deep, slightly violet-leaning indigo, kept away from Ocean's clear blue
-// and Violet's purple. Steel blue-grey is the quiet supporting tone, and
+// A deep, slightly violet-leaning indigo, kept away from Aurora Violet's
+// purple. Steel blue-grey is the quiet supporting tone, and
 // saffron is the one warm accent, held at a mid tone with dark labels.
 
 final PaletteColors _midnightIndigo = PaletteColors(
@@ -298,7 +290,7 @@ final PaletteColors _midnightIndigo = PaletteColors(
     onSecondary: Color(0xFFFFFFFF),
     secondaryContainer: Color(0xFFDCE2EF),
     onSecondaryContainer: Color(0xFF445470),
-    tertiary: Color(0xFFC08A1E), // Saffron accent: badges, highlights
+    tertiary: Color(0xFFBF891E), // Saffron accent: badges, highlights
     onTertiary: Color(0xFF2A1A00), // Dark label: saffron is a mid tone
     tertiaryContainer: Color(0xFFF0E0C0),
     onTertiaryContainer: Color(0xFF6E4B00),
@@ -327,7 +319,7 @@ final PaletteColors _midnightIndigo = PaletteColors(
     onError: _onErrorDark,
     errorContainer: _errorContainerDark,
     onErrorContainer: _onErrorContainerDark,
-    surface: Color(0xFF121318), // Near-neutral, faint blue
+    surface: Color(0xFF121317), // Near-neutral, faint blue
     onSurface: Color(0xFFEDEDF3),
   ),
   incomeLight: _incomeLight,
@@ -350,8 +342,7 @@ final PaletteColors _midnightIndigo = PaletteColors(
 // Lagoon Palette  (deep teal / pewter / apricot)
 // =============================================================================
 //
-// A deep green-leaning teal, darker and greener than Ocean's blue and cooler
-// than the shared success green, so a status chip never reads as a button.
+// A deep green-leaning teal, cooler than the shared success green, so a status chip never reads as a button.
 // Pewter is nearly grey on purpose; apricot is the soft warm counterweight.
 
 final PaletteColors _lagoonPalette = PaletteColors(
@@ -365,7 +356,7 @@ final PaletteColors _lagoonPalette = PaletteColors(
     onSecondary: Color(0xFFFFFFFF),
     secondaryContainer: Color(0xFFDAE5E5),
     onSecondaryContainer: Color(0xFF465B5D),
-    tertiary: Color(0xFFD08A5A), // Apricot, warm contrast to the teal
+    tertiary: Color(0xFFCD824F), // Apricot, warm contrast to the teal
     onTertiary: Color(0xFF3B1A05), // Dark label on the mid-tone apricot
     tertiaryContainer: Color(0xFFF5DECF),
     onTertiaryContainer: Color(0xFF8A4A22),
@@ -379,7 +370,7 @@ final PaletteColors _lagoonPalette = PaletteColors(
   darkScheme: const ColorScheme(
     brightness: Brightness.dark,
     primary: Color(0xFF7FCFCB),
-    onPrimary: Color(0xFF003836),
+    onPrimary: Color(0xFF00302E),
     primaryContainer: Color(0xFF234B4A),
     onPrimaryContainer: Color(0xFFA0E6E1),
     secondary: Color(0xFFB5CBCD),
@@ -417,7 +408,7 @@ final PaletteColors _lagoonPalette = PaletteColors(
 // Olive Grove Palette  (olive / stone / plum)
 // =============================================================================
 //
-// A yellow-leaning olive, warmer than Forest's blue-green evergreen, with a
+// A yellow-leaning olive, warmer than the shared success green, with a
 // warm stone grey and a dusty plum as the cool counterweight. The most
 // earthy and editorial of the set.
 
@@ -446,7 +437,7 @@ final PaletteColors _oliveGrove = PaletteColors(
   darkScheme: const ColorScheme(
     brightness: Brightness.dark,
     primary: Color(0xFFC0D27A),
-    onPrimary: Color(0xFF2B3500),
+    onPrimary: Color(0xFF262F00),
     primaryContainer: Color(0xFF434F1E),
     onPrimaryContainer: Color(0xFFD6E78F),
     secondary: Color(0xFFCFC9B1),
@@ -486,7 +477,6 @@ final PaletteColors _oliveGrove = PaletteColors(
 //
 // The most restrained palette: a blue-leaning graphite primary and a cool
 // silver secondary, so the only real colour on screen is the copper accent.
-// Copper is lighter and browner than Mahogany's sienna, so the two stay apart.
 
 final PaletteColors _graphiteCopper = PaletteColors(
   lightScheme: const ColorScheme(
@@ -499,7 +489,7 @@ final PaletteColors _graphiteCopper = PaletteColors(
     onSecondary: Color(0xFFFFFFFF),
     secondaryContainer: Color(0xFFE2E6EC),
     onSecondaryContainer: Color(0xFF4F5A68),
-    tertiary: Color(0xFFB06A3B), // Copper: the single accent
+    tertiary: Color(0xFFA96639), // Copper: the single accent
     onTertiary: Color(0xFFFFFFFF),
     tertiaryContainer: Color(0xFFF2DDD0),
     onTertiaryContainer: Color(0xFF7A4220),
@@ -507,7 +497,7 @@ final PaletteColors _graphiteCopper = PaletteColors(
     onError: _onErrorLight,
     errorContainer: _errorContainerLight,
     onErrorContainer: _onErrorContainerLight,
-    surface: Color(0xFFFCFCFD),
+    surface: Color(0xFFFDFDFE),
     onSurface: Color(0xFF1A1D21),
   ),
   darkScheme: const ColorScheme(

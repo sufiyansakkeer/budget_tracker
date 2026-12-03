@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
@@ -243,6 +244,9 @@ class _Preview extends StatelessWidget {
                 Expanded(
                   child: Text(
                     AddCopy.note(before),
+                    semanticsLabel: CurrencyFormatter.speechLabel(
+                      AddCopy.note(before),
+                    ),
                     style: small.copyWith(
                       fontWeight: FontWeight.w400,
                       height: 1.4,

@@ -34,7 +34,7 @@ void main() {
   setUp(() async {
     await getIt.reset();
     expenses = MemoryExpenseRepository();
-    budgets = ListBudgetRepository([ReportsDemo.budget()], 'december');
+    budgets = ListBudgetRepository(ReportsDemo.budgets(), 'december');
     getIt.registerSingleton<ManageBudgetUseCase>(
       ManageBudgetUseCase(
         repository: budgets,

@@ -116,7 +116,7 @@ Most expense trackers answer "what did I spend?" Monivo answers "what can I spen
   blue. Tangerine marks the money you can spend, the line and the main action, and never
   carries text (a darker ink does); navy is what was spent; cobalt, amber and green mark
   bills, kept aside and the savings goal; crimson is kept for over. Each kind of money also
-  has a shape. The other seven palettes derive the same roles from their own colour, with
+  has a shape. The other five palettes derive the same roles from their own colour, with
   Light, Dark and System modes.
 - Navigation: a bottom dock of Today, Activity, a raised + (straight to New expense),
   Reports and Plan. Plan holds the Budget, Bills and Pay later tabs, with a gear to

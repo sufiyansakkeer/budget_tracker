@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
+import '../currency/currency_formatter.dart';
 
 /// Convenience helper for showing a consistent modal bottom sheet.
 ///
@@ -181,6 +182,7 @@ class AppSheetHeader extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
                     subtitle!,
+                    semanticsLabel: CurrencyFormatter.speechLabel(subtitle!),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),

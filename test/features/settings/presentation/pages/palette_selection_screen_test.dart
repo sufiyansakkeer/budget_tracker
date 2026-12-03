@@ -68,7 +68,7 @@ void main() {
   testWidgets('tapping a palette selects it', (tester) async {
     final bloc = await pump(tester);
 
-    await tester.tap(tile(ColorPalette.forest));
+    await tester.tap(tile(ColorPalette.oliveGrove));
     await tester.pump();
 
     expect(
@@ -77,7 +77,7 @@ void main() {
         isA<ColorPaletteChanged>().having(
           (e) => e.palette,
           'palette',
-          ColorPalette.forest,
+          ColorPalette.oliveGrove,
         ),
       ),
     );
@@ -87,22 +87,22 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    await pump(tester, selected: ColorPalette.ocean);
+    await pump(tester, selected: ColorPalette.lagoon);
 
     expect(
       find.descendant(
-        of: tile(ColorPalette.ocean),
+        of: tile(ColorPalette.lagoon),
         matching: find.byIcon(Icons.check_circle),
       ),
       findsOneWidget,
     );
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
     expect(
-      tester.getSemantics(tile(ColorPalette.ocean)),
+      tester.getSemantics(tile(ColorPalette.lagoon)),
       containsSemantics(isSelected: true, isButton: true),
     );
     expect(
-      tester.getSemantics(tile(ColorPalette.forest)),
+      tester.getSemantics(tile(ColorPalette.oliveGrove)),
       containsSemantics(isSelected: false, isButton: true),
     );
     semantics.dispose();
@@ -112,7 +112,7 @@ void main() {
     testWidgets('meets tap target, label and contrast guidelines '
         '(${brightness.name})', (tester) async {
       final semantics = tester.ensureSemantics();
-      await pump(tester, brightness: brightness, selected: ColorPalette.ocean);
+      await pump(tester, brightness: brightness, selected: ColorPalette.lagoon);
 
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));

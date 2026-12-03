@@ -5,6 +5,7 @@ import 'package:monivo/features/dashboard/presentation/line/line_copy.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_geometry.dart';
 
 import '../widgets/c4_spec_fixtures.dart';
+import '../widgets/safe_to_spend_fixtures.dart';
 
 LineGeometry _geometry(C4Scenario s, SafeToSpendEntity e) => LineGeometry(
   rowWidth: 320,
@@ -152,6 +153,52 @@ void main() {
         'Shared by the next 21 days: about ₹6.28 less each, tomorrow about '
         '₹861.90.',
       );
+    });
+
+    test('over with one day left after today: tomorrow takes all of it, '
+        'and the bracket figure is not repeated', () {
+      final e = safeToSpend(
+        budgetId: 'december',
+        name: 'December',
+        amount: 30000,
+        start: c4Start,
+        end: c4End,
+        today: DateTime(2026, 12, 29),
+        periodSpent: 29500,
+        todaySpent: 1200,
+      );
+      expect(e.remainingDays, 2);
+      expect(e.overToday, greaterThan(0));
+      final g = LineGeometry(
+        rowWidth: 320,
+        safe: e.dailySafeToSpend,
+        spentInOrder: const [('dinner', 1200)],
+        daysAfterToday: e.remainingDays - 1,
+        stops: const [],
+        today: e.today,
+        shareOverspend: e.overTodayPerRemainingDay != null,
+      );
+      expect(g.strip?.pieces, 1);
+      final c = LineCopy.of(
+        e,
+        g,
+        currencyCode: 'INR',
+        expenses: const [(id: 'dinner', title: 'Dinner', amount: 1200)],
+      );
+      expect(
+        c.stripSentence,
+        'All of it comes off tomorrow’s amount, leaving about '
+        '${LineCopy.safeFull(e.tomorrowIfNoMoreSpending!, 'INR')}.',
+      );
+      expect(c.stripSentence, isNot(contains(c.bracketFigure!)));
+      expect(
+        c.groupLabel,
+        endsWith(
+          'Then 1 day to 30 December, one mark per day; tomorrow takes all '
+          'of the overspend',
+        ),
+      );
+      expect(c.groupLabel, isNot(contains('shared by all 1')));
     });
 
     test('morning: all of it left', () {

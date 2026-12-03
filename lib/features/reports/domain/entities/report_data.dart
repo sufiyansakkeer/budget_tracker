@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
@@ -40,8 +41,15 @@ class ReportData extends Equatable {
   /// Ordered (highest first) category analytics.
   final List<CategoryAnalytics> categoryAnalytics;
 
-  /// Per-category change versus the preceding equal-length period.
+  /// Per-category change versus the stretch compared with: see
+  /// [previousStart] and [previousEnd].
   final List<CategoryComparison> categoryComparison;
+
+  /// The stretch compared with, when it is not the days just before
+  /// [range]: for "This budget", the first days of the previous budget in
+  /// the same currency. Null for every other report.
+  final DateTime? comparisonStart;
+  final DateTime? comparisonEnd;
 
   final TimeAnalytics timeAnalytics;
   final SpendingTrend trend;
@@ -66,6 +74,8 @@ class ReportData extends Equatable {
     required this.spendingBuckets,
     required this.categoryAnalytics,
     this.categoryComparison = const [],
+    this.comparisonStart,
+    this.comparisonEnd,
     required this.timeAnalytics,
     required this.trend,
     this.currency,
@@ -75,6 +85,22 @@ class ReportData extends Equatable {
   });
 
   bool get isEmpty => filteredExpenses.isEmpty;
+
+  /// First day of the stretch compared with: [comparisonStart], or as many
+  /// days before [range] as it has.
+  DateTime get previousStart =>
+      comparisonStart ?? range.start.addDays(-range.dayCount);
+
+  /// Last day of the stretch compared with: [comparisonEnd], or the day
+  /// before [range] starts.
+  DateTime get previousEnd => comparisonEnd ?? range.start.addDays(-1);
+
+  /// Whether the stretch compared with is shorter than [range]: the
+  /// previous budget ended before as many days as this report covers
+  /// (1 – 28 Feb for 1 – 31 Mar). Wording that says "the same number of
+  /// days" must name the stretch instead.
+  bool get previousClamped =>
+      calendarDaysBetween(previousStart, previousEnd) + 1 < range.dayCount;
 
   @override
   List<Object?> get props => [
@@ -87,6 +113,8 @@ class ReportData extends Equatable {
     spendingBuckets,
     categoryAnalytics,
     categoryComparison,
+    comparisonStart,
+    comparisonEnd,
     timeAnalytics,
     trend,
     currency,

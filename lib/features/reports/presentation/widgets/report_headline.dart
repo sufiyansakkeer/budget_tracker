@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_money.dart';
@@ -8,13 +9,15 @@ import '../../domain/entities/report_data.dart';
 import 'report_copy.dart';
 import 'report_section.dart';
 
-/// The change against the stretch before, read from the comparison the
-/// report already carries (`ReportData.categoryComparison`: every category
-/// in either stretch, the one before being as long as this one and ending
-/// the day before it starts). Nothing new is worked out: the totals are
-/// the sums of those per-category amounts.
+/// The change against the stretch compared with, read from the comparison
+/// the report already carries (`ReportData.categoryComparison`: every
+/// category in either stretch). That stretch is as long as this one and
+/// ends the day before it starts; for "This budget" it is the same number
+/// of days at the start of the previous budget (`ReportData.previousStart`
+/// … `previousEnd`). Nothing new is worked out: the totals are the sums of
+/// those per-category amounts.
 class ReportChangeFigures {
-  /// "22 – 30 Nov".
+  /// "1 – 9 Nov".
   final String previous;
 
   /// This period − the one before.
@@ -41,12 +44,7 @@ class ReportChangeFigures {
     if (!data.trend.hasPreviousPeriod || data.categoryComparison.isEmpty) {
       return null;
     }
-    final range = data.range;
-    final days = range.dayCount;
-    final previous = ReportCopy.span(
-      range.start.addDays(-days),
-      range.start.addDays(-1),
-    );
+    final previous = ReportCopy.span(data.previousStart, data.previousEnd);
     var current = 0.0;
     var before = 0.0;
     CategoryComparison? fell;
@@ -159,7 +157,7 @@ class ReportHeadline extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text.rich(
+        _spoken(
           TextSpan(
             children: [
               TextSpan(
@@ -176,7 +174,7 @@ class ReportHeadline extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         measure(
-          Text.rich(
+          _spoken(
             TextSpan(
               children: [
                 const TextSpan(text: ReportCopy.dailyAverage),
@@ -271,7 +269,7 @@ class _ChangeLine extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Text.rich(
+          child: _spoken(
             TextSpan(
               children: [
                 TextSpan(
@@ -320,6 +318,9 @@ class ReportForecast extends StatelessWidget {
       size: 20,
       weight: FontWeight.w700,
     ).copyWith(color: title.color, height: title.height);
+    final note = ReportCopy.forecastNote(
+      AppMoney.format(average, currency: currency),
+    );
     return Semantics(
       container: true,
       child: Column(
@@ -327,7 +328,7 @@ class ReportForecast extends StatelessWidget {
         children: [
           Semantics(
             header: true,
-            child: Text.rich(
+            child: _spoken(
               TextSpan(
                 children: [
                   const TextSpan(text: ReportCopy.about),
@@ -345,9 +346,8 @@ class ReportForecast extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: ReportSection.measure),
             child: Text(
-              ReportCopy.forecastNote(
-                AppMoney.format(average, currency: currency),
-              ),
+              note,
+              semanticsLabel: CurrencyFormatter.speechLabel(note),
               style: ReportSection.subtitleStyle(context),
             ),
           ),
@@ -356,3 +356,12 @@ class ReportForecast extends StatelessWidget {
     );
   }
 }
+
+/// [span] as shown, said with each new currency sign read as its code
+/// ("OMR 15.750", [CurrencyFormatter.speechLabel]): speech engines skip
+/// the signs. Text without one keeps its own semantics.
+Text _spoken(TextSpan span, {required TextStyle style}) => Text.rich(
+  span,
+  semanticsLabel: CurrencyFormatter.speechLabel(span.toPlainText()),
+  style: style,
+);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
@@ -153,6 +154,7 @@ class SafeToSpendWorkingList extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       line.value,
+                      semanticsLabel: CurrencyFormatter.speechLabel(line.value),
                       style: AppTypography.figureAt(
                         type.moneyBody,
                         size: i == lines.length - 1 && entity.isRunning

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
@@ -58,6 +59,7 @@ class TheSum extends StatelessWidget {
             from: 0.25,
             child: Text(
               value,
+              semanticsLabel: CurrencyFormatter.speechLabel(value),
               style: color == null ? figure : figure.copyWith(color: color),
               softWrap: false,
             ),
@@ -69,6 +71,14 @@ class TheSum extends StatelessWidget {
 
     final tomorrow = e.overToday > 0 ? null : HomeCopy.tomorrowValue(e);
     final c = change;
+    final changeLine = c == null
+        ? null
+        : HomeCopy.change(
+            delta: c.delta,
+            yesterdayResult: c.yesterdayResult,
+            yesterday: e.today.dateOnly.addDays(-1),
+            currency: e.currency,
+          );
     final bodyMuted = TextStyle(fontSize: 14, height: 1.45, color: muted);
 
     return Padding(
@@ -177,11 +187,9 @@ class TheSum extends StatelessWidget {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 34 * 13),
                         child: Text(
-                          HomeCopy.change(
-                            delta: c.delta,
-                            yesterdayResult: c.yesterdayResult,
-                            yesterday: e.today.dateOnly.addDays(-1),
-                            currency: e.currency,
+                          changeLine!,
+                          semanticsLabel: CurrencyFormatter.speechLabel(
+                            changeLine,
                           ),
                           style: TextStyle(
                             fontSize: 13,
@@ -221,7 +229,12 @@ class _Tomorrow extends StatelessWidget {
     final valueText = FadeOnChange(
       changeKey: value,
       from: 0.25,
-      child: Text(value, style: valueStyle, softWrap: false),
+      child: Text(
+        value,
+        semanticsLabel: CurrencyFormatter.speechLabel(value),
+        style: valueStyle,
+        softWrap: false,
+      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -461,6 +474,9 @@ class NotLinkedNotice extends StatelessWidget {
                           ),
                           Text(
                             message,
+                            semanticsLabel: CurrencyFormatter.speechLabel(
+                              message,
+                            ),
                             style: TextStyle(
                               fontSize: 14,
                               height: 1.45,

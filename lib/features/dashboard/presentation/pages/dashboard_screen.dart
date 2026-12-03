@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/widgets/app_list.dart';
@@ -222,6 +223,9 @@ class _DashboardContent extends StatelessWidget {
             padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: Text(
               SafeToSpendCopy.billPaymentsToday(e),
+              semanticsLabel: CurrencyFormatter.speechLabel(
+                SafeToSpendCopy.billPaymentsToday(e),
+              ),
               style: TextStyle(fontSize: 13, height: 1.35, color: muted),
             ),
           ),

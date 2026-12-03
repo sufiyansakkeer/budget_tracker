@@ -138,9 +138,9 @@ void main() {
     test('the PDF names the budget under its title', () {
       expect(
         ExportPdfUseCase.subtitle(report(), budgetName: 'Household'),
-        'Household · 01/09/2026 — 30/09/2026',
+        'Household · 1 – 30 Sep 2026',
       );
-      expect(ExportPdfUseCase.subtitle(report()), '01/09/2026 — 30/09/2026');
+      expect(ExportPdfUseCase.subtitle(report()), '1 – 30 Sep 2026');
     });
   });
 

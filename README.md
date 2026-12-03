@@ -140,7 +140,7 @@ guide rather than a month-end report.
 - **Notifications:** a morning Today's Safe Spending (one line per running budget) and an
   evening summary, under one switch with adjustable times, plus bill reminders. They survive
   device restarts.
-- **Appearance:** Light, Dark or System mode and eight colour palettes, all meeting WCAG AA
+- **Appearance:** Light, Dark or System mode and six colour palettes, all meeting WCAG AA
   contrast (enforced by tests). Material 3 throughout, motion that respects the platform's
   reduced-motion setting, and a two-column Home on wide screens.
 - **Currencies:** ten app currencies (INR, USD, EUR, AED, OMR, GBP, CAD, AUD, JPY, SGD),

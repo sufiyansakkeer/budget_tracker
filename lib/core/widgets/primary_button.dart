@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
+import '../currency/currency_formatter.dart';
 import 'pressable.dart';
 
 /// The app's one primary action, and every form's and sheet's Save
@@ -80,6 +81,9 @@ class PrimaryButton extends StatelessWidget {
                 Flexible(
                   child: Text(
                     isDone ? doneLabel : label,
+                    semanticsLabel: CurrencyFormatter.speechLabel(
+                      isDone ? doneLabel : label,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),

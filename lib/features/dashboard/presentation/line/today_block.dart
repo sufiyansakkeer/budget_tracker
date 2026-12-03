@@ -150,12 +150,17 @@ class _TodayBlockState extends State<TodayBlock> {
                   ),
               ],
             ),
-            Text(copy.fixedLine, style: small),
+            Text(
+              copy.fixedLine,
+              semanticsLabel: copy.fixedLineSpoken,
+              style: small,
+            ),
             if (explanation != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   explanation,
+                  semanticsLabel: CurrencyFormatter.speechLabel(explanation),
                   style: small.copyWith(color: theme.colorScheme.onSurface),
                 ),
               ),
@@ -356,7 +361,7 @@ class _FigureLineState extends State<_FigureLine>
     final figure = Semantics(
       key: const Key('todayFigure'),
       header: true,
-      label: copy.figure,
+      label: copy.figureSpoken,
       excludeSemantics: true,
       // The digit roll repaints this layer alone.
       child: RepaintBoundary(

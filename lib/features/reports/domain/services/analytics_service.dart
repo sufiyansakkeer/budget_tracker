@@ -33,12 +33,19 @@ class AnalyticsService {
   /// equal-length period immediately before [range]; they are used only for
   /// the growth rate and the week-over-week comparison. When omitted,
   /// [filteredExpenses] is used for those comparisons as well.
+  ///
+  /// [comparisonStart] and [comparisonEnd], when given, are the stretch
+  /// compared with instead of the days just before [range] ("This
+  /// budget": the first days of the previous budget). The comparison
+  /// itself is worked out the same way.
   ReportData buildReportData({
     required ReportRange range,
     required List<ExpenseEntity> filteredExpenses,
     required List<ExpenseCategory> categories,
     required ExpenseHistoryFilter filter,
     List<ExpenseEntity>? comparisonExpenses,
+    DateTime? comparisonStart,
+    DateTime? comparisonEnd,
     String? currency,
     BudgetEntity? currentBudget,
     double currentMonthSpent = 0,
@@ -74,7 +81,11 @@ class AnalyticsService {
         range: range,
         categories: categories,
         comparisonExpenses: comparisonExpenses,
+        previousStart: comparisonStart,
+        previousEnd: comparisonEnd,
       ),
+      comparisonStart: comparisonStart,
+      comparisonEnd: comparisonEnd,
       timeAnalytics: calculateTimeAnalytics(
         expenses: filteredExpenses,
         range: range,
@@ -84,6 +95,8 @@ class AnalyticsService {
         range: range,
         comparisonExpenses: comparisonExpenses,
         dailySpending: dailySpending,
+        previousStart: comparisonStart,
+        previousEnd: comparisonEnd,
       ),
       currency: currency,
       currentBudget: currentBudget,
@@ -247,17 +260,20 @@ class AnalyticsService {
   /// Categories that appear in either period are included, so a category
   /// that vanished or is new still shows up. [comparisonExpenses], when
   /// provided, is searched for the previous period instead of [expenses].
+  /// [previousStart] and [previousEnd], when given, replace that period.
   List<CategoryComparison> calculateCategoryComparison({
     required List<ExpenseEntity> expenses,
     required ReportRange range,
     required List<ExpenseCategory> categories,
     List<ExpenseEntity>? comparisonExpenses,
+    DateTime? previousStart,
+    DateTime? previousEnd,
   }) {
     final dayCount = range.dayCount < 1 ? 1 : range.dayCount;
     final currentStart = range.start.dateOnly;
     final currentEnd = range.end.dateOnly;
-    final previousStart = currentStart.addDays(-dayCount);
-    final previousEnd = currentStart.addDays(-1);
+    final fromDay = previousStart?.dateOnly ?? currentStart.addDays(-dayCount);
+    final toDay = previousEnd?.dateOnly ?? currentStart.addDays(-1);
 
     final current = <String, double>{};
     for (final e in expenses) {
@@ -268,7 +284,7 @@ class AnalyticsService {
     final previous = <String, double>{};
     for (final e in comparisonExpenses ?? expenses) {
       final d = e.date.dateOnly;
-      if (d.isBefore(previousStart) || d.isAfter(previousEnd)) continue;
+      if (d.isBefore(fromDay) || d.isAfter(toDay)) continue;
       previous[e.categoryId] = (previous[e.categoryId] ?? 0) + e.amount;
     }
     if (current.isEmpty && previous.isEmpty) return const [];
@@ -352,12 +368,15 @@ class AnalyticsService {
   /// consistency (inverse coefficient of variation of daily spending).
   ///
   /// [comparisonExpenses], when provided, is searched for the preceding
-  /// equal-length range instead of [expenses].
+  /// equal-length range instead of [expenses]. [previousStart] and
+  /// [previousEnd], when given, replace that range.
   SpendingTrend calculateTrend({
     required List<ExpenseEntity> expenses,
     required ReportRange range,
     List<ExpenseEntity>? comparisonExpenses,
     List<DailySpendingPoint>? dailySpending,
+    DateTime? previousStart,
+    DateTime? previousEnd,
   }) {
     if (expenses.isEmpty) {
       return SpendingTrend.empty;
@@ -371,13 +390,12 @@ class AnalyticsService {
 
     // Growth vs the immediately preceding equivalent-length range.
     var growthRate = 0.0;
-    final previousStart = range.start.addDays(-dayCount);
-    final previousEnd = range.start.addDays(-1);
+    final fromDay = (previousStart ?? range.start.addDays(-dayCount)).dateOnly;
+    final toDay = (previousEnd ?? range.start.addDays(-1)).dateOnly;
     final previousTotal = (comparisonExpenses ?? expenses)
         .where((e) {
           final d = e.date.dateOnly;
-          return !d.isBefore(previousStart.dateOnly) &&
-              !d.isAfter(previousEnd.dateOnly);
+          return !d.isBefore(fromDay) && !d.isAfter(toDay);
         })
         .fold<double>(0, (s, e) => s + e.amount);
 

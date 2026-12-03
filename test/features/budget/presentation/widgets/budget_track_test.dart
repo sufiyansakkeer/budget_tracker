@@ -6,6 +6,7 @@ import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spe
 import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
+import 'package:monivo/features/plan/presentation/plan_copy.dart';
 
 import '../../../dashboard/presentation/widgets/c4_spec_fixtures.dart';
 
@@ -58,6 +59,24 @@ void main() {
         'savings goal ₹2,000, free to spend ₹18,800',
       ),
       findsOneWidget,
+    );
+  });
+
+  test('zero parts read as the key does, never ₹0', () {
+    expect(
+      PlanCopy.trackLabel(
+        budget: 30000,
+        spent: 6000,
+        bills: 0,
+        billsAvailable: true,
+        kept: 0,
+        savings: 0,
+        free: 24000,
+        shortfall: 0,
+        currency: 'INR',
+      ),
+      'Of ₹30,000: spent ₹6,000, bills due none, kept aside not set, '
+      'savings goal not set, free to spend ₹24,000',
     );
   });
 

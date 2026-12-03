@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
+import '../currency/currency_formatter.dart';
 import '../theme/line_tokens.dart';
 
 /// The app's one way to show a snackbar, with one duration policy:
@@ -39,7 +40,10 @@ abstract final class AppSnack {
     final hasAction = actionLabel != null && onAction != null;
     return SnackBar(
       key: key,
-      content: Text(message),
+      content: Text(
+        message,
+        semanticsLabel: CurrencyFormatter.speechLabel(message),
+      ),
       duration: hasAction ? actionDuration : messageDuration,
       action: hasAction
           ? SnackBarAction(
@@ -288,7 +292,15 @@ class _UndoSnackState extends State<_UndoSnack> with TickerProviderStateMixin {
             padding: const EdgeInsets.fromLTRB(16, 6, 4, 9),
             child: Row(
               children: [
-                Expanded(child: Text.rich(widget.message, style: text)),
+                Expanded(
+                  child: Text.rich(
+                    widget.message,
+                    semanticsLabel: CurrencyFormatter.speechLabel(
+                      widget.message.toPlainText(),
+                    ),
+                    style: text,
+                  ),
+                ),
                 const SizedBox(width: 8),
                 _UndoButton(
                   key: widget.actionKey,

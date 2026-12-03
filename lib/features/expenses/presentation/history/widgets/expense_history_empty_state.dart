@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_spacing.dart';
+import '../../../../../core/currency/currency_formatter.dart';
 import '../../../../../core/widgets/empty_state.dart';
 import '../activity_copy.dart';
 import 'day_marker.dart';
@@ -117,6 +118,9 @@ class ExpenseHistoryEmptyState extends StatelessWidget {
                         constraints: const BoxConstraints(maxWidth: 34 * 15),
                         child: Text(
                           message!,
+                          semanticsLabel: CurrencyFormatter.speechLabel(
+                            message!,
+                          ),
                           style: TextStyle(
                             fontSize: 15,
                             height: 1.45,

@@ -191,7 +191,10 @@ void main() {
     expect(find.byKey(const Key('shareStrip')), findsNothing);
     expect(find.byType(ShareStrip), findsNothing);
     expect(
-      find.text('It’s the last day of the period, so no later day shares it.'),
+      find.text(
+        'Today is the last day of the period, so no later day shares the '
+        'overspend.',
+      ),
       findsOneWidget,
     );
   });

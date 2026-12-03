@@ -582,6 +582,9 @@ class _BranchRowView extends StatelessWidget {
                           ),
                           Text(
                             row.subtitle,
+                            semanticsLabel: CurrencyFormatter.speechLabel(
+                              row.subtitle,
+                            ),
                             style: TextStyle(
                               fontSize: 13,
                               height: 1.35,

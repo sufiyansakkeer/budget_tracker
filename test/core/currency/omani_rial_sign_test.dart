@@ -48,7 +48,10 @@ void main() {
     test('every text style can draw it', () {
       const fallback = AppTypography.fontFamilyFallback;
       expect(fallback, contains('MonivoOmaniRial'));
-      for (final palette in [ColorPalette.defaultPalette, ColorPalette.ocean]) {
+      for (final palette in [
+        ColorPalette.defaultPalette,
+        ColorPalette.lagoon,
+      ]) {
         for (final theme in [
           AppTheme.buildLightTheme(palette),
           AppTheme.buildDarkTheme(palette),
@@ -104,7 +107,10 @@ void main() {
     });
 
     test('screen readers hear the currency code', () {
-      expect(CurrencyFormatter.forSpeech('$dirham\u00A07.50 left'), 'AED 7.50 left');
+      expect(
+        CurrencyFormatter.forSpeech('$dirham\u00A07.50 left'),
+        'AED 7.50 left',
+      );
     });
   });
 

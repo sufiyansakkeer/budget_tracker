@@ -22,6 +22,23 @@ abstract final class ReportsDemo {
     updatedAt: DateTime(2026, 12, 1),
   );
 
+  /// The budget before December, in the same currency: what "This
+  /// budget" is compared with (its first 9 days, 1 – 9 Nov).
+  static BudgetEntity previousBudget() => BudgetEntity(
+    id: 'november',
+    name: 'November',
+    monthlyAmount: 30000,
+    remainingAmount: 30000,
+    currency: 'INR',
+    startDate: DateTime(2026, 11, 1),
+    endDate: DateTime(2026, 11, 30),
+    createdAt: DateTime(2026, 11, 1),
+    updatedAt: DateTime(2026, 11, 1),
+  );
+
+  /// December (active) and November.
+  static List<BudgetEntity> budgets() => [budget(), previousBudget()];
+
   /// Per-day targets (spec §8 table): day of December, spent, target.
   static const List<(int, double, double)> table = [
     (1, 920, 826.66),
@@ -71,7 +88,7 @@ abstract final class ReportsDemo {
     final at = DateTime(2026, month, day, 12);
     return ExpenseEntity(
       id: id,
-      budgetId: 'december',
+      budgetId: month == 12 ? 'december' : 'november',
       amount: amount,
       categoryId: category,
       date: DateTime(2026, month, day),
@@ -84,7 +101,8 @@ abstract final class ReportsDemo {
   /// 21 expenses, ₹6,000 in 1 – 9 Dec, matching both the per-day spending
   /// and the category totals of §8 (Grocery 1,930, Food 1,220, Fuel 1,100,
   /// Travel 590, Shopping 580, Health 340, Entertainment 240); then the
-  /// 9 days before (22 – 30 Nov), ₹6,780, for the comparison.
+  /// November budget's first 9 days (1 – 9 Nov), ₹6,780, for the
+  /// comparison (spec §8, Nov figures illustrative).
   static List<ExpenseEntity> expenses() => [
     _spent('d1a', 500, 'grocery', 1),
     _spent('d1b', 420, 'grocery', 1),
@@ -107,14 +125,16 @@ abstract final class ReportsDemo {
     _spent('d9a', 60, 'health', 9),
     _spent('d9b', 120, 'entertainment', 9),
     _spent('d9c', 120, 'entertainment', 9),
-    // 22 – 30 Nov: Grocery 2,150, Food 1,480, Fuel 1,000, Travel 520,
-    // Shopping 940, Health 210, Entertainment 480.
-    _spent('n1', 2150, 'grocery', 22, month: 11),
-    _spent('n2', 1480, 'food', 23, month: 11),
-    _spent('n3', 1000, 'fuel', 24, month: 11),
-    _spent('n4', 520, 'travel', 25, month: 11),
-    _spent('n5', 940, 'shopping', 26, month: 11),
-    _spent('n6', 210, 'health', 27, month: 11),
-    _spent('n7', 480, 'entertainment', 28, month: 11),
+    // November's 1 – 9 Nov: Grocery 2,150, Food 1,480, Fuel 1,000,
+    // Travel 520, Shopping 940, Health 210, Entertainment 480.
+    _spent('n1', 2150, 'grocery', 1, month: 11),
+    _spent('n2', 1480, 'food', 2, month: 11),
+    _spent('n3', 1000, 'fuel', 3, month: 11),
+    _spent('n4', 520, 'travel', 5, month: 11),
+    _spent('n5', 940, 'shopping', 6, month: 11),
+    _spent('n6', 210, 'health', 8, month: 11),
+    _spent('n7', 480, 'entertainment', 9, month: 11),
+    // November's 10th day: past the 9 days compared, so never counted.
+    _spent('n8', 3000, 'grocery', 10, month: 11),
   ];
 }

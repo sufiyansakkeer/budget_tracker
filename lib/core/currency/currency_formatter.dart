@@ -83,6 +83,14 @@ class CurrencyFormatter {
   static String forSpeech(String text) =>
       _replaceNewSigns(text, (s) => '${s.spoken} ');
 
+  /// [forSpeech] for a `Text.semanticsLabel` (or a span's): null when
+  /// [text] holds none of [newSigns], so text without one keeps its own
+  /// semantics exactly as before.
+  static String? speechLabel(String text) {
+    final spoken = forSpeech(text);
+    return spoken == text ? null : spoken;
+  }
+
   static String _replaceNewSigns(
     String text,
     String Function(({String systemText, String spoken})) by,

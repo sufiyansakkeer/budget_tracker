@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/money_shape.dart';
 import 'line_copy.dart';
 import 'line_styles.dart';
@@ -339,6 +340,13 @@ class BracketWords extends StatelessWidget {
   Widget build(BuildContext context) {
     final closedFigure = copy.closedFigure;
     if (closed && closedFigure != null) {
+      final closedSpan = TextSpan(
+        children: [
+          TextSpan(text: '${LineCopy.closedLead} ', style: styles.bracketWords),
+          TextSpan(text: closedFigure, style: styles.bracketFigure),
+          TextSpan(text: ' ${LineCopy.closedTail}', style: styles.bracketWords),
+        ],
+      );
       return Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,18 +361,9 @@ class BracketWords extends StatelessWidget {
           ),
           Flexible(
             child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '${LineCopy.closedLead} ',
-                    style: styles.bracketWords,
-                  ),
-                  TextSpan(text: closedFigure, style: styles.bracketFigure),
-                  TextSpan(
-                    text: ' ${LineCopy.closedTail}',
-                    style: styles.bracketWords,
-                  ),
-                ],
+              closedSpan,
+              semanticsLabel: CurrencyFormatter.speechLabel(
+                closedSpan.toPlainText(),
               ),
               textAlign: TextAlign.right,
             ),
@@ -373,20 +372,22 @@ class BracketWords extends StatelessWidget {
       );
     }
     final figure = copy.bracketFigure;
-    final words = Text.rich(
-      TextSpan(
-        children: [
-          if (figure != null)
-            TextSpan(
-              text: figure,
-              style: copy.isOver ? styles.overFigure : styles.bracketFigure,
-            ),
+    final span = TextSpan(
+      children: [
+        if (figure != null)
           TextSpan(
-            text: figure == null ? copy.bracketWords : ' ${copy.bracketWords}',
-            style: copy.isOver ? styles.overWords : styles.bracketWords,
+            text: figure,
+            style: copy.isOver ? styles.overFigure : styles.bracketFigure,
           ),
-        ],
-      ),
+        TextSpan(
+          text: figure == null ? copy.bracketWords : ' ${copy.bracketWords}',
+          style: copy.isOver ? styles.overWords : styles.bracketWords,
+        ),
+      ],
+    );
+    final words = Text.rich(
+      span,
+      semanticsLabel: CurrencyFormatter.speechLabel(span.toPlainText()),
       textAlign: TextAlign.right,
     );
     if (!copy.isOver) return words;

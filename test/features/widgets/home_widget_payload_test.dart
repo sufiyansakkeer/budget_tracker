@@ -230,18 +230,18 @@ void main() {
       expect(dark['critical'], hex(LineTokens.dark.over));
 
       // Derived palettes use their own derived line tokens.
-      final ocean = colors(ColorPalette.ocean, 'light');
+      final lagoon = colors(ColorPalette.lagoon, 'light');
       expect(
-        ocean['accent'],
+        lagoon['accent'],
         hex(
-          LineTokens.fromPalette(ColorPalette.ocean, Brightness.light).action,
+          LineTokens.fromPalette(ColorPalette.lagoon, Brightness.light).action,
         ),
       );
     });
 
     test('the accent follows the palette; status colours do not', () {
       final a = colors(ColorPalette.defaultPalette, 'light');
-      final b = colors(ColorPalette.ocean, 'light');
+      final b = colors(ColorPalette.lagoon, 'light');
       expect(a['accent'], isNot(b['accent']));
       for (final tone in ['positive', 'caution', 'critical']) {
         expect(a[tone], b[tone], reason: tone);
@@ -300,7 +300,7 @@ void main() {
             calculationService: BudgetCalculationService(),
             safeToSpend: fakeSafeToSpendUseCase(repository, clock: () => today),
           ),
-          palette: () async => ColorPalette.forest,
+          palette: () async => ColorPalette.oliveGrove,
         );
 
     test('no active budget', () async {
@@ -322,7 +322,7 @@ void main() {
         p['colors'],
         HomeWidgetPayload.noBudget(
           now: today,
-          palette: ColorPalette.forest,
+          palette: ColorPalette.oliveGrove,
         )['colors'],
       );
     });
@@ -344,13 +344,13 @@ void main() {
         palette: () => loaded.future,
       );
       final payload = widget.buildPayload(today);
-      loaded.complete(ColorPalette.blossomVapor);
+      loaded.complete(ColorPalette.auroraVioletPalette);
 
       expect(
         (await payload)['colors'],
         HomeWidgetPayload.noBudget(
           now: today,
-          palette: ColorPalette.blossomVapor,
+          palette: ColorPalette.auroraVioletPalette,
         )['colors'],
       );
     });
@@ -419,7 +419,7 @@ void main() {
       )..startListening();
       addTearDown(listener.stopListening);
 
-      palettes.add(ColorPalette.ocean);
+      palettes.add(ColorPalette.lagoon);
       await Future<void>.delayed(Duration.zero);
       expect(service.updates, 1);
     });

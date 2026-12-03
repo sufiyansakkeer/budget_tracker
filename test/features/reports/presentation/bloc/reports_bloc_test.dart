@@ -36,6 +36,7 @@ class MockGetReportDataUseCase implements GetReportDataUseCase {
     DateTime? referenceDate,
     DateTime? customStart,
     DateTime? customEnd,
+    BudgetEntity? budget,
   }) async {
     if (resultToReturn != null) {
       return resultToReturn!;
@@ -56,6 +57,7 @@ class _SlowFirstReports implements GetReportDataUseCase {
     DateTime? referenceDate,
     DateTime? customStart,
     DateTime? customEnd,
+    BudgetEntity? budget,
   }) async {
     if (period == ReportPeriod.thisYear) {
       await Future<void>.delayed(const Duration(milliseconds: 80));
@@ -64,9 +66,10 @@ class _SlowFirstReports implements GetReportDataUseCase {
   }
 }
 
-/// Counts loads; answers at once.
+/// Counts loads; answers at once. Keeps the budget each load was given.
 class _CountingReports implements GetReportDataUseCase {
   int calls = 0;
+  final List<String?> budgets = [];
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -78,8 +81,10 @@ class _CountingReports implements GetReportDataUseCase {
     DateTime? referenceDate,
     DateTime? customStart,
     DateTime? customEnd,
+    BudgetEntity? budget,
   }) async {
     calls++;
+    budgets.add(budget?.id);
     return ReportSuccess(buildEmptyData(period));
   }
 }
@@ -332,6 +337,28 @@ void main() {
     expect(bloc.state.followsBudget, isFalse);
     expect(bloc.state.period, ReportPeriod.thisMonth);
     expect(bloc.state.data?.range.period, ReportPeriod.thisMonth);
+  });
+
+  test('"This budget" hands its budget to the report, for the comparison '
+      'with the previous budget; other periods do not', () async {
+    final reports = _CountingReports();
+    final bloc = ReportsBloc(
+      getReportDataUseCase: reports,
+      insightGenerator: const ReportInsightGenerator(),
+      budgetRepository: _SlowBudgets(),
+      clock: () => DateTime(2026, 8, 10),
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(const ReportsBudgetPeriodSelected());
+    await bloc.stream.firstWhere((s) => s.status == ReportsStatus.loaded);
+    bloc.add(const ReportsPeriodChanged(ReportPeriod.thisWeek));
+    await bloc.stream.firstWhere(
+      (s) =>
+          s.status == ReportsStatus.loaded && s.period == ReportPeriod.thisWeek,
+    );
+
+    expect(reports.budgets, ['aug', null]);
   });
 
   group('opening on "This budget"', () {

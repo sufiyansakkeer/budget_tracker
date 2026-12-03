@@ -274,6 +274,8 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
       customStart: state.customStart,
       customEnd: state.customEnd,
       referenceDate: clock(),
+      // "This budget" is compared with the start of the previous budget.
+      budget: state.followsBudget ? state.budget : null,
     );
     final active = await activeBudget;
     final days = await _budgetDays(active);

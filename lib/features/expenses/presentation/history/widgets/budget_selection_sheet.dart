@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_spacing.dart';
+import '../../../../../core/currency/currency_formatter.dart';
 import '../../../../../core/widgets/app_money.dart';
 import '../../../../../core/domain/entities/budget_entity.dart';
 import '../../../../../core/widgets/app_bottom_sheet.dart';
@@ -178,6 +179,9 @@ class _BudgetTile extends StatelessWidget {
       budget.monthlyAmount,
       currency: budget.currency,
     );
+    final subtitle =
+        '${AppDates.span(budget.startDate, budget.endDate)} · '
+        '$remaining left of $total';
 
     return CheckboxListTile(
       value: isSelected,
@@ -202,8 +206,8 @@ class _BudgetTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(
-        '${AppDates.span(budget.startDate, budget.endDate)} · '
-        '$remaining left of $total',
+        subtitle,
+        semanticsLabel: CurrencyFormatter.speechLabel(subtitle),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

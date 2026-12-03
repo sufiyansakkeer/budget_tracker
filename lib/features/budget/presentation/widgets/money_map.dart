@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
@@ -56,6 +57,8 @@ class MoneyMap extends StatelessWidget {
     String amt(double v) => LineCopy.amount(v, c);
     final kept = e.reservedAmount ?? 0;
     final savings = e.remainingSavingsTarget ?? 0;
+    final title =
+        'Where the ${AppMoney.format(e.budgetAmount, currency: c)} is';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,7 +67,8 @@ class MoneyMap extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              'Where the ${AppMoney.format(e.budgetAmount, currency: c)} is',
+              title,
+              semanticsLabel: CurrencyFormatter.speechLabel(title),
               style: theme.textTheme.titleMedium,
             ),
           ),

@@ -19,7 +19,7 @@ abstract final class HomeCopy {
 
   /// "Lunch, 1:10 PM, ₹120. Open".
   static String rowSemantics(String title, String time, String amount) =>
-      '$title, $time, $amount. Open';
+      CurrencyFormatter.forSpeech('$title, $time, $amount. Open');
 
   /// "2 earlier today".
   static String earlierTitle(int n) => '$n earlier today';
@@ -29,8 +29,10 @@ abstract final class HomeCopy {
 
   /// "2 earlier expenses today, ₹180 in all. Open the list".
   static String earlierSemantics(int n, String sum) =>
-      '$n earlier ${n == 1 ? 'expense' : 'expenses'} today, $sum in all. '
-      'Open the list';
+      CurrencyFormatter.forSpeech(
+        '$n earlier ${n == 1 ? 'expense' : 'expenses'} today, $sum in all. '
+        'Open the list',
+      );
 
   /// "2 earlier today, ₹180 in all".
   static String earlierSheetTitle(int n, String sum) =>

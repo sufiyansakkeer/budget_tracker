@@ -129,7 +129,7 @@ void main() {
     testWidgets('adaptiveColor applies it against the current surface', (
       tester,
     ) async {
-      final scheme = getPaletteColors(ColorPalette.ocean).lightScheme;
+      final scheme = getPaletteColors(ColorPalette.lagoon).lightScheme;
       late Color adaptive;
       await tester.pumpWidget(
         MaterialApp(

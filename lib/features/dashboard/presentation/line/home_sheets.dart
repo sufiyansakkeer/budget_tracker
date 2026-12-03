@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
@@ -79,6 +80,9 @@ abstract final class HomeSheets {
             if (hasEnd) ...[
               Text(
                 HomeCopy.endFree(entity),
+                semanticsLabel: CurrencyFormatter.speechLabel(
+                  HomeCopy.endFree(entity),
+                ),
                 style: TextStyle(
                   fontSize: 15,
                   height: 1.45,
@@ -90,6 +94,7 @@ abstract final class HomeSheets {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     forecast,
+                    semanticsLabel: CurrencyFormatter.speechLabel(forecast),
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.45,
@@ -137,6 +142,9 @@ abstract final class HomeSheets {
           children: [
             Text(
               LineCopy.amount(e.amount, currency),
+              semanticsLabel: CurrencyFormatter.speechLabel(
+                LineCopy.amount(e.amount, currency),
+              ),
               style: type.sheetFigure.copyWith(
                 color: theme.colorScheme.onSurface,
                 letterSpacing: -0.64,
@@ -229,7 +237,7 @@ class C4Sheet extends StatelessWidget {
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
-      label: title,
+      label: CurrencyFormatter.forSpeech(title),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
         child: Column(
@@ -245,6 +253,7 @@ class C4Sheet extends StatelessWidget {
                       header: true,
                       child: Text(
                         title,
+                        semanticsLabel: CurrencyFormatter.speechLabel(title),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -348,6 +357,7 @@ class SheetRow extends StatelessWidget {
                 const SizedBox(width: 12),
                 Text(
                   trailing!,
+                  semanticsLabel: CurrencyFormatter.speechLabel(trailing!),
                   style: AppTypography.figureAt(
                     type.moneyBody,
                     weight: quietTrailing ? FontWeight.w600 : FontWeight.w700,

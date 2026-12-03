@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
+import '../currency/currency_formatter.dart';
 import '../navigation/recorded_expense.dart';
 import '../theme/line_tokens.dart';
 
@@ -217,7 +218,7 @@ class _RecordedNoteState extends State<RecordedNote>
           key: const Key('recordedNote'),
           container: true,
           liveRegion: true,
-          label: text ?? '',
+          label: CurrencyFormatter.forSpeech(text ?? ''),
           child: ExcludeSemantics(
             child: Padding(
               padding: height == 0 ? EdgeInsets.zero : widget.margin,

@@ -39,7 +39,8 @@ class StopCopy {
   /// Below the row: one short line per stop ("Electricity", "Ravi’s tab").
   final List<StopRow> rows;
 
-  /// The stop button's full sentence (spec §2.5).
+  /// The stop button's full sentence (spec §2.5), in speech form
+  /// ([CurrencyFormatter.forSpeech]).
   final String semantics;
 
   /// The stop sheet's title: "Tue 15 Dec, in 6 days".
@@ -73,6 +74,10 @@ class StopCopy {
 class LineCopy {
   /// "₹868.18": today's amount, floored, always with its decimals.
   final String figure;
+
+  /// [figure] as a screen reader says it: "OMR 868.180" for "⃄ 868.180".
+  String get figureSpoken => CurrencyFormatter.forSpeech(figure);
+
   final String today;
 
   /// "On track"; null when over (the bracket carries "over").
@@ -80,6 +85,12 @@ class LineCopy {
 
   /// "Today’s Safe Spending in ₹, fixed until midnight".
   final String fixedLine;
+
+  /// [fixedLine] as a screen reader says it ("… in OMR, fixed until
+  /// midnight"); null when it reads as written (see
+  /// [CurrencyFormatter.forSpeech]).
+  final String? fixedLineSpoken;
+
   final bool isOver;
 
   /// "₹568.18" / "₹131.82"; null in the morning ("All of it left today").
@@ -100,7 +111,9 @@ class LineCopy {
   final String thenTitle;
   final String? thenSub;
 
-  /// The row's group label (spec §2.7).
+  /// The row's group label (spec §2.7). Like every label here that is
+  /// only spoken ([optionLabel], [stripLabel], [StopCopy.semantics]), it
+  /// names the currency in speech form ([CurrencyFormatter.forSpeech]).
   final String groupLabel;
   final String listboxLabel;
   final Map<String, String> _options;
@@ -125,6 +138,7 @@ class LineCopy {
     required this.today,
     required this.status,
     required this.fixedLine,
+    this.fixedLineSpoken,
     required this.isOver,
     required this.bracketFigure,
     required this.bracketWords,
@@ -198,7 +212,11 @@ class LineCopy {
         '${weekly ? 'week' : 'day'}',
       );
       if (isOver && g.strip != null) {
-        bar.write('; the overspend is shared by all $days of them');
+        bar.write(
+          days == 1
+              ? '; tomorrow takes all of the overspend'
+              : '; the overspend is shared by all $days of them',
+        );
       }
     } else {
       bar.write('. Today is the last day of the period');
@@ -212,27 +230,35 @@ class LineCopy {
     String? stripMagnify;
     if (isOver && strip != null && perDay != null) {
       final each = amount(perDay, code);
-      stripLabel =
-          '${amount(over, code)} over today cut into ${strip.pieces} '
-          '${strip.pieces == 1 ? 'piece' : 'pieces'} of about $each, one for '
-          'each day after today, '
-          '${strip.compressed ? 'shortened to fit, not to scale' : 'drawn at ${strip.magnify} times the platform’s scale'}';
+      stripLabel = CurrencyFormatter.forSpeech(
+        '${amount(over, code)} over today cut into ${strip.pieces} '
+        '${strip.pieces == 1 ? 'piece' : 'pieces'} of about $each, one for '
+        'each day after today, '
+        '${strip.compressed ? 'shortened to fit, not to scale' : 'drawn at ${strip.magnify} times the platform’s scale'}',
+      );
       stripMagnify = strip.compressed ? null : '×${strip.magnify}';
       final tomorrow = e.tomorrowIfNoMoreSpending;
-      stripSentence =
-          'Shared by the next ${strip.pieces == 1 ? 'day' : '${strip.pieces} days'}: '
-          'about $each less${strip.pieces == 1 ? '' : ' each'}'
-          '${tomorrow == null ? '' : ', tomorrow about ${safeFull(tomorrow, code)}'}.';
+      final next = tomorrow == null ? null : safeFull(tomorrow, code);
+      // With one day left after today, that day takes all of it: "about
+      // ₹X less" would repeat the bracket's figure (said once per screen).
+      stripSentence = strip.pieces == 1
+          ? 'All of it comes off tomorrow’s amount'
+                '${next == null ? '' : ', leaving about $next'}.'
+          : 'Shared by the next ${strip.pieces} days: about $each less each'
+                '${next == null ? '' : ', tomorrow about $next'}.';
     }
 
     final unavailable = !e.commitmentsAvailable;
+    final symbol = CurrencyFormatter.symbolFor(code);
+    final spokenSymbol = CurrencyFormatter.forSpeech(symbol).trim();
     return LineCopy._(
       figure: safe,
       today: 'today',
       status: isOver ? null : SafeToSpendCopy.statusLabel(e.status),
-      fixedLine:
-          'Today’s Safe Spending in ${CurrencyFormatter.symbolFor(code)}, '
-          'fixed until midnight',
+      fixedLine: 'Today’s Safe Spending in $symbol, fixed until midnight',
+      fixedLineSpoken: spokenSymbol == symbol
+          ? null
+          : 'Today’s Safe Spending in $spokenSymbol, fixed until midnight',
       isOver: isOver,
       bracketFigure: isOver
           ? amount(over, code)
@@ -247,12 +273,15 @@ class LineCopy {
       closedFigure: isOver ? null : safeFull(left, code),
       thenTitle: days > 0 ? 'Then ${_days(days)}' : 'Last day',
       thenSub: days > 0 ? '1 mark = 1 ${weekly ? 'week' : 'day'}' : null,
-      groupLabel: bar.toString(),
+      groupLabel: CurrencyFormatter.forSpeech(bar.toString()),
       listboxLabel:
           'Today’s expenses on the platform. Arrow keys move between them, '
           'Enter opens one.',
       options: {
-        for (final x in expenses) x.id: '${x.title} ${amount(x.amount, code)}',
+        for (final x in expenses)
+          x.id: CurrencyFormatter.forSpeech(
+            '${x.title} ${amount(x.amount, code)}',
+          ),
       },
       stripLabel: stripLabel,
       stripMagnify: stripMagnify,
@@ -310,7 +339,7 @@ class LineCopy {
       bracketWords: isOver ? 'over today' : 'left today',
       thenTitle: '',
       thenSub: null,
-      groupLabel: bar.toString(),
+      groupLabel: CurrencyFormatter.forSpeech(bar.toString()),
       listboxLabel: '',
       options: const {},
       stripLabel: null,
@@ -323,7 +352,7 @@ class LineCopy {
     );
   }
 
-  /// "Chai and samosa ₹60": the listbox option for [expenseId].
+  /// "Chai and samosa ₹60": the listbox option for [expenseId], spoken.
   String optionLabel(String expenseId) => _options[expenseId] ?? '';
 
   // ── Formatting ───────────────────────────────────────────────────────────
@@ -440,7 +469,7 @@ class LineCopy {
             },
           ),
       ],
-      semantics: semantics,
+      semantics: CurrencyFormatter.forSpeech(semantics),
       sheetTitle: sheetTitle,
       listLines: [
         for (final s in m.stops)

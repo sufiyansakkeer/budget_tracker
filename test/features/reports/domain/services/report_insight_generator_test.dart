@@ -40,13 +40,18 @@ ReportData buildData({
   BudgetEntity? budget,
   double currentMonthSpent = 0,
   double currentMonthBudget = 0,
+  DateTime? comparisonStart,
+  DateTime? comparisonEnd,
+  ReportRange? range,
 }) {
   return ReportData(
-    range: ReportRange(
-      start: DateTime(2026, 8, 1),
-      end: DateTime(2026, 8, 31),
-      period: ReportPeriod.thisMonth,
-    ),
+    range:
+        range ??
+        ReportRange(
+          start: DateTime(2026, 8, 1),
+          end: DateTime(2026, 8, 31),
+          period: ReportPeriod.thisMonth,
+        ),
     filteredExpenses: expenses,
     categories: defaultCategories,
     filter: const ExpenseHistoryFilter(),
@@ -68,6 +73,8 @@ ReportData buildData({
     currentBudget: budget,
     currentMonthSpent: currentMonthSpent,
     currentMonthBudget: currentMonthBudget,
+    comparisonStart: comparisonStart,
+    comparisonEnd: comparisonEnd,
   );
 }
 
@@ -100,6 +107,87 @@ void main() {
         (i) => i.id == 'spending_decreased' && i.type == InsightType.positive,
       ),
       true,
+    );
+  });
+
+  test('the comparison insight names the previous budget when "This '
+      'budget" is compared with its start', () {
+    const trend = SpendingTrend(
+      dailyAverage: 10,
+      weeklyAverage: 70,
+      monthlyAverage: 300,
+      growthRate: 0.25,
+      hasPreviousPeriod: true,
+      consistencyScore: 0.5,
+      isImproving: false,
+    );
+    String message(ReportData data) => generator
+        .generate(data)
+        .firstWhere((i) => i.id == 'spending_increased')
+        .message;
+
+    expect(
+      message(
+        buildData(
+          expenses: [expense(id: '1')],
+          trend: trend,
+          comparisonStart: DateTime(2026, 7, 1),
+          comparisonEnd: DateTime(2026, 7, 31),
+        ),
+      ),
+      'You spent 25% more than in the same number of days at the start of '
+      'your previous budget.',
+    );
+    expect(
+      message(
+        buildData(
+          expenses: [expense(id: '1')],
+          trend: trend,
+        ),
+      ),
+      'You spent 25% more than in the same number of days before this '
+      'period.',
+    );
+  });
+
+  test('a previous budget shorter than this one: the insight names the days '
+      'it compared with, not "the same number of days"', () {
+    // 1 – 31 Mar against February, which has 28 days: 1 – 28 Feb.
+    final march = ReportRange(
+      start: DateTime(2026, 3, 1),
+      end: DateTime(2026, 3, 31),
+      period: ReportPeriod.custom,
+    );
+    String message(double growth) => generator
+        .generate(
+          buildData(
+            expenses: [expense(id: '1', date: DateTime(2026, 3, 5))],
+            range: march,
+            trend: SpendingTrend(
+              dailyAverage: 10,
+              weeklyAverage: 70,
+              monthlyAverage: 300,
+              growthRate: growth,
+              hasPreviousPeriod: true,
+              consistencyScore: 0.5,
+              isImproving: false,
+            ),
+            comparisonStart: DateTime(2026, 2, 1),
+            comparisonEnd: DateTime(2026, 2, 28),
+          ),
+        )
+        .firstWhere((i) => i.id.startsWith('spending_'))
+        .message;
+
+    expect(
+      message(0.25),
+      'You spent 25% more than in 1 – 28 Feb, at the start of your previous '
+      'budget.',
+    );
+    expect(
+      message(-0.1),
+      'You spent 10% less than in 1 – 28 Feb, at the start of your previous '
+      'budget.',
     );
   });
 

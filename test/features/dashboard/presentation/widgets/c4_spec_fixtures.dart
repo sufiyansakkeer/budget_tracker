@@ -22,8 +22,8 @@ final c4Today = DateTime(2026, 12, 9);
 final c4Start = DateTime(2026, 12, 1);
 final c4End = DateTime(2026, 12, 30);
 
-/// The engine result for [scenario].
-SafeToSpendEntity c4Entity(C4Scenario scenario) {
+/// The engine result for [scenario], in [currency] (the same figures).
+SafeToSpendEntity c4Entity(C4Scenario scenario, {String currency = 'INR'}) {
   final (period, today) = switch (scenario) {
     C4Scenario.home || C4Scenario.billsUnavailable => (6000.0, 300.0),
     C4Scenario.over => (6700.0, 1000.0),
@@ -33,6 +33,7 @@ SafeToSpendEntity c4Entity(C4Scenario scenario) {
   return safeToSpend(
     budgetId: 'december',
     name: 'December',
+    currency: currency,
     amount: 30000,
     start: c4Start,
     end: c4End,
