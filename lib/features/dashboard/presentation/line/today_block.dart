@@ -2,9 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../domain/entities/today_expense.dart';
@@ -12,7 +15,7 @@ import '../widgets/safe_to_spend_copy.dart';
 import 'line_copy.dart';
 import 'line_geometry.dart';
 import 'line_labels.dart';
-import 'line_row.dart';
+import 'line_motion.dart';
 import 'line_stop.dart';
 import 'share_strip.dart';
 import 'today_rows.dart';
@@ -21,7 +24,13 @@ import 'today_rows.dart';
 /// status, "fixed until midnight", the row, and (over only) the ×10 strip
 /// and its sentence. Builds the row's [LineGeometry] and [LineCopy] at the
 /// width it is given.
-class TodayBlock extends StatelessWidget {
+///
+/// Changes move (spec §5 demos 1 and 7): the platform's pieces by FLIP
+/// ([AnimatedLineRow]), the status cross-fades, and when the engine's
+/// `today` moves on by a day the figure rolls digit by digit while the
+/// platform steps a day along the line. [closing] holds the day close: the
+/// ring's centre fills and the bracket says "Closed ₹568.18 under".
+class TodayBlock extends StatefulWidget {
   final SafeToSpendEntity entity;
 
   /// Today's discretionary expenses, oldest first: the platform's pieces.
@@ -29,6 +38,7 @@ class TodayBlock extends StatelessWidget {
   final List<LineStop> stops;
   final ValueChanged<String>? onExpense;
   final ValueChanged<StopCopy>? onStop;
+  final bool closing;
 
   const TodayBlock({
     super.key,
@@ -37,6 +47,7 @@ class TodayBlock extends StatelessWidget {
     required this.stops,
     this.onExpense,
     this.onStop,
+    this.closing = false,
   });
 
   /// The row's geometry and words at [width].
@@ -74,7 +85,26 @@ class TodayBlock extends StatelessWidget {
   }
 
   @override
+  State<TodayBlock> createState() => _TodayBlockState();
+}
+
+class _TodayBlockState extends State<TodayBlock> {
+  /// The engine's day moved on by one since the last build: the figure
+  /// rolls to the new day's amount.
+  bool _newDay = false;
+
+  @override
+  void didUpdateWidget(TodayBlock old) {
+    super.didUpdateWidget(old);
+    _newDay = calendarDaysBetween(old.entity.today, widget.entity.today) == 1;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final entity = widget.entity;
+    final expenses = widget.expenses;
+    final stops = widget.stops;
+    final onStop = widget.onStop;
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return LayoutBuilder(
@@ -104,9 +134,20 @@ class TodayBlock extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 12,
               children: [
-                _FigureLine(copy: copy, maxWidth: constraints.maxWidth),
+                _FigureLine(
+                  copy: copy,
+                  maxWidth: constraints.maxWidth,
+                  roll: _newDay,
+                ),
                 if (copy.status != null)
-                  LineStatusChip(label: copy.status!, status: entity.status),
+                  // A changed status cross-fades; only the new is said.
+                  FadeSwap(
+                    swapKey: (copy.status, entity.status),
+                    child: LineStatusChip(
+                      label: copy.status!,
+                      status: entity.status,
+                    ),
+                  ),
               ],
             ),
             Text(copy.fixedLine, style: small),
@@ -119,13 +160,14 @@ class TodayBlock extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 6),
-            LineRow(
+            AnimatedLineRow(
               geometry: g,
               copy: copy,
-              onExpense: onExpense,
+              closing: widget.closing,
+              onExpense: widget.onExpense,
               onStops: onStop == null
                   ? null
-                  : (mark) => onStop!(
+                  : (mark) => onStop(
                       copy.stops.firstWhere((s) => s.dayIndex == mark.dayIndex),
                     ),
             ),
@@ -157,11 +199,94 @@ class TodayBlock extends StatelessWidget {
 /// "₹868.18 today": the figure (₹ raised at half size, paise at 0.42 in
 /// muted) and the word. The figure grows with text scaling up to 76 dp and
 /// never splits; "today" moves under it when both don't fit.
-class _FigureLine extends StatelessWidget {
+///
+/// With [roll], a new figure rolls in digit by digit (spec §5 demo 7): each
+/// changed digit column moves up one line over 220 ms on
+/// [AppMotion.lineOut], 20 ms after the one to its right. Skipped (an
+/// instant swap) when the digit count changes or motion is reduced.
+class _FigureLine extends StatefulWidget {
   final LineCopy copy;
   final double maxWidth;
+  final bool roll;
 
-  const _FigureLine({required this.copy, required this.maxWidth});
+  const _FigureLine({
+    required this.copy,
+    required this.maxWidth,
+    this.roll = false,
+  });
+
+  @override
+  State<_FigureLine> createState() => _FigureLineState();
+}
+
+class _FigureLineState extends State<_FigureLine>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed && _plan != null && mounted) {
+          setState(() => _setPlan(null));
+        }
+      });
+  }
+
+  /// The roll in flight: index → its column.
+  Map<int, (DigitRoll, CurvedAnimation)>? _plan;
+
+  /// Replaces the roll in flight, disposing the old columns' curves (each
+  /// listens to [_c] until disposed).
+  void _setPlan(Map<int, (DigitRoll, CurvedAnimation)>? next) {
+    for (final (_, curve) in _plan?.values ?? const <Never>[]) {
+      curve.dispose();
+    }
+    _plan = next;
+  }
+
+  @override
+  void didUpdateWidget(_FigureLine old) {
+    super.didUpdateWidget(old);
+    final from = old.copy.figure;
+    final to = widget.copy.figure;
+    if (from == to) return;
+    final plan = widget.roll && !AppMotion.isReduced(context)
+        ? LineMotion.rollPlan(from, to)
+        : null;
+    if (plan == null) {
+      _setPlan(null);
+      _c.value = 0;
+      return;
+    }
+    final length = LineMotion.rollLength(plan);
+    final total = length.inMilliseconds.toDouble();
+    final digit = LineMotion.rollDigit.inMilliseconds;
+    _setPlan({
+      for (final r in plan)
+        r.index: (
+          r,
+          CurvedAnimation(
+            parent: _c,
+            curve: Interval(
+              r.delayMs / total,
+              (r.delayMs + digit) / total,
+              curve: AppMotion.lineOut,
+            ),
+          ),
+        ),
+    });
+    _c.duration = length;
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _setPlan(null);
+    _c.dispose();
+    super.dispose();
+  }
 
   /// Splits "₹1,868.18" into ("₹", "1,868", ".18", "").
   static (String, String, String, String) _parts(String figure) {
@@ -200,45 +325,75 @@ class _FigureLine extends StatelessWidget {
       size: size * 0.42,
       weight: FontWeight.w700,
     ).copyWith(color: muted, letterSpacing: -0.01 * size * 0.42);
+    final copy = widget.copy;
     final (prefix, whole, fraction, suffix) = _parts(copy.figure);
+    final start = copy.figure.indexOf(RegExp(r'\d'));
+    final plan = _plan;
+
+    // The digits of [part] (starting at [offset] in the figure), rolling
+    // columns as their own boxes, the rest as text.
+    List<InlineSpan> digits(String part, int offset, TextStyle style) {
+      if (plan == null) return [TextSpan(text: part, style: style)];
+      return [
+        for (var i = 0; i < part.length; i++)
+          if (plan[offset + i] case (final r, final a))
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: _DigitRoll(
+                key: const Key('figureRollDigit'),
+                from: r.from,
+                to: r.to,
+                style: style,
+                progress: a,
+              ),
+            )
+          else
+            TextSpan(text: part[i], style: style),
+      ];
+    }
 
     final figure = Semantics(
       key: const Key('todayFigure'),
       header: true,
       label: copy.figure,
       excludeSemantics: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text.rich(
-          TextSpan(
-            children: [
-              // ₹ at half size, raised so its top sits near the digits'
-              // top (spec §1.3: top-aligned, +0.16 em).
-              if (prefix.isNotEmpty)
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Transform.translate(
-                    offset: Offset(0, -size * 0.27),
-                    child: Padding(
-                      padding: EdgeInsets.only(right: size * 0.03),
-                      child: Text(
-                        prefix,
-                        style: cur,
-                        textScaler: TextScaler.noScaling,
+      // The digit roll repaints this layer alone.
+      child: RepaintBoundary(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                // ₹ at half size, raised so its top sits near the digits'
+                // top (spec §1.3: top-aligned, +0.16 em).
+                if (prefix.isNotEmpty)
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.baseline,
+                    baseline: TextBaseline.alphabetic,
+                    child: Transform.translate(
+                      offset: Offset(0, -size * 0.27),
+                      child: Padding(
+                        padding: EdgeInsets.only(right: size * 0.03),
+                        child: Text(
+                          prefix,
+                          style: cur,
+                          textScaler: TextScaler.noScaling,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              TextSpan(text: whole, style: base),
-              if (fraction.isNotEmpty) TextSpan(text: fraction, style: paise),
-              if (suffix.isNotEmpty) TextSpan(text: ' $suffix', style: paise),
-            ],
+                ...digits(whole, start, base),
+                if (fraction.isNotEmpty)
+                  ...digits(fraction, start + whole.length, paise),
+                if (suffix.isNotEmpty) TextSpan(text: ' $suffix', style: paise),
+              ],
+            ),
+            softWrap: false,
+            maxLines: 1,
+            textScaler: TextScaler.noScaling,
           ),
-          softWrap: false,
-          maxLines: 1,
-          textScaler: TextScaler.noScaling,
         ),
       ),
     );
@@ -260,6 +415,43 @@ class _FigureLine extends StatelessWidget {
         const SizedBox(width: 8),
         word,
       ],
+    );
+  }
+}
+
+/// One digit column of the roll: the old digit above the new, clipped to
+/// one line, moved up by [progress] as a paint-time translation.
+class _DigitRoll extends StatelessWidget {
+  final String from;
+  final String to;
+  final TextStyle style;
+  final Animation<double> progress;
+
+  const _DigitRoll({
+    super.key,
+    required this.from,
+    required this.to,
+    required this.style,
+    required this.progress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Text digit(String d) =>
+        Text(d, style: style, textScaler: TextScaler.noScaling);
+    return ClipRect(
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 0.5,
+        child: PaintShift(
+          animation: progress,
+          offset: (size) => Offset(0, -0.5 * progress.value * size.height),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [digit(from), digit(to)],
+          ),
+        ),
+      ),
     );
   }
 }

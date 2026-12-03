@@ -14,6 +14,7 @@ import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/app_surface.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
@@ -42,6 +43,7 @@ import '../widgets/safe_to_spend_notices.dart';
 import '../widgets/notification_priming_card.dart';
 import '../widgets/upcoming_bills_section.dart';
 import '../widgets/safe_to_spend_copy.dart';
+import '../line/home_day_hold.dart';
 import '../line/home_sheets.dart';
 import '../line/line_labels.dart';
 import '../line/line_stop.dart';
@@ -90,9 +92,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             final child = switch (state) {
               DashboardInitial() || DashboardLoading() =>
                 const DashboardSkeleton(key: ValueKey('loading')),
-              DashboardLoaded() => _DashboardContent(
+              // Day close and midnight (spec §5 demo 7): the day that
+              // ended is held for its close before the new one arrives.
+              DashboardLoaded() => HomeDayHold(
                 key: const ValueKey('loaded'),
                 state: state,
+                builder: (context, shown, closing) =>
+                    _DashboardContent(state: shown, closing: closing),
               ),
               DashboardNotRunning() => _NotRunningContent(
                 key: const ValueKey('not_running'),
@@ -137,7 +143,10 @@ const EdgeInsets _linePadding = EdgeInsets.fromLTRB(20, 2, 20, 32);
 class _DashboardContent extends StatelessWidget {
   final DashboardLoaded state;
 
-  const _DashboardContent({super.key, required this.state});
+  /// The day has closed (spec §5 demo 7); see [HomeDayHold].
+  final bool closing;
+
+  const _DashboardContent({required this.state, this.closing = false});
 
   @override
   Widget build(BuildContext context) {
@@ -161,6 +170,9 @@ class _DashboardContent extends StatelessWidget {
 
     return _DashboardScroll(
       padding: _linePadding,
+      // Recording an expense or a new day: what sits under a block that
+      // changed height glides to its place (spec §5 demo 1).
+      glideToken: state,
       primary: [
         BudgetChips(
           limits: state.budgetDailyLimits,
@@ -174,6 +186,7 @@ class _DashboardContent extends StatelessWidget {
           entity: e,
           expenses: expenses,
           stops: stops,
+          closing: closing,
           onExpense: (id) {
             final t = byId[id];
             if (t != null) _openExpense(context, t, e.currency);
@@ -187,14 +200,21 @@ class _DashboardContent extends StatelessWidget {
                 LinkBillsSheet.open(context, budgetId: e.budgetId),
           ),
         ),
-        TodayRows(
-          expenses: expenses,
-          currency: e.currency,
-          onExpense: (t) => _openExpense(context, t, e.currency),
-          onEarlier: (earlier) => HomeSheets.earlier(
-            context,
-            expenses: earlier,
+        // The rows fade in when they change (160 ms, spec §5 demo 1).
+        FadeOnChange(
+          changeKey: Object.hashAll([
+            for (final t in expenses)
+              (t.expense.id, t.expense.amount, t.expense.note),
+          ]),
+          child: TodayRows(
+            expenses: expenses,
             currency: e.currency,
+            onExpense: (t) => _openExpense(context, t, e.currency),
+            onEarlier: (earlier) => HomeSheets.earlier(
+              context,
+              expenses: earlier,
+              currency: e.currency,
+            ),
           ),
         ),
         if (e.committedSpentToday > 0)
@@ -274,9 +294,8 @@ class _DashboardContent extends StatelessWidget {
       final overview = context.read<PayLaterSummaryCubit>().state;
       if (overview == null) return const {};
       return {for (final l in overview.tabs) l.tab.id: l.owed};
-    } on Exception {
-      return const {};
-    } on Error {
+    } on ProviderNotFoundException {
+      // Home shown without the shell's Pay later summary (tests, previews).
       return const {};
     }
   }
@@ -438,10 +457,14 @@ class _DashboardScroll extends StatelessWidget {
   final List<Widget> secondary;
   final EdgeInsets padding;
 
+  /// When it changes, sections that moved glide to their place ([Glide]).
+  final Object? glideToken;
+
   const _DashboardScroll({
     required this.primary,
     required this.secondary,
     this.padding = AppSpacing.pagePadding,
+    this.glideToken,
   });
 
   /// The Material "expanded" window width: tablets in landscape, large
@@ -451,7 +474,13 @@ class _DashboardScroll extends StatelessWidget {
 
   Widget _column(List<Widget> children) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: inReadingOrder(children),
+    children: [
+      for (final w in inReadingOrder(children))
+        if (glideToken == null || w is SizedBox)
+          w
+        else
+          Glide(token: glideToken, child: w),
+    ],
   );
 
   @override

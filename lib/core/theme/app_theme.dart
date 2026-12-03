@@ -560,12 +560,14 @@ class AppTheme {
       navIndicator,
     );
 
+    // No Material NavigationBar is built (the dock is
+    // AnimatedBottomNavigation), but the palette picker's preview and the
+    // contrast tests read these colours, so the theme keeps them.
     final navigationBarTheme = NavigationBarThemeData(
       backgroundColor: navBackground,
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       elevation: 0,
-      height: AppSizes.navBarHeight,
       indicatorColor: navIndicator,
       indicatorShape: const StadiumBorder(),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,

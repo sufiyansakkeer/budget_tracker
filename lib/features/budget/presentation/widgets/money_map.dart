@@ -33,6 +33,10 @@ class MoneyMap extends StatelessWidget {
   final VoidCallback? onChangeTarget;
   final VoidCallback? onShowWorking;
 
+  /// Between the track and its key: what an expense just added changed
+  /// (Plan → Budget, spec §5 demo 4).
+  final Widget? note;
+
   const MoneyMap({
     super.key,
     required this.safeToSpend,
@@ -41,6 +45,7 @@ class MoneyMap extends StatelessWidget {
     this.onOpenBills,
     this.onChangeTarget,
     this.onShowWorking,
+    this.note,
   });
 
   @override
@@ -78,6 +83,7 @@ class MoneyMap extends StatelessWidget {
           left: e.availableBalance,
         ),
         const SizedBox(height: 12),
+        ?note,
         BudgetKey(
           entries: [
             BudgetKeyEntry(

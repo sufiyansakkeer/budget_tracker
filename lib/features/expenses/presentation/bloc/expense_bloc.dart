@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/domain/entities/budget_entity.dart';
+import '../../../../core/navigation/recorded_expense.dart';
 import '../../../budget/domain/entities/budget_error.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
@@ -244,6 +245,17 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     return null;
   }
 
+  /// What a note calls [expense]: its note, else its category's name.
+  String _titleOf(ExpenseEntity expense) {
+    final note = expense.note?.trim() ?? '';
+    if (note.isNotEmpty) return note;
+    return state.categories
+            .where((c) => c.id == expense.categoryId)
+            .firstOrNull
+            ?.name ??
+        '';
+  }
+
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
@@ -290,6 +302,20 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         : await tabPurchases.create(expense, tabId: tabId);
     switch (result) {
       case ExpenseSuccess():
+        // Recorded before any screen reloads, so Plan and Reports know
+        // which expense their new figures hold (spec §5 demos 4 and 5).
+        RecordedExpenseSlot.record(
+          RecordedExpense(
+            expenseId: expense.id,
+            budgetId: expense.budgetId,
+            title: _titleOf(expense),
+            amount: expense.amount,
+            currency: state.quickAddBudget?.id == expense.budgetId
+                ? state.quickAddBudget?.currency
+                : null,
+            at: RecordedExpenseSlot.clock(),
+          ),
+        );
         RefreshBuses.expenses.notifyChanged();
         if (tabId != null) RefreshBuses.payLater.notifyChanged();
         final after = await _todayAfterAdd(expense);

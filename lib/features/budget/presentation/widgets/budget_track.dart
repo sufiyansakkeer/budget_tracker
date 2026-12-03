@@ -1,11 +1,14 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../plan/presentation/plan_copy.dart';
@@ -23,6 +26,19 @@ class BudgetTrackPiece {
   const BudgetTrackPiece(this.kind, this.left, this.width);
 
   double get right => left + width;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BudgetTrackPiece &&
+      other.kind == kind &&
+      other.left == left &&
+      other.width == width;
+
+  @override
+  int get hashCode => Object.hash(kind, left, width);
+
+  @override
+  String toString() => 'BudgetTrackPiece(${kind.name}, $left, $width)';
 }
 
 /// The whole budget in the platform grammar (C4 spec §3.5 item 3): one
@@ -40,7 +56,12 @@ class BudgetTrackPiece {
 /// Figures are the engine's ([SafeToSpendEntity]); this only scales them.
 /// When bills couldn't be read ([billsAvailable] false) the bills piece is
 /// absent and the label says "bills due unavailable", never "₹0" (gap G4).
-class BudgetTrack extends StatelessWidget {
+///
+/// A change moves (spec §5 demo 4): the pieces (keyed by kind), the ring,
+/// the bracket and its words slide and stretch from where they were to the
+/// new layout, 200 ms on [AppMotion.lineOut], at paint time. With reduced
+/// motion, or when the row's width changes, they jump.
+class BudgetTrack extends StatefulWidget {
   final double budget;
   final double spent;
   final double bills;
@@ -161,6 +182,19 @@ class BudgetTrack extends StatelessWidget {
 
   static double _add(double a, double b) => a + b;
 
+  /// How long the track's change takes.
+  static const Duration motion = Duration(milliseconds: 200);
+
+  /// Where spending reached on [pieces]: the end of the spent piece.
+  static double reachedOn(List<BudgetTrackPiece> pieces, double spent) =>
+      spent <= 0
+      ? 0.0
+      : pieces
+                .where((p) => p.kind == BudgetPieceKind.spent)
+                .firstOrNull
+                ?.right ??
+            0.0;
+
   List<BudgetTrackPiece> _layout(double width) => layout(
     width: width,
     budget: budget,
@@ -174,60 +208,170 @@ class BudgetTrack extends StatelessWidget {
   );
 
   @override
+  State<BudgetTrack> createState() => _BudgetTrackState();
+}
+
+/// Where the track's marks were when a change began.
+class _TrackFrom {
+  final List<BudgetTrackPiece> pieces;
+  final double reached;
+
+  /// The bracket's start (null: none) and the words' indent.
+  final double? bracket;
+  final double indent;
+
+  const _TrackFrom(this.pieces, this.reached, this.bracket, this.indent);
+}
+
+class _BudgetTrackState extends State<BudgetTrack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: BudgetTrack.motion,
+    value: 1,
+  );
+
+  /// The width last laid out at; null before the first layout.
+  double? _width;
+  _TrackFrom? _from;
+
+  /// The words' indent at the last layout (measured there).
+  double _indent = 0;
+
+  double get _e => AppMotion.lineOut.transform(_c.value);
+
+  @override
+  void didUpdateWidget(BudgetTrack old) {
+    super.didUpdateWidget(old);
+    final width = _width;
+    if (width == null) return;
+    final before = old._layout(width);
+    final after = widget._layout(width);
+    final reachedBefore = BudgetTrack.reachedOn(before, old.spent);
+    if (listEquals(before, after) &&
+        reachedBefore == BudgetTrack.reachedOn(after, widget.spent) &&
+        old.left == widget.left) {
+      return;
+    }
+    if (AppMotion.isReduced(context)) {
+      _from = null;
+      _c.value = 1;
+      return;
+    }
+    // Start from the marks as drawn now, so a change mid-move never jumps.
+    final from = _from;
+    final running = from != null && _c.isAnimating;
+    final oldLeft = old.left;
+    final bracketBefore = oldLeft == null || oldLeft < 0 ? null : reachedBefore;
+    _from = _TrackFrom(
+      running ? _lerpPieces(from.pieces, before, _e) : before,
+      running ? _lerp(from.reached, reachedBefore, _e) : reachedBefore,
+      running && from.bracket != null && bracketBefore != null
+          ? _lerp(from.bracket!, bracketBefore, _e)
+          : bracketBefore,
+      running ? _lerp(from.indent, _indent, _e) : _indent,
+    );
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  static double _lerp(double a, double b, double t) => a + (b - a) * t;
+
+  /// [to]'s pieces at [t] from [from], keyed by kind: a piece that stays
+  /// slides and stretches, a new one grows from its left edge, one that
+  /// has gone is left out.
+  static List<BudgetTrackPiece> _lerpPieces(
+    List<BudgetTrackPiece> from,
+    List<BudgetTrackPiece> to,
+    double t,
+  ) {
+    final before = {for (final p in from) p.kind: p};
+    return [
+      for (final p in to)
+        if (before[p.kind] case final b?)
+          BudgetTrackPiece(
+            p.kind,
+            _lerp(b.left, p.left, t),
+            _lerp(b.width, p.width, t),
+          )
+        else
+          BudgetTrackPiece(p.kind, p.left, p.width * t),
+    ];
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final widget = this.widget;
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final label = PlanCopy.trackLabel(
-      budget: budget,
-      spent: spent,
-      bills: bills,
-      billsAvailable: billsAvailable,
-      kept: kept,
-      savings: savings,
-      free: free,
-      shortfall: shortfall,
-      currency: currency,
+      budget: widget.budget,
+      spent: widget.spent,
+      bills: widget.bills,
+      billsAvailable: widget.billsAvailable,
+      kept: widget.kept,
+      savings: widget.savings,
+      free: widget.free,
+      shortfall: widget.shortfall,
+      currency: widget.currency,
     );
     return LayoutBuilder(
       builder: (context, c) {
         final width = c.maxWidth;
-        final pieces = _layout(width);
-        final reached = spent <= 0
-            ? 0.0
-            : pieces
-                      .where((p) => p.kind == BudgetPieceKind.spent)
-                      .firstOrNull
-                      ?.right ??
-                  0.0;
+        if (_width != width) {
+          // A new width (rotation, first layout): no motion.
+          _width = width;
+          _from = null;
+        }
+        final pieces = widget._layout(width);
+        final reached = BudgetTrack.reachedOn(pieces, widget.spent);
+        final from = _from;
         final track = Semantics(
           image: true,
           label: CurrencyFormatter.forSpeech(label),
           excludeSemantics: true,
-          child: CustomPaint(
-            size: Size(width, height),
-            painter: _BudgetTrackPainter(
-              pieces: pieces,
-              reached: reached,
-              line: context.line,
-              ground: theme.scaffoldBackgroundColor,
-              ink: ink,
-              muted: theme.colorScheme.onSurfaceVariant,
-              solidKept: theme.brightness == Brightness.light,
+          // Its own layer: the track's motion repaints nothing else.
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size(width, BudgetTrack.height),
+              painter: BudgetTrackPainter(
+                pieces: pieces,
+                reached: reached,
+                fromPieces: from?.pieces,
+                fromReached: from?.reached,
+                motion: _c,
+                line: context.line,
+                ground: theme.scaffoldBackgroundColor,
+                ink: ink,
+                muted: theme.colorScheme.onSurfaceVariant,
+                solidKept: theme.brightness == Brightness.light,
+              ),
             ),
           ),
         );
-        final remaining = left;
+        final remaining = widget.left;
         if (remaining == null) return track;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
             track,
-            _Bracket(
-              start: remaining < 0 ? null : reached,
-              left: remaining,
-              currency: currency,
-              width: width,
+            RepaintBoundary(
+              child: _Bracket(
+                start: remaining < 0 ? null : reached,
+                left: remaining,
+                currency: widget.currency,
+                width: width,
+                motion: _c,
+                fromStart: from?.bracket,
+                fromIndent: from?.indent,
+                onIndent: (v) => _indent = v,
+              ),
             ),
           ],
         );
@@ -246,12 +390,38 @@ class _Bracket extends StatelessWidget {
   final String currency;
   final double width;
 
+  /// The track's change: the bracket and the words slide (and the bracket
+  /// stretches) from [fromStart] / [fromIndent] to where they are.
+  final Animation<double> motion;
+  final double? fromStart;
+  final double? fromIndent;
+
+  /// Tells the track where the words start, for the next change.
+  final ValueChanged<double> onIndent;
+
   const _Bracket({
     required this.start,
     required this.left,
     required this.currency,
     required this.width,
+    required this.motion,
+    required this.fromStart,
+    required this.fromIndent,
+    required this.onIndent,
   });
+
+  /// [child] moved from [dx] px away (and stretched by [scale] from its
+  /// left edge) back into place as [motion] runs.
+  Widget _flip(Widget child, {required double dx, double scale = 1}) {
+    if (dx.abs() < 0.01 && (scale - 1).abs() < 1e-4) return child;
+    double e() => AppMotion.lineOut.transform(motion.value);
+    return PaintShift(
+      animation: motion,
+      offset: (_) => Offset(dx * (1 - e()), 0),
+      scaleX: () => scale + (1 - scale) * e(),
+      child: child,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -287,6 +457,9 @@ class _Bracket extends StatelessWidget {
     painter.dispose();
     final from = start ?? 0;
     final indent = math.max(0.0, math.min(from, width - textWidth));
+    onIndent(indent);
+    final oldStart = fromStart;
+    final oldIndent = fromIndent;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -295,16 +468,22 @@ class _Bracket extends StatelessWidget {
           ExcludeSemantics(
             child: Padding(
               padding: EdgeInsetsDirectional.only(top: 2, start: from),
-              child: Container(
-                height: 10,
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: ink, width: 2),
-                    right: BorderSide(color: ink, width: 2),
-                    bottom: BorderSide(color: ink, width: 2),
-                  ),
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(6),
+              child: _flip(
+                dx: oldStart == null ? 0 : oldStart - from,
+                scale: oldStart == null || width - from <= 0
+                    ? 1
+                    : (width - oldStart) / (width - from),
+                Container(
+                  height: 10,
+                  decoration: BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: ink, width: 2),
+                      right: BorderSide(color: ink, width: 2),
+                      bottom: BorderSide(color: ink, width: 2),
+                    ),
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(6),
+                    ),
                   ),
                 ),
               ),
@@ -312,9 +491,12 @@ class _Bracket extends StatelessWidget {
           ),
         Padding(
           padding: EdgeInsetsDirectional.only(top: 4, start: indent),
-          child: Text.rich(
-            span,
-            semanticsLabel: CurrencyFormatter.forSpeech(span.toPlainText()),
+          child: _flip(
+            dx: oldIndent == null ? 0 : oldIndent - indent,
+            Text.rich(
+              span,
+              semanticsLabel: CurrencyFormatter.forSpeech(span.toPlainText()),
+            ),
           ),
         ),
       ],
@@ -322,24 +504,56 @@ class _Bracket extends StatelessWidget {
   }
 }
 
-class _BudgetTrackPainter extends CustomPainter {
+/// Paints the track; public so tests can read what is drawn mid-change.
+@visibleForTesting
+class BudgetTrackPainter extends CustomPainter {
   final List<BudgetTrackPiece> pieces;
   final double reached;
+
+  /// Where the pieces and ring were when the change began; null at rest.
+  final List<BudgetTrackPiece>? fromPieces;
+  final double? fromReached;
+  final Animation<double>? motion;
   final LineTokens line;
   final Color ground;
   final Color ink;
   final Color muted;
   final bool solidKept;
 
-  const _BudgetTrackPainter({
+  BudgetTrackPainter({
     required this.pieces,
     required this.reached,
+    this.fromPieces,
+    this.fromReached,
+    this.motion,
     required this.line,
     required this.ground,
     required this.ink,
     required this.muted,
     required this.solidKept,
-  });
+  }) : super(repaint: motion);
+
+  double get _e {
+    final m = motion;
+    if (m == null || fromPieces == null) return 1;
+    return AppMotion.lineOut.transform(m.value);
+  }
+
+  /// The pieces as drawn now.
+  List<BudgetTrackPiece> get drawnPieces {
+    final from = fromPieces;
+    final e = _e;
+    if (from == null || e >= 1) return pieces;
+    return _BudgetTrackState._lerpPieces(from, pieces, e);
+  }
+
+  /// The ring's x as drawn now.
+  double get drawnReached {
+    final from = fromReached;
+    final e = _e;
+    if (from == null || e >= 1) return reached;
+    return from + (reached - from) * e;
+  }
 
   Color _fill(BudgetPieceKind kind) => switch (kind) {
     BudgetPieceKind.spent => line.spent,
@@ -361,6 +575,8 @@ class _BudgetTrackPainter extends CustomPainter {
     const top = BudgetTrack.strokeTop;
     const bottom = top + BudgetTrack.stroke;
     final end = size.width - BudgetTrack.stopInset;
+    final pieces = drawnPieces;
+    final reached = drawnReached;
     for (final (i, p) in pieces.indexed) {
       final rect = Rect.fromLTRB(p.left, top, p.right, bottom);
       final paint = Paint()..color = _fill(p.kind);
@@ -433,9 +649,12 @@ class _BudgetTrackPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BudgetTrackPainter old) =>
-      old.pieces != pieces ||
+  bool shouldRepaint(BudgetTrackPainter old) =>
+      !listEquals(old.pieces, pieces) ||
       old.reached != reached ||
+      !identical(old.fromPieces, fromPieces) ||
+      old.fromReached != fromReached ||
+      old.motion != motion ||
       old.line != line ||
       old.ground != ground ||
       old.ink != ink;
@@ -516,13 +735,22 @@ class BudgetKey extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text(
-                            e.value,
-                            style: AppTypography.figureAt(
-                              type.moneyBody,
-                              size: 15,
-                              weight: FontWeight.w700,
-                            ).copyWith(color: e.warn ? context.line.over : ink),
+                          // A changed figure cross-fades (160 ms,
+                          // spec §5 demo 4).
+                          FadeSwap(
+                            swapKey: e.value,
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Text(
+                              e.value,
+                              style:
+                                  AppTypography.figureAt(
+                                    type.moneyBody,
+                                    size: 15,
+                                    weight: FontWeight.w700,
+                                  ).copyWith(
+                                    color: e.warn ? context.line.over : ink,
+                                  ),
+                            ),
                           ),
                         ],
                       ),

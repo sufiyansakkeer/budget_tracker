@@ -69,7 +69,11 @@ class BudgetPeriodView extends StatelessWidget {
     this.onEdit,
     this.onStartNewPeriod,
     this.footer = const [],
+    this.note,
   });
+
+  /// What an expense just added changed, under the track (spec §5 demo 4).
+  final Widget? note;
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +118,7 @@ class BudgetPeriodView extends StatelessWidget {
           onOpenBills: onOpenBills,
           onChangeTarget: onChangeTarget,
           onShowWorking: onShowWorking,
+          note: note,
         ),
         _Section(
           title: PlanCopy.howWorkedOut,

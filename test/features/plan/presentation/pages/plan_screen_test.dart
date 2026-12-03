@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:monivo/core/di/injection.dart';
@@ -8,7 +8,6 @@ import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/features/bills/presentation/pages/bills_list_screen.dart';
 import 'package:monivo/features/pay_later/domain/entities/pay_later_tab.dart';
-import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_analytics_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
@@ -34,6 +33,7 @@ void main() {
     WidgetTester tester, {
     String location = '/app/plan',
     PlanBodyBuilder? bodyBuilder = _fakeBody,
+    double textScale = 1,
   }) async {
     router = GoRouter(
       initialLocation: location,
@@ -57,10 +57,102 @@ void main() {
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
-      MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
+      MaterialApp.router(
+        theme: AppTheme.lightTheme,
+        routerConfig: router,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
   }
+
+  /// Each tab's label is drawn whole: as wide as its full text.
+  void expectLabelsWhole(WidgetTester tester) {
+    for (final tab in PlanTab.values) {
+      final label = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(tab.key),
+          matching: find.text(tab.label),
+        ),
+      );
+      expect(
+        label.size.width,
+        greaterThanOrEqualTo(label.getMaxIntrinsicWidth(double.infinity) - 0.5),
+        reason: tab.label,
+      );
+      expect(label.didExceedMaxLines, isFalse, reason: tab.label);
+    }
+  }
+
+  group('tab labels at large text (fix round 1)', () {
+    testWidgets('while the labels fit, the three tabs share the bar', (
+      tester,
+    ) async {
+      // Wide enough for the test font's square glyphs; with Bricolage the
+      // labels fit at 360 dp, 1× (the plan_* goldens show it).
+      tester.view.physicalSize = const Size(600, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pump(tester);
+
+      expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, false);
+      expect(find.byType(PlanTabEdgeFade), findsNothing);
+      expectLabelsWhole(tester);
+    });
+
+    testWidgets('at 2× the selected tab is fully in view and only the edges '
+        'with more to scroll fade (final review)', (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pump(tester, textScale: 2);
+
+      final bar = tester.widget<TabBar>(find.byType(TabBar));
+      expect(bar.isScrollable, isTrue);
+      expect(
+        bar.labelPadding,
+        const EdgeInsets.symmetric(horizontal: PlanScreen.scrollLabelPadding),
+      );
+      PlanTabEdgeFadeState fade() =>
+          tester.state<PlanTabEdgeFadeState>(find.byType(PlanTabEdgeFade));
+      void expectSelectedInView(PlanTab tab) {
+        final view = tester.getRect(find.byType(TabBar));
+        final selected = tester.getRect(find.byKey(tab.key));
+        expect(selected.left, greaterThanOrEqualTo(view.left), reason: '$tab');
+        expect(selected.right, lessThanOrEqualTo(view.right), reason: '$tab');
+      }
+
+      // Budget, the first tab: nothing before it, more after.
+      expectSelectedInView(PlanTab.budget);
+      expect((fade().fadeStart, fade().fadeEnd), (false, true));
+
+      bar.controller!.animateTo(PlanTab.payLater.index);
+      await tester.pumpAndSettle();
+      expectSelectedInView(PlanTab.payLater);
+      expect((fade().fadeStart, fade().fadeEnd), (true, false));
+    });
+
+    testWidgets('at 2× no label is cut short; tabs stay 48 dp', (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pump(tester, textScale: 2);
+
+      expect(tester.takeException(), isNull);
+      expectLabelsWhole(tester);
+      for (final t in PlanTab.values) {
+        expect(
+          tester.getSize(find.byKey(t.key)).height,
+          greaterThanOrEqualTo(48),
+        );
+      }
+    });
+  });
 
   TabController tabs(WidgetTester tester) =>
       tester.widget<TabBar>(find.byType(TabBar)).controller!;
@@ -235,11 +327,6 @@ void main() {
       getIt.registerFactory<PayLaterOverviewBloc>(
         () => PayLaterOverviewBloc(
           getOverview: GetPayLaterOverviewUseCase(
-            getTabs: getTabs,
-            getLedger: ledger,
-            clock: () => now,
-          ),
-          getAnalytics: GetPayLaterAnalyticsUseCase(
             getTabs: getTabs,
             getLedger: ledger,
             clock: () => now,

@@ -10,6 +10,23 @@ typedef ReportChange = ({String lead, String rest, bool less});
 /// §3.4 and §6; curly quotes are deliberate (the chart and table labels
 /// keep the spec's straight apostrophe).
 abstract final class ReportCopy {
+  // ── Recorded note (spec §5 demo 5) ────────────────────────────────────
+
+  /// Said once an added expense lands in today: "Dinner out ₹700
+  /// recorded. Today is ₹131.82 over its amount, which stays ₹868.18."
+  /// (verbatim). Under: "Dinner ₹250 recorded. Today has ₹318.18 left of its
+  /// amount, which stays ₹868.18." (invented). [what] is "Dinner out ₹700"
+  /// (or "₹700" without a title); the figures come formatted.
+  static String recordedNote({
+    required String what,
+    required String target,
+    String? over,
+    String? left,
+  }) => over != null
+      ? '$what recorded. Today is $over over its amount, which stays $target.'
+      : '$what recorded. Today has $left left of its amount, which stays '
+            '$target.';
+
   // ── Headline ──────────────────────────────────────────────────────────
 
   /// " spent, 1 – 9 Dec" after the total.

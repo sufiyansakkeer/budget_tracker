@@ -106,6 +106,32 @@ void main() {
     expect(find.text('Thu 31 Dec, in 22 days'), findsOneWidget);
   });
 
+  testWidgets('each Settle up button names its tab for screen readers', (
+    tester,
+  ) async {
+    await pump(tester);
+    final handle = tester.ensureSemantics();
+
+    for (final name in [
+      'Settle up, Ravi’s canteen',
+      'Settle up, Sharma General Store',
+      'Settle up, Anil',
+    ]) {
+      expect(find.bySemanticsLabel(name), findsOneWidget, reason: name);
+    }
+    expect(find.bySemanticsLabel('Settle up'), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('no charts under the line: this month\'s figures are said '
+      'once, in the headline', (tester) async {
+    await pump(tester);
+
+    expect(find.text('Added and paid'), findsNothing);
+    expect(find.text('Owed at month end'), findsNothing);
+    expect(find.textContaining('₹1,050'), findsOneWidget);
+  });
+
   testWidgets('anil_no_day', (tester) async {
     await pump(tester);
 

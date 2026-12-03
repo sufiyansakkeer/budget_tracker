@@ -295,7 +295,15 @@ class BracketWords extends StatelessWidget {
   final LineCopy copy;
   final LineStyles styles;
 
-  const BracketWords({super.key, required this.copy, required this.styles});
+  /// The day has closed (spec §5 demo 7): "[check] Closed ₹568.18 under".
+  final bool closed;
+
+  const BracketWords({
+    super.key,
+    required this.copy,
+    required this.styles,
+    this.closed = false,
+  });
 
   static Size measure(
     LineCopy copy,
@@ -329,6 +337,41 @@ class BracketWords extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final closedFigure = copy.closedFigure;
+    if (closed && closedFigure != null) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 6, right: 6),
+            child: Icon(
+              Icons.check_circle_rounded,
+              size: 16,
+              color: styles.bracketWords.color,
+            ),
+          ),
+          Flexible(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${LineCopy.closedLead} ',
+                    style: styles.bracketWords,
+                  ),
+                  TextSpan(text: closedFigure, style: styles.bracketFigure),
+                  TextSpan(
+                    text: ' ${LineCopy.closedTail}',
+                    style: styles.bracketWords,
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.right,
+            ),
+          ),
+        ],
+      );
+    }
     final figure = copy.bracketFigure;
     final words = Text.rich(
       TextSpan(

@@ -27,6 +27,28 @@ abstract final class PlanCopy {
   /// "₹30,000" + " budget".
   static const String budgetWord = ' budget';
 
+  /// The note under the track once an added expense lands (spec §5 demo 4,
+  /// verbatim): "Dinner ₹250 recorded. Spent is now ₹6,250 and Free to
+  /// spend ₹18,550. Today’s amount stays ₹868.18." Without a title it
+  /// starts "₹250 recorded."; when set-asides overrun what is left, "Free
+  /// to spend is ₹X short" (both invented).
+  static String recordedNote({
+    required String title,
+    required double amount,
+    required SafeToSpendEntity e,
+  }) {
+    final c = e.currency;
+    final what = title.trim().isEmpty
+        ? LineCopy.amount(amount, c)
+        : '${title.trim()} ${LineCopy.amount(amount, c)}';
+    final free = e.shortfall > 0
+        ? 'Free to spend is ${LineCopy.amount(e.shortfall, c)} short'
+        : 'Free to spend ${LineCopy.safeShort(e.freeToSpend, c)}';
+    return '$what recorded. Spent is now ${LineCopy.amount(e.periodSpent, c)} '
+        'and $free. Today’s amount stays '
+        '${LineCopy.safeFull(e.dailySafeToSpend, c)}.';
+  }
+
   /// "₹24,000" + " left in this budget".
   static const String leftInBudget = ' left in this budget';
 

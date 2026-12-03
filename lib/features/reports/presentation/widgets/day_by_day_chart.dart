@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/money_shape.dart';
+import '../../../../core/widgets/recorded_note.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import 'day_by_day_table.dart';
 import 'day_figures.dart';
@@ -221,11 +223,16 @@ class DayByDay extends StatelessWidget {
 
   final String currency;
 
+  /// The budget these days are; a recorded expense in another budget is
+  /// not said here (null: any).
+  final String? budgetId;
+
   const DayByDay({
     super.key,
     required this.days,
     required this.today,
     required this.currency,
+    this.budgetId,
   });
 
   static bool _sameDay(DateTime a, DateTime? b) =>
@@ -237,13 +244,49 @@ class DayByDay extends StatelessWidget {
       for (final d in days)
         DayFigures.of(d, currency: currency, isToday: _sameDay(d.date, today)),
     ];
+    final inProgress = figures.where((d) => d.isToday).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ChartCard(days: figures, currency: currency),
+        if (inProgress != null) ...[
+          // "Dinner out ₹700 recorded. Today is ₹131.82 over …" once an
+          // added expense lands in today (spec §5 demo 5).
+          RecordedNote(
+            figure: inProgress.spent,
+            margin: const EdgeInsets.only(top: 8),
+            budgetId: budgetId,
+            currency: currency,
+            message: (r) => _note(r.title, r.amount, inProgress),
+            reference: _note('Dinner', 250, inProgress),
+          ),
+        ],
         const SizedBox(height: 12),
         DayByDayTable(days: figures, currency: currency),
       ],
+    );
+  }
+
+  /// The note for [title] [amount] landing in [today]'s figures.
+  String _note(String title, double amount, DayFigures today) {
+    final money = AppMoney.format(amount, currency: currency);
+    return ReportCopy.recordedNote(
+      what: title.trim().isEmpty ? money : '${title.trim()} $money',
+      target: AppMoney.format(
+        today.shownTarget,
+        currency: currency,
+        floored: true,
+      ),
+      over: today.over
+          ? AppMoney.format(-today.difference, currency: currency)
+          : null,
+      left: today.over
+          ? null
+          : AppMoney.format(
+              today.difference,
+              currency: currency,
+              floored: true,
+            ),
     );
   }
 }
@@ -409,15 +452,12 @@ class _ChartCard extends StatelessWidget {
                             ),
                           ),
                           if (hasToday)
-                            CustomPaint(
-                              key: DayByDay.todayKey,
-                              painter: _TodayStopPainter(
-                                days: days,
-                                max: max,
-                                start: start,
-                                stops: stops,
-                                colors: colors,
-                              ),
+                            _TodayLayer(
+                              days: days,
+                              max: max,
+                              start: start,
+                              stops: stops,
+                              colors: colors,
                             ),
                         ],
                       ),
@@ -740,17 +780,33 @@ class _DayByDayPainter extends CustomPainter {
       old.axisLabel != axisLabel;
 }
 
-/// Today's stop and the dashed link from yesterday's, in a layer of their
-/// own: a dashed (3 3) ring r 6.5 in `spent`, `over` once today is over,
-/// and a dashed (3 4) 2.5 dp line from yesterday's stop.
-class _TodayStopPainter extends CustomPainter {
+/// What today's layer draws now, for tests.
+@visibleForTesting
+abstract interface class TodayStopView {
+  /// Where today's stop is drawn now, in dp from the plot's top.
+  double drawnCenterY(Size size);
+
+  /// Where it is going.
+  double targetCenterY(Size size);
+
+  /// The old link's and the new link's opacity now.
+  (double, double) get linkOpacities;
+}
+
+/// Today's layer (spec §5 demo 5): when today's spending changes, the stop
+/// moves from its old height to its new one (200 ms on [AppMotion.lineOut])
+/// and takes the `over` stroke at once; its dashed link to yesterday
+/// cross-fades from the old copy to the new (160 ms). One controller, at
+/// paint time. A change in the days themselves (a new day, another
+/// period) or reduced motion jumps.
+class _TodayLayer extends StatefulWidget {
   final List<DayFigures> days;
   final double max;
   final double start;
   final StopSizes stops;
   final _ChartColors colors;
 
-  const _TodayStopPainter({
+  const _TodayLayer({
     required this.days,
     required this.max,
     required this.start,
@@ -759,43 +815,197 @@ class _TodayStopPainter extends CustomPainter {
   });
 
   @override
+  State<_TodayLayer> createState() => _TodayLayerState();
+}
+
+class _TodayLayerState extends State<_TodayLayer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: _TodayStopPainter.move,
+    value: 1,
+  );
+
+  /// The layer as it was when the change began; null at rest.
+  ({List<DayFigures> days, double max, double centreSpent})? _from;
+
+  @override
+  void didUpdateWidget(_TodayLayer old) {
+    super.didUpdateWidget(old);
+    if (listEquals(old.days, widget.days) && old.max == widget.max) return;
+    final i = widget.days.indexWhere((d) => d.isToday);
+    final sameDays =
+        i >= 0 &&
+        old.days.length == widget.days.length &&
+        old.days[i].isToday &&
+        old.days[i].date == widget.days[i].date &&
+        old.start == widget.start &&
+        old.stops == widget.stops;
+    if (!sameDays || AppMotion.isReduced(context)) {
+      _from = null;
+      _c.value = 1;
+      return;
+    }
+    // From the stop as drawn now (mid-move included), in money at the old
+    // scale.
+    final current = _TodayStopPainter._drawnSpent(
+      old.days[i].spent,
+      old.max,
+      _from,
+      _c.value,
+    );
+    _from = (days: old.days, max: old.max, centreSpent: current);
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  // Its own layer: the stop's move repaints nothing else of the chart.
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      key: DayByDay.todayKey,
+      painter: _TodayStopPainter(
+        days: widget.days,
+        max: widget.max,
+        start: widget.start,
+        stops: widget.stops,
+        colors: widget.colors,
+        from: _from,
+        motion: _c,
+      ),
+    ),
+  );
+}
+
+/// Today's stop and the dashed link from yesterday's, in a layer of their
+/// own: a dashed (3 3) ring r 6.5 in `spent`, `over` once today is over,
+/// and a dashed (3 4) 2.5 dp line from yesterday's stop. Mid-change
+/// ([from], [motion]) the stop sits between its old and new heights and
+/// both links are drawn, cross-fading.
+class _TodayStopPainter extends CustomPainter implements TodayStopView {
+  /// The stop's move, and the links' cross-fade.
+  static const Duration move = Duration(milliseconds: 200);
+  static const double _moveMs = 200;
+  static const double _fadeMs = 160;
+
+  final List<DayFigures> days;
+  final double max;
+  final double start;
+  final StopSizes stops;
+  final _ChartColors colors;
+  final ({List<DayFigures> days, double max, double centreSpent})? from;
+  final Animation<double>? motion;
+
+  _TodayStopPainter({
+    required this.days,
+    required this.max,
+    required this.start,
+    required this.stops,
+    required this.colors,
+    this.from,
+    this.motion,
+  }) : super(repaint: motion);
+
+  double get _ms => (motion?.value ?? 1) * _moveMs;
+  bool get _moving => from != null && (motion?.value ?? 1) < 1;
+
+  static double _unit(double v) => v < 0 ? 0 : (v > 1 ? 1 : v);
+
+  /// The stop's height in reference units at [t] of the move, from
+  /// [from]'s (old-scale) height to [spent] at [max].
+  static double _y(
+    double spent,
+    double max,
+    ({List<DayFigures> days, double max, double centreSpent})? from,
+    double t,
+  ) {
+    final y1 = DayByDayScale.y(spent, max);
+    if (from == null || t >= 1) return y1;
+    final y0 = DayByDayScale.y(from.centreSpent, from.max);
+    return y0 + (y1 - y0) * AppMotion.lineOut.transform(_unit(t));
+  }
+
+  /// The stop as drawn at [t], in money at [max]'s scale, for a change that
+  /// arrives mid-move.
+  static double _drawnSpent(
+    double spent,
+    double max,
+    ({List<DayFigures> days, double max, double centreSpent})? from,
+    double t,
+  ) {
+    final y = _y(spent, max, from, t);
+    return (DayByDayScale.bottom - y) *
+        max /
+        (DayByDayScale.bottom - DayByDayScale.top);
+  }
+
+  int get _today => days.indexWhere((d) => d.isToday);
+
+  @override
+  double drawnCenterY(Size size) {
+    final i = _today;
+    final s = size.width / DayByDayScale.width;
+    return _y(days[i].spent, max, from, _moving ? _ms / _moveMs : 1) * s;
+  }
+
+  @override
+  double targetCenterY(Size size) =>
+      DayByDayScale.y(days[_today].spent, max) *
+      size.width /
+      DayByDayScale.width;
+
+  @override
+  (double, double) get linkOpacities {
+    if (!_moving) return (0, 1);
+    final t = _unit(_ms / _fadeMs);
+    return (1 - AppMotion.lineIn.transform(t), AppMotion.lineOut.transform(t));
+  }
+
+  @override
   void paint(Canvas canvas, Size size) {
-    final i = days.indexWhere((d) => d.isToday);
+    final i = _today;
     if (i < 0) return;
     final s = size.width / DayByDayScale.width;
     final count = days.length;
     final today = days[i];
-    final c = Offset(
-      DayByDayScale.x(i, count, start: start) * s,
-      DayByDayScale.y(today.spent, max) * s,
-    );
+    final x = DayByDayScale.x(i, count, start: start) * s;
+    final target = Offset(x, DayByDayScale.y(today.spent, max) * s);
+    final c = Offset(x, drawnCenterY(size));
     if (i > 0) {
-      final before = days[i - 1];
-      final from = Offset(
-        DayByDayScale.x(i - 1, count, start: start) * s,
-        DayByDayScale.y(before.spent, max) * s,
-      );
-      // Starts at the edge of yesterday's stop, which sits below this
-      // layer, and ends at the edge of today's ring.
-      final d = c - from;
-      final length = d.distance;
-      if (length > 0) {
-        final unit = d / length;
-        final begin = from + unit * (stops.reachOf(over: before.over) + 1);
-        final end = c - unit * stops.reachOf(over: false, today: true);
-        if ((end - begin).distance > 0 &&
-            (end - from).distance > (begin - from).distance) {
-          _dashedLine(
-            canvas,
-            begin,
-            end,
-            Paint()
-              ..color = colors.spent
-              ..strokeWidth = 2.5 * s,
-            3 * s,
-            4 * s,
-          );
-        }
+      final (oldO, newO) = linkOpacities;
+      final f = from;
+      if (oldO > 0 && f != null) {
+        final before = f.days[i - 1];
+        _link(
+          canvas,
+          Offset(
+            DayByDayScale.x(i - 1, count, start: start) * s,
+            DayByDayScale.y(before.spent, f.max) * s,
+          ),
+          Offset(x, DayByDayScale.y(f.centreSpent, f.max) * s),
+          before.over,
+          s,
+          oldO,
+        );
+      }
+      if (newO > 0) {
+        final before = days[i - 1];
+        _link(
+          canvas,
+          Offset(
+            DayByDayScale.x(i - 1, count, start: start) * s,
+            DayByDayScale.y(before.spent, max) * s,
+          ),
+          target,
+          before.over,
+          s,
+          newO,
+        );
       }
     }
     canvas.drawCircle(c, stops.today, Paint()..color = colors.surface);
@@ -812,13 +1022,49 @@ class _TodayStopPainter extends CustomPainter {
     );
   }
 
+  /// The dashed link from yesterday's stop at [from] to today's at [to]:
+  /// it starts at the edge of yesterday's stop, which sits below this
+  /// layer, and ends at the edge of today's ring.
+  void _link(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    bool beforeOver,
+    double s,
+    double opacity,
+  ) {
+    final d = to - from;
+    final length = d.distance;
+    if (length <= 0) return;
+    final unit = d / length;
+    final begin = from + unit * (stops.reachOf(over: beforeOver) + 1);
+    final end = to - unit * stops.reachOf(over: false, today: true);
+    if ((end - begin).distance > 0 &&
+        (end - from).distance > (begin - from).distance) {
+      _dashedLine(
+        canvas,
+        begin,
+        end,
+        Paint()
+          ..color = opacity >= 1
+              ? colors.spent
+              : colors.spent.withValues(alpha: colors.spent.a * opacity)
+          ..strokeWidth = 2.5 * s,
+        3 * s,
+        4 * s,
+      );
+    }
+  }
+
   @override
   bool shouldRepaint(_TodayStopPainter old) =>
       !listEquals(old.days, days) ||
       old.max != max ||
       old.start != start ||
       old.stops != stops ||
-      old.colors != colors;
+      old.colors != colors ||
+      old.from != from ||
+      old.motion != motion;
 }
 
 void _dashedLine(

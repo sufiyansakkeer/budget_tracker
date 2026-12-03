@@ -13,6 +13,7 @@ import 'package:monivo/features/expenses/domain/entities/expense_history_filter.
 import 'package:monivo/features/expenses/domain/usecases/filter_expenses_usecase.dart';
 import 'package:monivo/features/expenses/domain/usecases/get_categories_usecase.dart';
 import 'package:monivo/features/expenses/domain/usecases/get_expenses_usecase.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/activity_chip.dart';
 import 'package:monivo/features/reports/data/repository/reports_repository_impl.dart';
 import 'package:monivo/features/reports/domain/entities/report_period.dart';
 import 'package:monivo/features/reports/domain/entities/monthly_spending_bucket.dart';
@@ -602,6 +603,32 @@ void main() {
       expect(find.text('Report period'), findsOneWidget);
       expect(find.text(ReportsScreen.leavesBudgetHelp), findsNothing);
     });
+  });
+
+  testWidgets('opens on "This budget", its chip selected, when a budget is '
+      'active', (tester) async {
+    tester.view.physicalSize = const Size(400, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final reports = bloc();
+    addTearDown(reports.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: BlocProvider<ReportsBloc>.value(
+          value: reports,
+          child: const ReportsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    bool selected(String key) =>
+        tester.widget<ActivityChip>(find.byKey(Key(key))).selected;
+    expect(reports.state.followsBudget, isTrue);
+    expect(selected('period_thisBudget'), isTrue);
+    expect(selected('period_thisMonth'), isFalse);
+    expect(reports.state.data!.range.start, DateTime(2026, 10, 1));
   });
 
   group('UX-086: budget notices say what happened', () {

@@ -120,6 +120,21 @@ void main() {
       );
     });
 
+    testWidgets('with no bills, "Add bill" is an outline button (the '
+        'dock\'s + stays the one filled action)', (tester) async {
+      await pump(tester, embedded: true, only: const []);
+
+      expect(find.text('No bills yet'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(
+        find.ancestor(
+          of: find.text('Add bill'),
+          matching: find.byWidgetPredicate((w) => w is OutlinedButton),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('each bill carries its money shape: set aside, not linked, '
         'overdue, paid', (tester) async {
       await pump(

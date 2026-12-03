@@ -7,6 +7,7 @@ import '../../core/currency/currency_formatter.dart';
 import '../../core/theme/app_colors_extension.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tone.dart';
+import '../../core/theme/line_tokens.dart';
 import '../../core/widgets/app_money.dart';
 import '../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../dashboard/presentation/widgets/safe_to_spend_copy.dart';
@@ -59,7 +60,8 @@ abstract final class HomeWidgetPayload {
   }) {
     final tone = SafeToSpendStatusVisuals.toneOf(e.status);
     final over = e.overToday > 0;
-    // Same drawing geometry as the hero's "today" track.
+    // How much of today's amount is used (full when there is nothing to
+    // spend today but something was spent), for the widget's today bar.
     final todayUsed = e.dailySafeToSpend > 0
         ? e.todayDiscretionary / e.dailySafeToSpend
         : (e.todayDiscretionary > 0 ? 1.0 : 0.0);
@@ -165,25 +167,35 @@ abstract final class HomeWidgetPayload {
   }
 
   /// The palette's colours as the app ships them for one brightness: the
-  /// raised card the hero sits on, its text, the track and the status tones.
+  /// card the widget's figure sits on (the app's card colour), its text, the
+  /// track and the status tones.
+  ///
+  /// The accent and the critical tone follow the C4 line tokens. The
+  /// widget's Add button is filled tangerine with navy on it, like + in the
+  /// dock: [LineTokens.action] (the spec's "Add (+), filled buttons"; the
+  /// same colour as [LineTokens.brand] in light, the brighter of the two
+  /// oranges in dark, where the line's darker brand would leave the button's
+  /// label below AA) under [LineTokens.onBrand]. Critical is crimson
+  /// ([LineTokens.over]), the colour kept for over.
   static Map<String, String> _colors(ThemeData theme) {
     final scheme = theme.colorScheme;
     final tokens = theme.extension<AppColorTokens>()!;
+    final line = theme.extension<LineTokens>()!;
     return {
       'surface': _hex(tokens.card),
       'ink': _hex(scheme.onSurface),
       'muted': _hex(tokens.textSecondary),
       'track': _hex(scheme.surfaceContainerHighest),
-      'accent': _hex(scheme.primary),
-      'onAccent': _hex(scheme.onPrimary),
+      'accent': _hex(line.action),
+      'onAccent': _hex(line.onBrand),
       'divider': _hex(tokens.divider),
       for (final tone in const [
         AppTone.positive,
         AppTone.caution,
-        AppTone.critical,
         AppTone.neutral,
       ])
         tone.name: _hex(tokens.tone(tone).accent),
+      AppTone.critical.name: _hex(line.over),
     };
   }
 

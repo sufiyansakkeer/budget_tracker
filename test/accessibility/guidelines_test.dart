@@ -179,20 +179,6 @@ void main() {
     });
   });
 
-  group('safe spending hero', () {
-    testWidgets('meets contrast guidelines in light and dark', (tester) async {
-      for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
-        final handle = tester.ensureSemantics();
-        await tester.pumpWidget(
-          wrap(SafeSpendingHero(limit: limitFor(safeToSpend())), theme: theme),
-        );
-        await tester.pumpAndSettle();
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
-        handle.dispose();
-      }
-    });
-  });
-
   group('safe-to-spend', () {
     // These widgets give each figure group one spoken label, so the visible
     // strings never equal a semantics label and `textContrastGuideline`
@@ -222,25 +208,6 @@ void main() {
       ('light', AppTheme.lightTheme),
       ('dark', AppTheme.darkTheme),
     ]) {
-      for (final entry in runningStatusFixtures.entries) {
-        testWidgets('hero (${entry.key}) meets contrast and tap target '
-            'guidelines ($name)', (tester) async {
-          final handle = tester.ensureSemantics();
-          await tester.pumpWidget(
-            wrap(
-              SafeSpendingHero(limit: limitFor(entry.value())),
-              theme: theme,
-            ),
-          );
-          await tester.pumpAndSettle();
-          expectReadableText(tester, find.byType(SafeSpendingHero), theme);
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
-          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          handle.dispose();
-        });
-      }
-
       testWidgets('breakdown and forecast meet contrast and tap target '
           'guidelines, expanded ($name)', (tester) async {
         final handle = tester.ensureSemantics();
@@ -466,26 +433,6 @@ void main() {
     test('AppMoney.spoken reads the sign as the code; INR is unchanged', () {
       expect(AppMoney.spoken(1.5, currency: 'OMR'), 'OMR 1.500');
       expect(AppMoney.spoken(-300, currency: 'INR'), 'minus ₹300');
-    });
-
-    testWidgets('the hero names the currency', (tester) async {
-      final handle = tester.ensureSemantics();
-      await tester.pumpWidget(
-        wrap(
-          SafeSpendingHero(
-            limit: limitFor(safeToSpend(currency: 'OMR', amount: 310)),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.bySemanticsLabel(sign), findsNothing);
-      // The hero's summary and the ledger's first line both name it.
-      expect(
-        find.bySemanticsLabel(RegExp(r"^Today's Safe Spending, OMR \d")),
-        findsNWidgets(2),
-      );
-      handle.dispose();
     });
 
     testWidgets('a composed row label names the currency', (tester) async {

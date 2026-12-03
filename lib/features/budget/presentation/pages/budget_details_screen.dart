@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/recorded_note.dart';
+import '../../../plan/presentation/plan_copy.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_spacing.dart';
@@ -674,6 +676,21 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
             expenseCount: _stats.expenseCount,
             others: _others,
             title: _tabTitle(budget, e),
+            // "Dinner ₹250 recorded. Spent is now …" once an added expense
+            // lands (spec §5 demo 4).
+            note: RecordedNote(
+              figure: e.periodSpent,
+              margin: const EdgeInsets.only(bottom: 12),
+              budgetId: e.budgetId,
+              currency: e.currency,
+              message: (r) =>
+                  PlanCopy.recordedNote(title: r.title, amount: r.amount, e: e),
+              reference: PlanCopy.recordedNote(
+                title: 'Dinner',
+                amount: 250,
+                e: e,
+              ),
+            ),
             onShowWorking: () => SafeToSpendWorkingSheet.show(context, e),
             onEdit: () {
               if (!_busy) context.pushUnique('/app/budgets/${budget.id}/edit');

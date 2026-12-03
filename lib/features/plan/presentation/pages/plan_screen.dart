@@ -50,6 +50,10 @@ class PlanScreen extends StatefulWidget {
   /// Room each side of a tab's label (the TabBar default).
   static const double labelPadding = 16;
 
+  /// Room each side of a label once the tabs scroll (large text): tighter,
+  /// so more of the next label shows and fewer labels reach the edge.
+  static const double scrollLabelPadding = 8;
+
   /// Whether every tab's label, at its selected weight and the current text
   /// size, fits a third of [width] with [labelPadding] each side.
   static bool labelsFit(BuildContext context, TextStyle style, double width) {
@@ -192,32 +196,45 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
           ),
           const SizedBox(width: 8),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          // Three equal tabs while every label fits; at large text sizes
-          // the tabs take their labels' width instead and scroll, so no
-          // label is cut short.
-          isScrollable: !fits,
-          tabAlignment: fits ? TabAlignment.fill : TabAlignment.start,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          indicator: PlanTabIndicator(color: line.brand),
-          indicatorSize: TabBarIndicatorSize.tab,
-          dividerColor: line.hair,
-          dividerHeight: 1,
-          labelColor: scheme.onSurface,
-          unselectedLabelColor: scheme.onSurfaceVariant,
-          labelStyle: label.copyWith(fontWeight: FontWeight.w700),
-          unselectedLabelStyle: label.copyWith(fontWeight: FontWeight.w600),
-          splashFactory: NoSplash.splashFactory,
-          overlayColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.pressed)
-                ? line.raised
-                : Colors.transparent,
+        bottom: _scrollingTabs(
+          fits: fits,
+          divider: line.hair,
+          bar: TabBar(
+            controller: _tabs,
+            // Three equal tabs while every label fits; at large text sizes
+            // the tabs take their labels' width instead and scroll, with
+            // tighter padding and faded edges ([PlanTabEdgeFade]), so a label
+            // running off an edge reads as "more this way", never a cut word.
+            // The selected tab is scrolled fully into view by the TabBar.
+            isScrollable: !fits,
+            tabAlignment: fits ? TabAlignment.fill : TabAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            labelPadding: fits
+                ? null
+                : const EdgeInsets.symmetric(
+                    horizontal: PlanScreen.scrollLabelPadding,
+                  ),
+            indicator: PlanTabIndicator(color: line.brand),
+            indicatorSize: TabBarIndicatorSize.tab,
+            dividerColor: line.hair,
+            // Scrolling, the hairline is drawn under the fade instead, so it
+            // stays whole edge to edge.
+            dividerHeight: fits ? 1 : 0,
+            labelColor: scheme.onSurface,
+            unselectedLabelColor: scheme.onSurfaceVariant,
+            labelStyle: label.copyWith(fontWeight: FontWeight.w700),
+            unselectedLabelStyle: label.copyWith(fontWeight: FontWeight.w600),
+            splashFactory: NoSplash.splashFactory,
+            overlayColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.pressed)
+                  ? line.raised
+                  : Colors.transparent,
+            ),
+            tabs: [
+              for (final tab in PlanTab.values)
+                Tab(key: tab.key, height: 48, text: tab.label),
+            ],
           ),
-          tabs: [
-            for (final tab in PlanTab.values)
-              Tab(key: tab.key, height: 48, text: tab.label),
-          ],
         ),
       ),
       body: TabBarView(
@@ -226,6 +243,91 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
           for (final tab in PlanTab.values)
             KeyedSubtree(key: ValueKey(tab), child: body(context, tab)),
         ],
+      ),
+    );
+  }
+
+  /// [bar] as it is while the labels fit; once they scroll, inside a
+  /// [PlanTabEdgeFade] over a 1 dp [divider] hairline.
+  static PreferredSizeWidget _scrollingTabs({
+    required bool fits,
+    required Color divider,
+    required TabBar bar,
+  }) {
+    if (fits) return bar;
+    return PreferredSize(
+      preferredSize: Size.fromHeight(bar.preferredSize.height + 1),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: divider)),
+        ),
+        child: PlanTabEdgeFade(child: bar),
+      ),
+    );
+  }
+}
+
+/// Fades the [width] dp at each edge of a horizontally scrolling [child]
+/// that has more to scroll that way, so a label running off reads as
+/// "more this way". An edge with nothing beyond it stays sharp.
+class PlanTabEdgeFade extends StatefulWidget {
+  final Widget child;
+  final double width;
+
+  const PlanTabEdgeFade({super.key, required this.child, this.width = 24});
+
+  @override
+  State<PlanTabEdgeFade> createState() => PlanTabEdgeFadeState();
+}
+
+@visibleForTesting
+class PlanTabEdgeFadeState extends State<PlanTabEdgeFade> {
+  /// Whether there is more to scroll before / after the visible part.
+  bool fadeStart = false;
+  bool fadeEnd = false;
+
+  bool _onMetrics(ScrollMetrics m) {
+    if (m.axis != Axis.horizontal) return false;
+    final start = m.extentBefore > 0.5;
+    final end = m.extentAfter > 0.5;
+    if (start != fadeStart || end != fadeEnd) {
+      setState(() {
+        fadeStart = start;
+        fadeEnd = end;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context);
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) {
+            final stop = bounds.width <= 0
+                ? 0.0
+                : (widget.width / bounds.width).clamp(0.0, 0.5);
+            const shown = Color(0xFF000000);
+            const gone = Color(0x00000000);
+            return LinearGradient(
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
+              colors: [
+                fadeStart ? gone : shown,
+                shown,
+                shown,
+                fadeEnd ? gone : shown,
+              ],
+              stops: [0, stop, 1 - stop, 1],
+            ).createShader(bounds, textDirection: direction);
+          },
+          child: widget.child,
+        ),
       ),
     );
   }

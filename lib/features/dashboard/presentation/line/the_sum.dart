@@ -4,6 +4,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'home_copy.dart';
@@ -40,15 +41,26 @@ class TheSum extends StatelessWidget {
     ).copyWith(color: ink, letterSpacing: -0.17);
     final label = TextStyle(fontSize: 13, height: 1.3, color: muted);
 
+    // The sum's figures are set, then fade 0.25 → 1 together when any of
+    // them changes (spec §5 demo 1); the words beside them stay.
+    final sumKey = (
+      HomeCopy.sumLeft(e),
+      HomeCopy.sumAside(e),
+      HomeCopy.sumFree(e),
+    );
     Widget column(String value, String words, {Color? color}) => MergeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            value,
-            style: color == null ? figure : figure.copyWith(color: color),
-            softWrap: false,
+          FadeOnChange(
+            changeKey: sumKey,
+            from: 0.25,
+            child: Text(
+              value,
+              style: color == null ? figure : figure.copyWith(color: color),
+              softWrap: false,
+            ),
           ),
           Text(words, style: label),
         ],
@@ -205,7 +217,12 @@ class _Tomorrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final valueText = Text(value, style: valueStyle, softWrap: false);
+    // Tomorrow's figure is set, then fades 0.25 → 1 (spec §5 demos 1, 7).
+    final valueText = FadeOnChange(
+      changeKey: value,
+      from: 0.25,
+      child: Text(value, style: valueStyle, softWrap: false),
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final painter = TextPainter(

@@ -2,7 +2,6 @@ import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/pay_later/domain/entities/pay_later_tab.dart';
 import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
 import 'package:monivo/features/pay_later/domain/entities/tab_payment.dart';
-import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_analytics_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 
@@ -92,11 +91,6 @@ PayLaterOverviewBloc c4PayLaterBloc() {
   final fakes = c4PayLaterFakes();
   return PayLaterOverviewBloc(
     getOverview: GetPayLaterOverviewUseCase(
-      getTabs: fakes.tabs,
-      getLedger: fakes.ledger,
-      clock: () => c4PayLaterNow,
-    ),
-    getAnalytics: GetPayLaterAnalyticsUseCase(
       getTabs: fakes.tabs,
       getLedger: fakes.ledger,
       clock: () => c4PayLaterNow,

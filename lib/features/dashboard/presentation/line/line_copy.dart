@@ -88,6 +88,14 @@ class LineCopy {
   /// "left today" / "over today" / "All of it left today".
   final String bracketWords;
 
+  /// The day close (spec §5 demo 7): "Closed **₹568.18** under", what was
+  /// left of today; null when over (a day over does not close under).
+  final String? closedFigure;
+
+  /// "Closed" and "under", around [closedFigure].
+  static const String closedLead = 'Closed';
+  static const String closedTail = 'under';
+
   /// "Then 21 days" / "1 mark = 1 day".
   final String thenTitle;
   final String? thenSub;
@@ -120,6 +128,7 @@ class LineCopy {
     required this.isOver,
     required this.bracketFigure,
     required this.bracketWords,
+    this.closedFigure,
     required this.thenTitle,
     required this.thenSub,
     required this.groupLabel,
@@ -235,6 +244,7 @@ class LineCopy {
           : morning
           ? 'All of it left today'
           : 'left today',
+      closedFigure: isOver ? null : safeFull(left, code),
       thenTitle: days > 0 ? 'Then ${_days(days)}' : 'Last day',
       thenSub: days > 0 ? '1 mark = 1 ${weekly ? 'week' : 'day'}' : null,
       groupLabel: bar.toString(),

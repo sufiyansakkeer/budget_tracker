@@ -1,4 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/events/refresh_bus.dart';
+import 'package:monivo/core/navigation/recorded_expense.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/features/budget/domain/entities/budget_error.dart';
 import 'package:monivo/features/budget/domain/entities/budget_filter.dart';
@@ -17,6 +20,7 @@ import 'package:monivo/features/expenses/domain/usecases/get_expenses_usecase.da
 import 'package:monivo/features/expenses/presentation/bloc/expense_bloc.dart';
 import 'package:monivo/features/expenses/presentation/bloc/expense_event.dart';
 import 'package:monivo/features/expenses/presentation/bloc/expense_state.dart';
+import 'package:monivo/features/expenses/presentation/widgets/expense_undo.dart';
 import '../../../../helpers/pay_later_fakes.dart';
 
 class FakeBudgetRepository implements BudgetRepository {
@@ -307,6 +311,81 @@ void main() {
     expect(bloc.state.message, 'Expense added');
     expect(repository.store.containsKey('exp-1'), isTrue);
     await bloc.close();
+  });
+
+  group('the added expense is recorded for Plan and Reports (spec §5)', () {
+    tearDown(() => RecordedExpenseSlot.instance.value = null);
+
+    test('before the expenses bus fires', () async {
+      RecordedExpenseSlot.instance.value = null;
+      RecordedExpense? seen;
+      var notified = false;
+      final sub = RefreshBuses.expenses.changes.listen((_) {
+        notified = true;
+        seen = RecordedExpenseSlot.instance.value;
+      });
+      final bloc = buildBloc(repository);
+      bloc.add(ExpenseCreate(expenseEntity('exp-1').copyWith(note: 'Dinner')));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(notified, isTrue);
+      expect(seen, isNotNull);
+      expect(
+        (seen!.expenseId, seen!.budgetId, seen!.title, seen!.amount),
+        ('exp-1', 'budget-1', 'Dinner', 100.0),
+      );
+      await sub.cancel();
+      await bloc.close();
+    });
+
+    test('edits and deletes record nothing', () async {
+      await repository.createExpense(expenseEntity('exp-1'));
+      RecordedExpenseSlot.instance.value = null;
+      final bloc = buildBloc(repository);
+      bloc.add(ExpenseUpdate(expenseEntity('exp-1')));
+      await Future<void>.delayed(Duration.zero);
+      expect(RecordedExpenseSlot.instance.value, isNull);
+      bloc.add(const ExpenseDelete('exp-1'));
+      await Future<void>.delayed(Duration.zero);
+      expect(RecordedExpenseSlot.instance.value, isNull);
+      await bloc.close();
+    });
+
+    testWidgets('Undo of the add clears its record', (tester) async {
+      final original = ExpenseUndo.blocFactory;
+      ExpenseUndo.blocFactory = () => buildBloc(repository);
+      addTearDown(() => ExpenseUndo.blocFactory = original);
+      final key = GlobalKey<ScaffoldMessengerState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          scaffoldMessengerKey: key,
+          home: const Scaffold(body: SizedBox()),
+        ),
+      );
+      final added = expenseEntity('exp-1');
+      await tester.runAsync(() => repository.createExpense(added));
+      RecordedExpenseSlot.record(
+        RecordedExpense(
+          expenseId: 'exp-1',
+          budgetId: 'budget-1',
+          title: 'Dinner',
+          amount: 100,
+          currency: 'INR',
+          at: DateTime(2026, 8, 5),
+        ),
+      );
+      ExpenseUndo.offerAdded(
+        key.currentState!,
+        added,
+        title: 'Dinner',
+        currency: 'INR',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(RecordedExpenseSlot.instance.value, isNull);
+      await tester.pump(const Duration(seconds: 5));
+    });
   });
 
   test('updates an expense and sets success state', () async {

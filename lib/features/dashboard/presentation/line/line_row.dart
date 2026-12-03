@@ -5,9 +5,11 @@ import 'package:flutter/semantics.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/change_motion.dart';
 import 'line_copy.dart';
 import 'line_geometry.dart';
 import 'line_labels.dart';
+import 'line_motion.dart';
 import 'line_row_layout.dart';
 import 'line_stop.dart';
 import 'platform_listbox.dart';
@@ -35,6 +37,12 @@ class LineRow extends StatelessWidget {
   /// A stop's label group (or its list entry) was tapped.
   final ValueChanged<StopMark>? onStops;
 
+  /// The motion in flight ([AnimatedLineRow]); null draws at rest.
+  final LinePlayback? playback;
+
+  /// The day has closed: the bracket's words say "Closed ₹568.18 under".
+  final bool closing;
+
   final bool _preview;
 
   const LineRow({
@@ -43,6 +51,8 @@ class LineRow extends StatelessWidget {
     required this.copy,
     this.onExpense,
     this.onStops,
+    this.playback,
+    this.closing = false,
   }) : _preview = false;
 
   /// The platform alone, as a picture with the row's words as its label
@@ -50,6 +60,8 @@ class LineRow extends StatelessWidget {
   const LineRow.preview({super.key, required this.geometry, required this.copy})
     : onExpense = null,
       onStops = null,
+      playback = null,
+      closing = false,
       _preview = true;
 
   /// Key of a stop's button: `lineStop_2026-12-15`.
@@ -74,6 +86,7 @@ class LineRow extends StatelessWidget {
       muted: theme.colorScheme.onSurfaceVariant,
       dark: dark,
       poles: poles,
+      playback: playback,
       branches: {
         for (final s in copy.stops)
           if (s.placement == StopPlacement.above &&
@@ -109,6 +122,10 @@ class LineRow extends StatelessWidget {
     final rowTop = layout.aboveH;
     final hasOptions = g.pieces.any((p) => !p.isDraft && p.expenseId != null);
 
+    // Labels move with their day in the midnight step.
+    Widget shifted(double x, Widget child) =>
+        DayShifted(playback: playback, x: x, child: child);
+
     var order = 0;
     Widget sorted(Widget child) => Semantics(
       container: true,
@@ -125,10 +142,13 @@ class LineRow extends StatelessWidget {
       for (final a in layout.above) ...[
         Positioned.fromRect(
           rect: a.label,
-          child: ExcludeSemantics(
-            child: Align(
-              alignment: Alignment.bottomRight,
-              child: AboveLabel(stop: a.stop, styles: styles),
+          child: shifted(
+            a.stop.mark.x,
+            ExcludeSemantics(
+              child: Align(
+                alignment: Alignment.bottomRight,
+                child: AboveLabel(stop: a.stop, styles: styles),
+              ),
             ),
           ),
         ),
@@ -138,7 +158,7 @@ class LineRow extends StatelessWidget {
             top: a.label.top + 16,
             width: 2,
             height: math.max(0, rowTop - a.label.top - 16),
-            child: DashedConnector(color: styles.muted),
+            child: shifted(a.stop.mark.x, DashedConnector(color: styles.muted)),
           ),
       ],
       if (layout.billsNa != null)
@@ -149,11 +169,14 @@ class LineRow extends StatelessWidget {
       for (final a in layout.above)
         Positioned.fromRect(
           rect: a.target!,
-          child: sorted(
-            _StopTarget(
-              key: LineRow.stopKey(a.stop.day),
-              label: a.stop.semantics,
-              onTap: onStops == null ? null : () => onStops!(a.stop.mark),
+          child: shifted(
+            a.stop.mark.x,
+            sorted(
+              _StopTarget(
+                key: LineRow.stopKey(a.stop.day),
+                label: a.stop.semantics,
+                onTap: onStops == null ? null : () => onStops!(a.stop.mark),
+              ),
             ),
           ),
         ),
@@ -195,7 +218,16 @@ class LineRow extends StatelessWidget {
         child: sorted(
           Align(
             alignment: Alignment.topRight,
-            child: BracketWords(copy: copy, styles: styles),
+            // The words cross-fade (160 ms); only the new copy is said.
+            child: FadeSwap(
+              swapKey: (
+                closing && copy.closedFigure != null,
+                copy.bracketFigure,
+                copy.bracketWords,
+              ),
+              alignment: Alignment.topRight,
+              child: BracketWords(copy: copy, styles: styles, closed: closing),
+            ),
           ),
         ),
       ),
@@ -204,11 +236,14 @@ class LineRow extends StatelessWidget {
           left: b.label.left,
           top: b.label.top,
           width: b.label.width + 1,
-          child: ExcludeSemantics(
-            child: BelowGroup(
-              stop: b.stop,
-              styles: styles,
-              dateOnly: layout.listMode,
+          child: shifted(
+            b.stop.mark.x,
+            ExcludeSemantics(
+              child: BelowGroup(
+                stop: b.stop,
+                styles: styles,
+                dateOnly: layout.listMode,
+              ),
             ),
           ),
         ),
@@ -216,11 +251,14 @@ class LineRow extends StatelessWidget {
         if (b.target != null)
           Positioned.fromRect(
             rect: b.target!,
-            child: sorted(
-              _StopTarget(
-                key: LineRow.stopKey(b.stop.day),
-                label: b.stop.semantics,
-                onTap: onStops == null ? null : () => onStops!(b.stop.mark),
+            child: shifted(
+              b.stop.mark.x,
+              sorted(
+                _StopTarget(
+                  key: LineRow.stopKey(b.stop.day),
+                  label: b.stop.semantics,
+                  onTap: onStops == null ? null : () => onStops!(b.stop.mark),
+                ),
               ),
             ),
           ),
@@ -233,10 +271,14 @@ class LineRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: g.rowWidth,
-            height: layout.height,
-            child: Stack(clipBehavior: Clip.none, children: children),
+          // The row repaints on its own layer while it moves, so a motion
+          // frame never re-records the rest of Home.
+          RepaintBoundary(
+            child: SizedBox(
+              width: g.rowWidth,
+              height: layout.height,
+              child: Stack(clipBehavior: Clip.none, children: children),
+            ),
           ),
           if (layout.listMode)
             sorted(

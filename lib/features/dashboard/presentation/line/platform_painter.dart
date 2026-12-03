@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/money_shape.dart';
 import 'line_geometry.dart';
+import 'line_motion.dart';
 import 'line_stop.dart';
 
 /// Paints Home's row from [LineGeometry] alone (spec §2.2), in its layers
@@ -23,6 +24,10 @@ import 'line_stop.dart';
 /// with the slashes 3 px in from it, there is no today-end tick and no
 /// days, the buffer stop reaches 5 px above and below the platform, and
 /// the bracket (8 tall) hangs 2 px under it: [previewHeight] in all.
+///
+/// With a [playback] (Home, spec §5 demos 1 and 7) the platform's marks are
+/// drawn from the transition in flight ([LineFrame]) and the days from the
+/// midnight step, repainting on its ticks without a build or a layout.
 class PlatformPainter extends CustomPainter {
   static const double rowHeight = 26;
   static const double bracketGap = 3;
@@ -64,7 +69,10 @@ class PlatformPainter extends CustomPainter {
   /// Days whose lone not-linked stop rises off the line as a dashed branch.
   final Set<int> branches;
 
-  const PlatformPainter({
+  /// The motion in flight; null draws [geometry] at rest.
+  final LinePlayback? playback;
+
+  PlatformPainter({
     required this.geometry,
     required this.line,
     required this.ground,
@@ -73,7 +81,17 @@ class PlatformPainter extends CustomPainter {
     required this.dark,
     this.poles = const {},
     this.branches = const {},
-  });
+    this.playback,
+  }) : super(repaint: playback?.repaint);
+
+  /// The platform's marks as they would be drawn now.
+  @visibleForTesting
+  LineFrame get debugFrame =>
+      playback?.frameFor(geometry) ?? LineFrame.of(geometry);
+
+  /// Colour [c] at [opacity] of its own alpha.
+  static Color _faded(Color c, double opacity) =>
+      opacity >= 1 ? c : c.withValues(alpha: c.a * opacity);
 
   Paint _fill(Color c) => Paint()
     ..color = c
@@ -84,6 +102,11 @@ class PlatformPainter extends CustomPainter {
     final g = geometry;
     final w = g.rowWidth;
     final days = g.daysAfterToday;
+    final frame = debugFrame;
+    final play = playback;
+    final step = play?.step;
+    // The midnight step: each day of the new line, where it is now.
+    double at(double x) => step == null ? x : x + play!.dayOffset(x);
 
     if (g.isPreview) {
       // The thin stub runs on to the row's right edge.
@@ -96,8 +119,8 @@ class PlatformPainter extends CustomPainter {
         _fill(line.brand),
       );
       _scaleBreak(canvas);
-      _platform(canvas);
-      _bracket(canvas);
+      _platform(canvas, frame);
+      _bracket(canvas, frame);
       return;
     }
 
@@ -129,13 +152,14 @@ class PlatformPainter extends CustomPainter {
       );
 
       // The overspend, shared thinly by every day after today.
-      if (g.overrun != null && g.strip != null) {
+      final share = frame.share;
+      if (share != null && share.opacity > 0) {
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromLTRB(g.xOfDay(1) - 3, 19, w, 21),
+            Rect.fromLTWH(share.x, 19, share.w, 2),
             const Radius.circular(1),
           ),
-          _fill(line.over),
+          _fill(_faded(line.over, share.opacity)),
         );
       }
 
@@ -148,25 +172,56 @@ class PlatformPainter extends CustomPainter {
           ))
             m.dayIndex,
       };
-      final step = g.weeklyMarks ? 7 : 1;
-      for (var d = step; d < days; d += step) {
+      final every = g.weeklyMarks ? 7 : 1;
+      for (var d = every; d < days; d += every) {
         if (onLine.contains(d)) continue;
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromLTWH(g.xOfDay(d) - 1, 8, 2, 10),
+            Rect.fromLTWH(at(g.xOfDay(d)) - 1, 8, 2, 10),
             const Radius.circular(1),
           ),
           _fill(line.onBrand),
         );
       }
+      if (step != null) {
+        // The day that has just become today: its tick (or its stops)
+        // slips under the platform's end, fading.
+        final o = DayStep.slippingTickOpacity(play!.stepMs);
+        final shaped = step.slipping?.stops.any(
+          (s) => s.kind == LineStopKind.bill || s.kind == LineStopKind.tab,
+        );
+        final slipping = shaped == true ? step.slipping : null;
+        if (o > 0 && slipping == null) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(at(g.dayStart) - 1, 8, 2, 10),
+              const Radius.circular(1),
+            ),
+            _fill(_faded(line.onBrand, o)),
+          );
+        } else if (o > 0) {
+          final x = at(g.dayStart);
+          canvas.saveLayer(
+            Rect.fromLTRB(x - 14, 0, x + 14, rowHeight),
+            Paint()..color = Color.fromRGBO(0, 0, 0, o),
+          );
+          // No pole or branch: its labels have already gone.
+          _stop(
+            canvas,
+            StopMark(dayIndex: -1, x: x, stops: slipping!.stops),
+            x,
+          );
+          canvas.restore();
+        }
+      }
 
       for (final m in g.stopMarks) {
-        _stop(canvas, m);
+        _stop(canvas, m, at(m.x));
       }
     }
 
-    _platform(canvas);
-    _bracket(canvas);
+    _platform(canvas, frame);
+    _bracket(canvas, frame);
   }
 
   void _scaleBreak(Canvas canvas) {
@@ -202,8 +257,7 @@ class PlatformPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _stop(Canvas canvas, StopMark m) {
-    final x = m.x;
+  void _stop(Canvas canvas, StopMark m, double x) {
     final kinds = m.stops.map((s) => s.kind).toSet();
     if (poles.contains(m.dayIndex)) {
       canvas.drawRect(Rect.fromLTRB(x - 1, 13, x + 1, height), _fill(ink));
@@ -248,50 +302,54 @@ class PlatformPainter extends CustomPainter {
     }
   }
 
-  void _platform(Canvas canvas) {
+  void _platform(Canvas canvas, LineFrame f) {
     final g = geometry;
-    final first = g.pieces.isEmpty ? null : g.pieces.first;
-    for (final p in g.pieces) {
-      final r = Rect.fromLTWH(p.x, 6, p.width, 14);
-      final rr = identical(p, first)
-          ? RRect.fromRectAndCorners(
-              r,
-              topLeft: const Radius.circular(7),
-              bottomLeft: const Radius.circular(7),
-            )
-          : RRect.fromRectAndRadius(r, Radius.zero);
-      if (p.isDraft) {
-        canvas.drawRRect(rr, _fill(ground));
-        final inner = rr.deflate(1);
-        final path = Path()..addRRect(inner);
-        _dashedPath(canvas, path, line.spent, 2, 3);
-      } else {
-        canvas.drawRRect(rr, _fill(line.spent));
-      }
+    canvas.save();
+    // The midnight step moves the platform's own marks out and back.
+    if (f.platformShift != 0) canvas.translate(f.platformShift, 0);
+
+    RRect shape(Rect r) => r.left < 0.5
+        ? RRect.fromRectAndCorners(
+            r,
+            topLeft: const Radius.circular(7),
+            bottomLeft: const Radius.circular(7),
+          )
+        : RRect.fromRectAndRadius(r, Radius.zero);
+
+    // The tangerine rest: what is left of today's amount. Drawn first, so
+    // pieces leaving at midnight fade off it as it stretches back.
+    final rest = f.rest;
+    if (rest != null && rest.w > 0) {
+      canvas.drawRRect(
+        shape(Rect.fromLTWH(rest.x, 6, rest.w, 14)),
+        _fill(_faded(line.brand, rest.opacity)),
+      );
     }
 
-    // The tangerine rest: what is left of today's amount.
-    if (g.restStart < g.platformWidth) {
-      final r = Rect.fromLTRB(g.restStart, 6, g.platformWidth, 14 + 6);
-      canvas.drawRRect(
-        first == null
-            ? RRect.fromRectAndCorners(
-                r,
-                topLeft: const Radius.circular(7),
-                bottomLeft: const Radius.circular(7),
-              )
-            : RRect.fromRectAndRadius(r, Radius.zero),
-        _fill(line.brand),
-      );
+    for (final p in f.pieces) {
+      if (p.w <= 0) continue;
+      final rr = shape(Rect.fromLTWH(p.x, 6, p.w, 14));
+      if (p.isDraft) {
+        canvas.drawRRect(rr, _fill(_faded(ground, p.opacity)));
+        final path = Path()..addRRect(rr.deflate(1));
+        _dashedPath(canvas, path, _faded(line.spent, p.opacity), 2, 3);
+      } else {
+        canvas.drawRRect(rr, _fill(_faded(line.spent, p.opacity)));
+      }
     }
 
     // Notches: cuts between pieces.
     final nw = g.notchWidth;
-    for (final x in g.notches) {
-      canvas.drawRect(Rect.fromLTWH(x - nw / 2, 4, nw, 18), _fill(ground));
+    for (final p in f.pieces) {
+      if (!p.notch || p.notchOpacity <= 0) continue;
+      canvas.drawRect(
+        Rect.fromLTWH(p.x - nw / 2, 4, nw, 18),
+        _fill(_faded(ground, p.notchOpacity)),
+      );
     }
 
-    // The buffer stop: the end of today's amount. Never moves.
+    // The buffer stop: the end of today's amount. Spending never moves it;
+    // at midnight it steps with the rest of the platform (as in the mockup).
     final stop = g.isPreview
         ? Rect.fromLTWH(g.stopX - 2.5, previewStopTop, 5, previewStopHeight)
         : Rect.fromLTWH(g.stopX - 2.5, 0, 5, rowHeight);
@@ -305,71 +363,84 @@ class PlatformPainter extends CustomPainter {
       _fill(ink),
     );
 
-    final over = g.overrun;
-    if (over != null) {
-      final width = math.max(over.width, minVisible);
-      final r = Rect.fromLTWH(over.start, 5, width, 16);
-      canvas.drawRRect(
-        RRect.fromRectAndCorners(
-          r.inflate(1),
-          topRight: const Radius.circular(4),
-          bottomRight: const Radius.circular(4),
-        ),
-        _fill(ground),
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndCorners(
-          r,
-          topRight: const Radius.circular(3),
-          bottomRight: const Radius.circular(3),
-        ),
-        _fill(line.over),
-      );
+    final over = f.overrun;
+    if (over != null && over.opacity > 0) {
+      final width = over.w;
+      final o = over.opacity;
+      if (width > 0) {
+        final r = Rect.fromLTWH(over.x, 5, width, 16);
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            r.inflate(1),
+            topRight: const Radius.circular(4),
+            bottomRight: const Radius.circular(4),
+          ),
+          _fill(_faded(ground, o)),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            r,
+            topRight: const Radius.circular(3),
+            bottomRight: const Radius.circular(3),
+          ),
+          _fill(_faded(line.over, o)),
+        );
+      }
       // The crossed ring, right-aligned to the overrun's end (never back
-      // over the buffer stop).
-      final cx = math.max(over.start + width - 10, over.start + 10);
-      final c = Offset(cx, 13);
-      canvas.drawCircle(c, 10, _fill(ground));
-      canvas.save();
-      canvas.translate(cx - 9, 13 - 9.0);
-      MoneyShapePainter(
-        kind: MoneyShapeKind.over,
-        line: line,
-        ground: ground,
-        ink: ink,
-        muted: muted,
-        solidKept: !dark,
-      ).paint(canvas, const Size.square(18));
-      canvas.restore();
+      // over the buffer stop); it fades in as a new overrun grows.
+      final cross = f.crossOpacity;
+      if (cross > 0) {
+        final cx = math.max(over.x + width - 10, over.x + 10);
+        final c = Offset(cx, 13);
+        if (cross < 1) {
+          canvas.saveLayer(
+            Rect.fromCircle(center: c, radius: 11),
+            Paint()..color = Color.fromRGBO(0, 0, 0, cross),
+          );
+        }
+        canvas.drawCircle(c, 10, _fill(ground));
+        canvas.save();
+        canvas.translate(cx - 9, 13 - 9.0);
+        MoneyShapePainter(
+          kind: MoneyShapeKind.over,
+          line: line,
+          ground: ground,
+          ink: ink,
+          muted: muted,
+          solidKept: !dark,
+        ).paint(canvas, const Size.square(18));
+        canvas.restore();
+        if (cross < 1) canvas.restore();
+      }
     }
 
-    // "Here": where today's spending has reached.
-    final here = g.ringX;
-    if (here != null) {
-      final c = Offset(here, 13);
-      canvas.drawCircle(c, 12, _fill(ground));
-      canvas.drawCircle(c, 10, _fill(line.brand));
-      canvas.drawCircle(c, 5, _fill(ink));
+    // "Here": where today's spending has reached. At day close its centre
+    // fills with `spent`.
+    final here = f.ring;
+    if (here != null && here.opacity > 0) {
+      final o = here.opacity;
+      final c = Offset(here.x, 13);
+      canvas.drawCircle(c, 12, _fill(_faded(ground, o)));
+      canvas.drawCircle(c, 10, _fill(_faded(line.brand, o)));
+      canvas.drawCircle(c, 5, _fill(_faded(ink, o)));
+      final closed = playback?.closedFill ?? 0;
+      if (closed > 0) {
+        canvas.drawCircle(c, 5, _fill(_faded(line.spent, o * closed)));
+      }
     }
+    canvas.restore();
   }
 
-  void _bracket(Canvas canvas) {
+  void _bracket(Canvas canvas, LineFrame f) {
     final g = geometry;
-    final over = g.overrun;
-    double from;
-    double to;
-    if (over != null) {
-      from = over.start;
-      to = over.start + math.max(over.width, minVisible);
-    } else {
-      if (g.restStart >= g.platformWidth - 1e-9) return;
-      from = g.restStart;
-      to = g.platformWidth;
-    }
+    final b = f.bracket;
+    if (b == null || b.opacity <= 0 || b.w <= 0) return;
+    final from = b.x;
+    final to = b.x + b.w;
     final top = g.isPreview ? previewBracketTop : rowHeight + bracketGap;
     final tall = g.isPreview ? previewBracketHeight : bracketHeight;
     final bottom = top + tall;
-    final paint = _fill(ink);
+    final paint = _fill(_faded(ink, b.opacity));
     canvas.drawRect(Rect.fromLTRB(from, bottom - 2, to, bottom), paint);
     for (final x in [from, to - 3]) {
       canvas.drawRRect(
@@ -425,7 +496,8 @@ class PlatformPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PlatformPainter old) =>
-      !identical(old.geometry, geometry) ||
+      old.geometry != geometry ||
+      !identical(old.playback, playback) ||
       old.line != line ||
       old.ground != ground ||
       old.ink != ink ||

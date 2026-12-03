@@ -21,6 +21,17 @@ class PlatformPiece {
   });
 
   @override
+  bool operator ==(Object other) =>
+      other is PlatformPiece &&
+      other.x == x &&
+      other.width == width &&
+      other.expenseId == expenseId &&
+      other.isDraft == isDraft;
+
+  @override
+  int get hashCode => Object.hash(x, width, expenseId, isDraft);
+
+  @override
   String toString() =>
       'PlatformPiece(x: $x, width: $width, $expenseId${isDraft ? ', draft' : ''})';
 }
@@ -39,6 +50,16 @@ class StopMark {
     required this.x,
     required this.stops,
   });
+
+  @override
+  bool operator ==(Object other) =>
+      other is StopMark &&
+      other.dayIndex == dayIndex &&
+      other.x == x &&
+      _listEquals(other.stops, stops);
+
+  @override
+  int get hashCode => Object.hash(dayIndex, x, Object.hashAll(stops));
 }
 
 /// The ×10 share strip (spec §2.9): today's overspend cut into one piece
@@ -61,6 +82,17 @@ class StripGeometry {
     required this.magnify,
     required this.compressed,
   });
+
+  @override
+  bool operator ==(Object other) =>
+      other is StripGeometry &&
+      other.pieces == pieces &&
+      other.pieceWidth == pieceWidth &&
+      other.magnify == magnify &&
+      other.compressed == compressed;
+
+  @override
+  int get hashCode => Object.hash(pieces, pieceWidth, magnify, compressed);
 }
 
 /// Every coordinate on Home's row (spec §2), as a pure function of its
@@ -396,4 +428,54 @@ class LineGeometry {
   double xOfDay(int daysFromToday) => dayStart + daysFromToday * pxPerDay;
 
   static double _atLeastZero(double v) => v < 0 ? 0 : v;
+
+  /// Compared by value: the row is laid out again on every layout pass, and
+  /// an equal geometry must neither repaint nor start a motion.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LineGeometry &&
+          other.rowWidth == rowWidth &&
+          other.daysAfterToday == daysAfterToday &&
+          other.today == today &&
+          other.isPreview == isPreview &&
+          other.platformWidth == platformWidth &&
+          other.pxPerRupee == pxPerRupee &&
+          other.dayStart == dayStart &&
+          other.pxPerDay == pxPerDay &&
+          _listEquals(other.pieces, pieces) &&
+          _listEquals(other.notches, notches) &&
+          other.restStart == restStart &&
+          other.ringX == ringX &&
+          other.overrun == overrun &&
+          other.strip == strip &&
+          _listEquals(other.stopMarks, stopMarks);
+
+  @override
+  int get hashCode => Object.hash(
+    rowWidth,
+    daysAfterToday,
+    today,
+    isPreview,
+    platformWidth,
+    pxPerRupee,
+    dayStart,
+    pxPerDay,
+    Object.hashAll(pieces),
+    Object.hashAll(notches),
+    restStart,
+    ringX,
+    overrun,
+    strip,
+    Object.hashAll(stopMarks),
+  );
+}
+
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

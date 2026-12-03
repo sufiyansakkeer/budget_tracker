@@ -101,10 +101,6 @@ void main() {
       identical(bloc.getOverview, getIt<GetPayLaterOverviewUseCase>()),
       isTrue,
     );
-    expect(
-      identical(bloc.getAnalytics, getIt<GetPayLaterAnalyticsUseCase>()),
-      isTrue,
-    );
     // A factory: each screen gets its own bloc (and closes it).
     final other = getIt<PayLaterOverviewBloc>();
     addTearDown(other.close);

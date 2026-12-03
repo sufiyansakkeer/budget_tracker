@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/navigation/add_success_signal.dart';
+import '../../../../core/navigation/recorded_expense.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../pay_later/domain/entities/purchase_change_impact.dart';
@@ -92,7 +93,12 @@ abstract final class ExpenseUndo {
         ],
       ),
       undoLabel: AddCopy.undo,
-      onUndo: () => remove(added.id),
+      onUndo: () {
+        // Undone: no screen should say it was recorded.
+        final slot = RecordedExpenseSlot.instance;
+        if (slot.value?.expenseId == added.id) slot.value = null;
+        remove(added.id);
+      },
     );
     AddSuccessSignal.instance.fire();
   }

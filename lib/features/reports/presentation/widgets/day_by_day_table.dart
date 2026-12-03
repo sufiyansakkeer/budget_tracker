@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
 import 'day_figures.dart';
 import 'mini_platform.dart';
 import 'report_copy.dart';
@@ -239,7 +240,7 @@ class _DayRow extends StatelessWidget {
       ],
     );
 
-    final platform = Column(
+    final Widget platformCell = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -248,6 +249,20 @@ class _DayRow extends StatelessWidget {
         amounts,
       ],
     );
+
+    // Today's cells cross-fade when today changes (spec §5 demo 5): the old
+    // copy stays stacked in place, out of the semantics tree.
+    final change = (day.spent, day.shownTarget, day.difference);
+    final platform = day.isToday
+        ? FadeSwap(swapKey: change, child: platformCell)
+        : platformCell;
+    final resultCell = day.isToday
+        ? FadeSwap(
+            swapKey: change,
+            alignment: AlignmentDirectional.topEnd,
+            child: result,
+          )
+        : result;
 
     final Widget body;
     if (stacked) {
@@ -264,7 +279,7 @@ class _DayRow extends StatelessWidget {
               runSpacing: 2,
               children: [
                 DayByDayTable._cell(null, dayText),
-                DayByDayTable._cell(null, result),
+                DayByDayTable._cell(null, resultCell),
               ],
             ),
             const SizedBox(height: 4),
@@ -284,7 +299,7 @@ class _DayRow extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(child: DayByDayTable._cell(null, platform)),
             const SizedBox(width: 10),
-            DayByDayTable._cell(null, result),
+            DayByDayTable._cell(null, resultCell),
           ],
         ),
       );

@@ -526,6 +526,8 @@ class _ReportContent extends StatelessWidget {
                 days: days,
                 today: budgetDays!.today,
                 currency: currency,
+                // The days are the active budget's (ReportsBloc).
+                budgetId: state.activeBudget?.id,
               ),
             ),
           )

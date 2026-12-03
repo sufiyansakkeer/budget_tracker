@@ -111,6 +111,22 @@ void main() {
       ),
       findsOneWidget,
     );
+    // Free to spend says bills aren't in it, as the working does.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('budgetKey_Free to spend')),
+        matching: find.text('Free to spend, bills not included'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(
+        'Of ₹30,000: spent ₹6,000, bills due unavailable, kept aside '
+        '₹1,000, savings goal ₹2,000, free to spend, bills not included '
+        '₹21,000',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('₹0'), findsNothing);
     expect(find.textContaining('₹0', findRichText: true), findsNothing);
     expect(

@@ -21,10 +21,9 @@ import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dar
 
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
-import 'package:monivo/features/dashboard/presentation/line/today_block.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_tab_title.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
-import 'package:monivo/features/plan/presentation/plan_copy.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
 
 import '../features/dashboard/presentation/widgets/c4_spec_fixtures.dart';
@@ -320,27 +319,19 @@ void main() {
                       e: e,
                       expenseCount: 21,
                       others: [(of(c4Personal()), c4Personal())],
-                      title: Builder(
-                        builder: (context) => Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'December',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                            LineStatusChip(
-                              label: PlanCopy.status(e.status),
-                              status: e.status,
-                            ),
-                          ],
-                        ),
+                      // The real title row; the menu stands in for the
+                      // screen's overflow menu (one 48 dp icon button).
+                      title: BudgetTabTitle(
+                        name: e.budgetName,
+                        figures: e,
+                        onSwitch: () {},
+                        actions: [
+                          IconButton(
+                            tooltip: 'More actions',
+                            onPressed: () {},
+                            icon: const Icon(Icons.more_vert_rounded),
+                          ),
+                        ],
                       ),
                       onShowWorking: () {},
                       onChangeTarget: () {},

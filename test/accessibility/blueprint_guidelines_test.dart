@@ -11,8 +11,6 @@ import 'package:monivo/features/settings/domain/entities/color_palette_entity.da
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/budget_chips.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/safe_spending_hero.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/tomorrow_card.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_group.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
@@ -42,10 +40,6 @@ void main() {
           onSelect: (_) {},
           onOpenActive: () {},
         ),
-        SafeSpendingHero(limit: limitFor(under), onShowWorking: () {}),
-        SafeSpendingHero(limit: limitFor(over)),
-        TomorrowCard(safeToSpend: under),
-        TomorrowCard(safeToSpend: over),
         TodayImpact(before: safeToSpend(), after: under),
         TodayImpact(before: under, after: over),
         // The Budget tab and its sheet.

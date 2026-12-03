@@ -739,10 +739,8 @@ Future<void> initDependencyInjection({
 
   // Pay Later Feature – Blocs and Cubits
   getIt.registerFactory<PayLaterOverviewBloc>(
-    () => PayLaterOverviewBloc(
-      getOverview: getIt<GetPayLaterOverviewUseCase>(),
-      getAnalytics: getIt<GetPayLaterAnalyticsUseCase>(),
-    ),
+    () =>
+        PayLaterOverviewBloc(getOverview: getIt<GetPayLaterOverviewUseCase>()),
   );
   getIt.registerFactory<PayLaterSummaryCubit>(
     () =>

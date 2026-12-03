@@ -15,7 +15,6 @@ import 'package:monivo/features/pay_later/domain/entities/pay_later_overview.dar
 import 'package:monivo/features/pay_later/domain/entities/pay_later_tab.dart';
 import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
 import 'package:monivo/features/pay_later/domain/entities/tab_payment.dart';
-import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_analytics_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
@@ -56,14 +55,12 @@ void main() {
     ledger = FakeGetTabLedgerUseCase(tabs: tabs, clock: () => now);
   });
 
-  Future<PayLaterOverviewBloc> pump(WidgetTester tester) async {
+  Future<PayLaterOverviewBloc> pump(
+    WidgetTester tester, {
+    bool embedded = false,
+  }) async {
     final bloc = PayLaterOverviewBloc(
       getOverview: GetPayLaterOverviewUseCase(
-        getTabs: getTabs,
-        getLedger: ledger,
-        clock: () => now,
-      ),
-      getAnalytics: GetPayLaterAnalyticsUseCase(
         getTabs: getTabs,
         getLedger: ledger,
         clock: () => now,
@@ -77,7 +74,7 @@ void main() {
           path: AppRouter.payLaterPath,
           builder: (_, _) => BlocProvider.value(
             value: bloc,
-            child: const PayLaterOverviewScreen(),
+            child: PayLaterOverviewScreen(embedded: embedded),
           ),
           routes: [
             GoRoute(
@@ -124,6 +121,21 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('inside Plan the empty state\'s "Create a tab" is an outline '
+      'button: the dock\'s + stays the one filled action', (tester) async {
+    await pump(tester, embedded: true);
+
+    expect(find.widgetWithText(FilledButton, 'Create a tab'), findsNothing);
+    final create = find.ancestor(
+      of: find.text('Create a tab'),
+      matching: find.byWidgetPredicate((w) => w is OutlinedButton),
+    );
+    expect(create, findsOneWidget);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(find.text('New tab form'), findsOneWidget);
+  });
 
   testWidgets('empty state offers create a tab', (tester) async {
     await pump(tester);
@@ -365,73 +377,21 @@ void main() {
     expect(find.text('Tab detail t2'), findsOneWidget);
   });
 
-  testWidgets('currency switcher only when tabs span currencies', (
-    tester,
-  ) async {
-    tabs.add(payLaterTab('omr'));
-    ledger.purchases['omr'] = [purchase('a', 1, DateTime(2026, 11, 1))];
-    await pump(tester);
-    await scrollTo(tester, find.text('Owed at month end'));
-    expect(find.byKey(const Key('payLaterCurrencySwitcher')), findsNothing);
-  });
-
-  testWidgets('switching currency shows that currency in the charts', (
-    tester,
-  ) async {
+  testWidgets('no charts below the line (fix round 1: the spec has none, '
+      'and they repeated this month\'s figures)', (tester) async {
     tabs
       ..add(payLaterTab('omr'))
       ..add(payLaterTab('inr', name: 'Kirana', currency: 'INR'));
     ledger.purchases['omr'] = [purchase('a', 1, DateTime(2026, 11, 1))];
     ledger.purchases['inr'] = [purchase('b', 300, DateTime(2026, 11, 1))];
 
-    final bloc = await pump(tester);
-    await scrollTo(tester, find.byKey(const Key('payLaterCurrencySwitcher')));
-    expect(find.byKey(const Key('payLaterCurrencySwitcher')), findsOneWidget);
-    expect(bloc.state.analytics?.currency, 'OMR');
-
-    await tapVisible(tester, find.byKey(const Key('payLaterCurrency_INR')));
-
-    expect(bloc.state.currency, 'INR');
-    expect(bloc.state.analytics?.currency, 'INR');
-    expect(bloc.state.analytics?.months.last.added, 300);
-  });
-
-  testWidgets('charts show added vs paid and owed over time', (tester) async {
-    tabs.add(payLaterTab('t1'));
-    ledger.purchases['t1'] = [
-      purchase('a', 2, DateTime(2026, 10, 5)),
-      purchase('b', 1, DateTime(2026, 11, 1)),
-    ];
-    ledger.payments['t1'] = [payment('p', 't1', 1.5, DateTime(2026, 10, 20))];
-
     await pump(tester);
-    await scrollTo(tester, find.byType(LineChart));
+    await scrollTo(tester, find.byKey(const Key('payLaterNewTabButton')));
 
-    expect(find.text('Added and paid'), findsOneWidget);
-    expect(find.byType(BarChart), findsOneWidget);
-    expect(find.text('Owed at month end'), findsOneWidget);
-    expect(find.byType(LineChart), findsOneWidget);
-  });
-
-  testWidgets('owed chart ticks are round numbers with a label at the top', (
-    tester,
-  ) async {
-    tabs.add(payLaterTab('t1'));
-    ledger.purchases['t1'] = [
-      purchase('a', 2, DateTime(2026, 10, 5)),
-      purchase('b', 0.33, DateTime(2026, 11, 1)),
-    ];
-
-    await pump(tester);
-    await scrollTo(tester, find.byType(LineChart));
-
-    // Owed at the end of Nov is 2.33: ticks every 1, up to 3.
-    Finder axis(String label) =>
-        find.descendant(of: find.byType(LineChart), matching: find.text(label));
-    for (final label in ['0', '1', '2', '3']) {
-      expect(axis(label), findsOneWidget, reason: label);
-    }
-    expect(axis('2.33'), findsNothing);
+    expect(find.byType(BarChart), findsNothing);
+    expect(find.byType(LineChart), findsNothing);
+    expect(find.text('Added and paid'), findsNothing);
+    expect(find.byKey(const Key('payLaterCurrencySwitcher')), findsNothing);
   });
 
   group('settle-up wording (QA F4)', () {

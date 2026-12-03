@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/currency/day_result.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../budget/domain/entities/budget_summary_entity.dart';
@@ -113,7 +113,7 @@ class DashboardLoaded extends DashboardState {
       .toList();
 
   /// How today's amount moved since yesterday, from [dayTargets] with both
-  /// targets floored for display (c4-spec §8): [delta] = today's shown
+  /// targets floored for display by [DayResult.of] (c4-spec §8): [delta] = today's shown
   /// target − yesterday's, and [yesterdayResult] = yesterday's shown target
   /// − what was spent yesterday (under when ≥ 0, over when < 0). Null on the
   /// period's first day, or when either day is missing.
@@ -127,13 +127,14 @@ class DashboardLoaded extends DashboardState {
     if (now == null || before == null) return null;
 
     final code = entity.currency;
-    double shown(double target) =>
-        CurrencyFormatter.floorForDisplay(target, code: code).amount;
-    final money = MoneyMath.forCurrency(code);
-    final yesterdayShown = shown(before.target);
+    DayResult result(DayTarget day) =>
+        DayResult.of(target: day.target, spent: day.spent, currency: code);
+    final yesterday = result(before);
     return (
-      delta: money.subtract(shown(now.target), yesterdayShown),
-      yesterdayResult: money.subtract(yesterdayShown, before.spent),
+      delta: MoneyMath.forCurrency(
+        code,
+      ).subtract(result(now).shownTarget, yesterday.shownTarget),
+      yesterdayResult: yesterday.difference,
     );
   }
 

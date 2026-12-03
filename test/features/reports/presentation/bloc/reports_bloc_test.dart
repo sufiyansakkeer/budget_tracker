@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
@@ -368,19 +370,49 @@ void main() {
       expect(state.errorMessage, isNull);
     });
 
-    test('a period chosen while the budget is read wins', () async {
+    test('the active budget unreadable falls back to This month, not an '
+        'error', () async {
       final bloc = ReportsBloc(
         getReportDataUseCase: _CountingReports(),
         insightGenerator: const ReportInsightGenerator(),
-        budgetRepository: _SlowBudgets(),
+        budgetRepository: _ThrowingBudgets(),
+        clock: () => DateTime(2026, 8, 10),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const ReportsLoad(followBudget: true));
+      final state = await bloc.stream.firstWhere(
+        (s) => s.status == ReportsStatus.loaded,
+      );
+      expect(state.followsBudget, isFalse);
+      expect(state.period, ReportPeriod.thisMonth);
+      expect(state.errorMessage, isNull);
+    });
+
+    test('a period chosen while the budget is read wins', () async {
+      final budgets = _GatedBudgets();
+      final bloc = ReportsBloc(
+        getReportDataUseCase: _CountingReports(),
+        insightGenerator: const ReportInsightGenerator(),
+        budgetRepository: budgets,
         clock: () => DateTime(2026, 8, 10),
       );
       addTearDown(bloc.close);
       bloc.add(const ReportsLoad(followBudget: true));
       bloc.add(const ReportsPeriodChanged(ReportPeriod.lastWeek));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      // The chosen period loads while the opening read is still waiting.
+      await bloc.stream.firstWhere(
+        (s) =>
+            s.status == ReportsStatus.loaded &&
+            s.period == ReportPeriod.lastWeek,
+      );
+      expect(budgets.asked, isTrue);
+
+      // Only now does the active budget arrive; it must not take over.
+      budgets.open();
+      await pumpEventQueue();
       expect(bloc.state.followsBudget, isFalse);
       expect(bloc.state.period, ReportPeriod.lastWeek);
+      expect(bloc.state.data?.range.period, ReportPeriod.lastWeek);
     });
   });
 
@@ -484,6 +516,48 @@ class _SlowBudgets implements BudgetRepository {
   @override
   Future<BudgetEntity?> getActiveBudget() async {
     await Future<void>.delayed(const Duration(milliseconds: 80));
+    return BudgetEntity(
+      id: 'aug',
+      name: 'August',
+      monthlyAmount: 1000,
+      remainingAmount: 1000,
+      currency: 'USD',
+      startDate: DateTime(2026, 8, 1),
+      endDate: DateTime(2026, 8, 31),
+      createdAt: DateTime(2026, 8, 1),
+      updatedAt: DateTime(2026, 8, 1),
+    );
+  }
+}
+
+/// The active budget can't be read.
+class _ThrowingBudgets implements BudgetRepository {
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
+  Future<BudgetEntity?> getActiveBudget() async => throw StateError('disk I/O');
+}
+
+/// Holds the first [getActiveBudget] (the opening read) until the test
+/// calls [open]; later reads (each report load's) answer at once.
+class _GatedBudgets implements BudgetRepository {
+  final _gate = Completer<void>();
+
+  /// Whether the opening read has been asked for.
+  bool asked = false;
+
+  void open() => _gate.complete();
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
+  Future<BudgetEntity?> getActiveBudget() async {
+    if (!asked) {
+      asked = true;
+      await _gate.future;
+    }
     return BudgetEntity(
       id: 'aug',
       name: 'August',
