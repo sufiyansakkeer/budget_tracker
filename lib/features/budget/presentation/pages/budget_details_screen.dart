@@ -29,6 +29,7 @@ import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/info_content.dart';
 import '../../../../core/widgets/info_icon.dart';
+import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
@@ -103,6 +104,10 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   /// The Budget tab's other budgets, with their figures.
   List<OtherBudget> _others = const [];
   bool _isActive = false;
+
+  /// The active budget's name, for "Not your active budget"; null when this
+  /// one is active or none is.
+  String? _activeName;
   bool _loading = true;
   bool _busy = false;
 
@@ -156,9 +161,12 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       final safeToSpend = budget == null
           ? null
           : await _readSafeToSpend(budget.id);
-      final others = widget.asTab && budget != null
+      final others = budget != null
           ? await _readOthers(budget.id)
           : const <OtherBudget>[];
+      final activeName = activeId == null || activeId == budget?.id
+          ? null
+          : (await _manageBudget.getById(activeId))?.name;
       if (!mounted) return;
       setState(() {
         _budget = budget;
@@ -166,6 +174,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
         _safeToSpend = safeToSpend;
         _others = others;
         _isActive = budget != null && budget.id == activeId;
+        _activeName = activeName;
         _loading = false;
         _error = null;
       });
@@ -657,14 +666,31 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
 
   Widget _tabBody() {
     final budget = _budget;
-    final e = _safeToSpend;
-    if (_loading ||
-        _error != null ||
-        budget == null ||
-        e == null ||
-        !e.isRunning) {
+    final e = _running;
+    if (budget == null || e == null) {
       return _body(title: budget == null ? null : _tabTitle(budget));
     }
+    return _periodView(budget, e, title: _tabTitle(budget, e));
+  }
+
+  /// The engine's figures when the budget runs today and nothing is
+  /// loading or failed: the period view's input.
+  SafeToSpendEntity? get _running {
+    final e = _safeToSpend;
+    if (_loading || _error != null || _budget == null) return null;
+    return e != null && e.isRunning ? e : null;
+  }
+
+  /// The budget as Plan → Budget shows it (C4 spec §3.5), on the tab and
+  /// in the pushed route. [title] is the tab's title row; null under an app
+  /// bar. A budget that isn't the active one says so under its track and
+  /// shows its own daily amount.
+  Widget _periodView(
+    BudgetEntity budget,
+    SafeToSpendEntity e, {
+    Widget? title,
+  }) {
+    final notActive = !widget.asTab && !_isActive;
     return AppPageBody(
       key: const ValueKey('period'),
       builder: (context, padding) => ListView(
@@ -675,26 +701,64 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
             e: e,
             expenseCount: _stats.expenseCount,
             others: _others,
-            title: _tabTitle(budget, e),
+            title: title,
+            showDaily: notActive,
             // "Dinner ₹250 recorded. Spent is now …" once an added expense
             // lands (spec §5 demo 4).
-            note: RecordedNote(
-              figure: e.periodSpent,
-              margin: const EdgeInsets.only(bottom: 12),
-              budgetId: e.budgetId,
-              currency: e.currency,
-              message: (r) =>
-                  PlanCopy.recordedNote(title: r.title, amount: r.amount, e: e),
-              reference: PlanCopy.recordedNote(
-                title: 'Dinner',
-                amount: 250,
-                e: e,
-              ),
+            note: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                RecordedNote(
+                  figure: e.periodSpent,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  budgetId: e.budgetId,
+                  currency: e.currency,
+                  message: (r) => PlanCopy.recordedNote(
+                    title: r.title,
+                    amount: r.amount,
+                    e: e,
+                  ),
+                  reference: PlanCopy.recordedNote(
+                    title: 'Dinner',
+                    amount: 250,
+                    e: e,
+                  ),
+                ),
+                if (notActive) ...[
+                  AppNotice(
+                    key: const Key('budgetNotActive'),
+                    tone: AppTone.info,
+                    icon: Icons.info_outline_rounded,
+                    title: PlanCopy.notActiveTitle,
+                    message: PlanCopy.notActive(
+                      name: budget.name,
+                      activeName: _activeName,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: LineOutlineButton(
+                      key: const Key('budgetMakeActive'),
+                      label: AppTerms.makeActive,
+                      icon: Icons.check_rounded,
+                      semanticLabel: 'Make this the active budget',
+                      onPressed: _busy ? null : _setActive,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+              ],
             ),
             onShowWorking: () => SafeToSpendWorkingSheet.show(context, e),
-            onEdit: () {
-              if (!_busy) context.pushUnique('/app/budgets/${budget.id}/edit');
-            },
+            // Under an app bar, Edit is the bar's.
+            onEdit: title == null
+                ? null
+                : () {
+                    if (!_busy) {
+                      context.pushUnique('/app/budgets/${budget.id}/edit');
+                    }
+                  },
             onStartNewPeriod: () {
               if (!_busy) StartNextPeriod.open(context, budget.id);
             },
@@ -732,18 +796,24 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
         ),
       );
     }
+    final running = _running;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Budget'),
+        title: Text(running == null ? 'Budget' : budget!.name),
         actions: [if (budget != null) ..._actions(budget)],
       ),
       body: SafeArea(
         bottom: false,
-        child: _fabCollapse.listen(child: AppStateSwitcher(child: _body())),
+        child: _fabCollapse.listen(
+          child: AppStateSwitcher(
+            child: running == null ? _body() : _periodView(budget!, running),
+          ),
+        ),
       ),
       // Adding goes to the active budget, so only the active budget offers
       // it (review: from another budget it recorded into the active one).
-      // Any other budget offers to become active instead.
+      // A running budget that isn't active offers "Make active" under its
+      // track instead; one that isn't running keeps the button.
       floatingActionButton: widget.asTab || budget == null || budget.isArchived
           ? null
           : _isActive
@@ -755,6 +825,8 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
               label: 'Add expense',
               collapse: _fabCollapse,
             )
+          : running != null
+          ? null
           : AppFab(
               key: const Key('budgetMakeActive'),
               heroTag: 'budget_details_fab',

@@ -675,6 +675,9 @@ class BudgetKeyEntry {
   final bool warn;
   final VoidCallback? onTap;
 
+  /// A muted line under the label ("22 days left, today included").
+  final String? sub;
+
   const BudgetKeyEntry({
     required this.shape,
     required this.label,
@@ -682,6 +685,7 @@ class BudgetKeyEntry {
     this.id,
     this.warn = false,
     this.onTap,
+    this.sub,
   });
 }
 
@@ -712,7 +716,9 @@ class BudgetKey extends StatelessWidget {
               ),
               child: Semantics(
                 button: e.onTap != null,
-                label: CurrencyFormatter.forSpeech('${e.label}, ${e.value}'),
+                label: CurrencyFormatter.forSpeech(
+                  '${e.label}, ${e.value}${e.sub == null ? '' : ', ${e.sub}'}',
+                ),
                 excludeSemantics: true,
                 child: InkWell(
                   onTap: e.onTap,
@@ -729,9 +735,23 @@ class BudgetKey extends StatelessWidget {
                           MoneyShape(kind: e.shape, size: 16),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Text(
-                              e.label,
-                              style: TextStyle(fontSize: 15, color: ink),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  e.label,
+                                  style: TextStyle(fontSize: 15, color: ink),
+                                ),
+                                if (e.sub != null)
+                                  Text(
+                                    e.sub!,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      height: 1.35,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                           const SizedBox(width: 12),

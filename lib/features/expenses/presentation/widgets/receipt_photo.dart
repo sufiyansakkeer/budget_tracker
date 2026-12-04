@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 class ReceiptPhoto extends StatelessWidget {
   final String path;
   final double? height;
+  final BoxFit fit;
   final ImageErrorWidgetBuilder errorBuilder;
 
   const ReceiptPhoto({
@@ -15,6 +16,7 @@ class ReceiptPhoto extends StatelessWidget {
     required this.path,
     required this.errorBuilder,
     this.height,
+    this.fit = BoxFit.cover,
   });
 
   @override
@@ -25,7 +27,7 @@ class ReceiptPhoto extends StatelessWidget {
         File(path),
         width: double.infinity,
         height: height,
-        fit: BoxFit.cover,
+        fit: fit,
         cacheWidth: constraints.hasBoundedWidth
             ? (constraints.maxWidth * pixelRatio).round()
             : null,

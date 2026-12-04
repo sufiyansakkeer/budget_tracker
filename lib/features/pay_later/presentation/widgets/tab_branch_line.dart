@@ -15,6 +15,7 @@ import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/pay_later_overview.dart';
 import '../../domain/entities/settle_rhythm.dart';
 import '../../domain/entities/tab_ledger.dart';
+import 'payment_history_tile.dart';
 import 'tab_visuals.dart';
 
 /// The mark at the left of a row on a tab's branch.
@@ -35,7 +36,8 @@ enum BranchMark {
   open,
 }
 
-/// One row on a tab's branch: its mark, words and figure.
+/// One row on a tab's branch: its mark, words and figure, and the purchase
+/// or payment it is (so a tab's own screen can open it).
 @immutable
 class BranchRow {
   final BranchMark mark;
@@ -43,7 +45,24 @@ class BranchRow {
   final String subtitle;
   final String value;
 
-  const BranchRow(this.mark, this.title, this.subtitle, this.value);
+  /// The purchase's expense, on a [BranchMark.purchase] row.
+  final String? expenseId;
+
+  /// The payment, on a [BranchMark.paid] row.
+  final String? paymentId;
+
+  /// The settle-up has money overdue: its ring is drawn in `over`.
+  final bool overdue;
+
+  const BranchRow(
+    this.mark,
+    this.title,
+    this.subtitle,
+    this.value, {
+    this.expenseId,
+    this.paymentId,
+    this.overdue = false,
+  });
 
   /// The settle-up (or "no day") row that ends a branch.
   bool get isEnd => mark == BranchMark.settle || mark == BranchMark.open;
@@ -89,17 +108,22 @@ class TabBranchLine extends StatelessWidget {
   /// Where every stop's words start.
   static const double bodyStart = 36;
 
-  /// What a tab's branch lists, top to bottom.
+  /// What a tab's branch lists, top to bottom. With [wholeHistory] (the
+  /// tab's own screen) every purchase and payment is a row; otherwise those
+  /// before this month are one "From before" row.
   static List<BranchRow> rows(
     TabLedger ledger, {
     required DateTime today,
     Map<String, String> categoryNames = const {},
+    bool wholeHistory = false,
   }) {
     final code = ledger.tab.currency;
     final money = MoneyMath.forCurrency(code);
     String amt(double v) => AppMoney.format(v, currency: code);
     String minus(double v) => '−${amt(v)}';
-    final monthStart = DateTime(today.year, today.month);
+    final monthStart = wholeHistory
+        ? DateTime(1)
+        : DateTime(today.year, today.month);
     bool before(DateTime d) => d.dateOnly.isBefore(monthStart);
 
     final olderUnits =
@@ -122,8 +146,13 @@ class TabBranchLine extends StatelessWidget {
             BranchRow(
               BranchMark.paid,
               PlanCopy.paid,
-              PlanCopy.day(p.payment.paidDate, today),
+              // The tab's own screen also says where the payment left it.
+              wholeHistory
+                  ? '${PlanCopy.day(p.payment.paidDate, today)}. '
+                        '${PaymentHistoryTile.balanceLine(p.balanceAfter, code)}'
+                  : PlanCopy.day(p.payment.paidDate, today),
               minus(p.payment.amount),
+              paymentId: p.payment.id,
             ),
           ),
       for (final p in ledger.purchases)
@@ -143,6 +172,7 @@ class TabBranchLine extends StatelessWidget {
                 categoryNames[p.expense.categoryId],
               ),
               amt(p.expense.amount),
+              expenseId: p.expense.id,
             ),
           ),
     ];
@@ -165,6 +195,7 @@ class TabBranchLine extends StatelessWidget {
         PlanCopy.settleUp,
         '${PlanCopy.settleWhen(next, today)}${overdue.isEmpty ? '' : '.$overdue'}',
         amt(ledger.owed),
+        overdue: ledger.overdue > 0,
       );
     } else if (ledger.owed > 0) {
       end = BranchRow(
@@ -200,7 +231,8 @@ class TabBranchLine extends StatelessWidget {
           older < 0 ? minus(-older) : amt(older),
         ),
       for (final i in items) i.$3,
-      if (!hasPurchases)
+      // The tab's own screen says "Nothing yet" in its figure.
+      if (!hasPurchases && !wholeHistory)
         BranchRow(
           BranchMark.older,
           PlanCopy.noPurchases(today),
@@ -262,7 +294,7 @@ class TabBranchLine extends StatelessWidget {
                         onTap: () => onOpenTab(ledger),
                       ),
                       const SizedBox(height: 2),
-                      _Branch(
+                      TabBranch(
                         key: Key('payLaterBranch_${ledger.tab.id}'),
                         name: ledger.tab.name,
                         rows: rows(
@@ -477,19 +509,34 @@ class _TabHeader extends StatelessWidget {
   }
 }
 
-/// A tab's branch: a 3 dp `spent` line joined to the main line by a 3 dp
-/// arm at its top, its rows hanging off it down to the settle-up.
-class _Branch extends StatelessWidget {
+/// A tab's branch: a 3 dp `spent` line, joined to the main line by a 3 dp
+/// [arm] at its top on the overview, its rows hanging off it down to the
+/// settle-up.
+///
+/// On the tab's own screen ([onRow] set) a purchase or payment row opens
+/// it, and the settle-up row is `raised` with [endAction] under its words.
+class TabBranch extends StatelessWidget {
   final String name;
   final List<BranchRow> rows;
+  final bool arm;
+  final ValueChanged<BranchRow>? onRow;
+  final Widget? endAction;
 
-  const _Branch({super.key, required this.name, required this.rows});
+  const TabBranch({
+    super.key,
+    required this.name,
+    required this.rows,
+    this.arm = true,
+    this.onRow,
+    this.endAction,
+  });
 
   @override
   Widget build(BuildContext context) {
     final line = context.line;
     // The arm reaches back from the branch to the main line's left edge.
-    const arm = TabBranchLine.bodyStart - TabBranchLine.lineStart;
+    const armWidth = TabBranchLine.bodyStart - TabBranchLine.lineStart;
+    final raisedEnd = onRow != null;
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -500,31 +547,47 @@ class _Branch extends StatelessWidget {
           PositionedDirectional(
             start: 6,
             width: 3,
-            top: 0,
-            bottom: 26,
+            top: arm ? 0 : 26,
+            bottom: raisedEnd ? 40 : 26,
             child: ColoredBox(color: line.spent),
           ),
-          PositionedDirectional(
-            start: -arm,
-            width: arm + 9,
-            top: 0,
-            height: 3,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: line.spent,
-                borderRadius: const BorderRadiusDirectional.only(
-                  topEnd: Radius.circular(2),
-                ).resolve(Directionality.of(context)),
+          if (arm)
+            PositionedDirectional(
+              start: -armWidth,
+              width: armWidth + 9,
+              top: 0,
+              height: 3,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: line.spent,
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topEnd: Radius.circular(2),
+                  ).resolve(Directionality.of(context)),
+                ),
               ),
             ),
-          ),
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 28),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (i, row) in rows.indexed)
-                  _BranchRowView(row: row, first: i == 0),
+                  _BranchRowView(
+                    key: row.expenseId != null
+                        ? Key('tabPurchase_${row.expenseId}')
+                        : row.paymentId != null
+                        ? Key('tabPayment_${row.paymentId}')
+                        : null,
+                    row: row,
+                    first: i == 0,
+                    raised: raisedEnd && row.isEnd,
+                    action: row.isEnd ? endAction : null,
+                    onTap:
+                        onRow == null ||
+                            (row.expenseId == null && row.paymentId == null)
+                        ? null
+                        : () => onRow!(row),
+                  ),
               ],
             ),
           ),
@@ -538,7 +601,19 @@ class _BranchRowView extends StatelessWidget {
   final BranchRow row;
   final bool first;
 
-  const _BranchRowView({required this.row, required this.first});
+  /// The settle-up on the tab's own screen: a `raised` fill, radius 12.
+  final bool raised;
+  final Widget? action;
+  final VoidCallback? onTap;
+
+  const _BranchRowView({
+    super.key,
+    required this.row,
+    required this.first,
+    this.raised = false,
+    this.action,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -546,92 +621,164 @@ class _BranchRowView extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final type = context.appTypography;
+    final line = context.line;
     final big = row.isEnd;
     final quiet = row.mark == BranchMark.older || row.mark == BranchMark.paid;
     final dot = big ? 19.0 : 15.0;
-    return MergeSemantics(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: first
-              ? null
-              : Border(top: BorderSide(color: context.line.hair)),
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
+    // A raised row's words sit 12 dp inside its fill.
+    final inset = raised ? 12.0 : 0.0;
+    final words = MergeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            inset,
+            raised ? 10 : 4,
+            inset,
+            4,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            row.title,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: big
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                              color: ink,
-                            ),
-                          ),
-                          Text(
-                            row.subtitle,
-                            semanticsLabel: CurrencyFormatter.speechLabel(
-                              row.subtitle,
-                            ),
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.35,
-                              color: muted,
-                            ),
-                          ),
-                        ],
+                    Text(
+                      row.title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: big ? FontWeight.w700 : FontWeight.w600,
+                        color: ink,
                       ),
                     ),
-                    const SizedBox(width: 12),
                     Text(
-                      row.value,
-                      semanticsLabel: CurrencyFormatter.forSpeech(row.value),
-                      style: AppTypography.figureAt(
-                        type.moneyBody,
-                        size: big ? 17 : 15,
-                        weight: big
-                            ? FontWeight.w800
-                            : quiet
-                            ? FontWeight.w600
-                            : FontWeight.w700,
-                      ).copyWith(color: ink),
+                      row.subtitle,
+                      semanticsLabel: CurrencyFormatter.speechLabel(
+                        row.subtitle,
+                      ),
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: row.overdue ? line.over : muted,
+                      ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 12),
+              Text(
+                row.value,
+                semanticsLabel: CurrencyFormatter.forSpeech(row.value),
+                style: AppTypography.figureAt(
+                  type.moneyBody,
+                  size: big ? 17 : 15,
+                  weight: big
+                      ? FontWeight.w800
+                      : quiet
+                      ? FontWeight.w600
+                      : FontWeight.w700,
+                ).copyWith(color: ink),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        onTap == null
+            ? words
+            : Semantics(
+                button: true,
+                child: InkWell(
+                  onTap: onTap,
+                  highlightColor: line.raised,
+                  splashFactory: NoSplash.splashFactory,
+                  child: words,
+                ),
+              ),
+        if (action != null)
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(inset, 6, inset, 12),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: action,
             ),
+          ),
+      ],
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: first || raised
+            ? null
+            : Border(top: BorderSide(color: line.hair)),
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(top: raised ? 8 : 0),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (raised)
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: line.raised,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            body,
             PositionedDirectional(
               start: big ? -30 : -28,
               width: dot,
-              top: 0,
-              bottom: 0,
+              top: raised ? 10 : 0,
+              height: raised ? 52 : null,
+              bottom: raised ? null : 0,
               child: Center(
-                child: ExcludeSemantics(
-                  child: CustomPaint(
-                    size: Size.square(dot),
-                    painter: _DotPainter(
-                      mark: row.mark,
-                      spent: context.line.spent,
-                      ink: ink,
-                      ground: theme.scaffoldBackgroundColor,
-                    ),
-                  ),
+                child: BranchDot(
+                  mark: row.mark,
+                  size: dot,
+                  overdue: row.overdue,
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A branch mark on its own ([BranchMark.paid] marks a bill's payments
+/// too), [size] across on a 3 dp halo of the ground.
+class BranchDot extends StatelessWidget {
+  final BranchMark mark;
+  final double size;
+
+  /// Draws the ring in `over` (an overdue settle-up).
+  final bool overdue;
+
+  const BranchDot({
+    super.key,
+    required this.mark,
+    this.size = 15,
+    this.overdue = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    return ExcludeSemantics(
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _DotPainter(
+          mark: mark,
+          spent: line.spent,
+          ink: overdue ? line.over : theme.colorScheme.onSurface,
+          ground: theme.scaffoldBackgroundColor,
         ),
       ),
     );

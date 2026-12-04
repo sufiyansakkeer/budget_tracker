@@ -2,36 +2,29 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
-
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
-import '../../../../core/widgets/app_list.dart';
 import '../start_next_period.dart';
 import '../../../../core/widgets/app_page_body.dart';
-import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/fade_slide_in.dart';
+import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
-import '../../domain/entities/budget_error.dart';
-import '../../domain/entities/budget_list_summary_entity.dart';
-import '../../domain/usecases/get_budget_list_summary_usecase.dart';
+import '../../../../core/theme/line_tokens.dart';
+import '../../../dashboard/presentation/line/the_sum.dart';
+import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/usecases/manage_budget_usecase.dart';
-import '../../../dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
-import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../widgets/budget_list_items.dart';
-import '../widgets/budget_list_summary_card.dart';
 import '../widgets/budget_visuals.dart';
-import '../../../../core/widgets/app_fab.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
 
-/// Lists all budgets. The active budget leads as the one raised card (the
-/// budget Home, Expenses and Reports follow); the others are compact rows
-/// grouped by where they are in their period. "Total remaining budget" is a quiet
-/// per-currency footer, so nothing looks pooled.
+/// Lists all budgets (C4 "Rows with money bars"): "New budget" at the top,
+/// then the budgets grouped by where they are in their period, each a row
+/// with a bar at its own scale. Budgets are never added together, so there
+/// is no total. Archived budgets wait behind a link.
 class BudgetListScreen extends StatefulWidget {
   const BudgetListScreen({super.key});
 
@@ -45,22 +38,15 @@ class BudgetListScreen extends StatefulWidget {
 
 class _BudgetListScreenState extends State<BudgetListScreen> {
   late final ManageBudgetUseCase _manageBudget = getIt<ManageBudgetUseCase>();
-  late final GetBudgetListSummaryUseCase _getSummaryUseCase =
-      getIt<GetBudgetListSummaryUseCase>();
   List<BudgetEntity>? _budgets;
-  BudgetListSummaryEntity? _summary;
-
-  /// Each running budget's figures today, for its daily target and ring;
-  /// best effort.
-  Map<String, SafeToSpendEntity> _figures = const {};
   String? _activeBudgetId;
+
+  /// "Archived budgets (N)" was opened.
+  bool _showArchived = false;
   bool _loading = true;
   String? _error;
   StreamSubscription<void>? _refreshSubscription;
   StreamSubscription<void>? _budgetSwitchSubscription;
-
-  /// Folds the add button to its icon while the list scrolls down.
-  final AppFabCollapse _fabCollapse = AppFabCollapse();
 
   @override
   void initState() {
@@ -78,7 +64,6 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
   void dispose() {
     _refreshSubscription?.cancel();
     _budgetSwitchSubscription?.cancel();
-    _fabCollapse.dispose();
     super.dispose();
   }
 
@@ -94,24 +79,11 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     try {
       final budgets = await _manageBudget.getAll();
       final activeId = await _manageBudget.activeBudgetId();
-      final summaryResult = await _getSummaryUseCase();
-      final figures = await _readFigures(budgets);
       if (!mounted) return;
-
-      BudgetListSummaryEntity? summary;
-      switch (summaryResult) {
-        case BudgetSuccess(:final data):
-          summary = data;
-        case BudgetError(:final failure):
-          // The total card is left out; the list still shows.
-          debugPrint('[error] ${failure.message}');
-      }
 
       setState(() {
         _budgets = budgets;
         _activeBudgetId = activeId;
-        _summary = summary;
-        _figures = figures;
         _loading = false;
         _error = null;
       });
@@ -125,45 +97,13 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     }
   }
 
-  Future<Map<String, SafeToSpendEntity>> _readFigures(
-    List<BudgetEntity> budgets,
-  ) async {
-    if (!getIt.isRegistered<GetSafeToSpendUseCase>()) return const {};
-    final now = BudgetListScreen.clock();
-    final running = [
-      for (final b in budgets)
-        if (b.phaseOn(now) == BudgetPhase.running) b,
-    ];
-    if (running.isEmpty) return const {};
-    try {
-      return await getIt<GetSafeToSpendUseCase>().callForBudgets(
-        running,
-        referenceDate: now,
-        allBudgets: budgets,
-      );
-    } catch (e) {
-      debugPrint('[error] Reading the budgets\' daily targets: $e');
-      return const {};
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('All budgets')),
       body: SafeArea(
         bottom: false,
-        child: _fabCollapse.listen(
-          child: AppStateSwitcher(child: _buildBody()),
-        ),
-      ),
-      floatingActionButton: AppFab(
-        heroTag: 'budgets_fab',
-        onPressed: () => context.pushUnique('/app/budgets/create'),
-        icon: Icons.add_rounded,
-        label: 'New budget',
-        tooltip: 'Create a new budget',
-        collapse: _fabCollapse,
+        child: AppStateSwitcher(child: _buildBody()),
       ),
     );
   }
@@ -253,31 +193,32 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     final order = [
       (BudgetPhase.running, 'Running today', null),
       (BudgetPhase.upcoming, 'Starting later', null),
-      (
-        BudgetPhase.ended,
-        'Ended',
-        lastEnded == null
-            ? null
-            : 'Start the next period of ${lastEnded.name} to keep tracking',
-      ),
-      (BudgetPhase.archived, 'Archived', null),
+      (BudgetPhase.ended, 'Ended', null),
+      if (_showArchived) (BudgetPhase.archived, 'Archived', null),
     ];
+    final archived = groups[BudgetPhase.archived] ?? const [];
 
     var index = 0;
+    final line = context.line;
     return RefreshIndicator(
       key: const ValueKey('list'),
       onRefresh: () => _load(silent: true),
       child: AppPageBody(
-        padding: AppSpacing.pagePaddingWithFab,
         builder: (context, padding) => ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: padding,
           children: [
-            // Blueprint: total remaining is the list's one display figure.
-            if (_summary != null && _summary!.activeBudgetCount > 0) ...[
-              BudgetListSummaryCard(summary: _summary!),
-              const SizedBox(height: AppSpacing.lg),
-            ],
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineOutlineButton(
+                key: const Key('budgetsNewBudget'),
+                label: 'New budget',
+                icon: Icons.add_rounded,
+                semanticLabel: 'Create a new budget',
+                onPressed: () => context.pushUnique('/app/budgets/create'),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
             if (active != null && active.phaseOn(now) == BudgetPhase.ended) ...[
               FadeSlideIn(
                 index: index++,
@@ -285,71 +226,94 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
               ),
               const SizedBox(height: AppSpacing.lg),
             ],
-            for (final (phase, title, subtitle) in order)
+            for (final (phase, title, _) in order)
               if (groups[phase] case final list? when list.isNotEmpty) ...[
                 FadeSlideIn(
                   index: index++,
-                  child: AppSection(
-                    title: title,
-                    subtitle: subtitle,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AppGroupedList(
-                          dividerIndent: AppSizes.avatarSm + AppSpacing.md,
-                          children: [
-                            for (final budget in _visible(phase, list))
-                              BudgetRow(
-                                budget: budget,
-                                now: now,
-                                figures: _figures[budget.id],
-                                isActive: budget.id == _activeBudgetId,
-                                onTap: () => context.pushUnique(
-                                  '/app/budgets/${budget.id}',
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (_capped(phase, list))
-                          TextButton(
-                            key: ValueKey('budgetsShowAll_${phase.name}'),
-                            onPressed: () =>
-                                setState(() => _showAll.add(phase)),
-                            child: Text('Show all ${list.length}'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            height: 1.25,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
                           ),
-                        // Blueprint: a small tonal button under the rows.
-                        if (phase == BudgetPhase.ended && lastEnded != null)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(
-                              start: AppSizes.avatarSm + AppSpacing.md,
-                              top: AppSpacing.xs,
-                            ),
-                            child: FilledButton(
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final (i, budget) in _visible(phase, list).indexed)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: i == 0
+                                ? null
+                                : Border(top: BorderSide(color: line.hair)),
+                          ),
+                          child: BudgetRow(
+                            budget: budget,
+                            now: now,
+                            isActive: budget.id == _activeBudgetId,
+                            onTap: () =>
+                                context.pushUnique('/app/budgets/${budget.id}'),
+                          ),
+                        ),
+                      if (_capped(phase, list))
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: LineTextLink(
+                            key: ValueKey('budgetsShowAll_${phase.name}'),
+                            label: 'Show all ${list.length}',
+                            onTap: () => setState(() => _showAll.add(phase)),
+                          ),
+                        ),
+                      if (phase == BudgetPhase.ended && lastEnded != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: LineOutlineButton(
+                              key: const Key('budgetsStartNext'),
+                              label: _startNextLabel(lastEnded),
+                              icon: Icons.add_rounded,
                               onPressed: () =>
                                   StartNextPeriod.open(context, lastEnded.id),
-                              style: AppTheme.tonal(context).merge(
-                                FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 36),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: AppSpacing.borderRadiusSm,
-                                  ),
-                                ),
-                              ),
-                              child: const Text('Start next period'),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: 28),
               ],
+            if (archived.isNotEmpty && !_showArchived)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: LineTextLink(
+                  key: const Key('budgetsShowArchived'),
+                  label: 'Archived budgets (${archived.length})',
+                  onTap: () => setState(() => _showArchived = true),
+                ),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  /// "Start December from November" when the next period is a calendar
+  /// month; otherwise "Start next period".
+  static String _startNextLabel(BudgetEntity ended) {
+    final next = StartNextPeriod.datesAfter(ended);
+    final wholeMonth =
+        next.start.day == 1 &&
+        next.end.month == next.start.month &&
+        next.end.add(const Duration(days: 1)).month != next.start.month;
+    return wholeMonth
+        ? 'Start ${PlanCopy.month(next.start)} from ${ended.name}'
+        : 'Start next period';
   }
 }

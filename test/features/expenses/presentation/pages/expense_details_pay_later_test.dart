@@ -122,10 +122,11 @@ void main() {
     final paid = CurrencyFormatter.format(2, code: 'OMR');
     final total = CurrencyFormatter.format(3.5, code: 'OMR');
     expect(
-      find.descendant(
-        of: row,
-        matching: find.text('On Campus cafeteria · paid $paid of $total'),
-      ),
+      find.descendant(of: row, matching: find.text('On Campus cafeteria')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('paid $paid of $total')),
       findsOneWidget,
     );
 
@@ -151,10 +152,7 @@ void main() {
 
     final paid = CurrencyFormatter.format(3.5, code: 'OMR');
     expect(
-      find.descendant(
-        of: row,
-        matching: find.text('On Campus cafeteria · paid $paid of $paid'),
-      ),
+      find.descendant(of: row, matching: find.text('paid $paid of $paid')),
       findsOneWidget,
     );
   });
@@ -283,9 +281,12 @@ void main() {
     await tester.tap(inDialog('Cancel'));
     await tester.pumpAndSettle();
 
-    final button = tester.widget<ButtonStyleButton>(
-      find.byKey(const Key('deleteExpenseButton')),
+    final button = tester.widget<InkWell>(
+      find.descendant(
+        of: find.byKey(const Key('deleteExpenseButton')),
+        matching: find.byType(InkWell),
+      ),
     );
-    expect(button.onPressed, isNotNull);
+    expect(button.onTap, isNotNull);
   });
 }

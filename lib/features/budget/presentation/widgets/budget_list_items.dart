@@ -1,19 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/theme/app_tone.dart';
-import '../../../../core/widgets/app_card.dart';
-import '../../../../core/widgets/app_list.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_track.dart';
+import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../start_next_period.dart';
 import 'budget_visuals.dart';
-import '../../../dashboard/presentation/widgets/target_ring.dart';
-import '../../../dashboard/presentation/widgets/safe_to_spend_copy.dart';
-import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/constants/app_copy.dart';
 
@@ -202,18 +202,16 @@ class EndedBudgetNotice extends StatelessWidget {
   }
 }
 
-/// Any other budget: one compact row with what is left and, while it
-/// runs, a thin bar with a tick for today.
+/// One budget on All budgets (C4 "Rows with money bars"): its name (with
+/// "Active" on the active one), its dates and where it is in them, a 180 dp
+/// bar at its own scale, and what is left, to spend or over. The whole row
+/// opens the budget.
 class BudgetRow extends StatelessWidget {
   final BudgetEntity budget;
   final DateTime now;
   final VoidCallback onTap;
 
-  /// Its figures today, when running: the row then leads with a small ring
-  /// of its day and says its daily target (blueprint).
-  final SafeToSpendEntity? figures;
-
-  /// The active budget: an "Active" chip after its name (blueprint).
+  /// The active budget: "✓ Active" after its name.
   final bool isActive;
 
   const BudgetRow({
@@ -221,107 +219,231 @@ class BudgetRow extends StatelessWidget {
     required this.budget,
     required this.now,
     required this.onTap,
-    this.figures,
     this.isActive = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final line = context.line;
+    final type = context.appTypography;
     final phase = budget.phaseOn(now);
-    final over = budget.remainingAmount < 0;
+    final upcoming = phase == BudgetPhase.upcoming;
+    final over = !upcoming && budget.remainingAmount < 0;
     final when = BudgetPeriodCopy.when(budget, now);
-    final f = figures;
-    final daily = f != null && f.isRunning ? f : null;
-    final detail = daily == null
-        ? '${BudgetPeriodCopy.range(budget)} · $when'
-        : '${SafeToSpendCopy.safeAmount(daily.dailySafeToSpend, daily.currency)} '
-              'a day · ${daily.overToday > 0 ? 'over today' : when}';
-    // An archived budget steps back in the muted text colour, which keeps
-    // its contrast (a faded row did not).
-    final archived = phase == BudgetPhase.archived;
-    final quiet = archived ? theme.colorScheme.onSurfaceVariant : null;
+    final meta =
+        '${BudgetPeriodCopy.range(budget, now: now)}, '
+        '${when[0].toLowerCase()}${when.substring(1)}';
+    final amount = upcoming
+        ? budget.monthlyAmount
+        : budget.remainingAmount.abs();
+    final word = upcoming ? 'to spend' : (over ? 'over' : 'left');
+    final figure = AppMoney.format(amount, currency: budget.currency);
+    final stacked = AppSizes.isLargeText(context);
+    final status = !isActive
+        ? null
+        : phase == BudgetPhase.running
+        ? 'Active'
+        : 'Active, ${switch (phase) {
+            BudgetPhase.upcoming => AppTerms.notStarted.toLowerCase(),
+            BudgetPhase.ended => 'ended',
+            _ => 'archived',
+          }}';
 
-    return AppListRow(
+    return Semantics(
       key: ValueKey('budget_${budget.id}'),
-      leading: daily == null
-          ? IconTile(
-              icon: BudgetVisuals.iconFor(budget.icon),
-              color: BudgetVisuals.colorFor(context, budget),
-              size: AppSizes.avatarSm,
-            )
-          : SizedBox.square(
-              dimension: AppSizes.avatarSm,
-              child: Center(
-                child: MiniTargetRing(
-                  spent: daily.todayDiscretionary,
-                  target: daily.dailySafeToSpend,
-                  size: 36,
+      container: true,
+      button: true,
+      onTap: onTap,
+      label: CurrencyFormatter.forSpeech(
+        '${budget.name}${status == null ? '' : ', $status'}, $meta, '
+        '$figure $word',
+      ),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        highlightColor: line.raised,
+        splashFactory: NoSplash.splashFactory,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Flex(
+            // At large text the amount goes under the words, so the name
+            // and the bar keep the row's width.
+            direction: stacked ? Axis.vertical : Axis.horizontal,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _expandedUnless(
+                stacked,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        // An archived budget steps back in the muted text
+                        // colour, which keeps its contrast (fading did not).
+                        Text(
+                          budget.name,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.45,
+                            fontWeight: FontWeight.w600,
+                            color: phase == BudgetPhase.archived ? muted : ink,
+                          ),
+                        ),
+                        if (status != null)
+                          Row(
+                            key: const ValueKey('activeBudgetChip'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_rounded, size: 16, color: ink),
+                              const SizedBox(width: 2),
+                              Flexible(
+                                child: Text(
+                                  status,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    height: 1.35,
+                                    fontWeight: FontWeight.w700,
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                    Text(
+                      meta,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: muted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _MoneyBar(budget: budget, upcoming: upcoming),
+                  ],
                 ),
+              ),
+              const SizedBox(width: 12, height: 8),
+              Column(
+                crossAxisAlignment: stacked
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    figure,
+                    style: AppTypography.figureAt(
+                      type.moneyBody,
+                      size: 15,
+                      weight: FontWeight.w800,
+                    ).copyWith(color: over ? line.over : ink),
+                  ),
+                  Text(
+                    word,
+                    style: TextStyle(fontSize: 13, height: 1.35, color: muted),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _expandedUnless(bool stacked, Widget child) =>
+    stacked ? child : Expanded(child: child);
+
+/// A budget's 180 × 10 dp bar at its own scale: `spent`, then `brand` for
+/// what is left, then a 4 dp `fg` stop; over, the spent piece runs to an
+/// `over` end piece. A budget still to come is one `track` piece at 55 %.
+class _MoneyBar extends StatelessWidget {
+  final BudgetEntity budget;
+  final bool upcoming;
+
+  const _MoneyBar({required this.budget, required this.upcoming});
+
+  static const double _width = 180;
+  static const double _height = 10;
+  static const double _overPiece = 20;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = context.line;
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final total = budget.monthlyAmount;
+    final spent = total - budget.remainingAmount;
+    final over = budget.remainingAmount < 0;
+    Widget piece(double w, Color c, {double opacity = 1}) => Container(
+      width: w,
+      height: _height,
+      margin: const EdgeInsetsDirectional.only(end: 2),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: c.a * opacity),
+        borderRadius: BorderRadius.circular(3),
+      ),
+    );
+    // 180 dp, or less when large text leaves the row less room.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Each piece is followed by a 2 dp gap, and the stop is 4 dp.
+        final width = constraints.maxWidth.isFinite
+            ? math.min(_width, math.max(0.0, constraints.maxWidth - 8))
+            : _width;
+        return _bar(width, piece, line, ink, total, spent, over);
+      },
+    );
+  }
+
+  Widget _bar(
+    double width,
+    Widget Function(double, Color, {double opacity}) piece,
+    LineTokens line,
+    Color ink,
+    double total,
+    double spent,
+    bool over,
+  ) {
+    final overPiece = math.min(_overPiece, width / 4);
+    final List<Widget> pieces;
+    if (upcoming || total <= 0) {
+      pieces = [piece(width, line.track, opacity: 0.55)];
+    } else if (over) {
+      pieces = [
+        piece(math.max(0.0, width - overPiece - 2), line.spent),
+        piece(overPiece, line.over),
+      ];
+    } else {
+      final s = (spent / total).clamp(0.0, 1.0) * width;
+      pieces = [
+        if (s >= 2) piece(s - 2, line.spent),
+        if (width - s >= 2) piece(width - s - 2, line.brand),
+      ];
+    }
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 16,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ...pieces,
+            Container(
+              width: 4,
+              height: 16,
+              decoration: BoxDecoration(
+                color: ink,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-      title: budget.name,
-      titleColor: quiet,
-      titleTrailing: isActive
-          ? DecoratedBox(
-              key: const ValueKey('activeBudgetChip'),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: AppSpacing.borderRadiusFull,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                child: Text(
-                  // Unless it runs today, where it is ("Active · Ended").
-                  phase == BudgetPhase.running
-                      ? 'Active'
-                      : 'Active · ${switch (phase) {
-                          BudgetPhase.upcoming => AppTerms.notStarted,
-                          BudgetPhase.ended => 'Ended',
-                          _ => 'Archived',
-                        }}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onPrimaryContainer,
-                  ),
-                ),
-              ),
-            )
-          : null,
-      subtitleWidget: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(detail, style: muted, maxLines: 2),
-          if (phase == BudgetPhase.running) ...[
-            const SizedBox(height: AppSpacing.xs),
-            BudgetUsageTrack(budget: budget, now: now, height: 3),
           ],
-        ],
+        ),
       ),
-      trailing: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppMoney(
-            amount: budget.remainingAmount.abs(),
-            currency: budget.currency,
-            textAlign: TextAlign.end,
-            color: over ? context.tone(AppTone.critical).accent : quiet,
-          ),
-          Text(over ? 'over' : 'left', style: muted),
-        ],
-      ),
-      semanticLabel:
-          '${budget.name}${isActive ? ', active' : ''}, '
-          '${BudgetPeriodCopy.leftLine(budget)}, $detail',
-      onTap: onTap,
     );
   }
 }

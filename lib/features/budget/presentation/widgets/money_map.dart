@@ -38,6 +38,10 @@ class MoneyMap extends StatelessWidget {
   /// (Plan → Budget, spec §5 demo 4).
   final Widget? note;
 
+  /// Adds "Free to spend a day" under Free to spend: on a budget that isn't
+  /// the active one, whose daily amount Home doesn't show.
+  final bool showDaily;
+
   const MoneyMap({
     super.key,
     required this.safeToSpend,
@@ -47,6 +51,7 @@ class MoneyMap extends StatelessWidget {
     this.onChangeTarget,
     this.onShowWorking,
     this.note,
+    this.showDaily = false,
   });
 
   @override
@@ -130,6 +135,15 @@ class MoneyMap extends StatelessWidget {
               warn: e.shortfall > 0,
               onTap: onShowWorking,
             ),
+            if (showDaily)
+              BudgetKeyEntry(
+                shape: MoneyShapeKind.day,
+                id: 'perDay',
+                label: PlanCopy.freeToSpendADay,
+                value: LineCopy.safeShort(e.dailySafeToSpend, c),
+                sub: PlanCopy.daysLeft(e),
+                onTap: onShowWorking,
+              ),
           ],
         ),
       ],

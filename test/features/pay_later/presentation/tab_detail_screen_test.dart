@@ -6,6 +6,7 @@ import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
+import 'package:monivo/core/widgets/app_notice.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_failure.dart';
@@ -20,6 +21,7 @@ import 'package:monivo/features/pay_later/domain/usecases/reconcile_tab_usecase.
 import 'package:monivo/features/pay_later/domain/usecases/tab_payment_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/tab_detail_bloc.dart';
 import 'package:monivo/features/pay_later/presentation/pages/tab_detail_screen.dart';
+import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 
 import '../../../helpers/pay_later_fixtures.dart';
 import '../../../helpers/pay_later_memory_repository.dart';
@@ -170,7 +172,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder header() => find.byKey(const Key('tabHeader'));
+  Finder branch() => find.byType(TabBranch);
   Finder balance() => find.byKey(const Key('tabBalance'));
   Finder purchaseRow(String id) => find.byKey(Key('tabPurchase_$id'));
   Finder paymentTile(String id) => find.byKey(Key('tabPayment_$id'));
@@ -187,11 +189,12 @@ void main() {
       find.descendant(of: balance(), matching: find.text(omr(3.5))),
       findsOneWidget,
     );
+    expect(
+      find.descendant(of: balance(), matching: find.text('owed')),
+      findsOneWidget,
+    );
     for (final id in ['e1', 'e2']) {
-      expect(
-        find.descendant(of: purchaseRow(id), matching: find.text('Unpaid')),
-        findsOneWidget,
-      );
+      expect(purchaseRow(id), findsOneWidget);
     }
 
     await tapVisible(tester, find.byKey(const Key('tabSettleAllButton')));
@@ -206,13 +209,13 @@ void main() {
 
     expect(repo.payments.values.single.amount, 3.5);
     expect(find.text('Tab settled'), findsOneWidget);
-    for (final id in ['e1', 'e2']) {
-      await tester.ensureVisible(purchaseRow(id));
-      expect(
-        find.descendant(of: purchaseRow(id), matching: find.text('Paid')),
-        findsOneWidget,
-      );
-    }
+    // The payment joins the branch, ticked, after the purchases.
+    final paid = paymentTile(repo.payments.keys.single);
+    await tester.ensureVisible(paid);
+    expect(
+      find.descendant(of: paid, matching: find.text('Paid')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: balance(), matching: find.text('Settled')),
       findsOneWidget,
@@ -237,11 +240,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tapVisible(tester, find.text('Payments'));
-    await tester.ensureVisible(paymentTile('p1'));
-    await tester.pumpAndSettle();
-    await tester.longPress(paymentTile('p1'));
-    await tester.pumpAndSettle();
+    await tapVisible(tester, paymentTile('p1'));
     await tester.tap(find.text('Delete payment'));
     await tester.pumpAndSettle();
 
@@ -269,9 +268,7 @@ void main() {
     await reconcile();
 
     await pump(tester);
-    await tapVisible(tester, find.text('Payments'));
-    await tester.longPress(paymentTile('p1'));
-    await tester.pumpAndSettle();
+    await tapVisible(tester, paymentTile('p1'));
     await tester.tap(find.text('Delete payment'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
@@ -372,7 +369,7 @@ void main() {
     expect(find.text('Expense e1'), findsOneWidget);
   });
 
-  testWidgets('header shows in credit, overdue and next settle-up', (
+  testWidgets('the settle-up stop shows the next day and what is overdue', (
     tester,
   ) async {
     final weekly = EveryDays(days: 7, anchor: DateTime(2026, 10, 1));
@@ -386,24 +383,21 @@ void main() {
     await pump(tester);
 
     expect(
-      find.descendant(of: header(), matching: find.text('${omr(3)} overdue')),
+      find.descendant(
+        of: branch(),
+        matching: find.textContaining('${omr(3)} is overdue.'),
+      ),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: header(), matching: find.text('Settle up 5 Nov')),
+      find.descendant(
+        of: branch(),
+        matching: find.textContaining('5 Nov, in 3 days'),
+      ),
       findsOneWidget,
     );
     expect(
       find.descendant(of: balance(), matching: find.text(omr(4.25))),
-      findsOneWidget,
-    );
-    // Total added and paid.
-    expect(
-      find.descendant(of: header(), matching: find.text('Total added')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: header(), matching: find.text('Total paid')),
       findsOneWidget,
     );
   });
@@ -419,7 +413,7 @@ void main() {
     await pump(tester);
 
     expect(
-      find.descendant(of: header(), matching: find.text('Settle up today')),
+      find.descendant(of: branch(), matching: find.textContaining(', today')),
       findsOneWidget,
     );
   });
@@ -433,7 +427,10 @@ void main() {
     await pump(tester);
 
     expect(
-      find.descendant(of: header(), matching: find.text('Settle up tomorrow')),
+      find.descendant(
+        of: branch(),
+        matching: find.textContaining(', tomorrow'),
+      ),
       findsOneWidget,
     );
   });
@@ -451,9 +448,10 @@ void main() {
     await pump(tester);
 
     expect(
-      find.descendant(of: header(), matching: find.textContaining('Settle up')),
-      findsNothing,
+      find.descendant(of: branch(), matching: find.text('In credit')),
+      findsOneWidget,
     );
+    expect(find.byKey(const Key('tabSettleAllButton')), findsNothing);
   });
 
   testWidgets('a payment that leaves credit says in credit after (T12)', (
@@ -466,12 +464,11 @@ void main() {
     await reconcile();
 
     await pump(tester);
-    await tapVisible(tester, find.text('Payments'));
 
     expect(
       find.descendant(
         of: paymentTile('p1'),
-        matching: find.text('In credit after: ${omr(0.5)}'),
+        matching: find.textContaining('In credit after: ${omr(0.5)}'),
       ),
       findsOneWidget,
     );
@@ -487,7 +484,7 @@ void main() {
     await pump(tester);
 
     expect(
-      find.descendant(of: balance(), matching: find.text('In credit')),
+      find.descendant(of: balance(), matching: find.text('in credit')),
       findsOneWidget,
     );
     expect(
@@ -519,16 +516,19 @@ void main() {
 
     await pump(tester);
 
-    expect(find.text('Set your next settle-up date'), findsOneWidget);
-    // The list is lazy: a period below the fold is built once scrolled to.
-    await tester.scrollUntilVisible(
-      find.text('Earlier'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+    expect(
+      find.descendant(
+        of: find.byType(AppNotice),
+        matching: find.text('Set your next settle-up date'),
+      ),
+      findsOneWidget,
     );
-    expect(find.text('Earlier'), findsOneWidget);
-    await tester.ensureVisible(find.text('No settle-up date yet'));
-    expect(find.text('No settle-up date yet'), findsOneWidget);
+    // Every purchase is on the branch, the earliest too.
+    for (final id in ['e0', 'e1', 'e2']) {
+      expect(purchaseRow(id), findsOneWidget);
+    }
+    await tester.ensureVisible(find.text('Owed, no settle-up day'));
+    expect(find.text('Owed, no settle-up day'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Set date'),
@@ -554,9 +554,13 @@ void main() {
 
     await pump(tester);
 
-    expect(find.text('Earlier'), findsNothing);
-    expect(find.text('Until 19 Nov'), findsOneWidget);
-    expect(find.text('Settle up 20 Nov'), findsWidgets);
+    expect(
+      find.descendant(
+        of: branch(),
+        matching: find.textContaining('20 Nov, in 18 days'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a pick-a-date tab with no date yet is not scheduled', (
@@ -568,19 +572,11 @@ void main() {
 
     await pump(tester);
 
-    expect(find.text('Earlier'), findsNothing);
-    await tester.scrollUntilVisible(
-      find.text('Not scheduled yet'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Not scheduled yet'), findsOneWidget);
-    expect(find.text('No settle-up date yet'), findsOneWidget);
+    await tester.ensureVisible(find.text('Owed, no settle-up day'));
+    expect(find.text('Owed, no settle-up day'), findsOneWidget);
   });
 
-  testWidgets('payments show what they covered and the balance after', (
-    tester,
-  ) async {
+  testWidgets('payments show the balance after them', (tester) async {
     repo
       ..addTab(payLaterTab('t1'))
       ..addPurchase(
@@ -612,32 +608,25 @@ void main() {
     );
 
     await pump(tester);
-    await tapVisible(tester, find.text('Payments'));
 
-    final first = paymentTile('p1');
-    expect(
-      find.descendant(of: first, matching: find.textContaining('Coffee')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: first, matching: find.text('You chose these')),
-      findsOneWidget,
-    );
     expect(
       find.descendant(
-        of: first,
-        matching: find.text('Owed after: ${omr(1.5)}'),
+        of: paymentTile('p1'),
+        matching: find.textContaining('Owed after: ${omr(1.5)}'),
       ),
       findsOneWidget,
     );
     await tester.ensureVisible(paymentTile('p2'));
     expect(
-      find.descendant(of: paymentTile('p2'), matching: find.text('Settled')),
+      find.descendant(
+        of: paymentTile('p2'),
+        matching: find.textContaining('Settled'),
+      ),
       findsOneWidget,
     );
   });
 
-  testWidgets('a payment is edited from its tile', (tester) async {
+  testWidgets('a payment is edited from its row', (tester) async {
     repo
       ..addTab(payLaterTab('t1'))
       ..addPurchase('t1', purchase('e1', 2, DateTime(2026, 10, 20)));
@@ -645,9 +634,7 @@ void main() {
     await reconcile();
 
     await pump(tester);
-    await tapVisible(tester, find.text('Payments'));
-    await tester.longPress(paymentTile('p1'));
-    await tester.pumpAndSettle();
+    await tapVisible(tester, paymentTile('p1'));
     await tester.tap(find.text('Edit payment'));
     await tester.pumpAndSettle();
 
@@ -659,41 +646,6 @@ void main() {
     expect(find.text('Payment updated'), findsOneWidget);
     expect(
       find.descendant(of: balance(), matching: find.text(omr(0.75))),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('category breakdown sums purchases by expense category', (
-    tester,
-  ) async {
-    repo
-      ..addTab(payLaterTab('t1'))
-      ..addPurchase('t1', purchase('e1', 2, DateTime(2026, 10, 20)))
-      ..addPurchase('t1', purchase('e2', 1, DateTime(2026, 10, 21)))
-      ..addPurchase(
-        't1',
-        purchase('e3', 0.5, DateTime(2026, 10, 22), categoryId: 'drinks'),
-      );
-
-    await pump(tester);
-    final breakdown = find.byKey(const Key('tabCategoryBreakdown'));
-    await tester.scrollUntilVisible(
-      breakdown,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.descendant(of: breakdown, matching: find.text('Meals')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: breakdown, matching: find.text(omr(3))),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: breakdown, matching: find.text('Drinks')),
       findsOneWidget,
     );
   });
@@ -738,7 +690,7 @@ void main() {
 
     repo.readError = null;
     await tapVisible(tester, find.text('Try again'));
-    expect(header(), findsOneWidget);
+    expect(balance(), findsOneWidget);
   });
 
   testWidgets('a missing tab says so', (tester) async {

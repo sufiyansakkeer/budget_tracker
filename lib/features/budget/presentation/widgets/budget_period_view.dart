@@ -70,10 +70,14 @@ class BudgetPeriodView extends StatelessWidget {
     this.onStartNewPeriod,
     this.footer = const [],
     this.note,
+    this.showDaily = false,
   });
 
   /// What an expense just added changed, under the track (spec §5 demo 4).
   final Widget? note;
+
+  /// The daily amount in the key (a budget that isn't the active one).
+  final bool showDaily;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +123,7 @@ class BudgetPeriodView extends StatelessWidget {
           onChangeTarget: onChangeTarget,
           onShowWorking: onShowWorking,
           note: note,
+          showDaily: showDaily,
         ),
         _Section(
           title: PlanCopy.howWorkedOut,

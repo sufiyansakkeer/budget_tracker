@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_day_targets_usecase.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +14,7 @@ import 'package:monivo/features/budget/domain/entities/budget_filter.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/widgets/app_surface.dart';
+import 'package:monivo/core/widgets/fact_rows.dart';
 import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
 import 'package:monivo/features/bills/domain/usecases/get_bill_by_id_usecase.dart';
@@ -142,24 +142,23 @@ void main() {
     }
   }
 
-  testWidgets('shows the expense on one surface, in its budget\'s currency', (
+  testWidgets('shows the expense facts first, in its budget\'s currency', (
     tester,
   ) async {
     await pumpDetails(tester);
 
-    expect(find.byType(AppSurface), findsOneWidget);
+    expect(find.byType(AppSurface), findsNothing);
+    expect(find.byType(FactRows), findsOneWidget);
     expect(find.text('Dinner'), findsOneWidget);
     expect(find.text(AppMoney.format(12.75, currency: 'OMR')), findsOneWidget);
-    expect(find.text('Muscat'), findsOneWidget);
+    expect(find.textContaining(', from Muscat'), findsOneWidget);
     // UX-093: the device's 12/24-hour format, through the shared helper.
     final context = tester.element(find.text('Dinner'));
     expect(find.text(AppDates.time(context, dinner.time)), findsOneWidget);
     expect(find.text('#friends'), findsOneWidget);
   });
 
-  testWidgets('says how much of that day\'s target it took (blueprint)', (
-    tester,
-  ) async {
+  testWidgets('says how much of that day\'s amount it took', (tester) async {
     getIt.registerSingleton<GetDayTargetsUseCase>(
       _DayTargets({
         day: DayTarget(date: day, target: 25.5, spent: 12.75, result: 12.75),
@@ -167,18 +166,18 @@ void main() {
     );
     await pumpDetails(tester);
 
+    expect(find.text('Share of the day'), findsOneWidget);
     expect(
       find.text(
-        "50% of that day's ${AppMoney.format(25.5, currency: 'OMR', floored: true)} target",
+        "50% of ${AppMoney.format(25.5, currency: 'OMR', floored: true)}",
       ),
       findsOneWidget,
     );
-    expect(find.byType(MiniTargetRing), findsOneWidget);
   });
 
-  testWidgets('without the day\'s target, no line', (tester) async {
+  testWidgets('without the day\'s amount, no share', (tester) async {
     await pumpDetails(tester);
-    expect(find.byType(MiniTargetRing), findsNothing);
+    expect(find.text('Share of the day'), findsNothing);
   });
 
   testWidgets('a failed read offers a retry, not "not found"', (tester) async {
@@ -268,12 +267,12 @@ void main() {
 
     expect(expenses.store['e1']!.budgetId, 'salalah');
     expect(find.text('Moved to Salalah'), findsOneWidget);
-    expect(find.text('Salalah'), findsOneWidget);
+    expect(find.textContaining(', from Salalah'), findsOneWidget);
 
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(expenses.store['e1']!.budgetId, 'muscat');
-    expect(find.text('Muscat'), findsOneWidget);
+    expect(find.textContaining(', from Muscat'), findsOneWidget);
   });
 
   testWidgets('a moved bill payment offers no Undo: it left its bill', (
@@ -300,9 +299,8 @@ void main() {
 
   // UX-064: the receipt was checked with sync file IO on every build,
   // decoded at full size and unlabelled.
-  testWidgets('a receipt is decoded at its display size, and labelled', (
-    tester,
-  ) async {
+  testWidgets('a receipt opens as a photo, decoded at its display size, '
+      'and labelled', (tester) async {
     final dir = Directory.systemTemp.createTempSync('receipt');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/r.jpg')..writeAsBytesSync([0, 1, 2]);
@@ -314,6 +312,9 @@ void main() {
     await tester.pump();
     await tester.pump();
 
+    expect(find.byType(Image), findsNothing);
+    await tester.tap(find.text('Open photo'));
+    await tester.pumpAndSettle();
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.semanticLabel, 'Receipt photo');
     final resized = image.image as ResizeImage;
@@ -407,20 +408,6 @@ void main() {
     gated.gate.complete();
     await tester.pumpAndSettle();
     expect(find.text(AppMoney.format(12.75, currency: 'OMR')), findsOneWidget);
-  });
-
-  // UX-081: the Receipt title wasn't a heading.
-  testWidgets('the receipt title is a heading', (tester) async {
-    final handle = tester.ensureSemantics();
-    expenses.store['e1'] = dinner.copyWith(
-      receiptImagePath: '/nonexistent/receipt.jpg',
-    );
-    await pumpDetails(tester);
-    expect(
-      tester.getSemantics(find.text('Receipt')),
-      containsSemantics(isHeader: true),
-    );
-    handle.dispose();
   });
 }
 

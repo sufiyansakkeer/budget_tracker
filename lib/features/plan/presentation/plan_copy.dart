@@ -110,6 +110,20 @@ abstract final class PlanCopy {
 
   static const String howWorkedOut = 'How it’s worked out';
 
+  /// A budget that isn't the active one: its own daily amount.
+  static const String freeToSpendADay = 'Free to spend a day';
+
+  static const String notActiveTitle = 'Not your active budget';
+
+  /// "Today, Activity and Reports follow December. Make Personal active to
+  /// follow it there and add expenses to it."
+  static String notActive({required String name, String? activeName}) =>
+      activeName == null
+      ? 'Today, Activity and Reports follow the active budget. Make $name '
+            'active to follow it there and add expenses to it.'
+      : 'Today, Activity and Reports follow $activeName. Make $name active '
+            'to follow it there and add expenses to it.';
+
   /// "22 days left, today included".
   static String daysLeft(SafeToSpendEntity e) =>
       '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'} left, '

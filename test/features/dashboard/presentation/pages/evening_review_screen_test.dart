@@ -40,7 +40,7 @@ void main() {
   }
 
   // Fixture: 1,000 a day, 22 days left.
-  testWidgets('the day\'s ring, tomorrow\'s target and how much it moved', (
+  testWidgets('today\'s bar, tomorrow\'s and how much it moved', (
     tester,
   ) async {
     await pump(tester, (
@@ -49,13 +49,17 @@ void main() {
     ));
 
     expect(find.text('Today, reviewed'), findsOneWidget);
-    expect(find.byType(TargetRing), findsOneWidget);
-    expect(find.text('Left'), findsOneWidget);
-    expect(find.text("Tomorrow's target"), findsOneWidget);
+    expect(find.byType(TargetRing), findsNothing);
+    expect(find.text('₹430 left', findRichText: true), findsOneWidget);
+    expect(
+      find.text('Tomorrow, if nothing more is spent today'),
+      findsOneWidget,
+    );
     // 21,430 ÷ 21 = 1,020.47…: up ₹20.47 from today's 1,000.
-    expect(find.text('₹1,020.47'), findsOneWidget);
-    expect(find.text('Change'), findsOneWidget);
+    expect(find.text('About ₹1,020.47'), findsOneWidget);
     expect(find.text('+₹20.47'), findsOneWidget);
+    expect(find.text('the outlined end'), findsOneWidget);
+    expect(find.textContaining('shared by the next 21 days'), findsOneWidget);
   });
 
   testWidgets('a day over: the ring says how far, tomorrow moves down', (
@@ -65,9 +69,10 @@ void main() {
       safeToSpend(periodSpent: 1400, todaySpent: 1400),
       [dinner(1400)],
     ));
-    expect(find.text('Over'), findsOneWidget);
+    expect(find.text('₹400 over', findRichText: true), findsOneWidget);
     // 20,600 ÷ 21 = 980.95…: down ₹19.05.
     expect(find.text('−₹19.05'), findsOneWidget);
+    expect(find.text('the outlined end'), findsNothing);
   });
 
   testWidgets('"Anything you forgot?" comes before the list and adds one', (
@@ -82,6 +87,7 @@ void main() {
       lessThan(tester.getTopLeft(find.text('Dinner')).dy),
     );
     await tester.tap(find.text('Add an expense from today'));
+    await tester.pumpAndSettle();
     expect(quickAdds, 1);
     expect(find.text('Done for today'), findsOneWidget);
     expect(find.text('Not now'), findsOneWidget);
@@ -91,5 +97,54 @@ void main() {
     await pump(tester, null);
     expect(find.text('No budget is running today'), findsOneWidget);
     expect(find.byType(TargetRing), findsNothing);
+    expect(find.text('Done for today'), findsNothing);
   });
+
+  testWidgets('each bar is one image with its words', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, (
+      safeToSpend(periodSpent: 570, todaySpent: 570),
+      [dinner(570)],
+    ));
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Today: ₹570 spent, ₹430 left of ₹1,000')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Tomorrow about ₹1,020.47')),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
+  for (final over in [false, true]) {
+    testWidgets('fits at 320dp with 200% text${over ? ', over' : ''}', (
+      tester,
+    ) async {
+      final spent = over ? 1400.0 : 570.0;
+      tester.view.physicalSize = const Size(320, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 2400),
+              textScaler: TextScaler.linear(2),
+            ),
+            child: EveningReviewScreen(
+              load: () async => (
+                safeToSpend(periodSpent: spent, todaySpent: spent),
+                [dinner(spent)],
+              ),
+              onAddForgotten: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

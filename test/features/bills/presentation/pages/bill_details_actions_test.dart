@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/widgets/line_outline_button.dart';
+import 'package:monivo/features/dashboard/presentation/line/the_sum.dart';
 import 'package:monivo/core/constants/app_spacing.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
@@ -124,13 +126,10 @@ void main() {
       expect(paidFrom('Paid from'), findsOneWidget);
       expect(paidFrom('Household'), findsOneWidget);
       expect(
-        button<FilledButton>('Mark paid & record expense'),
+        button<LineOutlineButton>('Mark paid & record expense'),
         findsOneWidget,
       );
-      expect(
-        button<OutlinedButton>('Paid outside this budget'),
-        findsOneWidget,
-      );
+      expect(button<LineTextLink>('Paid outside this budget'), findsOneWidget);
       expect(find.text('Mark as paid'), findsNothing);
       expect(find.text('Mark paid & record expense'), findsOneWidget);
     });
@@ -319,7 +318,7 @@ void main() {
       await pumpDetails(tester, rent());
 
       expect(paidFrom('Not linked'), findsOneWidget);
-      expect(button<FilledButton>('Mark as paid'), findsOneWidget);
+      expect(button<LineOutlineButton>('Mark as paid'), findsOneWidget);
       expect(find.text('Mark paid & record expense'), findsOneWidget);
       expect(find.text('Paid outside this budget'), findsNothing);
     });
