@@ -26,10 +26,18 @@ class AppMotion {
   static const Duration fast = Duration(milliseconds: 150);
 
   /// Default for implicit animations (AnimatedContainer, AnimatedSwitcher).
-  static const Duration standard = Duration(milliseconds: 250);
+  /// Frequent motion, so it stays at the 200 ms budget.
+  static const Duration standard = Duration(milliseconds: 200);
 
   /// Screen-level cross-fades and expanding/collapsing sections.
   static const Duration medium = Duration(milliseconds: 240);
+
+  /// C4 cross-fade (spec §5): figures, bracket words, rows and notes swap
+  /// over this.
+  static const Duration crossFade = Duration(milliseconds: 160);
+
+  /// C4 move (spec §5): pieces, bars and glides travel over this.
+  static const Duration move = Duration(milliseconds: 200);
 
   /// Number count-ups, progress bar sweeps and chart reveals: the 300 ms
   /// ceiling.
@@ -47,8 +55,10 @@ class AppMotion {
   static const Duration addSheet = Duration(milliseconds: 200);
   static const Duration addSheetExit = Duration(milliseconds: 160);
 
-  /// Dialog entrance and exit.
-  static const Duration dialog = Duration(milliseconds: 220);
+  /// Dialog entrance ([dialog], on [lineOut]) and exit ([dialogExit], on
+  /// [lineIn]).
+  static const Duration dialog = Duration(milliseconds: 200);
+  static const Duration dialogExit = Duration(milliseconds: 160);
 
   /// Changing tabs from the dock (spec §5 demo 6): the leaving page moves
   /// out over [navOut] on [lineIn], then the arriving page moves in over
@@ -67,26 +77,29 @@ class AppMotion {
 
   // ── Curves ────────────────────────────────────────────────────────────
 
-  /// General purpose curve — quick start, soft landing.
-  static const Curve standardCurve = Curves.easeOutCubic;
+  // The role names below predate C4. They now all resolve to C4's three
+  // curves, so every screen moves with one set of curves (spec §5).
 
-  /// For elements entering the screen.
-  static const Curve enter = Curves.easeOutCubic;
+  /// General purpose curve: C4 ease-out.
+  static const Curve standardCurve = lineOut;
 
-  /// For elements leaving the screen.
-  static const Curve exit = Curves.easeInCubic;
+  /// For elements entering the screen: C4 ease-out.
+  static const Curve enter = lineOut;
 
-  /// For values (money, percentages) changing in place.
-  static const Curve value = Curves.easeInOutCubic;
+  /// For elements leaving the screen: C4 ease-in.
+  static const Curve exit = lineIn;
 
-  /// Material 3 emphasized curve for larger transitions.
-  static const Curve emphasizedCurve = Curves.easeInOutCubicEmphasized;
+  /// For values (money, percentages) changing in place: C4 ease-in-out.
+  static const Curve value = lineInOut;
 
-  /// Material 3 "emphasized decelerate": for things arriving on screen.
-  static const Curve emphasizedDecelerate = Cubic(0.05, 0.7, 0.1, 1.0);
+  /// For larger moves that stay on screen: C4 ease-in-out.
+  static const Curve emphasizedCurve = lineInOut;
 
-  /// Material 3 "emphasized accelerate": for things leaving the screen.
-  static const Curve emphasizedAccelerate = Cubic(0.3, 0.0, 0.8, 0.15);
+  /// For things arriving on screen: C4 ease-out.
+  static const Curve emphasizedDecelerate = lineOut;
+
+  /// For things leaving the screen: C4 ease-in.
+  static const Curve emphasizedAccelerate = lineIn;
 
   /// C4 ease-out, `cubic-bezier(0.16, 1, 0.3, 1)`: things arriving or
   /// growing (sheet rise, new pieces, the line's marks).
@@ -102,9 +115,12 @@ class AppMotion {
 
   // ── Scales ────────────────────────────────────────────────────────────
 
-  /// Scale applied to cards and buttons while pressed. Close to 1 on
+  /// Scale applied to rows and cards while pressed (spec §5). Close to 1 on
   /// purpose — a hint, not a bounce.
   static const double pressedScale = 0.98;
+
+  /// Scale applied to buttons and chips while pressed (spec §5).
+  static const double buttonPressedScale = 0.96;
 
   // ── Accessibility ─────────────────────────────────────────────────────
 

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter/semantics.dart';
 
-import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
@@ -239,10 +238,6 @@ class BillCard extends StatelessWidget {
         : bill.repeats
         ? bill.recurrenceType.label.toLowerCase()
         : null;
-    final duration = AppMotion.respectReducedMotion(
-      context,
-      AppMotion.standard,
-    );
     final ink = theme.colorScheme.onSurface;
     final mutedColor = theme.colorScheme.onSurfaceVariant;
     final large = AppSizes.isLargeText(context);
@@ -298,9 +293,8 @@ class BillCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      AnimatedDefaultTextStyle(
-                        duration: duration,
-                        curve: AppMotion.lineOut,
+                      // Colours change at once (spec §5).
+                      DefaultTextStyle(
                         style: titleStyle,
                         child: Text(
                           bill.title,

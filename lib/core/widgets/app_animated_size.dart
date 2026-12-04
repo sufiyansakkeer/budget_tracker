@@ -21,7 +21,7 @@ class AppAnimatedSize extends StatelessWidget {
     super.key,
     required this.child,
     required this.duration,
-    this.curve = Curves.linear,
+    this.curve = AppMotion.lineInOut,
     this.alignment = Alignment.center,
   });
 

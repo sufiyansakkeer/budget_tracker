@@ -56,7 +56,7 @@ class AppFab extends StatelessWidget {
   Widget _build(BuildContext context, bool extended) {
     final fab = Pressable(
       enabled: onPressed != null,
-      pressedScale: AppMotion.pressedScale,
+      pressedScale: AppMotion.buttonPressedScale,
       child: FloatingActionButton.extended(
         heroTag: heroTag,
         onPressed: onPressed,
@@ -65,7 +65,7 @@ class AppFab extends StatelessWidget {
         // its icon in one movement.
         label: AppAnimatedSize(
           duration: AppMotion.respectReducedMotion(context, AppMotion.standard),
-          curve: AppMotion.standardCurve,
+          curve: AppMotion.lineInOut,
           child: extended ? Text(label) : const SizedBox.shrink(),
         ),
         extendedIconLabelSpacing: extended ? null : 0,

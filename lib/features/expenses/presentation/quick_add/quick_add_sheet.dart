@@ -20,6 +20,7 @@ import '../../../../core/theme/app_tone.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_amount_pad.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_list.dart';
@@ -397,9 +398,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       AppHaptics.confirm();
       final added = state.expense!;
       final messenger = ScaffoldMessenger.of(context);
+      final reduced = AppMotion.isReduced(context);
+      // One after another (option B): the sheet drops, then the new piece
+      // cuts into the line, then the snackbar rises 40 ms into it.
+      if (!reduced) MotionHold.hold(AppMotion.addSheetExit);
       Navigator.of(context).pop();
       final note = added.note?.trim() ?? '';
-      ExpenseUndo.offerAdded(
+      void offer() => ExpenseUndo.offerAdded(
         messenger,
         added,
         title: note.isNotEmpty
@@ -412,6 +417,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         currency: state.quickAddBudget?.currency,
         after: state.afterAdd,
       );
+      if (reduced) {
+        offer();
+      } else {
+        MotionHold.after(
+          () => Timer(const Duration(milliseconds: 40), () {
+            if (messenger.mounted) offer();
+          }),
+        );
+      }
     } else if (state.status == ExpenseBlocStatus.error &&
         state.message != null) {
       setState(() => _saveError = state.message);

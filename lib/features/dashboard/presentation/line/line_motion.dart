@@ -728,7 +728,18 @@ class _AnimatedLineRowState extends State<AnimatedLineRow>
     );
     _playback.transition = t;
     _move.duration = t.length;
-    _move.forward(from: 0);
+    if (!MotionHold.active) {
+      _move.forward(from: 0);
+      return;
+    }
+    // Something is leaving in front (the Add sheet's drop): show the old
+    // marks until it has gone, then move.
+    _move.value = 0;
+    MotionHold.after(() {
+      if (mounted && identical(_playback.transition, t)) {
+        _move.forward(from: 0);
+      }
+    });
   }
 
   @override

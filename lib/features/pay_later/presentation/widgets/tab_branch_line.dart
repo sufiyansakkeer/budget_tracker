@@ -15,7 +15,6 @@ import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/pay_later_overview.dart';
 import '../../domain/entities/settle_rhythm.dart';
 import '../../domain/entities/tab_ledger.dart';
-import 'payment_history_tile.dart';
 import 'tab_visuals.dart';
 
 /// The mark at the left of a row on a tab's branch.
@@ -149,7 +148,7 @@ class TabBranchLine extends StatelessWidget {
               // The tab's own screen also says where the payment left it.
               wholeHistory
                   ? '${PlanCopy.day(p.payment.paidDate, today)}. '
-                        '${PaymentHistoryTile.balanceLine(p.balanceAfter, code)}'
+                        '${_balanceLine(p.balanceAfter, code)}'
                   : PlanCopy.day(p.payment.paidDate, today),
               minus(p.payment.amount),
               paymentId: p.payment.id,
@@ -938,4 +937,13 @@ class PayLaterHeadline extends StatelessWidget {
       ],
     );
   }
+}
+
+/// "Owed after: X", "Settled" or "In credit after: X" for a signed
+/// balance (> 0 owed, < 0 in credit).
+String _balanceLine(double balance, String currency) {
+  final units = MoneyMath.forCurrency(currency).toUnits(balance);
+  if (units == 0) return 'Settled';
+  final amount = AppMoney.format(balance.abs(), currency: currency);
+  return units > 0 ? 'Owed after: $amount' : 'In credit after: $amount';
 }

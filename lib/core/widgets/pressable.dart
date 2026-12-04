@@ -7,8 +7,9 @@ import '../constants/app_motion.dart';
 ///
 /// Wrap cards, buttons or tiles that already have their own [InkWell]; the
 /// scale is applied on top of the ripple so the surface feels physical
-/// without extra decoration. Pressing in is quick ([AppMotion.micro]) and
-/// the release eases back ([AppMotion.standard]) so a fast tap still reads.
+/// without extra decoration. Press and release both take [AppMotion.micro]
+/// on [AppMotion.lineOut] (spec §5), so a fast tap still reads and the
+/// surface is never slow to come back.
 ///
 /// Disabled controls should pass [enabled] false so they never react.
 class Pressable extends StatefulWidget {
@@ -66,11 +67,8 @@ class _PressableState extends State<Pressable> {
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _pressed ? widget.pressedScale : 1,
-        duration: AppMotion.respectReducedMotion(
-          context,
-          _pressed ? AppMotion.micro : AppMotion.standard,
-        ),
-        curve: AppMotion.standardCurve,
+        duration: AppMotion.respectReducedMotion(context, AppMotion.micro),
+        curve: AppMotion.lineOut,
         child: widget.child,
       ),
     );

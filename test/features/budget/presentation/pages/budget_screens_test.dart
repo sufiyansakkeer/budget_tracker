@@ -15,7 +15,6 @@ import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import 'package:monivo/features/budget/domain/entities/monthly_statistics_entity.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
-import 'package:monivo/features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_tab_screen.dart';
@@ -166,10 +165,7 @@ void main() {
           reconcileTabs: reconcileTabs,
         ),
       )
-      ..registerSingleton<BudgetRepository>(repository)
-      ..registerSingleton<GetBudgetListSummaryUseCase>(
-        GetBudgetListSummaryUseCase(repository: repository),
-      );
+      ..registerSingleton<BudgetRepository>(repository);
     if (bills != null) {
       getIt.registerSingleton<GetSafeToSpendUseCase>(
         fakeSafeToSpendUseCase(

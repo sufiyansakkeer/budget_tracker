@@ -102,7 +102,6 @@ class _Segment extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final duration = AppMotion.respectReducedMotion(context, AppMotion.fast);
     final strong = selected ? scheme.onSurface : scheme.onSurfaceVariant;
     return Semantics(
       button: true,
@@ -123,8 +122,8 @@ class _Segment extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 32),
             child: Center(
-              child: AnimatedDefaultTextStyle(
-                duration: duration,
+              // The colour changes at once (spec §5); the pill moves.
+              child: DefaultTextStyle(
                 style: theme.textTheme.labelLarge!.copyWith(color: strong),
                 textAlign: TextAlign.center,
                 // One word: shrinks to fit at large text sizes rather than

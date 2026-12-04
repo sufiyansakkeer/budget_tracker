@@ -5,7 +5,6 @@ import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
-import 'package:monivo/features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dart';
@@ -43,10 +42,7 @@ void main() {
           reconcileTabs: FakeReconcileTabUseCase(),
         ),
       )
-      ..registerSingleton<BudgetRepository>(repository)
-      ..registerSingleton<GetBudgetListSummaryUseCase>(
-        GetBudgetListSummaryUseCase(repository: repository),
-      );
+      ..registerSingleton<BudgetRepository>(repository);
   }
 
   tearDown(() => getIt.reset());

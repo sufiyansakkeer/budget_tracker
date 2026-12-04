@@ -30,8 +30,8 @@ class PrimaryButton extends StatelessWidget {
   /// The key of the [FilledButton] itself, for finders that read it.
   final Key? buttonKey;
 
-  /// How far the button shrinks while pressed ([AppMotion.pressedScale]
-  /// by default; C4's save button uses 0.96).
+  /// How far the button shrinks while pressed
+  /// ([AppMotion.buttonPressedScale], spec §5).
   final double pressedScale;
 
   const PrimaryButton({
@@ -44,7 +44,7 @@ class PrimaryButton extends StatelessWidget {
     this.isDone = false,
     this.doneLabel = 'Saved',
     this.buttonKey,
-    this.pressedScale = AppMotion.pressedScale,
+    this.pressedScale = AppMotion.buttonPressedScale,
   });
 
   @override
@@ -92,8 +92,10 @@ class PrimaryButton extends StatelessWidget {
           ),
           AnimatedSwitcher(
             duration: duration,
+            switchInCurve: AppMotion.lineOut,
+            switchOutCurve: AppMotion.lineIn,
             transitionBuilder: (child, animation) => ScaleTransition(
-              scale: animation,
+              scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
               child: FadeTransition(opacity: animation, child: child),
             ),
             child: isLoading

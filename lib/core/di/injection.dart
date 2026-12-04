@@ -40,7 +40,6 @@ import '../../features/budget/data/repository/budget_repository_impl.dart';
 import '../../features/budget/domain/repository/budget_repository.dart';
 import '../../features/budget/domain/services/budget_calculation_service.dart';
 import '../../features/budget/domain/services/safe_to_spend_calculator.dart';
-import '../../features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import '../../features/budget/domain/usecases/recalculate_remaining_amounts_usecase.dart';
 import '../../features/budget/domain/usecases/get_budget_summary_usecase.dart';
 import '../../features/budget/domain/usecases/manage_budget_usecase.dart';
@@ -252,10 +251,6 @@ Future<void> initDependencyInjection({
       repository: getIt<BudgetRepository>(),
       reconcileTabs: getIt<ReconcileTabUseCase>(),
     ),
-  );
-
-  getIt.registerLazySingleton<GetBudgetListSummaryUseCase>(
-    () => GetBudgetListSummaryUseCase(repository: getIt<BudgetRepository>()),
   );
 
   getIt.registerLazySingleton<RecalculateRemainingAmountsUseCase>(

@@ -410,15 +410,13 @@ class _Bracket extends StatelessWidget {
     required this.onIndent,
   });
 
-  /// [child] moved from [dx] px away (and stretched by [scale] from its
-  /// left edge) back into place as [motion] runs.
-  Widget _flip(Widget child, {required double dx, double scale = 1}) {
-    if (dx.abs() < 0.01 && (scale - 1).abs() < 1e-4) return child;
+  /// [child] moved from [dx] px away back into place as [motion] runs.
+  Widget _flip(Widget child, {required double dx}) {
+    if (dx.abs() < 0.01) return child;
     double e() => AppMotion.lineOut.transform(motion.value);
     return PaintShift(
       animation: motion,
       offset: (_) => Offset(dx * (1 - e()), 0),
-      scaleX: () => scale + (1 - scale) * e(),
       child: child,
     );
   }
@@ -468,25 +466,31 @@ class _Bracket extends StatelessWidget {
           ExcludeSemantics(
             child: Padding(
               padding: EdgeInsetsDirectional.only(top: 2, start: from),
-              child: _flip(
-                dx: oldStart == null ? 0 : oldStart - from,
-                scale: oldStart == null || width - from <= 0
-                    ? 1
-                    : (width - oldStart) / (width - from),
-                Container(
-                  height: 10,
-                  decoration: BoxDecoration(
-                    border: Border(
-                      left: BorderSide(color: ink, width: 2),
-                      right: BorderSide(color: ink, width: 2),
-                      bottom: BorderSide(color: ink, width: 2),
+              child: oldStart != null && (oldStart - from).abs() >= 0.01
+                  // Moving: drawn where it is each frame, so its sides
+                  // keep their 2 dp instead of stretching.
+                  ? CustomPaint(
+                      size: Size(width - from, 10),
+                      painter: _BracketPainter(
+                        motion: motion,
+                        dx: oldStart - from,
+                        color: ink,
+                        rtl: Directionality.of(context) == TextDirection.rtl,
+                      ),
+                    )
+                  : Container(
+                      height: 10,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(color: ink, width: 2),
+                          right: BorderSide(color: ink, width: 2),
+                          bottom: BorderSide(color: ink, width: 2),
+                        ),
+                        borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(6),
+                        ),
+                      ),
                     ),
-                    borderRadius: const BorderRadius.vertical(
-                      bottom: Radius.circular(6),
-                    ),
-                  ),
-                ),
-              ),
             ),
           ),
         Padding(
@@ -577,6 +581,21 @@ class BudgetTrackPainter extends CustomPainter {
     final end = size.width - BudgetTrack.stopInset;
     final pieces = drawnPieces;
     final reached = drawnReached;
+    // A piece that has gone fades where it was while the rest close up.
+    final from = fromPieces;
+    final m = motion;
+    if (from != null && m != null && m.value < 1) {
+      final staying = {for (final p in this.pieces) p.kind};
+      final fade = 1 - AppMotion.lineIn.transform(m.value);
+      for (final p in from) {
+        if (staying.contains(p.kind)) continue;
+        final c = _fill(p.kind);
+        canvas.drawRect(
+          Rect.fromLTRB(p.left, top, p.right, bottom),
+          Paint()..color = c.withValues(alpha: c.a * fade),
+        );
+      }
+    }
     for (final (i, p) in pieces.indexed) {
       final rect = Rect.fromLTRB(p.left, top, p.right, bottom);
       final paint = Paint()..color = _fill(p.kind);
@@ -888,4 +907,65 @@ class _DayCell extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The bracket mid-move: its start end travels [dx] dp back to the start
+/// as [motion] runs; its far end stays. A 2 dp stroke with 6 dp bottom
+/// corners, matching the bordered box it stands in for at rest.
+class _BracketPainter extends CustomPainter {
+  final Animation<double> motion;
+  final double dx;
+  final Color color;
+  final bool rtl;
+
+  _BracketPainter({
+    required this.motion,
+    required this.dx,
+    required this.color,
+    required this.rtl,
+  }) : super(repaint: motion);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final e = AppMotion.lineOut.transform(motion.value);
+    if (rtl) {
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    // Stroke centre lines: 1 dp inside the box.
+    final l = dx * (1 - e) + 1;
+    final r = size.width - 1;
+    final b = size.height - 1;
+    const k = 5.0;
+    if (r - l < 2 * k) return;
+    final path = Path()
+      ..moveTo(l, 0)
+      ..lineTo(l, b - k)
+      ..arcToPoint(
+        Offset(l + k, b),
+        radius: const Radius.circular(k),
+        clockwise: false,
+      )
+      ..lineTo(r - k, b)
+      ..arcToPoint(
+        Offset(r, b - k),
+        radius: const Radius.circular(k),
+        clockwise: false,
+      )
+      ..lineTo(r, 0);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BracketPainter old) =>
+      old.dx != dx ||
+      old.color != color ||
+      old.rtl != rtl ||
+      old.motion != motion;
 }

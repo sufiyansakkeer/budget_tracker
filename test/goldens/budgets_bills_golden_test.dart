@@ -10,11 +10,8 @@ import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
 import 'package:monivo/features/bills/presentation/bloc/bill_bloc.dart';
 import 'package:monivo/features/bills/presentation/pages/bills_list_screen.dart';
-import 'package:monivo/features/budget/domain/entities/budget_error.dart';
-import 'package:monivo/features/budget/domain/entities/budget_list_summary_entity.dart';
 import 'package:monivo/features/budget/domain/entities/monthly_statistics_entity.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
-import 'package:monivo/features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dart';
@@ -32,18 +29,6 @@ import '../helpers/bill_ui_fakes.dart';
 import '../helpers/pay_later_fakes.dart';
 import '../helpers/safe_to_spend_fakes.dart';
 import 'golden_harness.dart';
-
-/// A fixed summary, so the footer never depends on the real date.
-class _FixedSummary extends GetBudgetListSummaryUseCase {
-  final BudgetListSummaryEntity summary;
-
-  _FixedSummary(this.summary, BudgetRepository repository)
-    : super(repository: repository);
-
-  @override
-  Future<BudgetResult<BudgetListSummaryEntity>> call() async =>
-      BudgetSuccess(summary);
-}
 
 class _StatsRepository extends ListBudgetRepository {
   _StatsRepository(super.budgets, super.activeId);
@@ -162,16 +147,7 @@ void main() {
           reconcileTabs: FakeReconcileTabUseCase(),
         ),
       )
-      ..registerSingleton<BudgetRepository>(repository)
-      ..registerSingleton<GetBudgetListSummaryUseCase>(
-        _FixedSummary(
-          const BudgetListSummaryEntity(
-            remainingByCurrency: {'INR': 28870, 'USD': 120.5},
-            activeBudgetCount: 3,
-          ),
-          repository,
-        ),
-      );
+      ..registerSingleton<BudgetRepository>(repository);
   });
   tearDown(() async {
     BudgetListScreen.clock = DateTime.now;

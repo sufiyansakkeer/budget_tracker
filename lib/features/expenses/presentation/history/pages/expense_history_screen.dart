@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../budget/domain/entities/safe_to_spend/day_target.dart';
@@ -118,6 +119,9 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   void dispose() {
     _searchController.dispose();
     _scrollController.dispose();
+    for (final n in _binNudges.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -233,6 +237,10 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   /// Swipes per expense, part of its row's key: a row that comes back (its
   /// delete failed) needs a fresh Dismissible, not the one already dismissed.
   final Map<String, int> _swipes = {};
+
+  /// Bumped when a swipe passes the point where letting go deletes, so
+  /// that row's bin nudges (option B).
+  final Map<String, ValueNotifier<int>> _binNudges = {};
 
   /// Swiped rows the user confirmed through the payments dialog, so their
   /// delete offers no Undo.
@@ -1239,6 +1247,14 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       direction: DismissDirection.endToStart,
       movementDuration: dismissDuration,
       resizeDuration: dismissDuration,
+      // Past the point where letting go deletes: a tick you can feel and
+      // a nudge of the bin, before letting go.
+      onUpdate: (details) {
+        if (details.reached && !details.previousReached) {
+          AppHaptics.threshold();
+          _binNudges.putIfAbsent(expense.id, () => ValueNotifier(0)).value++;
+        }
+      },
       confirmDismiss: (_) => _confirmDismiss(expense),
       onDismissed: (_) => _deleteWithUndo(
         expense,
@@ -1261,9 +1277,15 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            Icon(
-              Icons.delete_rounded,
-              color: Theme.of(context).colorScheme.onError,
+            _BinNudge(
+              trigger: _binNudges.putIfAbsent(
+                expense.id,
+                () => ValueNotifier(0),
+              ),
+              child: Icon(
+                Icons.delete_rounded,
+                color: Theme.of(context).colorScheme.onError,
+              ),
             ),
           ],
         ),
@@ -1455,4 +1477,62 @@ class _BudgetMenu extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The swipe's bin: when [trigger] changes it dips to 0.85 and comes back
+/// over 160 ms on [AppMotion.lineOut]; still under reduced motion.
+class _BinNudge extends StatefulWidget {
+  final ValueListenable<int> trigger;
+  final Widget child;
+
+  const _BinNudge({required this.trigger, required this.child});
+
+  @override
+  State<_BinNudge> createState() => _BinNudgeState();
+}
+
+class _BinNudgeState extends State<_BinNudge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+      vsync: this,
+      duration: AppMotion.crossFade,
+      value: 1,
+    );
+    widget.trigger.addListener(_nudge);
+  }
+
+  @override
+  void didUpdateWidget(_BinNudge old) {
+    super.didUpdateWidget(old);
+    if (old.trigger != widget.trigger) {
+      old.trigger.removeListener(_nudge);
+      widget.trigger.addListener(_nudge);
+    }
+  }
+
+  void _nudge() {
+    if (!AppMotion.isReduced(context)) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    widget.trigger.removeListener(_nudge);
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ScaleTransition(
+    scale: _c.drive(
+      Tween<double>(begin: 0.85, end: 1).chain(
+        CurveTween(curve: AppMotion.lineOut),
+      ),
+    ),
+    child: widget.child,
+  );
 }

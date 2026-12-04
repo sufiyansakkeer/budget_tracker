@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/navigation/push_unique.dart';
@@ -168,6 +169,7 @@ class _DashboardContent extends StatelessWidget {
               ),
           ];
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final order = [for (final l in state.budgetDailyLimits) l.budgetId];
 
     return _DashboardScroll(
       padding: _linePadding,
@@ -182,39 +184,47 @@ class _DashboardContent extends StatelessWidget {
           onOpenActive: () => ActiveBudgetSelector.open(context),
         ),
         const SizedBox(height: AppSpacing.sm),
-        TodayBlock(
-          key: ValueKey('hero_${e.budgetId}'),
-          entity: e,
-          expenses: expenses,
-          stops: stops,
-          closing: closing,
-          onExpense: (id) {
-            final t = byId[id];
-            if (t != null) _openExpense(context, t, e.currency);
-          },
-          onStop: (stop) => HomeSheets.stop(
-            context,
-            stop: stop,
+        _BudgetAxis(
+          budgetId: e.budgetId,
+          order: order,
+          child: TodayBlock(
+            key: ValueKey('hero_${e.budgetId}'),
             entity: e,
-            tabOwed: _tabOwed(context),
-            onLinkBills: () =>
-                LinkBillsSheet.open(context, budgetId: e.budgetId),
+            expenses: expenses,
+            stops: stops,
+            closing: closing,
+            onExpense: (id) {
+              final t = byId[id];
+              if (t != null) _openExpense(context, t, e.currency);
+            },
+            onStop: (stop) => HomeSheets.stop(
+              context,
+              stop: stop,
+              entity: e,
+              tabOwed: _tabOwed(context),
+              onLinkBills: () =>
+                  LinkBillsSheet.open(context, budgetId: e.budgetId),
+            ),
           ),
         ),
         // The rows fade in when they change (160 ms, spec §5 demo 1).
-        FadeOnChange(
-          changeKey: Object.hashAll([
-            for (final t in expenses)
-              (t.expense.id, t.expense.amount, t.expense.note),
-          ]),
-          child: TodayRows(
-            expenses: expenses,
-            currency: e.currency,
-            onExpense: (t) => _openExpense(context, t, e.currency),
-            onEarlier: (earlier) => HomeSheets.earlier(
-              context,
-              expenses: earlier,
+        _BudgetAxis(
+          budgetId: e.budgetId,
+          order: order,
+          child: FadeOnChange(
+            changeKey: Object.hashAll([
+              for (final t in expenses)
+                (t.expense.id, t.expense.amount, t.expense.note),
+            ]),
+            child: TodayRows(
+              expenses: expenses,
               currency: e.currency,
+              onExpense: (t) => _openExpense(context, t, e.currency),
+              onEarlier: (earlier) => HomeSheets.earlier(
+                context,
+                expenses: earlier,
+                currency: e.currency,
+              ),
             ),
           ),
         ),
@@ -768,6 +778,92 @@ class _DashboardErrorState extends State<_DashboardError> {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Home's budget switch (option B), like changing tabs: the old budget's
+/// figures move 16 dp away and fade over [AppMotion.navOut] on
+/// [AppMotion.lineIn], then the new budget's arrive from the side of the
+/// chip that was tapped over [AppMotion.navIn] on [AppMotion.lineOut].
+/// Transform and opacity only; reduced motion swaps at once.
+class _BudgetAxis extends StatefulWidget {
+  final String budgetId;
+
+  /// The chips' order, for the direction.
+  final List<String> order;
+  final Widget child;
+
+  const _BudgetAxis({
+    required this.budgetId,
+    required this.order,
+    required this.child,
+  });
+
+  @override
+  State<_BudgetAxis> createState() => _BudgetAxisState();
+}
+
+class _BudgetAxisState extends State<_BudgetAxis> {
+  /// 1: the new budget's chip is after the old one's; -1: before it.
+  double _direction = 1;
+
+  @override
+  void didUpdateWidget(_BudgetAxis old) {
+    super.didUpdateWidget(old);
+    if (old.budgetId == widget.budgetId) return;
+    final from = widget.order.indexOf(old.budgetId);
+    final to = widget.order.indexOf(widget.budgetId);
+    _direction = from >= 0 && to >= 0 && to < from ? -1 : 1;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyed = KeyedSubtree(
+      key: ValueKey(widget.budgetId),
+      child: widget.child,
+    );
+    if (AppMotion.isReduced(context)) return keyed;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final shift = AppMotion.navShift * _direction * (rtl ? -1 : 1);
+    final total = AppMotion.navOut + AppMotion.navIn;
+    final split = AppMotion.navOut.inMicroseconds / total.inMicroseconds;
+    return AnimatedSwitcher(
+      duration: total,
+      reverseDuration: AppMotion.navOut,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.topStart,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) {
+        final incoming = child.key == ValueKey(widget.budgetId);
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, child) {
+            final double e;
+            final double dx;
+            if (incoming) {
+              final t = ((animation.value - split) / (1 - split)).clamp(
+                0.0,
+                1.0,
+              );
+              e = AppMotion.lineOut.transform(t);
+              dx = shift * (1 - e);
+            } else {
+              // Runs 1 → 0 over navOut as it leaves.
+              final out = AppMotion.lineIn.transform(1 - animation.value);
+              e = 1 - out;
+              dx = -shift * out;
+            }
+            return Opacity(
+              opacity: e,
+              child: Transform.translate(offset: Offset(dx, 0), child: child),
+            );
+          },
+        );
+      },
+      child: keyed,
     );
   }
 }

@@ -167,11 +167,8 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
                           animate: true,
                         ),
                         const SizedBox(width: AppSpacing.md),
-                        AnimatedDefaultTextStyle(
-                          duration: AppMotion.respectReducedMotion(
-                            context,
-                            AppMotion.fast,
-                          ),
+                        // Colours change at once (spec §5).
+                        DefaultTextStyle(
                           style: theme.textTheme.titleMedium!.copyWith(
                             color: previewColor,
                           ),
@@ -274,9 +271,7 @@ class _IconChoice extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: AppSpacing.borderRadiusMd,
-        child: AnimatedContainer(
-          duration: duration,
-          curve: AppMotion.standardCurve,
+        child: Container(
           width: AppSizes.touchTarget,
           height: AppSizes.touchTarget,
           decoration: BoxDecoration(
@@ -291,6 +286,7 @@ class _IconChoice extends StatelessWidget {
           ),
           child: AnimatedScale(
             duration: duration,
+            curve: AppMotion.lineOut,
             scale: selected ? 1.1 : 1,
             child: Icon(
               icon,

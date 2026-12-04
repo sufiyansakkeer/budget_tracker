@@ -204,6 +204,8 @@ void main() {
       var undone = 0;
       show(m, onUndo: () => undone++);
       await tester.pump();
+      // The entrance's first tick is the next frame.
+      await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 300));
       final undo = find.byKey(const Key('undoAddAction'));
       expect(tester.getSize(undo).height, greaterThanOrEqualTo(48));
@@ -211,6 +213,39 @@ void main() {
       await tester.tap(undo);
       await tester.pump();
       expect(undone, 1);
+      // It leaves over its 160 ms exit instead of vanishing.
+      expect(find.textContaining('Dinner', findRichText: true), findsOneWidget);
+      await tester.tap(undo, warnIfMissed: false);
+      await tester.pump(AppSnack.undoExit);
+      // Done only once time passes the duration: one more frame.
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(undone, 1);
+      expect(find.textContaining('Dinner', findRichText: true), findsNothing);
+    });
+
+    testWidgets('Android "Remove animations": Undo still stays 4 s', (
+      tester,
+    ) async {
+      // The platform flag, not MediaQuery: it is what makes Flutter run
+      // normal controllers at 0.05× their duration.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final m = await pump(tester);
+      show(m);
+      await tester.pump();
+      // The countdown's first tick is the next frame.
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.textContaining('Dinner', findRichText: true), findsOneWidget);
+      expect(countdown(tester), closeTo(0.5, 0.02));
+      await tester.pump(const Duration(seconds: 2));
+      // Then its 160 ms exit, which also runs at full length.
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(AppSnack.undoExit);
+      await tester.pump(const Duration(milliseconds: 16));
       expect(find.textContaining('Dinner', findRichText: true), findsNothing);
     });
 
@@ -232,7 +267,7 @@ void main() {
       show(m);
       await tester.pump();
       AppSnack.showOn(m, 'Saved');
-      // The undo one goes at once; the new one fades in over 250 ms.
+      // The undo one goes at once; the new one fades in over 200 ms.
       await tester.pump();
       expect(find.textContaining('Dinner', findRichText: true), findsNothing);
       expect(find.text('Saved'), findsOneWidget);

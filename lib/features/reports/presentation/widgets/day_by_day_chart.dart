@@ -7,6 +7,7 @@ import '../../../../core/constants/app_motion.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../../core/widgets/recorded_note.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
@@ -383,6 +384,8 @@ class _ChartCard extends StatelessWidget {
       (m, d) => math.max(m, math.max(d.spent, d.shownTarget)),
     );
     final max = DayByDayScale.niceMax(largest);
+    // Which days are shown: a change is another period, not a new figure.
+    final period = days.isEmpty ? null : (days.first.date, days.length);
     // Fixed 13.5 dp: the table below repeats every value in text that
     // scales (spec §1.3, §6).
     final labelStyle = DayByDayScale.labelStyle(colors.muted);
@@ -437,27 +440,39 @@ class _ChartCard extends StatelessWidget {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          CustomPaint(
-                            painter: _DayByDayPainter(
-                              days: days,
-                              max: max,
-                              start: start,
-                              stops: stops,
-                              moneyLabels: moneyLabels,
-                              colors: colors,
-                              labelStyle: labelStyle,
-                              axisLabel: ReportCopy.dayAxis([
-                                for (final d in days) d.date,
-                              ]),
+                          // A new scale (today's spending passing the
+                          // top) or another period cross-fades the axis and
+                          // bars over 160 ms instead of jumping; today's
+                          // stop moves on its own layer.
+                          FadeSwap(
+                            swapKey: (max, period),
+                            child: CustomPaint(
+                              painter: _DayByDayPainter(
+                                days: days,
+                                max: max,
+                                start: start,
+                                stops: stops,
+                                moneyLabels: moneyLabels,
+                                colors: colors,
+                                labelStyle: labelStyle,
+                                axisLabel: ReportCopy.dayAxis([
+                                  for (final d in days) d.date,
+                                ]),
+                              ),
                             ),
                           ),
                           if (hasToday)
-                            _TodayLayer(
-                              days: days,
-                              max: max,
-                              start: start,
-                              stops: stops,
-                              colors: colors,
+                            // Another period: today's stop fades in with
+                            // the new days rather than appearing.
+                            FadeOnChange(
+                              changeKey: period,
+                              child: _TodayLayer(
+                                days: days,
+                                max: max,
+                                start: start,
+                                stops: stops,
+                                colors: colors,
+                              ),
                             ),
                         ],
                       ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -7,11 +9,49 @@ import '../constants/app_motion.dart';
 /// The C4 motions that explain a change in place (spec §5 demos 1, 4, 5):
 /// opacity and transforms only, each with its reduced-motion jump.
 
+/// Holds in-place motion while something leaves in front of it, so moves
+/// play one after another instead of all at once (option B, "record"):
+/// the Add sheet [hold]s for its 160 ms drop, then Home's line moves
+/// ([after]), then the Undo snackbar rises. Without a hold, [after] runs
+/// at once.
+abstract final class MotionHold {
+  static Timer? _timer;
+  static final List<VoidCallback> _waiting = [];
+
+  /// Holds for [duration], replacing any hold already running.
+  static void hold(Duration duration) {
+    _timer?.cancel();
+    _timer = Timer(duration, _release);
+  }
+
+  static bool get active => _timer?.isActive ?? false;
+
+  /// Runs [run] when the hold ends (at once if there is none).
+  static void after(VoidCallback run) {
+    if (!active) {
+      run();
+      return;
+    }
+    _waiting.add(run);
+  }
+
+  static void _release() {
+    _timer = null;
+    final waiting = List.of(_waiting);
+    _waiting.clear();
+    for (final run in waiting) {
+      run();
+    }
+  }
+}
+
 /// Cross-fades from the old [child] to the new one when [swapKey] changes:
 /// the old copy stays stacked in place, fading out on [AppMotion.lineIn],
 /// while the new fades in on [AppMotion.lineOut] (160 ms). Only the new copy
-/// is in the semantics tree and takes taps, so a figure is said once. With
-/// reduced motion the new copy shows at once.
+/// is in the semantics tree and takes taps, so a figure is said once. A
+/// change mid-fade continues from what is on screen: the copy that was
+/// arriving leaves from its current opacity instead of popping to full.
+/// With reduced motion the new copy shows at once.
 class FadeSwap extends StatefulWidget {
   final Object? swapKey;
   final Widget child;
@@ -41,9 +81,11 @@ class _FadeSwapState extends State<FadeSwap>
     parent: _c,
     curve: AppMotion.lineOut,
   );
-  late final Animation<double> _out = ReverseAnimation(
-    CurvedAnimation(parent: _c, curve: AppMotion.lineIn),
+  late final CurvedAnimation _outCurve = CurvedAnimation(
+    parent: _c,
+    curve: AppMotion.lineIn,
   );
+  late Animation<double> _out = Tween(begin: 1.0, end: 0.0).animate(_outCurve);
   Widget? _old;
 
   /// The old copy leaves the tree once it has faded out.
@@ -65,12 +107,14 @@ class _FadeSwapState extends State<FadeSwap>
     }
     // The arriving copy keeps the element; the leaving copy is rebuilt in
     // front of it, out of the semantics tree.
+    _out = Tween(begin: _in.value, end: 0.0).animate(_outCurve);
     _old = old.child;
     _c.forward(from: 0);
   }
 
   @override
   void dispose() {
+    _outCurve.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -102,8 +146,9 @@ class _FadeSwapState extends State<FadeSwap>
 
 /// Fades [child] in from [from] to fully opaque over 160 ms on
 /// [AppMotion.lineOut] when [changeKey] changes: the new words are set at
-/// once, then fade up (spec §5 demo 1: rows 0 → 1, the sum 0.25 → 1). With
-/// reduced motion nothing fades.
+/// once, then fade up (spec §5 demo 1: rows 0 → 1, the sum 0.25 → 1). A
+/// change mid-fade carries on from the current opacity rather than
+/// dipping back. With reduced motion nothing fades.
 class FadeOnChange extends StatefulWidget {
   final Object? changeKey;
   final double from;
@@ -146,6 +191,8 @@ class _FadeOnChangeState extends State<FadeOnChange>
     if (AppMotion.isReduced(context)) {
       _c.value = 1;
     } else {
+      final begin = _c.isAnimating ? _opacity.value : widget.from;
+      _opacity = Tween(begin: begin, end: 1.0).animate(_curve);
       _c.forward(from: 0);
     }
   }

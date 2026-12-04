@@ -20,7 +20,8 @@ enum AppTransition {
 
 /// Builds go_router pages and imperative routes with the app's transitions.
 ///
-/// Durations are short ([AppMotion.page] in, [AppMotion.standard] out) and
+/// Durations are short ([AppMotion.page] in, [AppMotion.standard] out),
+/// pages shift [AppMotion.navShift] dp on C4's curves, and
 /// every transition collapses to an instant switch when the platform asks
 /// for reduced motion.
 class AppPageTransitions {
@@ -93,24 +94,22 @@ class AppPageTransitions {
           animation,
           secondaryAnimation,
           child,
-          enterFrom: const Offset(0.08, 0),
-          exitTo: const Offset(-0.08, 0),
+          enterFrom: const Offset(AppMotion.navShift, 0),
+          exitTo: const Offset(-AppMotion.navShift, 0),
         );
       case AppTransition.sharedAxisVertical:
         return _sharedAxis(
           animation,
           secondaryAnimation,
           child,
-          enterFrom: const Offset(0, 0.08),
-          exitTo: const Offset(0, -0.04),
+          enterFrom: const Offset(0, AppMotion.navShift),
+          exitTo: const Offset(0, -AppMotion.navShift / 2),
         );
       case AppTransition.fadeScale:
-        final eased = animation.drive(
-          CurveTween(curve: AppMotion.emphasizedDecelerate),
-        );
+        final eased = animation.drive(CurveTween(curve: AppMotion.lineOut));
         return FadeTransition(
           opacity: animation.drive(
-            CurveTween(curve: const Interval(0, 0.7, curve: Curves.easeOut)),
+            CurveTween(curve: const Interval(0, 0.7, curve: AppMotion.lineOut)),
           ),
           child: ScaleTransition(
             scale: eased.drive(Tween<double>(begin: 0.94, end: 1)),
@@ -120,11 +119,11 @@ class AppPageTransitions {
       case AppTransition.fadeThrough:
         // Outgoing fades first, incoming fades and settles in after it.
         final incoming = animation.drive(
-          CurveTween(curve: const Interval(0.3, 1, curve: Curves.easeOut)),
+          CurveTween(curve: const Interval(0.3, 1, curve: AppMotion.lineOut)),
         );
         final outgoing = ReverseAnimation(
           secondaryAnimation.drive(
-            CurveTween(curve: const Interval(0, 0.3, curve: Curves.easeIn)),
+            CurveTween(curve: const Interval(0, 0.3, curve: AppMotion.lineIn)),
           ),
         );
         return FadeTransition(
@@ -147,32 +146,48 @@ class AppPageTransitions {
     required Offset enterFrom,
     required Offset exitTo,
   }) {
-    final enter = animation.drive(
-      CurveTween(curve: AppMotion.emphasizedDecelerate),
-    );
+    final enter = animation.drive(CurveTween(curve: AppMotion.lineOut));
     final enterFade = animation.drive(
-      CurveTween(curve: const Interval(0, 0.6, curve: Curves.easeOut)),
+      CurveTween(curve: const Interval(0, 0.6, curve: AppMotion.lineOut)),
     );
-    final cover = secondaryAnimation.drive(
-      CurveTween(curve: AppMotion.emphasizedAccelerate),
-    );
+    final cover = secondaryAnimation.drive(CurveTween(curve: AppMotion.lineIn));
     final coverFade = ReverseAnimation(
       secondaryAnimation.drive(
-        CurveTween(curve: const Interval(0, 0.6, curve: Curves.easeIn)),
+        CurveTween(curve: const Interval(0, 0.6, curve: AppMotion.lineIn)),
       ),
     );
 
-    return SlideTransition(
-      position: cover.drive(Tween<Offset>(begin: Offset.zero, end: exitTo)),
+    return _Shift(
+      animation: cover.drive(Tween<Offset>(begin: Offset.zero, end: exitTo)),
       child: FadeTransition(
         opacity: coverFade,
-        child: SlideTransition(
-          position: enter.drive(
+        child: _Shift(
+          animation: enter.drive(
             Tween<Offset>(begin: enterFrom, end: Offset.zero),
           ),
           child: FadeTransition(opacity: enterFade, child: child),
         ),
       ),
+    );
+  }
+}
+
+/// Moves [child] by a fixed distance in logical pixels (spec §5: pages
+/// shift 16 dp whatever the screen width), mirrored in right-to-left
+/// layouts. Transform only.
+class _Shift extends AnimatedWidget {
+  final Widget child;
+
+  const _Shift({required Animation<Offset> animation, required this.child})
+    : super(listenable: animation);
+
+  @override
+  Widget build(BuildContext context) {
+    final o = (listenable as Animation<Offset>).value;
+    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    return Transform.translate(
+      offset: Offset(rtl ? -o.dx : o.dx, o.dy),
+      child: child,
     );
   }
 }

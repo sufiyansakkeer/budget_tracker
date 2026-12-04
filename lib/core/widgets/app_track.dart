@@ -19,8 +19,10 @@ class TrackMarker {
 ///
 /// It never picks a colour from a ratio (an 80%-used threshold): the caller
 /// passes the colour of the status the bar shows, so a bar can never
-/// disagree with the chip beside it. The fill animates from its previous
-/// value (instant under reduced motion). It fills from the start edge, so
+/// disagree with the chip beside it. The fill moves from its previous
+/// value over [AppMotion.move] by scale alone, and its colour changes at
+/// once (spec §5: transform and opacity only); instant under reduced
+/// motion. It fills from the start edge, so
 /// in a right-to-left layout it fills, and places markers, from the right.
 class AppTrack extends StatelessWidget {
   /// 0–1; values outside are clamped.
@@ -57,10 +59,6 @@ class AppTrack extends StatelessWidget {
     final overhang = markers.isEmpty ? 0.0 : _markerOverhang;
     final track = trackColor ?? theme.colorScheme.surfaceContainerHighest;
     final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
-    final duration = AppMotion.respectReducedMotion(
-      context,
-      AppMotion.emphasized,
-    );
 
     return Semantics(
       label: semanticLabel == null
@@ -90,27 +88,16 @@ class AppTrack extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Positioned.directional(
-                    textDirection: direction,
+                  PositionedDirectional(
                     start: 0,
+                    end: 0,
                     top: overhang,
                     height: height,
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(end: clamped),
-                      duration: duration,
-                      curve: AppMotion.value,
-                      builder: (context, t, _) => TweenAnimationBuilder<Color?>(
-                        tween: ColorTween(end: color),
-                        duration: duration,
-                        curve: AppMotion.value,
-                        builder: (context, c, _) => Container(
-                          width: width * t,
-                          decoration: BoxDecoration(
-                            color: c ?? color,
-                            borderRadius: AppSpacing.borderRadiusFull,
-                          ),
-                        ),
-                      ),
+                    child: _TrackFill(
+                      value: clamped,
+                      color: color,
+                      width: width,
+                      reduced: AppMotion.isReduced(context),
                     ),
                   ),
                   for (final m in markers)
@@ -133,6 +120,93 @@ class AppTrack extends StatelessWidget {
                 ],
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The fill, laid out once per value change at the wider of the old and
+/// new widths, then scaled from the start edge between them, so a frame
+/// costs a transform, not a layout. At rest the scale is 1 and the fill is
+/// exactly its value's width.
+class _TrackFill extends StatefulWidget {
+  final double value;
+  final Color color;
+  final double width;
+  final bool reduced;
+
+  const _TrackFill({
+    required this.value,
+    required this.color,
+    required this.width,
+    required this.reduced,
+  });
+
+  @override
+  State<_TrackFill> createState() => _TrackFillState();
+}
+
+class _TrackFillState extends State<_TrackFill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  late double _from = widget.value;
+  late double _to = widget.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this, duration: AppMotion.move, value: 1);
+  }
+
+  double get _now =>
+      _from + (_to - _from) * AppMotion.lineInOut.transform(_c.value);
+
+  @override
+  void didUpdateWidget(covariant _TrackFill old) {
+    super.didUpdateWidget(old);
+    if (widget.value == _to) return;
+    // Retarget from wherever the fill is now, so a change mid-move
+    // continues instead of jumping.
+    _from = _now;
+    _to = widget.value;
+    if (widget.reduced) {
+      _c.value = 1;
+    } else {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final widest = _from > _to ? _from : _to;
+    if (widest <= 0) return const SizedBox.shrink();
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SizedBox(
+        width: widget.width * widest,
+        height: double.infinity,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, child) => Transform(
+            alignment: AlignmentDirectional.centerStart.resolve(
+              Directionality.maybeOf(context) ?? TextDirection.ltr,
+            ),
+            transform: Matrix4.diagonal3Values(_now / widest, 1, 1),
+            child: child,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: widget.color,
+              borderRadius: AppSpacing.borderRadiusFull,
+            ),
           ),
         ),
       ),

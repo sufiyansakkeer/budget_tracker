@@ -10,7 +10,8 @@ import 'pressable.dart';
 /// Shares the theme's card radius, color and hairline border so every screen
 /// feels like one application. When [onTap] is set the card gets a ripple and
 /// a subtle press-scale response. Colour and border changes (for example a
-/// budget becoming the active one) animate rather than snap.
+/// budget becoming the active one) are instant, as C4 changes colour
+/// (spec §5).
 class AppCard extends StatelessWidget {
   /// Blueprint --lift: the light card's shadow.
   static const lift = [
@@ -59,9 +60,7 @@ class AppCard extends StatelessWidget {
 
     final content = Padding(padding: padding, child: child);
 
-    Widget card = AnimatedContainer(
-      duration: AppMotion.respectReducedMotion(context, AppMotion.standard),
-      curve: AppMotion.standardCurve,
+    Widget card = Container(
       margin: margin,
       decoration: BoxDecoration(
         color: color ?? theme.cardTheme.color,
@@ -155,40 +154,34 @@ class IconTile extends StatelessWidget {
 
     final duration = AppMotion.respectReducedMotion(
       context,
-      AppMotion.standard,
+      AppMotion.fast,
     );
-    return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: color),
-      duration: duration,
-      curve: AppMotion.standardCurve,
-      builder: (context, animated, _) {
-        final c = animated ?? color;
-        return Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: c.withValues(alpha: alpha),
-            shape: circular ? BoxShape.circle : BoxShape.rectangle,
-            borderRadius: circular ? null : IconTile.tileRadius(size),
-          ),
-          alignment: Alignment.center,
-          child: AnimatedSwitcher(
-            duration: duration,
-            switchInCurve: AppMotion.enter,
-            switchOutCurve: AppMotion.exit,
-            transitionBuilder: (child, animation) => ScaleTransition(
-              scale: Tween<double>(begin: 0.7, end: 1).animate(animation),
-              child: FadeTransition(opacity: animation, child: child),
-            ),
-            child: Icon(
-              icon,
-              key: ValueKey(icon.codePoint),
-              size: resolvedIconSize,
-              color: c,
-            ),
-          ),
-        );
-      },
+    // The colour changes at once (spec §5); only the icon swap moves.
+    final c = color;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: alpha),
+        shape: circular ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: circular ? null : IconTile.tileRadius(size),
+      ),
+      alignment: Alignment.center,
+      child: AnimatedSwitcher(
+        duration: duration,
+        switchInCurve: AppMotion.lineOut,
+        switchOutCurve: AppMotion.lineIn,
+        transitionBuilder: (child, animation) => ScaleTransition(
+          scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
+          child: FadeTransition(opacity: animation, child: child),
+        ),
+        child: Icon(
+          icon,
+          key: ValueKey(icon.codePoint),
+          size: resolvedIconSize,
+          color: c,
+        ),
+      ),
     );
   }
 }

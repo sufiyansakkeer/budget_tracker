@@ -18,7 +18,6 @@ import 'package:monivo/features/pay_later/domain/entities/tab_payment.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
-import 'package:monivo/features/pay_later/presentation/widgets/period_group.dart';
 import 'package:monivo/features/pay_later/presentation/widgets/tab_tile.dart';
 
 import '../../../helpers/pay_later_fakes.dart';
@@ -537,8 +536,7 @@ void main() {
   group('every surface words the same settle-up day, for every rhythm', () {
     // The overview header and Home row word `overview.upcoming` against
     // `overview.today`; the tab tile and tab detail header use
-    // `TabTile.settleUpLine(ledger)` (against `ledger.asOf`); a period card
-    // uses `PeriodGroup.settleLine` against the screen's day. The widget
+    // `TabTile.settleUpLine(ledger)` (against `ledger.asOf`). The widget
     // tests above pin each surface to these calls; this pins that they
     // agree for each rhythm on the day before, the day and the day after.
     final cases = <String, (SettleRhythm, DateTime, DateTime?)>{
@@ -573,15 +571,7 @@ void main() {
     };
 
     /// What each surface shows for tab `t1` at 10:00 on [day].
-    Future<
-      ({
-        String? tile,
-        String? header,
-        String? homeRow,
-        String period,
-        bool overdue,
-      })
-    >
+    Future<({String? tile, String? header, String? homeRow, bool overdue})>
     surfacesOn(DateTime day, {bool paid = false}) async {
       final clock = DateTime(day.year, day.month, day.day, 10);
       final getLedger = FakeGetTabLedgerUseCase(tabs: tabs, clock: () => clock)
@@ -611,10 +601,6 @@ void main() {
             ? null
             : 'Next settle-up '
                   '${TabTile.relativeDay(home.$2, today: overview.today)}',
-        period: PeriodGroup.settleLine(
-          tabLedger.purchases.single.period!,
-          overview.today,
-        ),
         overdue: tabLedger.overdue > 0,
       );
     }
@@ -625,25 +611,21 @@ void main() {
         tabs.add(payLaterTab('t1', rhythm: rhythm));
         // Bought on the last day of the period settling on [settleUp].
         ledger.purchases['t1'] = [purchase('a', 1.5, settleUp.addDays(-1))];
-        final settleDay = TabTile.formatDay(settleUp, today: settleUp);
 
         final before = await surfacesOn(settleUp.addDays(-1));
         expect(before.tile, 'Settle up tomorrow');
         expect(before.header, 'Next settle-up tomorrow');
         expect(before.homeRow, before.header);
-        expect(before.period, 'Settle up tomorrow');
         expect(before.overdue, isFalse);
 
         final on = await surfacesOn(settleUp);
         expect(on.tile, 'Settle up today');
         expect(on.header, 'Next settle-up today');
         expect(on.homeRow, on.header);
-        expect(on.period, 'Settle up today');
         expect(on.overdue, isFalse);
 
         final after = await surfacesOn(settleUp.addDays(1));
         expect(after.overdue, isTrue);
-        expect(after.period, 'Settle-up was $settleDay');
         if (following == null) {
           // The tile and detail ask for a date instead.
           expect(after.tile, isNull);

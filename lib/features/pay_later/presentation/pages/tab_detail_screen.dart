@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_tone.dart';
@@ -313,7 +314,11 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
       categories: state.categories,
       clock: _bloc.clock,
     );
-    if (message != null && mounted) _show(message);
+    if (message != null && mounted) {
+      // A recorded payment confirms like a recorded expense.
+      AppHaptics.confirm();
+      _show(message);
+    }
   }
 
   Future<void> _paymentActions(

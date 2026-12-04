@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/router/app_router.dart';
@@ -133,6 +134,7 @@ class _OnboardingViewState extends State<_OnboardingView> {
       listenWhen: (prev, curr) => prev.status != curr.status,
       listener: (context, state) {
         if (state.status == OnboardingStatus.success) {
+          AppHaptics.confirm();
           context.go(AppRouter.homePath);
         } else if (state.status == OnboardingStatus.failure &&
             state.errorMessage != null) {

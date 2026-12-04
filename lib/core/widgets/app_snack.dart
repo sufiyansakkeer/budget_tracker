@@ -108,9 +108,11 @@ abstract final class AppSnack {
     );
   }
 
-  /// The messenger's own snackbar transition (Material's 250 ms).
+  /// The messenger's own snackbar transition, on the undo snackbar's
+  /// timing (in 200 ms, out 160 ms).
   static const _materialStyle = AnimationStyle(
-    duration: Duration(milliseconds: 250),
+    duration: undoEnter,
+    reverseDuration: undoExit,
   );
 
   /// How long Undo after an add stays on screen (spec §5 demo 8).
@@ -130,7 +132,8 @@ abstract final class AppSnack {
   /// It moves itself: it rises 16 dp and fades in over 200 ms (ease-out)
   /// and, when the countdown ends, drops and fades over 160 ms (ease-in),
   /// then leaves; with reduced motion it appears and goes in place. Each
-  /// is on its own layer. Undo runs [onUndo] and closes it at once. With
+  /// is on its own layer. Undo runs [onUndo] at once, then the snackbar
+  /// leaves over its 160 ms exit (in place with reduced motion). With
   /// a screen reader on it waits for Undo or a swipe, as Material's action
   /// snackbars do, and shows no countdown.
   static ScaffoldFeatureController<SnackBar, SnackBarClosedReason> presentUndo(
@@ -204,9 +207,14 @@ class _UndoSnackState extends State<_UndoSnack> with TickerProviderStateMixin {
   );
 
   /// 0 → 1 over [AppSnack.undoDuration], linear.
+  ///
+  /// Preserved: with Android's "Remove animations" on, a normal controller
+  /// runs at 0.05× its duration, which would take Undo away after 200 ms.
+  /// The spec keeps it 4 s with reduced motion.
   late final AnimationController _countdown = AnimationController(
     vsync: this,
     duration: AppSnack.undoDuration,
+    animationBehavior: AnimationBehavior.preserve,
   );
 
   bool _closing = false;
@@ -249,12 +257,20 @@ class _UndoSnackState extends State<_UndoSnack> with TickerProviderStateMixin {
     }
   }
 
-  void _undo() {
+  /// Undo applies at once; the snackbar then leaves over its 160 ms exit
+  /// instead of vanishing.
+  Future<void> _undo() async {
     if (_closing) return;
     _closing = true;
     final messenger = ScaffoldMessenger.maybeOf(context);
     widget.onUndo();
-    messenger?.removeCurrentSnackBar(reason: SnackBarClosedReason.action);
+    _countdown.stop();
+    if (!AppMotion.isReduced(context)) {
+      await _shown.reverse().orCancel.catchError((_) {});
+    }
+    if (mounted) {
+      messenger?.removeCurrentSnackBar(reason: SnackBarClosedReason.action);
+    }
   }
 
   @override
