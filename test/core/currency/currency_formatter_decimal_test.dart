@@ -58,6 +58,10 @@ void main() {
         'GNF': ('Fr', 'FG'),
         'KMF': ('Fr', 'CF'),
         'TZS': ('Sh', 'TSh'),
+        'MZN': ('MTn', 'MT'),
+        'RON': ('Lei', 'lei'),
+        'XAF': ('CFA', 'FCFA'),
+        'WST': ('T', r'WS$'),
       };
       for (final MapEntry(key: code, value: (provider, sign))
           in expected.entries) {

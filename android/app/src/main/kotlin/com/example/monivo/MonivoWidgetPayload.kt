@@ -79,14 +79,16 @@ internal class WidgetPayload private constructor(
  * SIGN (Central Bank of the UAE, 2025). The app formats OMR and AED with them
  * and draws them from bundled fonts, but a launcher draws widgets with system
  * fonts only (it inflates them in a restricted context that cannot load app
- * fonts). Until the system font has a sign, the widget shows the abbreviation
- * the app used before it; once it does, the sign appears with no change here.
+ * fonts). Until the system font has a sign, the widget shows the currency
+ * code (as notifications do); once it does, the sign appears with no change
+ * here. Not the Arabic abbreviation (ر.ع.): in an English line it reads
+ * backwards and its dot runs into the digits ("ع.ر.6.756").
  */
 internal object NewCurrencySigns {
-    /** Each sign and the abbreviation that stands in for it. */
+    /** Each sign and the currency code that stands in for it. */
     private val FALLBACKS = mapOf(
-        "\u20C4" to "ر.ع.\u200E",
-        "\u20C3" to "د.إ\u200E",
+        "\u20C4" to "OMR\u00A0",
+        "\u20C3" to "AED\u00A0",
     )
 
     private val systemDraws: Map<String, Boolean> by lazy {

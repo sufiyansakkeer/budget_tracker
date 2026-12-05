@@ -45,9 +45,9 @@ class CurrencyFormatter {
   static const String uaeDirhamSign = '\u20C3';
 
   /// What stands in for [omaniRialSign] where the app's fonts can't reach:
-  /// the abbreviation used before the sign, with the left-to-right mark that
-  /// keeps it in front of the digits.
-  static const String omaniRialFallback = 'ر.ع.\u200E';
+  /// the currency code and a no-break space. The Arabic abbreviation (ر.ع.)
+  /// reads backwards in an English sentence and runs into the digits.
+  static const String omaniRialFallback = 'OMR\u00A0';
 
   /// Official signs that system fonts and speech engines don't know yet.
   /// The app draws them from its bundled fonts (see
@@ -61,10 +61,10 @@ class CurrencyFormatter {
     // Kyrgyzstani som, National Bank of the Kyrgyz Republic (Unicode 14.0).
     '\u20C0': (systemText: 'som\u00A0', spoken: 'KGS'),
     // Saudi riyal, Saudi Central Bank, 2025 (Unicode 17.0).
-    '\u20C1': (systemText: 'ر.س\u200E', spoken: 'SAR'),
+    '\u20C1': (systemText: 'SAR\u00A0', spoken: 'SAR'),
     // Maldivian rufiyaa, Maldives Monetary Authority (Unicode 18.0).
     '\u20C2': (systemText: 'Rf\u00A0', spoken: 'MVR'),
-    uaeDirhamSign: (systemText: 'د.إ\u200E', spoken: 'AED'),
+    uaeDirhamSign: (systemText: 'AED\u00A0', spoken: 'AED'),
     omaniRialSign: (systemText: omaniRialFallback, spoken: 'OMR'),
   };
 
@@ -74,7 +74,9 @@ class CurrencyFormatter {
 
   /// [text] for surfaces the operating system draws with its own fonts
   /// (notifications), which can't draw [newSigns] yet: each sign and its
-  /// space become the abbreviation used before it.
+  /// space become its stand-in: the currency code for the Arabic-script
+  /// ones (OMR, AED, SAR), whose abbreviations read backwards in English
+  /// text, otherwise the abbreviation used before it.
   static String forSystemText(String text) =>
       _replaceNewSigns(text, (s) => s.systemText);
 
@@ -100,6 +102,7 @@ class CurrencyFormatter {
       if (!out.contains(sign)) continue;
       out = out
           .replaceAll('$sign\u00A0', by(stand))
+          .replaceAll('$sign ', by(stand))
           .replaceAll(sign, by(stand));
     }
     return out;
@@ -166,6 +169,11 @@ class CurrencyFormatter {
     'GNF': 'FG',
     'KMF': 'CF',
     'TZS': 'TSh',
+    // Closer to how the country writes it.
+    'MZN': 'MT',
+    'RON': 'lei',
+    'XAF': 'FCFA',
+    'WST': r'WS$',
   };
 
   /// Display symbol for any ISO 4217 [code].

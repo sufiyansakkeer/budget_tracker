@@ -31,10 +31,12 @@ void main() {
       expect(SafeToSpendCopy.amount(-12.5, 'OMR'), '−$sign 12.500');
     });
 
-    test('text the system draws gets the old abbreviation', () {
+    // The Arabic abbreviation (ر.ع.) read backwards in an English
+    // notification and ran into the digits: "ع.ر.6.756".
+    test('text the system draws gets the currency code', () {
       expect(
-        CurrencyFormatter.forSystemText("Today's Safe Spending: $sign 7.600"),
-        "Today's Safe Spending: ر.ع.‎7.600",
+        CurrencyFormatter.forSystemText("Today's Safe Spending: $sign 7.600"),
+        "Today's Safe Spending: OMR\u00A07.600",
       );
       // Anything else is untouched.
       expect(CurrencyFormatter.forSystemText('₹1,250 left'), '₹1,250 left');
@@ -99,10 +101,14 @@ void main() {
       expect(SafeToSpendCopy.amount(-12.5, 'AED'), '−$dirham\u00A012.50');
     });
 
-    test('text the system draws gets the old abbreviation', () {
+    test('text the system draws gets the currency code', () {
       expect(
         CurrencyFormatter.forSystemText('Left today: $dirham\u00A07.50'),
-        'Left today: د.إ‎7.50',
+        'Left today: AED\u00A07.50',
+      );
+      expect(
+        CurrencyFormatter.forSystemText('Up from \u20C1\u00A07.50'),
+        'Up from SAR\u00A07.50',
       );
     });
 
