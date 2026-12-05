@@ -88,6 +88,18 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/icon/app_icon.png"
+  min_sdk_android: 23
+  # Android adaptive icon: the foreground art already sits inside the 66 dp
+  # safe zone; the 12% inset brings it to about 70% of the visible circle,
+  # matching the iOS proportion.
+  adaptive_icon_background: "#F5501A"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  adaptive_icon_foreground_inset: 12
+  adaptive_icon_monochrome: "assets/icon/app_icon_monochrome.png"
+  # iOS 18+ dark and tinted appearances.
+  remove_alpha_ios: true
+  image_path_ios_dark_transparent: "assets/icon/app_icon_dark.png"
+  image_path_ios_tinted_grayscale: "assets/icon/app_icon_tinted.png"
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
