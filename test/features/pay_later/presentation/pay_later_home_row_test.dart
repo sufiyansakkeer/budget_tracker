@@ -7,6 +7,7 @@ import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
+import 'package:monivo/core/widgets/fade_slide_in.dart';
 import 'package:monivo/features/pay_later/domain/entities/pay_later_tab.dart';
 import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
@@ -116,6 +117,8 @@ void main() {
     await pumpRow(tester);
 
     expect(find.text('Pay later'), findsOneWidget);
+    // Like the rest of Home it doesn't cascade in (C4: nothing over 300 ms).
+    expect(find.byType(FadeSlideIn), findsNothing);
     expect(find.text(AppMoney.format(4.5, currency: 'OMR')), findsOneWidget);
     expect(find.text(AppMoney.format(300, currency: 'INR')), findsOneWidget);
     expect(find.text('Next settle-up 5 Nov'), findsOneWidget);

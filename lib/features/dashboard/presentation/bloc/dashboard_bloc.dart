@@ -270,6 +270,9 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         if (!isCurrent()) return;
 
         final overview = lineInputs.overview;
+        final line = activeSafeToSpend == null
+            ? null
+            : _lineStops(activeSafeToSpend, activeId, lineInputs);
         emit(
           DashboardLoaded(
             budgetSummary: data,
@@ -290,9 +293,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
                 ),
             ],
             dayTargets: dayTargets,
-            lineStops: activeSafeToSpend == null
-                ? const []
-                : _lineStops(activeSafeToSpend, activeId, lineInputs),
+            lineStops: line?.stops ?? const [],
+            unlinkedToday: line?.dueToday ?? const [],
           ),
         );
     }
@@ -384,9 +386,10 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     }
   }
 
-  /// The stops on the active budget's line. Reads [entity]; changes
-  /// nothing. If building them fails, only the end stop is kept.
-  List<LineStop> _lineStops(
+  /// The stops on the active budget's line, and the not-linked bills due
+  /// today (which the line, starting tomorrow, can't hold). Reads [entity];
+  /// changes nothing. If building them fails, only the end stop is kept.
+  ({List<LineStop> stops, List<LineStop> dueToday}) _lineStops(
     SafeToSpendEntity entity,
     String activeId,
     _LineInputs inputs,
@@ -399,30 +402,40 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         if (budget.id == activeId) active = budget;
       }
       final committedIds = {for (final c in entity.commitments) c.billId};
-      return buildLineStops(
-        entity: entity,
-        billsById: {
-          for (final bill in bills ?? const <BillEntity>[])
-            if (committedIds.contains(bill.id)) bill.id: bill,
-        },
-        unlinkedOccurrences: bills == null || budgets == null || active == null
-            ? const []
-            : unlinkedOccurrences(
-                enumerator: billOccurrenceEnumerator,
-                budget: active,
-                bills: bills,
-                budgetsById: {for (final b in budgets) b.id: b},
-                today: entity.today,
-              ),
-        settleUps: inputs.overview?.upcoming ?? const [],
+      final occurrences = bills == null || budgets == null || active == null
+          ? const <(DateTime, BillEntity)>[]
+          : unlinkedOccurrences(
+              enumerator: billOccurrenceEnumerator,
+              budget: active,
+              bills: bills,
+              budgetsById: {for (final b in budgets) b.id: b},
+              today: entity.today,
+            );
+      return (
+        stops: buildLineStops(
+          entity: entity,
+          billsById: {
+            for (final bill in bills ?? const <BillEntity>[])
+              if (committedIds.contains(bill.id)) bill.id: bill,
+          },
+          unlinkedOccurrences: occurrences,
+          settleUps: inputs.overview?.upcoming ?? const [],
+        ),
+        dueToday: unlinkedDueToday(
+          entity: entity,
+          unlinkedOccurrences: occurrences,
+        ),
       );
     } catch (error, stackTrace) {
       _logRecovered('Could not place the stops on the line', error, stackTrace);
       final end = entity.endDate.dateOnly;
-      return [
-        if (end.isAfter(entity.today.dateOnly))
-          LineStop(day: end, kind: LineStopKind.end, title: ''),
-      ];
+      return (
+        stops: [
+          if (end.isAfter(entity.today.dateOnly))
+            LineStop(day: end, kind: LineStopKind.end, title: ''),
+        ],
+        dueToday: const <LineStop>[],
+      );
     }
   }
 

@@ -294,7 +294,34 @@ void main() {
     // The same set the engine discloses as not linked.
     expect(state.activeSafeToSpend!.unlinked.count, 1);
     expect(state.activeSafeToSpend!.unlinked.total, 649);
+    expect(state.unlinkedToday, isEmpty);
   });
+
+  test(
+    'a not-linked bill due today is no stop but is handed to Home',
+    () async {
+      await seedSpec();
+      await app.billRepository.createBill(bill('water', 'Water', 350, today));
+      final bloc = newBloc();
+      addTearDown(bloc.close);
+
+      final state = await load(bloc);
+
+      expect(state.lineStops.where((s) => s.id == 'water'), isEmpty);
+      expect(state.unlinkedToday, [
+        LineStop(
+          day: today,
+          kind: LineStopKind.notLinked,
+          title: 'Water',
+          amount: 350,
+          id: 'water',
+        ),
+      ]);
+      // The engine counts it too: Netflix and Water, ₹999.
+      expect(state.activeSafeToSpend!.unlinked.count, 2);
+      expect(state.activeSafeToSpend!.unlinked.total, 999);
+    },
+  );
 
   test('change_since_yesterday_is_up_12_97', () async {
     await seedSpec();

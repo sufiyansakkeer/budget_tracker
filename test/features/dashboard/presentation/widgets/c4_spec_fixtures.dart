@@ -215,6 +215,7 @@ DashboardLoaded c4State(
   List<LineStop>? stops,
   List<TodayExpense>? todayExpenses,
   bool withPersonal = true,
+  List<LineStop> unlinkedToday = const [],
 }) {
   final e = entity ?? c4Entity(scenario);
   return DashboardLoaded(
@@ -226,5 +227,6 @@ DashboardLoaded c4State(
     todayExpenses: todayExpenses ?? c4TodayExpenses(scenario),
     dayTargets: c4DayTargets(e),
     lineStops: stops ?? c4Stops(scenario),
+    unlinkedToday: unlinkedToday,
   );
 }

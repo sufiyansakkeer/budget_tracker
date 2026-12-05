@@ -79,11 +79,15 @@ void main() {
         'line: spent ₹60, spent ₹120, spent ₹120, ₹568.18 left. Then 21 days '
         'to 30 December, one mark per day',
       );
+      // Home's row leaves what's left to the bracket words after it.
       expect(
-        c.listboxLabel,
-        'Today’s expenses on the platform. Arrow keys move between them, '
-        'Enter opens one.',
+        c.rowLabel,
+        'Today’s ₹868.18 drawn to scale as the platform at the start of the '
+        'line: spent ₹60, spent ₹120, spent ₹120. Then 21 days to 30 '
+        'December, one mark per day',
       );
+      expect(c.listboxLabel, 'Today’s expenses on the platform');
+      expect(c.listboxLabel, isNot(contains('Arrow')));
       expect(c.optionLabel('chai'), 'Chai and samosa ₹60');
       expect(c.optionLabel('auto'), 'Auto to office ₹120');
       expect(c.stripLabel, isNull);
@@ -149,6 +153,15 @@ void main() {
       );
       expect(c.stripMagnify, '×10');
       expect(
+        c.rowLabel,
+        startsWith(
+          'Today’s ₹868.18 drawn to scale as the platform at the start of the '
+          'line: spent ₹60, spent ₹120, spent ₹120, spent ₹700, past the end '
+          'of today’s amount. Then 21 days',
+        ),
+      );
+      expect(c.rowLabel, isNot(contains('131.82')));
+      expect(
         c.stripSentence,
         'Shared by the next 21 days: about ₹6.28 less each, tomorrow about '
         '₹861.90.',
@@ -201,10 +214,17 @@ void main() {
       expect(c.groupLabel, isNot(contains('shared by all 1')));
     });
 
-    test('morning: all of it left', () {
+    test('morning: the whole amount left, said with its figure', () {
       final c = _copy(C4Scenario.morning);
-      expect(c.bracketFigure, isNull);
-      expect(c.bracketWords, 'All of it left today');
+      expect(c.bracketFigure, '₹868.18');
+      expect(c.bracketWords, 'left today');
+      expect(
+        c.rowLabel,
+        startsWith(
+          'Today’s ₹868.18 drawn to scale as the platform at the start of the '
+          'line, nothing spent yet. Then 21 days',
+        ),
+      );
       expect(
         c.groupLabel,
         startsWith(
@@ -261,9 +281,6 @@ void main() {
 
     test('the sum, days, tomorrow and the change line', () {
       final e = c4Entity(C4Scenario.home);
-      expect(HomeCopy.sumLeft(e), '₹24,000');
-      expect(HomeCopy.sumAside(e), '− ₹5,200');
-      expect(HomeCopy.sumFree(e), '= ₹18,800');
       expect(HomeCopy.daysLeft(e), '22 days left, today included');
       expect(HomeCopy.tomorrowValue(e), 'About ₹895.23');
       expect(
@@ -290,12 +307,8 @@ void main() {
       );
     });
 
-    test('stop-30 sheet: free to spend and the forecast', () {
+    test('the forecast under tomorrow', () {
       final e = c4Entity(C4Scenario.home);
-      expect(
-        HomeCopy.endFree(e),
-        '₹18,800 is free to spend over the 22 days left, today included.',
-      );
       expect(
         HomeCopy.endForecast(e),
         'Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your '

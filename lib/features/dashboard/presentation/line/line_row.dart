@@ -14,6 +14,7 @@ import 'line_row_layout.dart';
 import 'line_stop.dart';
 import 'platform_listbox.dart';
 import 'platform_painter.dart';
+import 'stop_highlight.dart';
 import 'stop_list.dart';
 
 /// Home's row (spec §2): the stop labels above, the platform and the line
@@ -43,6 +44,11 @@ class LineRow extends StatelessWidget {
   /// The day has closed: the bracket's words say "Closed ₹568.18 under".
   final bool closing;
 
+  /// Home (option A): the stops' shapes only, no labels and no stop
+  /// buttons around the row; Home's Coming up list names each stop. A stop
+  /// whose row is pressed or focused is lit through [StopHighlight].
+  final bool shapesOnly;
+
   final bool _preview;
 
   const LineRow({
@@ -53,6 +59,7 @@ class LineRow extends StatelessWidget {
     this.onStops,
     this.playback,
     this.closing = false,
+    this.shapesOnly = false,
   }) : _preview = false;
 
   /// The platform alone, as a picture with the row's words as its label
@@ -62,6 +69,7 @@ class LineRow extends StatelessWidget {
       onStops = null,
       playback = null,
       closing = false,
+      shapesOnly = false,
       _preview = true;
 
   /// Key of a stop's button: `lineStop_2026-12-15`.
@@ -89,10 +97,14 @@ class LineRow extends StatelessWidget {
       playback: playback,
       branches: {
         for (final s in copy.stops)
-          if (s.placement == StopPlacement.above &&
-              s.mark.stops.single.kind == LineStopKind.notLinked)
+          if (shapesOnly
+              ? s.mark.stops.every((x) => x.kind == LineStopKind.notLinked)
+              : s.placement == StopPlacement.above &&
+                    s.mark.stops.single.kind == LineStopKind.notLinked)
             s.dayIndex,
       },
+      branchSquares: shapesOnly,
+      lit: shapesOnly ? StopHighlight.maybeOf(context) : null,
     );
 
     if (_preview) {
@@ -118,6 +130,7 @@ class LineRow extends StatelessWidget {
         Directionality.of(context),
         DefaultTextStyle.of(context).style,
       ),
+      shapesOnly: shapesOnly,
     );
     final rowTop = layout.aboveH;
     final hasOptions = g.pieces.any((p) => !p.isDraft && p.expenseId != null);
@@ -134,11 +147,12 @@ class LineRow extends StatelessWidget {
     );
 
     final children = <Widget>[
-      Positioned(
-        left: 0,
-        top: rowTop - 4 - layout.thenSize.height,
-        child: sorted(ThenBlock(copy: copy, styles: styles)),
-      ),
+      if (!shapesOnly)
+        Positioned(
+          left: 0,
+          top: rowTop - 4 - layout.thenSize.height,
+          child: sorted(ThenBlock(copy: copy, styles: styles)),
+        ),
       for (final a in layout.above) ...[
         Positioned.fromRect(
           rect: a.label,
@@ -189,7 +203,7 @@ class LineRow extends StatelessWidget {
           Semantics(
             key: const Key('lineRow'),
             container: true,
-            label: copy.groupLabel,
+            label: copy.rowLabel,
             child: CustomPaint(
               painter: painter(
                 poles: {for (final b in layout.below) b.stop.dayIndex},

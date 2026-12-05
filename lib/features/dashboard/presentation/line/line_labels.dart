@@ -290,8 +290,8 @@ class _DashedPainter extends CustomPainter {
   bool shouldRepaint(_DashedPainter old) => old.color != color;
 }
 
-/// The bracket's words: "₹568.18 left today", "All of it left today", or
-/// [over] "₹131.82 over today", right-aligned.
+/// The bracket's words: "₹568.18 left today" (in the morning the whole
+/// "₹868.18 left today"), or [over] "₹131.82 over today", right-aligned.
 class BracketWords extends StatelessWidget {
   final LineCopy copy;
   final LineStyles styles;

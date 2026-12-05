@@ -95,9 +95,15 @@ void main() {
     expect(find.byKey(const Key('figureRollDigit')), findsWidgets);
     await tester.pumpAndSettle();
     expect(_closed(), findsNothing);
-    expect(find.textContaining('895', findRichText: true), findsOneWidget);
+    // The new day's figure, and the bracket saying all of it is left.
+    expect(find.textContaining('895', findRichText: true), findsNWidgets(2));
+    expect(
+      find.text('₹895.23 left today', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.text('Nothing spent yet today.'), findsOneWidget);
-    expect(find.text('Then 20 days'), findsOneWidget);
+    // Coming up counts from the new day.
+    expect(find.text('Tue 15 Dec, in 5 days'), findsWidgets);
   });
 
   testWidgets('a slow reload: the closed day stays closed until it lands', (
@@ -199,7 +205,7 @@ void main() {
     expect(find.text('Nothing spent yet today.'), findsOneWidget);
   });
 
-  testWidgets('only the sum and tomorrow figures fade, not their words', (
+  testWidgets('tomorrow\'s figure fades, not its words', (
     tester,
   ) async {
     final bloc = await pumpHome(tester, c4State(C4Scenario.home));
@@ -224,11 +230,10 @@ void main() {
         )
         .map((t) => t.opacity.value)
         .fold(1.0, (a, b) => a < b ? a : b);
-    expect(faded(find.text('₹23,750')), lessThan(1));
-    expect(faded(find.text('left in this budget')), 1);
     expect(faded(find.text('About ₹883.33')), lessThan(1));
+    expect(faded(find.text('Tomorrow, if nothing more is spent today')), 1);
     await tester.pumpAndSettle();
-    expect(faded(find.text('₹23,750')), 1);
+    expect(faded(find.text('About ₹883.33')), 1);
   });
 
   testWidgets('content under a block that grew glides to its place', (

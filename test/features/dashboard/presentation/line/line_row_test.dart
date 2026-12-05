@@ -137,7 +137,7 @@ void main() {
       containsSemantics(
         label:
             'Today’s ₹868.18 drawn to scale as the platform at the start of '
-            'the line: spent ₹60, spent ₹120, spent ₹120, ₹568.18 left. Then '
+            'the line: spent ₹60, spent ₹120, spent ₹120. Then '
             '21 days to 30 December, one mark per day',
       ),
     );

@@ -7,6 +7,7 @@ import '../../../../core/theme/line_tokens.dart';
 import 'line_copy.dart';
 import 'line_geometry.dart';
 import 'platform_painter.dart';
+import '../../../../core/theme/line_type.dart';
 
 /// Over only (spec §2.9): today's overspend cut into one piece per later
 /// day, drawn at the strip's magnification (×10 by default) of the
@@ -54,9 +55,7 @@ class ShareStrip extends StatelessWidget {
                 ExcludeSemantics(
                   child: Text(
                     copy.stripMagnify!,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                    style: LineType.status.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -72,11 +71,7 @@ class ShareStrip extends StatelessWidget {
               semanticsLabel: CurrencyFormatter.speechLabel(
                 copy.stripSentence!,
               ),
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.35,
-                color: theme.colorScheme.onSurface,
-              ),
+              style: LineType.body.copyWith(color: theme.colorScheme.onSurface),
             ),
           ),
         ],

@@ -27,23 +27,28 @@ void main() {
     await pumpHome(tester, c4State(C4Scenario.home));
     expectInOrder(semanticsInOrder(tester), [
       'Budgets',
-      '₹868.18',
-      'today',
+      '₹868.18 today',
       'On track',
       'Today’s Safe Spending in ₹, fixed until midnight',
       'Today’s ₹868.18 drawn to scale as the platform at the start of the '
-          'line: spent ₹60, spent ₹120, spent ₹120, ₹568.18 left. Then 21 days '
+          'line: spent ₹60, spent ₹120, spent ₹120. Then 21 days '
           'to 30 December, one mark per day',
       '₹568.18',
       'left today',
+      'Coming up',
+      '3 by 30 Dec',
+      'Electricity, ₹2,200, Tue 15 Dec, in 6 days, set aside',
+      "Ravi's canteen, Tue 15 Dec, in 6 days, settle up",
+      'Netflix, ₹649, Mon 21 Dec, in 12 days, not set aside',
+      'Today',
+      '₹300 spent',
       'Lunch',
       'Auto to office',
       'Chai and samosa',
-      'From Left in this budget to Free to spend',
-      'How it’s worked out',
+      'This budget',
       '22 days left, today included',
       'About ₹895.23',
-      'Up ₹12.97 from yesterday. Tue closed ₹285.21 under.',
+      'How it’s worked out',
     ]);
     handle.dispose();
   });
@@ -95,7 +100,9 @@ void main() {
 
   testWidgets('morning_state', (tester) async {
     await pumpHome(tester, c4State(C4Scenario.morning));
-    expect(find.text('All of it left today'), findsOneWidget);
+    // The bracket names the figure, like every other state.
+    expect(find.text('All of it left today'), findsNothing);
+    expect(find.text('₹868.18 left today', findRichText: true), findsOneWidget);
     expect(find.text('Nothing spent yet today.'), findsOneWidget);
     expect(find.byKey(const Key('lineListbox')), findsNothing);
     expect(find.text('About ₹909.52'), findsOneWidget);
@@ -105,14 +112,13 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpHome(tester, c4State(C4Scenario.billsUnavailable));
     expect(find.text('₹968.18'), findsNothing); // drawn as figure parts
-    expect(find.bySemanticsLabel('₹968.18'), findsOneWidget);
+    expect(find.bySemanticsLabel('₹968.18 today'), findsOneWidget);
     expect(find.text('Spend carefully'), findsOneWidget);
-    expect(find.text('Bills unavailable'), findsOneWidget);
-    expect(find.text('Amount may be high'), findsOneWidget);
     expect(find.text('Bills couldn’t load.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+    // The money map: bills due "Unavailable", free to spend without them.
     expect(find.text('Unavailable'), findsOneWidget);
-    expect(find.text('Bills due, not in this sum'), findsOneWidget);
+    expect(find.text('Free to spend, bills not included'), findsOneWidget);
     expect(
       find.bySemanticsLabel(
         'Bills couldn’t be loaded, so they aren’t included. Today’s amount '
@@ -120,16 +126,12 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('lineStop_2026-12-21')), findsNothing);
+    expect(find.byKey(const Key('comingUp_notLinked_netflix')), findsNothing);
+    expect(find.byKey(const Key('comingUp_tab_ravi')), findsOneWidget);
     // Bills unread: nothing known to disclose, so no not-linked notice.
     expect(find.byKey(const Key('notLinkedNotice')), findsNothing);
-    expect(find.text('= ₹21,000'), findsOneWidget);
-    expect(find.text('− ₹3,000'), findsOneWidget);
+    expect(find.text('₹21,000'), findsOneWidget);
     expect(find.text('About ₹1,000.00'), findsOneWidget);
-    expect(
-      find.text('Up ₹17.32 from yesterday. Tue closed ₹380.86 under.'),
-      findsOneWidget,
-    );
     // Never "₹0" for bills.
     expect(find.text('₹0'), findsNothing);
     expect(find.textContaining('Bills ₹0'), findsNothing);
@@ -199,51 +201,36 @@ void main() {
     );
   });
 
-  testWidgets('text_200_uses_stop_list', (tester) async {
+  testWidgets('text_200_names_stops_in_coming_up', (tester) async {
     await pumpHome(tester, c4State(C4Scenario.home), textScale: 2);
-    final list = find.byKey(const Key('lineStopList'));
-    expect(list, findsOneWidget);
-    for (final line in [
-      '15 Dec Electricity ₹2,200, set aside',
-      '15 Dec Ravi’s settle-up, already counted',
-      '21 Dec Netflix ₹649, not set aside',
-      '30 Dec end of the period',
-    ]) {
-      expect(
-        find.descendant(
-          of: list,
-          matching: find.text(line, findRichText: true),
-        ),
-        findsOneWidget,
-        reason: line,
-      );
-    }
-    expect(find.text('Netflix ₹649'), findsNothing);
+    expect(find.byKey(const Key('lineStopList')), findsNothing);
     expect(find.byType(AboveLabel), findsNothing);
+    for (final key in [
+      'comingUp_bill_electricity',
+      'comingUp_tab_ravi',
+      'comingUp_notLinked_netflix',
+    ]) {
+      expect(find.byKey(Key(key)), findsOneWidget, reason: key);
+    }
     final figure = find.byKey(const Key('todayFigure'));
-    final style = tester.widget<RichText>(
-      find.descendant(of: figure, matching: find.byType(RichText)).first,
-    );
-    expect(style, isNotNull);
     // One line: shorter than two lines of the 76 dp cap.
     expect(tester.getSize(figure).height, lessThan(2 * 76 * 1.05));
   });
 
-  testWidgets('stop_tap_opens_sheet_and_returns_focus', (tester) async {
+  testWidgets('settle_up_row_opens_its_sheet', (tester) async {
     await pumpHome(tester, c4State(C4Scenario.home));
-    final stop = find.byKey(const Key('lineStop_2026-12-15'));
-    await tester.tap(stop);
+    final row = find.byKey(const Key('comingUp_tab_ravi'));
+    await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(find.text('Tue 15 Dec, in 6 days'), findsOneWidget);
-    expect(find.text('Electricity'), findsWidgets);
+    expect(find.text("Settle up Ravi's canteen"), findsOneWidget);
     expect(
       find.text(
-        'Upcoming bill. Set aside, so today’s amount already allows for it',
+        'Already counted: the purchases came out of your budget when you '
+        'bought them',
       ),
       findsOneWidget,
     );
-    expect(find.text("Settle up Ravi's canteen"), findsOneWidget);
-    // Focus moved to Close.
+    expect(find.text('Open tab'), findsOneWidget);
     expect(
       focusInside(tester, find.byTooltip('Close')),
       isTrue,
@@ -251,8 +238,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('Tue 15 Dec, in 6 days'), findsNothing);
-    expect(focusInside(tester, stop), isTrue);
+    expect(focusInside(tester, row), isTrue);
   });
 
   testWidgets('listbox_keyboard', (tester) async {
@@ -297,7 +283,9 @@ void main() {
   testWidgets('targets_48', (tester) async {
     await pumpHome(tester, c4State(C4Scenario.over));
     final targets = [
-      ...lineStops().evaluate().map((e) => find.byWidget(e.widget)),
+      find.byKey(const Key('comingUp_bill_electricity')),
+      find.byKey(const Key('comingUp_tab_ravi')),
+      find.byKey(const Key('comingUp_notLinked_netflix')),
       find.byKey(const ValueKey('recent_dinner')),
       find.byKey(const ValueKey('recent_lunch')),
       find.byKey(const Key('todayEarlier')),
@@ -327,20 +315,14 @@ void main() {
         reason: '$s',
       );
       expect(inView(find.byType(BracketWords)), isTrue, reason: '$s');
-      expect(lineStops(), findsWidgets);
-      for (final e in lineStops().evaluate()) {
-        expect(
-          inView(find.byWidget(e.widget)),
-          isTrue,
-          reason: '$s ${e.widget.key}',
-        );
-      }
-      for (final label in find.byType(AboveLabel).evaluate()) {
-        expect(inView(find.byWidget(label.widget)), isTrue, reason: '$s');
-      }
-      for (final group in find.byType(BelowGroup).evaluate()) {
-        expect(inView(find.byWidget(group.widget)), isTrue, reason: '$s');
-      }
+      // The first thing coming up is on the first screen.
+      expect(inView(find.text('Coming up')), isTrue, reason: '$s');
+      final first = find.byKey(
+        s == C4Scenario.billsUnavailable
+            ? const Key('comingUp_tab_ravi')
+            : const Key('comingUp_bill_electricity'),
+      );
+      expect(inView(first), isTrue, reason: '$s');
       if (s == C4Scenario.billsUnavailable) {
         expect(inView(find.text('Bills couldn’t load.')), isTrue);
       }
@@ -351,7 +333,7 @@ void main() {
   // said on Home (spec §7.1, "Netflix disclosed, never deducted").
   testWidgets('netflix_on_line_needs_no_notice', (tester) async {
     await pumpHome(tester, c4State(C4Scenario.home));
-    expect(find.byKey(const Key('lineStop_2026-12-21')), findsOneWidget);
+    expect(find.byKey(const Key('comingUp_notLinked_netflix')), findsOneWidget);
     expect(find.byKey(const Key('notLinkedNotice')), findsNothing);
     expect(find.text('Bills not linked'), findsNothing);
   });
@@ -395,15 +377,29 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('notLinkedNotice')), findsOneWidget);
-    expect(find.byKey(const Key('lineStop_2026-12-21')), findsNothing);
+    expect(find.byKey(const Key('comingUp_notLinked_netflix')), findsNothing);
   });
 
-  testWidgets('labels_stay_on_row_at_1x', (tester) async {
-    for (final s in C4Scenario.values) {
-      await pumpHome(tester, c4State(s), size: const Size(360, 900));
-      expect(find.byKey(const Key('lineStopList')), findsNothing, reason: '$s');
-      expect(find.byType(AboveLabel), findsWidgets, reason: '$s');
-      expect(find.byType(BelowGroup), findsOneWidget, reason: '$s');
+  testWidgets('line_keeps_shapes_only', (tester) async {
+    for (final scale in [1.0, 2.0]) {
+      for (final s in C4Scenario.values) {
+        await pumpHome(
+          tester,
+          c4State(s),
+          size: const Size(360, 1800),
+          textScale: scale,
+        );
+        final why = '$s at $scale×';
+        expect(
+          find.byKey(const Key('lineStopList')),
+          findsNothing,
+          reason: why,
+        );
+        expect(find.byType(ThenBlock), findsNothing, reason: why);
+        expect(find.byType(AboveLabel), findsNothing, reason: why);
+        expect(find.byType(BelowGroup), findsNothing, reason: why);
+        expect(lineStops(), findsNothing, reason: why);
+      }
     }
   });
 }

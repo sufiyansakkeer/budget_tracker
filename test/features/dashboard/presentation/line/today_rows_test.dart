@@ -112,4 +112,26 @@ void main() {
     expect(text.maxLines, 2);
     expect(text.overflow, TextOverflow.ellipsis);
   });
+
+  testWidgets('the earlier total is summed in units, never drifting', (
+    tester,
+  ) async {
+    // The three earliest: 0.1 + 0.2 + 0.4 as doubles is 0.7000000000000001.
+    final xs = [
+      for (final (id, amount, hour) in [
+        ('a', 0.1, 7),
+        ('b', 0.2, 8),
+        ('c', 0.4, 9),
+        ('n1', 5.0, 19),
+        ('n2', 5.0, 20),
+      ])
+        TodayExpense(expense: c4Expense(id, id, amount, hour, 0)),
+    ];
+    await _pump(tester, xs);
+    final row = find.byKey(const Key('todayEarlier'));
+    expect(
+      find.descendant(of: row, matching: find.text('₹0.70')),
+      findsOneWidget,
+    );
+  });
 }

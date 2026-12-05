@@ -49,28 +49,10 @@ abstract final class HomeCopy {
 
   // ── The sum and below ────────────────────────────────────────────────────
 
-  static const String sumLabel = 'From Left in this budget to Free to spend';
-  static const String sumLeftLabel = 'left in this budget';
-  static const String sumAsideLabel = 'set aside now';
-  static const String sumFreeLabel = 'free to spend';
   static const String howWorkedOut = 'How it’s worked out';
-  static const String billsNotInSum = 'Bills due, not in this sum';
   static const String unavailable = 'Unavailable';
   static const String tomorrowLabel =
       'Tomorrow, if nothing more is spent today';
-
-  /// "₹24,000" (Left in this budget, A).
-  static String sumLeft(SafeToSpendEntity e) =>
-      LineCopy.amount(e.availableBalance, e.currency);
-
-  /// "− ₹5,200" (B + C + D).
-  static String sumAside(SafeToSpendEntity e) =>
-      '− ${LineCopy.amount(e.totalDeductions, e.currency)}';
-
-  /// "= ₹18,800" (Free to spend, floored), or "= ₹300 short".
-  static String sumFree(SafeToSpendEntity e) => e.shortfall > 0
-      ? '= ${LineCopy.amount(e.shortfall, e.currency)} short'
-      : '= ${LineCopy.safeShort(e.freeToSpend, e.currency)}';
 
   /// "22 days left, today included".
   static String daysLeft(SafeToSpendEntity e) => e.remainingDays <= 1
@@ -108,6 +90,44 @@ abstract final class HomeCopy {
     decimalDigits: CurrencyFormatter.decimalDigitsFor(code),
   );
 
+  // ── Coming up (option A) ─────────────────────────────────────────────────
+
+  static const String comingUpTitle = 'Coming up';
+  static const String todayTitle = 'Today';
+
+  /// The money map's heading. Not the budget's name: the chip says it.
+  static const String thisBudgetTitle = 'This budget';
+  static const String setAside = 'Set aside';
+  static const String settleUpWord = 'Settle up';
+
+  /// A pay later tab that owes something and has no settle-up day.
+  static const String owed = 'Owed';
+  static const String anyTime = 'Pay later, any time';
+  static const String tabOverdueSub =
+      'A settle-up day has passed. Already counted: the purchases came out '
+      'of your budget when you bought them';
+  static const String notSetAside = 'Not set aside';
+  static const String overdue = 'Overdue';
+  static const String dueToday = 'Due today';
+  static const String openBill = 'Open bill';
+  static const String openTab = 'Open tab';
+  static const String overdueSub =
+      'Overdue. Still set aside, so today’s amount already allows for it';
+  static const String dueTodaySub =
+      'Due today. Set aside, so today’s amount already allows for it';
+
+  /// "3 by 30 Dec".
+  static String comingUpCount(int n, DateTime end) =>
+      '$n by ${AppDates.dayMonth(end)}';
+
+  /// "Nothing due by 30 Dec."
+  static String nothingDue(DateTime end) =>
+      'Nothing due by ${AppDates.dayMonth(end)}.';
+
+  /// "₹300 spent".
+  static String spentToday(SafeToSpendEntity e) =>
+      '${LineCopy.amount(e.todaySpent, e.currency)} spent';
+
   // ── Sheets ───────────────────────────────────────────────────────────────
 
   static const String close = 'Close';
@@ -134,11 +154,6 @@ abstract final class HomeCopy {
 
   /// "Settle up Ravi's canteen".
   static String settleUp(String tab) => 'Settle up $tab';
-
-  /// "₹18,800 is free to spend over the 22 days left, today included."
-  static String endFree(SafeToSpendEntity e) =>
-      '${LineCopy.safeShort(e.freeToSpend, e.currency)} is free to spend '
-      'over the ${e.remainingDays} days left, today included.';
 
   /// "Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your
   /// average of ₹712.50 a day."; null without a reliable forecast.

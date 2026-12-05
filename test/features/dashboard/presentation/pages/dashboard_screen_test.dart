@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
 import 'package:monivo/features/dashboard/domain/entities/today_expense.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
@@ -262,11 +263,12 @@ void main() {
     // The full working is one tap away, not always open on the page.
     expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
 
-    final stop = find.byKey(const Key('lineStop_2026-08-20'));
-    await tester.ensureVisible(stop);
-    await tester.tap(stop);
+    final row = find.byKey(const Key('comingUp_notLinked_netflix'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(find.text('Thu 20 Aug, in 10 days'), findsOneWidget);
+    // The row's date, and the sheet's.
+    expect(find.text('Thu 20 Aug, in 10 days'), findsNWidgets(2));
     expect(
       find.text(
         'Not linked to a budget, so it is not set aside. Paying it will come '
@@ -300,7 +302,8 @@ void main() {
     expect(find.text('Groceries budget'), findsOneWidget);
     expect(find.text('Spent so far'), findsOneWidget);
     expect(find.text('Left in this budget'), findsOneWidget);
-    expect(find.text('Free to spend'), findsOneWidget);
+    // Once in the money map on Home, once in the working.
+    expect(find.text('Free to spend'), findsNWidgets(2));
     expect(
       find.text('Spent today (added back, so today’s amount stays fixed)'),
       findsOneWidget,
@@ -431,12 +434,13 @@ void main() {
       // The platform and line replace the bar and the ring.
       expect(find.byKey(const Key('lineRow')), findsOneWidget);
       expect(find.byType(TargetRing), findsNothing);
-      expect(find.byKey(const Key('theSum')), findsOneWidget);
+      final map = find.byType(MoneyMap);
+      expect(map, findsOneWidget);
       final tomorrow = find.text('Tomorrow, if nothing more is spent today');
       expect(tomorrow, findsOneWidget);
       expect(
         tester.getTopLeft(tomorrow).dy,
-        greaterThan(tester.getBottomLeft(find.byKey(const Key('theSum'))).dy),
+        greaterThan(tester.getBottomLeft(map).dy),
       );
     });
 
@@ -506,19 +510,32 @@ void main() {
         ),
       );
       expect(find.text('Nothing spent yet today.'), findsOneWidget);
-      expect(find.text('All of it left today'), findsOneWidget);
+      expect(find.text('All of it left today'), findsNothing);
     });
 
-    testWidgets('the sum: left in this budget − set aside now = free to '
-        'spend', (tester) async {
+    testWidgets('this budget: the money map names every part', (tester) async {
       await pump(tester, loaded());
-      // 22,000 − 250 spent; nothing set aside.
-      expect(find.text('₹21,750'), findsOneWidget);
-      expect(find.text('− ₹0'), findsOneWidget);
-      expect(find.text('= ₹21,750'), findsOneWidget);
-      expect(find.text('left in this budget'), findsOneWidget);
-      expect(find.text('set aside now'), findsOneWidget);
-      expect(find.text('free to spend'), findsOneWidget);
+      expect(find.text('This budget'), findsOneWidget);
+      expect(find.text('22 days left, today included'), findsOneWidget);
+      final map = find.byType(MoneyMap);
+      // 22,000 − 250 spent; nothing set aside, so all of it is free.
+      for (final label in [
+        'Spent',
+        'Bills due',
+        'Kept aside',
+        'Savings goal',
+        'Free to spend',
+      ]) {
+        expect(
+          find.descendant(of: map, matching: find.text(label)),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      expect(
+        find.descendant(of: map, matching: find.text('₹21,750')),
+        findsWidgets,
+      );
     });
   });
 

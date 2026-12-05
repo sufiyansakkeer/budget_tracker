@@ -210,4 +210,38 @@ void main() {
       'ravi',
     ]);
   });
+
+  group('unlinkedDueToday', () {
+    final water = _bill('water', 'Water', 350, _today);
+    final occurrences = [
+      (_today, water),
+      (DateTime(2026, 12, 21), _netflix),
+      (_today, _bill('aws', 'AWS', 40, _today, currency: 'USD')),
+    ];
+
+    test('only today, only the budget currency', () {
+      expect(
+        unlinkedDueToday(entity: _entity(), unlinkedOccurrences: occurrences),
+        [
+          LineStop(
+            day: _today,
+            kind: LineStopKind.notLinked,
+            title: 'Water',
+            amount: 350,
+            id: 'water',
+          ),
+        ],
+      );
+    });
+
+    test('none when bills could not be read', () {
+      expect(
+        unlinkedDueToday(
+          entity: _entity(billsUnavailable: true),
+          unlinkedOccurrences: occurrences,
+        ),
+        isEmpty,
+      );
+    });
+  });
 }

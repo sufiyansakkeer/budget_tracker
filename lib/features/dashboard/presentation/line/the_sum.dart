@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
-import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/change_motion.dart';
@@ -10,148 +9,34 @@ import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'home_copy.dart';
 import 'line_labels.dart';
+import '../../../../core/theme/line_type.dart';
 
-/// Below today (spec §3.1 items 7–12): Left in this budget − set aside now
-/// = Free to spend, "How it’s worked out", (bills unavailable) the bills
-/// not in the sum, the days left, tomorrow (not when over: the strip's
-/// sentence says it), and the change since yesterday.
+/// The end of Home (option A): tomorrow's amount (not when over: the
+/// strip's sentence says it), the forecast when it is reliable, and "How
+/// it’s worked out". The parts of the
+/// budget are named by the money map above it; the change since yesterday
+/// is in the working sheet.
 class TheSum extends StatelessWidget {
   final SafeToSpendEntity entity;
-  final ({double delta, double yesterdayResult})? change;
   final VoidCallback? onWorking;
 
-  const TheSum({
-    super.key,
-    required this.entity,
-    required this.change,
-    this.onWorking,
-  });
+  const TheSum({super.key, required this.entity, this.onWorking});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final type = context.appTypography;
-    final line = context.line;
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final e = entity;
-    final figure = AppTypography.figureAt(
-      type.moneyBody,
-      size: 17,
-      weight: FontWeight.w800,
-    ).copyWith(color: ink, letterSpacing: -0.17);
-    final label = TextStyle(fontSize: 13, height: 1.3, color: muted);
-
-    // The sum's figures are set, then fade 0.25 → 1 together when any of
-    // them changes (spec §5 demo 1); the words beside them stay.
-    final sumKey = (
-      HomeCopy.sumLeft(e),
-      HomeCopy.sumAside(e),
-      HomeCopy.sumFree(e),
-    );
-    Widget column(String value, String words, {Color? color}) => MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FadeOnChange(
-            changeKey: sumKey,
-            from: 0.25,
-            child: Text(
-              value,
-              semanticsLabel: CurrencyFormatter.speechLabel(value),
-              style: color == null ? figure : figure.copyWith(color: color),
-              softWrap: false,
-            ),
-          ),
-          Text(words, style: label),
-        ],
-      ),
-    );
-
     final tomorrow = e.overToday > 0 ? null : HomeCopy.tomorrowValue(e);
-    final c = change;
-    final changeLine = c == null
-        ? null
-        : HomeCopy.change(
-            delta: c.delta,
-            yesterdayResult: c.yesterdayResult,
-            yesterday: e.today.dateOnly.addDays(-1),
-            currency: e.currency,
-          );
-    final bodyMuted = TextStyle(fontSize: 14, height: 1.45, color: muted);
+    final bodyMuted = LineType.body.copyWith(color: muted);
 
     return Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: inReadingOrder([
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: line.hair)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Semantics(
-                key: const Key('theSum'),
-                container: true,
-                explicitChildNodes: true,
-                label: HomeCopy.sumLabel,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 10,
-                  runSpacing: 4,
-                  children: [
-                    column(HomeCopy.sumLeft(e), HomeCopy.sumLeftLabel),
-                    column(HomeCopy.sumAside(e), HomeCopy.sumAsideLabel),
-                    column(
-                      HomeCopy.sumFree(e),
-                      HomeCopy.sumFreeLabel,
-                      color: line.brandInk,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: LineTextLink(
-              key: const Key('whyTarget'),
-              label: HomeCopy.howWorkedOut,
-              onTap: onWorking,
-            ),
-          ),
-          if (!e.commitmentsAvailable)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 32),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: MergeSemantics(
-                  child: Row(
-                    children: [
-                      const MoneyShape(kind: MoneyShapeKind.branch),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          HomeCopy.billsNotInSum,
-                          style: TextStyle(fontSize: 15, color: ink),
-                        ),
-                      ),
-                      Text(
-                        HomeCopy.unavailable,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: ink,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          Text(HomeCopy.daysLeft(e), style: bodyMuted),
           if (tomorrow != null)
             MergeSemantics(
               child: _Tomorrow(
@@ -164,45 +49,24 @@ class TheSum extends StatelessWidget {
                 ).copyWith(color: ink),
               ),
             ),
-          if (c != null)
+          if (HomeCopy.endForecast(e) case final forecast?)
             Padding(
-              key: const Key('changeLine'),
               padding: const EdgeInsets.only(top: 6),
-              child: MergeSemantics(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: Icon(
-                        c.delta < 0
-                            ? Icons.south_east_rounded
-                            : Icons.north_east_rounded,
-                        size: 15,
-                        color: ink,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 34 * 13),
-                        child: Text(
-                          changeLine!,
-                          semanticsLabel: CurrencyFormatter.speechLabel(
-                            changeLine,
-                          ),
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.45,
-                            color: muted,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              child: Text(
+                forecast,
+                semanticsLabel: CurrencyFormatter.speechLabel(forecast),
+                style: bodyMuted,
               ),
             ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: LineTextLink(
+              key: const Key('whyTarget'),
+              label: HomeCopy.howWorkedOut,
+              onTap: onWorking,
+              quiet: true,
+            ),
+          ),
         ]),
       ),
     );
@@ -278,12 +142,17 @@ class LineTextLink extends StatefulWidget {
   final double offset;
   final EdgeInsets padding;
 
+  /// A plain link: a 1.5 dp `track` underline instead of the 2 dp `brand`
+  /// one, which reads as a selected tab (Home's "How it’s worked out").
+  final bool quiet;
+
   const LineTextLink({
     super.key,
     required this.label,
     required this.onTap,
     this.offset = 5,
     this.padding = EdgeInsets.zero,
+    this.quiet = false,
   });
 
   @override
@@ -336,14 +205,15 @@ class _LineTextLinkState extends State<LineTextLink> {
                   children: [
                     Text(
                       widget.label,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                      style: LineType.action.copyWith(
                         color: theme.colorScheme.onSurface,
                       ),
                     ),
                     SizedBox(height: widget.offset - 2),
-                    Container(height: 2, color: line.brand),
+                    Container(
+                      height: widget.quiet ? 1.5 : 2,
+                      color: widget.quiet ? line.track : line.brand,
+                    ),
                   ],
                 ),
               ),
@@ -394,11 +264,7 @@ class BillsUnavailableNotice extends StatelessWidget {
                         Flexible(
                           child: Text(
                             HomeCopy.noticeText,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
+                            style: LineType.rowTitle.copyWith(color: ink),
                           ),
                         ),
                       ],
@@ -466,22 +332,14 @@ class NotLinkedNotice extends StatelessWidget {
                         children: [
                           Text(
                             HomeCopy.notLinkedTitle,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
+                            style: LineType.rowTitle.copyWith(color: ink),
                           ),
                           Text(
                             message,
                             semanticsLabel: CurrencyFormatter.speechLabel(
                               message,
                             ),
-                            style: TextStyle(
-                              fontSize: 14,
-                              height: 1.45,
-                              color: muted,
-                            ),
+                            style: LineType.body.copyWith(color: muted),
                           ),
                         ],
                       ),

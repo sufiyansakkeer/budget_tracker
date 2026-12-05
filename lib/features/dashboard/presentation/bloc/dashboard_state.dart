@@ -75,6 +75,10 @@ class DashboardLoaded extends DashboardState {
   /// (`buildLineStops`). Empty when the active budget has no figures.
   final List<LineStop> lineStops;
 
+  /// Bills no budget sets aside that are due today: not on the line (it
+  /// starts tomorrow), so Coming up lists them (`unlinkedDueToday`).
+  final List<LineStop> unlinkedToday;
+
   const DashboardLoaded({
     required this.budgetSummary,
     required this.recentExpenses,
@@ -89,6 +93,7 @@ class DashboardLoaded extends DashboardState {
     this.todayExpenses = const [],
     this.dayTargets = const {},
     this.lineStops = const [],
+    this.unlinkedToday = const [],
   });
 
   /// The daily limit entry belonging to the active budget, if it is running
@@ -153,6 +158,7 @@ class DashboardLoaded extends DashboardState {
     todayExpenses,
     dayTargets,
     lineStops,
+    unlinkedToday,
   ];
 }
 

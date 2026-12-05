@@ -155,7 +155,7 @@ void main() {
           );
           expect(
             tester.getSemantics(find.byKey(const Key('todayFigure'))).label,
-            matches(RegExp('^$code \\d[\\d,]*\\.\\d+\$')),
+            matches(RegExp('^$code \\d[\\d,]*\\.\\d+ today\$')),
           );
           final words = scenario == C4Scenario.over
               ? 'over today'

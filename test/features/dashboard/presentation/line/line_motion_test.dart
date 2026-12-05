@@ -409,6 +409,10 @@ void main() {
     expect(LineMotion.rollLength(plan), const Duration(milliseconds: 280));
 
     // Skipped when the digit count changes, or nothing changed.
+    // Every digit changing still finishes within 300 ms.
+    final all = LineMotion.rollPlan('₹1,868.18', '₹2,979.29')!;
+    expect(all, hasLength(6));
+    expect(LineMotion.rollLength(all), const Duration(milliseconds: 300));
     expect(LineMotion.rollPlan('₹999.99', '₹1,000.00'), isNull);
     expect(LineMotion.rollPlan('₹99.99', '₹100.00'), isNull);
     expect(LineMotion.rollPlan('₹868.18', '₹868.18'), isNull);
@@ -430,12 +434,13 @@ void main() {
     // Mid-roll both digits of a column are drawn; the figure is spoken once.
     expect(find.byKey(const Key('figureRollDigit')), findsNWidgets(4));
     final handle = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('₹895.23'), findsOneWidget);
-    expect(find.bySemanticsLabel('₹868.18'), findsNothing);
+    expect(find.bySemanticsLabel('₹895.23 today'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('868.18 today')), findsNothing);
     handle.dispose();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('figureRollDigit')), findsNothing);
-    expect(find.textContaining('895', findRichText: true), findsOneWidget);
+    // The figure, and the bracket's "₹895.23 left today".
+    expect(find.textContaining('895', findRichText: true), findsNWidgets(2));
   });
 
   testWidgets('midnight: the platform refills and the days step together', (

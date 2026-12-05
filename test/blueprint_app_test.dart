@@ -78,12 +78,14 @@ void main() {
     );
     await settle(tester);
 
-    // Today (C4): today's amount as the platform on the line, what is left
-    // said once, the sum and tomorrow's amount.
+    // Today (C4, option A): today's amount as the platform on the line,
+    // what is left said once, Coming up, the money map and tomorrow's
+    // amount.
     expect(find.byKey(const ValueKey('hero_household')), findsOneWidget);
     expect(find.byKey(const Key('lineRow')), findsOneWidget);
     expect(find.textContaining('left today'), findsOneWidget);
-    expect(find.byKey(const Key('theSum')), findsOneWidget);
+    expect(find.byKey(const Key('comingUp')), findsOneWidget);
+    expect(find.text('This budget'), findsOneWidget);
     expect(
       find.text('Tomorrow, if nothing more is spent today'),
       findsOneWidget,

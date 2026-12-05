@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/line_tokens.dart';
@@ -72,6 +73,14 @@ class PlatformPainter extends CustomPainter {
   /// The motion in flight; null draws [geometry] at rest.
   final LinePlayback? playback;
 
+  /// Home's shapes-only line (no labels around it): a branch ends in its
+  /// own 14 dp dashed square above the line, where a label would carry it.
+  final bool branchSquares;
+
+  /// The day whose stop is lit (its Coming up row is pressed or focused):
+  /// a 3 dp `focus` ring around the stop's shape. Repaints on change.
+  final ValueListenable<DateTime?>? lit;
+
   PlatformPainter({
     required this.geometry,
     required this.line,
@@ -82,7 +91,16 @@ class PlatformPainter extends CustomPainter {
     this.poles = const {},
     this.branches = const {},
     this.playback,
-  }) : super(repaint: playback?.repaint);
+    this.branchSquares = false,
+    this.lit,
+  }) : super(
+         repaint: switch ((playback?.repaint, lit)) {
+           (final Listenable a, final Listenable b) => Listenable.merge([a, b]),
+           (final Listenable a, null) => a,
+           (null, final Listenable b) => b,
+           _ => null,
+         },
+       );
 
   /// The platform's marks as they would be drawn now.
   @visibleForTesting
@@ -262,8 +280,37 @@ class PlatformPainter extends CustomPainter {
     if (poles.contains(m.dayIndex)) {
       canvas.drawRect(Rect.fromLTRB(x - 1, 13, x + 1, height), _fill(ink));
     }
-    if (branches.contains(m.dayIndex)) {
+    final branch = branches.contains(m.dayIndex);
+    if (branch && branchSquares) {
+      final sq = Rect.fromCenter(center: Offset(x, -9), width: 14, height: 14);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(sq, const Radius.circular(3)),
+        _fill(ground),
+      );
+      _dashedPath(
+        canvas,
+        Path()..addRRect(
+          RRect.fromRectAndRadius(sq.deflate(1), const Radius.circular(3)),
+        ),
+        muted,
+        2,
+        3,
+      );
+      _dashedLine(canvas, Offset(x, -2), Offset(x, 12), muted, 2, 3);
+    } else if (branch) {
       _dashedLine(canvas, Offset(x, 0), Offset(x, 12), muted, 2, 3);
+    }
+    final litDay = lit?.value;
+    if (litDay != null && m.stops.any((s) => s.day == litDay)) {
+      canvas.drawCircle(
+        Offset(x, branch && branchSquares ? -9 : 13),
+        13,
+        Paint()
+          ..color = line.focus
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..isAntiAlias = true,
+      );
     }
     final halo = dark ? 4.0 : 3.0;
     if (kinds.contains(LineStopKind.bill)) {
@@ -504,7 +551,9 @@ class PlatformPainter extends CustomPainter {
       old.muted != muted ||
       old.dark != dark ||
       !_sameSet(old.poles, poles) ||
-      !_sameSet(old.branches, branches);
+      !_sameSet(old.branches, branches) ||
+      old.branchSquares != branchSquares ||
+      !identical(old.lit, lit);
 
   static bool _sameSet(Set<int> a, Set<int> b) =>
       a.length == b.length && a.containsAll(b);

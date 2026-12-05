@@ -5,7 +5,6 @@ import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_snack.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
-import 'package:monivo/features/dashboard/presentation/line/line_row.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_group.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
@@ -274,7 +273,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('Home: a stop sheet, the sum and the working read the '
+  testWidgets('Home: a Coming up row, its sheet and the working read the '
       'currency', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpHome(
@@ -288,7 +287,9 @@ void main() {
     );
     expectNoSign(tester);
 
-    await tester.tap(find.byKey(LineRow.stopKey(DateTime(2026, 12, 21))));
+    final netflix = find.byKey(const Key('comingUp_notLinked_netflix'));
+    expect(tester.getSemantics(netflix).label, contains('OMR 649'));
+    await tester.tap(netflix);
     await tester.pumpAndSettle();
     expectNoSign(tester);
     expect(find.bySemanticsLabel(RegExp('OMR 649')), findsWidgets);

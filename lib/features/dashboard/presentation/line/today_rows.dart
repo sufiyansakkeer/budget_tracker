@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
@@ -9,6 +10,7 @@ import '../../../../core/widgets/money_shape.dart';
 import '../../domain/entities/today_expense.dart';
 import 'home_copy.dart';
 import 'line_copy.dart';
+import '../../../../core/theme/line_type.dart';
 
 /// Today's expenses under the platform, in its order, newest first (spec
 /// §3.1 item 5). More than three: the newest two and one "N earlier today"
@@ -52,7 +54,7 @@ class TodayRows extends StatelessWidget {
         ),
         child: Text(
           HomeCopy.nothingYet,
-          style: TextStyle(fontSize: 15, height: 1.45, color: muted),
+          style: LineType.bodyLarge.copyWith(color: muted),
         ),
       );
     }
@@ -60,6 +62,7 @@ class TodayRows extends StatelessWidget {
     final keep = newest.length > 3 ? 2 : 3;
     final shown = newest.take(keep).toList();
     final earlier = newest.skip(keep).toList();
+    final earlierTotal = earlier.isEmpty ? 0.0 : _sum(earlier, currency);
     final rows = <Widget>[
       for (final t in shown)
         _Row(
@@ -83,14 +86,14 @@ class TodayRows extends StatelessWidget {
           key: const Key('todayEarlier'),
           semantics: HomeCopy.earlierSemantics(
             earlier.length,
-            LineCopy.amount(_sum(earlier), currency),
+            LineCopy.amount(earlierTotal, currency),
           ),
           leading: const _Stack(),
           title: HomeCopy.earlierTitle(earlier.length),
           meta: HomeCopy.earlierFrom(
             AppDates.time(context, earlier.last.expense.date),
           ),
-          amount: LineCopy.amount(_sum(earlier), currency),
+          amount: LineCopy.amount(earlierTotal, currency),
           amountSub: HomeCopy.inAll,
           onTap: onEarlier == null ? null : () => onEarlier!(earlier),
         ),
@@ -117,8 +120,13 @@ class TodayRows extends StatelessWidget {
     );
   }
 
-  static double _sum(List<TodayExpense> xs) =>
-      xs.fold(0.0, (s, t) => s + t.expense.amount);
+  /// Summed in integer units so the shown total never drifts (0.1 + 0.2).
+  static double _sum(List<TodayExpense> xs, String currency) {
+    final money = MoneyMath.forCurrency(currency);
+    return money.toAmount(
+      money.sumUnits([for (final t in xs) t.expense.amount]),
+    );
+  }
 }
 
 /// Two stacked pieces: the earlier expenses, grouped.
@@ -226,22 +234,14 @@ class _RowState extends State<_Row> {
                           widget.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            height: 1.3,
-                            fontWeight: dark
-                                ? FontWeight.w700
-                                : FontWeight.w600,
+                          style: LineType.rowTitle.copyWith(
+                            fontWeight: dark ? FontWeight.w700 : null,
                             color: ink,
                           ),
                         ),
                         Text(
                           widget.meta,
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.45,
-                            color: muted,
-                          ),
+                          style: LineType.meta.copyWith(color: muted),
                         ),
                       ],
                     ),
@@ -261,11 +261,7 @@ class _RowState extends State<_Row> {
                       if (widget.amountSub != null)
                         Text(
                           widget.amountSub!,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: muted,
-                          ),
+                          style: LineType.caption.copyWith(color: muted),
                         ),
                     ],
                   ),

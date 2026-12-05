@@ -289,9 +289,12 @@ abstract final class LineMotion {
   /// The platform's marks peak at 45 % of the step.
   static const double stepPeak = 0.45;
 
-  /// Each changed digit rolls for 220 ms, 20 ms after the one to its right.
+  /// Each changed digit rolls for 220 ms, 20 ms after the one to its right,
+  /// the whole roll never past [rollMaxMs]: with many changed digits the
+  /// gap shrinks instead (6 digits: 16 ms apart).
   static const Duration rollDigit = Duration(milliseconds: 220);
   static const int rollStepMs = 20;
+  static const int rollMaxMs = 300;
 
   /// The day-close dwell, so the closed day is seen (stays with reduced
   /// motion, shorter).
@@ -438,7 +441,7 @@ abstract final class LineMotion {
   }
 
   /// The digit roll from [from] to [to] (spec §5 demo 7): each changed
-  /// digit, rightmost first, 20 ms apart. Null (an instant swap) when the
+  /// digit, rightmost first, [rollStepMs] apart within [rollMaxMs]. Null (an instant swap) when the
   /// figures differ in length or in anything but digits, or are the same.
   static List<DigitRoll>? rollPlan(String from, String to) {
     if (from == to || from.length != to.length) return null;
@@ -458,9 +461,13 @@ abstract final class LineMotion {
     }
     if (changed.isEmpty) return null;
     final ordered = changed.reversed.toList();
+    final room = rollMaxMs - rollDigit.inMilliseconds;
+    final step = ordered.length < 2
+        ? 0
+        : math.min(rollStepMs, room ~/ (ordered.length - 1));
     return [
       for (final (k, i) in ordered.indexed)
-        DigitRoll(i, from[i], to[i], k * rollStepMs),
+        DigitRoll(i, from[i], to[i], k * step),
     ];
   }
 
@@ -649,6 +656,9 @@ class AnimatedLineRow extends StatefulWidget {
   /// say "Closed ₹568.18 under".
   final bool closing;
 
+  /// See [LineRow.shapesOnly].
+  final bool shapesOnly;
+
   const AnimatedLineRow({
     super.key,
     required this.geometry,
@@ -656,6 +666,7 @@ class AnimatedLineRow extends StatefulWidget {
     this.onExpense,
     this.onStops,
     this.closing = false,
+    this.shapesOnly = false,
   });
 
   @override
@@ -757,6 +768,7 @@ class _AnimatedLineRowState extends State<AnimatedLineRow>
     onStops: widget.onStops,
     playback: _playback,
     closing: widget.closing,
+    shapesOnly: widget.shapesOnly,
   );
 }
 

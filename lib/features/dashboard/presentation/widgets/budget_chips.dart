@@ -7,6 +7,7 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../line/home_copy.dart';
 import 'safe_to_spend_copy.dart';
+import '../../../../core/theme/line_type.dart';
 
 /// Every budget running today as a chip (a group named "Budgets"): its mark,
 /// its name and, for the others, its amount a day. The active one is
@@ -137,18 +138,13 @@ class _BudgetChipState extends State<_BudgetChip> {
                     const SizedBox(width: AppSpacing.sm),
                     Text(
                       limit.budgetName,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: ink,
-                      ),
+                      style: LineType.rowTitle.copyWith(color: ink),
                     ),
                     if (!selected) ...[
                       const SizedBox(width: AppSpacing.sm),
                       Text(
                         perDay,
-                        style: TextStyle(
-                          fontSize: 15,
+                        style: LineType.rowTitle.copyWith(
                           fontWeight: FontWeight.w500,
                           color: muted,
                           fontFeatures: const [FontFeature.tabularFigures()],

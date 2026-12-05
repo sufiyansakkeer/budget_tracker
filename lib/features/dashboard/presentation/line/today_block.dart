@@ -19,6 +19,7 @@ import 'line_motion.dart';
 import 'line_stop.dart';
 import 'share_strip.dart';
 import 'today_rows.dart';
+import '../../../../core/theme/line_type.dart';
 
 /// Today on Home (spec §3.1 items 2–4): the figure with "today" and the
 /// status, "fixed until midnight", the row, and (over only) the ×10 strip
@@ -40,6 +41,10 @@ class TodayBlock extends StatefulWidget {
   final ValueChanged<StopCopy>? onStop;
   final bool closing;
 
+  /// The line with its stops' shapes only (Home, option A); see
+  /// [LineRow.shapesOnly].
+  final bool shapesOnly;
+
   const TodayBlock({
     super.key,
     required this.entity,
@@ -48,6 +53,7 @@ class TodayBlock extends StatefulWidget {
     this.onExpense,
     this.onStop,
     this.closing = false,
+    this.shapesOnly = false,
   });
 
   /// The row's geometry and words at [width].
@@ -124,7 +130,7 @@ class _TodayBlockState extends State<TodayBlock> {
         final explanation = noMoney
             ? SafeToSpendCopy.heroExplanation(entity)
             : null;
-        final small = TextStyle(fontSize: 13, height: 1.35, color: muted);
+        final small = LineType.meta.copyWith(color: muted);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -169,6 +175,7 @@ class _TodayBlockState extends State<TodayBlock> {
               geometry: g,
               copy: copy,
               closing: widget.closing,
+              shapesOnly: widget.shapesOnly,
               onExpense: widget.onExpense,
               onStops: onStop == null
                   ? null
@@ -187,9 +194,7 @@ class _TodayBlockState extends State<TodayBlock> {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   copy.overNote!,
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.35,
+                  style: LineType.body.copyWith(
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
@@ -361,7 +366,8 @@ class _FigureLineState extends State<_FigureLine>
     final figure = Semantics(
       key: const Key('todayFigure'),
       header: true,
-      label: copy.figureSpoken,
+      // One heading, "₹868.18 today": the word beside it isn't a node.
+      label: '${copy.figureSpoken} ${copy.today}',
       excludeSemantics: true,
       // The digit roll repaints this layer alone.
       child: RepaintBoundary(
@@ -402,14 +408,8 @@ class _FigureLineState extends State<_FigureLine>
         ),
       ),
     );
-    final word = Text(
-      copy.today,
-      style: TextStyle(
-        fontSize: 17,
-        fontWeight: FontWeight.w600,
-        color: muted,
-        height: 1.2,
-      ),
+    final word = ExcludeSemantics(
+      child: Text(copy.today, style: LineType.word.copyWith(color: muted)),
     );
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -479,10 +479,7 @@ class LineStatusChip extends StatelessWidget {
   });
 
   /// The word's style, for callers that measure the chip.
-  static const TextStyle textStyle = TextStyle(
-    fontSize: 13,
-    fontWeight: FontWeight.w700,
-  );
+  static const TextStyle textStyle = LineType.status;
 
   /// The icon and the gap before the word.
   static const double iconWidth = 16 + 4;

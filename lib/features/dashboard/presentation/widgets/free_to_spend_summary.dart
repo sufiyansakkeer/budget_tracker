@@ -7,6 +7,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../line/home_copy.dart';
 import '../line/home_sheets.dart';
 import '../line/line_copy.dart';
+import '../../../../core/theme/line_type.dart';
 
 /// "How it’s worked out" (C4 spec §3.1): the whole working as one list,
 /// with an operator column, from the budget down to today's amount:
@@ -28,11 +29,36 @@ import '../line/line_copy.dart';
 /// not load, "− Bills · Unavailable" and "Free to spend, bills not
 /// included". A budget that is not running stops at Free to spend.
 abstract final class SafeToSpendWorkingSheet {
-  static Future<void> show(BuildContext context, SafeToSpendEntity e) {
+  /// [note], when given, closes the sheet (Home: the change since
+  /// yesterday).
+  static Future<void> show(
+    BuildContext context,
+    SafeToSpendEntity e, {
+    String? note,
+  }) {
     return C4Sheet.show(
       context,
       title: HomeCopy.howWorkedOut,
-      builder: (context) => SafeToSpendWorkingList(entity: e),
+      builder: (context) => note == null
+          ? SafeToSpendWorkingList(entity: e)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SafeToSpendWorkingList(entity: e),
+                Padding(
+                  key: const Key('changeLine'),
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    note,
+                    semanticsLabel: CurrencyFormatter.speechLabel(note),
+                    style: LineType.body.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -129,8 +155,7 @@ class SafeToSpendWorkingList extends StatelessWidget {
                         excluding: line.op.isEmpty,
                         child: Text(
                           line.op,
-                          style: TextStyle(
-                            fontSize: 15,
+                          style: LineType.action.copyWith(
                             fontWeight: FontWeight.w800,
                             color: line.strong ? ink : muted,
                           ),
@@ -141,9 +166,7 @@ class SafeToSpendWorkingList extends StatelessWidget {
                     Expanded(
                       child: Text(
                         line.label,
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.45,
+                        style: LineType.bodyLarge.copyWith(
                           fontWeight: line.strong
                               ? FontWeight.w700
                               : FontWeight.w400,
@@ -173,7 +196,7 @@ class SafeToSpendWorkingList extends StatelessWidget {
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               HomeCopy.workingNote,
-              style: TextStyle(fontSize: 14, height: 1.45, color: muted),
+              style: LineType.body.copyWith(color: muted),
             ),
           ),
       ],

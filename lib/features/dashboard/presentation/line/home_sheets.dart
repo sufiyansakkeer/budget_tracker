@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
@@ -8,116 +9,89 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/entities/today_expense.dart';
+import 'coming_up.dart';
 import 'home_copy.dart';
 import 'line_copy.dart';
 import 'line_stop.dart';
 import 'today_rows.dart';
+import '../../../../core/theme/line_type.dart';
 
 /// Home's sheets (spec §3.1): a stop's, an expense's and the earlier
 /// expenses'. Each is a modal dialog named by its title, with a 48 dp Close
 /// that takes focus when it opens; closing returns focus to the opener.
 abstract final class HomeSheets {
-  /// The sheet for one stop mark: its bills, settle-ups, a not-linked bill
-  /// (with "Link bills"), or the end of the period.
-  static Future<void> stop(
+  /// One Coming up row: what it is, its date and amount, why today's
+  /// amount does (or doesn't) allow for it, and where to act on it: the
+  /// bill (to pay it), the tab (to settle it) or Link bills.
+  static Future<void> comingUp(
     BuildContext context, {
-    required StopCopy stop,
+    required ComingUpItem item,
     required SafeToSpendEntity entity,
-    Map<String, double> tabOwed = const {},
+    VoidCallback? onOpenBill,
+    VoidCallback? onOpenTab,
     VoidCallback? onLinkBills,
   }) {
-    final code = entity.currency;
+    final today = entity.today.dateOnly;
+    final sub = switch (item.kind) {
+      LineStopKind.bill when item.overdue => HomeCopy.overdueSub,
+      LineStopKind.bill when item.day == today => HomeCopy.dueTodaySub,
+      LineStopKind.bill => HomeCopy.billSub,
+      LineStopKind.tab when item.overdue => HomeCopy.tabOverdueSub,
+      LineStopKind.tab => HomeCopy.tabSub,
+      _ => HomeCopy.notLinkedSub,
+    };
+    final (IconData, String, VoidCallback?)? action = switch (item.kind) {
+      LineStopKind.bill => (
+        Icons.receipt_long_rounded,
+        HomeCopy.openBill,
+        onOpenBill,
+      ),
+      LineStopKind.tab => (
+        Icons.storefront_rounded,
+        HomeCopy.openTab,
+        onOpenTab,
+      ),
+      LineStopKind.notLinked => (
+        Icons.link_rounded,
+        HomeCopy.linkBills,
+        onLinkBills,
+      ),
+      LineStopKind.end => null,
+    };
     return C4Sheet.show(
       context,
-      title: stop.sheetTitle,
-      builder: (context) {
-        final rows = <Widget>[];
-        var linkBills = false;
-        for (final s in stop.mark.stops) {
-          switch (s.kind) {
-            case LineStopKind.bill:
-              rows.add(
-                SheetRow(
-                  shape: MoneyShapeKind.bill,
-                  title: s.title,
-                  sub: HomeCopy.billSub,
-                  trailing: LineCopy.amount(s.amount ?? 0, code),
-                ),
-              );
-            case LineStopKind.tab:
-              final owed = s.id == null ? null : tabOwed[s.id];
-              rows.add(
-                SheetRow(
-                  shape: MoneyShapeKind.tab,
-                  title: HomeCopy.settleUp(s.title),
-                  sub: HomeCopy.tabSub,
-                  trailing: owed == null ? null : LineCopy.amount(owed, code),
-                  quietTrailing: true,
-                ),
-              );
-            case LineStopKind.notLinked:
-              linkBills = true;
-              rows.add(
-                SheetRow(
-                  shape: MoneyShapeKind.branch,
-                  title: s.title,
-                  sub: HomeCopy.notLinkedSub,
-                  trailing: LineCopy.amount(s.amount ?? 0, code),
-                ),
-              );
-            case LineStopKind.end:
-              break;
-          }
-        }
-        final theme = Theme.of(context);
-        final hasEnd = stop.mark.stops.any((s) => s.kind == LineStopKind.end);
-        final forecast = HomeCopy.endForecast(entity);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ...rows,
-            if (hasEnd) ...[
-              Text(
-                HomeCopy.endFree(entity),
-                semanticsLabel: CurrencyFormatter.speechLabel(
-                  HomeCopy.endFree(entity),
-                ),
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.45,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              if (forecast != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    forecast,
-                    semanticsLabel: CurrencyFormatter.speechLabel(forecast),
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.45,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+      title: item.kind == LineStopKind.tab
+          ? HomeCopy.settleUp(item.title)
+          : item.title,
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetRow(
+            shape: ComingUpRow.shapeOf(item.kind),
+            title: ComingUpRow.when(item, today),
+            sub: sub,
+            trailing: item.amount == null
+                ? null
+                : LineCopy.amount(
+                    item.amount!,
+                    item.currency ?? entity.currency,
                   ),
-                ),
-            ],
-            if (linkBills && onLinkBills != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: SheetAction(
-                  icon: Icons.link_rounded,
-                  label: HomeCopy.linkBills,
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    onLinkBills();
-                  },
-                ),
+          ),
+          if (action != null && action.$3 != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: SheetAction(
+                icon: action.$1,
+                label: action.$2,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  action.$3!();
+                },
               ),
-          ],
-        );
-      },
+            ),
+        ],
+      ),
     );
   }
 
@@ -254,11 +228,7 @@ class C4Sheet extends StatelessWidget {
                       child: Text(
                         title,
                         semanticsLabel: CurrencyFormatter.speechLabel(title),
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          height: 1.25,
+                        style: LineType.sheetTitle.copyWith(
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
@@ -334,22 +304,12 @@ class SheetRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: boldTitle
-                            ? FontWeight.w700
-                            : FontWeight.w600,
+                      style: LineType.rowTitle.copyWith(
+                        fontWeight: boldTitle ? FontWeight.w700 : null,
                         color: ink,
                       ),
                     ),
-                    Text(
-                      sub,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.35,
-                        color: muted,
-                      ),
-                    ),
+                    Text(sub, style: LineType.meta.copyWith(color: muted)),
                   ],
                 ),
               ),
@@ -401,7 +361,7 @@ class SheetAction extends StatelessWidget {
           side: BorderSide(color: ink, width: 1.5),
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          textStyle: LineType.action,
           overlayColor: context.line.raised,
         ),
       ),

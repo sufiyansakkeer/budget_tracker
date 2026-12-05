@@ -138,3 +138,26 @@ List<LineStop> buildLineStops({
     });
   return [for (final (_, stop) in indexed) stop];
 }
+
+/// The [unlinkedOccurrences] due today, in the budget's currency, as
+/// not-linked stops dated today. The line starts tomorrow, so these never
+/// reach it; Home lists them in Coming up instead. Empty when bills could
+/// not be read.
+List<LineStop> unlinkedDueToday({
+  required SafeToSpendEntity entity,
+  required List<(DateTime, BillEntity)> unlinkedOccurrences,
+}) {
+  if (!entity.commitmentsAvailable) return const [];
+  final today = entity.today.dateOnly;
+  return [
+    for (final (date, bill) in unlinkedOccurrences)
+      if (bill.currency == entity.currency && date.dateOnly == today)
+        LineStop(
+          day: today,
+          kind: LineStopKind.notLinked,
+          title: bill.title,
+          amount: bill.amount,
+          id: bill.id,
+        ),
+  ];
+}

@@ -93,10 +93,10 @@ class LineCopy {
 
   final bool isOver;
 
-  /// "₹568.18" / "₹131.82"; null in the morning ("All of it left today").
+  /// "₹568.18" / "₹131.82" (in the morning, the whole "₹868.18").
   final String? bracketFigure;
 
-  /// "left today" / "over today" / "All of it left today".
+  /// "left today" / "over today".
   final String bracketWords;
 
   /// The day close (spec §5 demo 7): "Closed **₹568.18** under", what was
@@ -115,6 +115,11 @@ class LineCopy {
   /// only spoken ([optionLabel], [stripLabel], [StopCopy.semantics]), it
   /// names the currency in speech form ([CurrencyFormatter.forSpeech]).
   final String groupLabel;
+
+  /// The label of Home's row, which the bracket words follow: like
+  /// [groupLabel] without what is left or over, so that's said once.
+  String get rowLabel => homeLabel ?? groupLabel;
+  final String? homeLabel;
   final String listboxLabel;
   final Map<String, String> _options;
 
@@ -146,6 +151,7 @@ class LineCopy {
     required this.thenTitle,
     required this.thenSub,
     required this.groupLabel,
+    this.homeLabel,
     required this.listboxLabel,
     required Map<String, String> options,
     required this.stripLabel,
@@ -184,43 +190,51 @@ class LineCopy {
       over = diff < 0 ? -diff : 0;
     }
 
-    final morning = g.pieces.isEmpty && !isOver && e.todayDiscretionary <= 0;
     final safe = safeFull(e.dailySafeToSpend, code);
 
     // The platform said in words (spec §2.7 barAria).
-    final parts = <String>[
+    final spent = <String>[
       for (final p in g.pieces)
         p.isDraft
             ? 'this expense ${amount(draft, code)}'
             : 'spent ${amount(byId[p.expenseId]?.amount ?? p.width / g.pxPerRupee, code)}',
-      if (left > 0) '${safeFull(left, code)} left',
     ];
-    final bar = StringBuffer(
-      'Today’s $safe drawn to scale as the platform at the start of the '
-      'line: ${parts.join(', ')}',
-    );
+    final parts = [...spent, if (left > 0) '${safeFull(left, code)} left'];
+    final head =
+        'Today’s $safe drawn to scale as the platform at the start of the '
+        'line';
+    final bar = StringBuffer('$head: ${parts.join(', ')}');
     if (isOver) {
       bar.write(
         ', then ${amount(over, code)} over, past the end of today’s amount',
       );
     }
+    // Home's row: the bracket words right after it say what's left or over,
+    // so the row names only what was spent.
+    final row = StringBuffer(
+      spent.isEmpty ? '$head, nothing spent yet' : '$head: ${spent.join(', ')}',
+    );
+    if (isOver) row.write(', past the end of today’s amount');
+    final tail = StringBuffer();
     final days = g.daysAfterToday;
     final weekly = g.weeklyMarks;
     if (days > 0) {
-      bar.write(
+      tail.write(
         '. Then ${_days(days)} to ${_spoken(e.endDate)}, one mark per '
         '${weekly ? 'week' : 'day'}',
       );
       if (isOver && g.strip != null) {
-        bar.write(
+        tail.write(
           days == 1
               ? '; tomorrow takes all of the overspend'
               : '; the overspend is shared by all $days of them',
         );
       }
     } else {
-      bar.write('. Today is the last day of the period');
+      tail.write('. Today is the last day of the period');
     }
+    bar.write(tail);
+    row.write(tail);
 
     // The strip (spec §2.9).
     final strip = g.strip;
@@ -260,23 +274,18 @@ class LineCopy {
           ? null
           : 'Today’s Safe Spending in $spokenSymbol, fixed until midnight',
       isOver: isOver,
-      bracketFigure: isOver
-          ? amount(over, code)
-          : morning
-          ? null
-          : safeFull(left, code),
-      bracketWords: isOver
-          ? 'over today'
-          : morning
-          ? 'All of it left today'
-          : 'left today',
+      // Morning too reads "₹868.18 left today": the rows under Today
+      // already say nothing is spent.
+      bracketFigure: isOver ? amount(over, code) : safeFull(left, code),
+      bracketWords: isOver ? 'over today' : 'left today',
       closedFigure: isOver ? null : safeFull(left, code),
       thenTitle: days > 0 ? 'Then ${_days(days)}' : 'Last day',
       thenSub: days > 0 ? '1 mark = 1 ${weekly ? 'week' : 'day'}' : null,
       groupLabel: CurrencyFormatter.forSpeech(bar.toString()),
-      listboxLabel:
-          'Today’s expenses on the platform. Arrow keys move between them, '
-          'Enter opens one.',
+      homeLabel: CurrencyFormatter.forSpeech(row.toString()),
+      // No gesture or key instructions: the node is adjustable, so
+      // TalkBack and VoiceOver say how to move through it themselves.
+      listboxLabel: 'Today’s expenses on the platform',
       options: {
         for (final x in expenses)
           x.id: CurrencyFormatter.forSpeech(

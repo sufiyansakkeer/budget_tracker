@@ -64,16 +64,41 @@ class RowLayout {
   static const double centre = 13;
   static const double target = 48;
 
+  /// Room above the line for a branch's dashed square on the shapes-only
+  /// row (the square is 14 dp, centred 9 dp above the row's top).
+  static const double branchRoom = 22;
+
+  /// With [shapesOnly] (Home, option A) the row carries no labels and no
+  /// stop buttons: the stops are named in Home's Coming up list instead.
   static RowLayout compute(
     LineGeometry g,
     LineCopy copy,
     LineStyles s,
-    LineMeasure m,
-  ) {
+    LineMeasure m, {
+    bool shapesOnly = false,
+  }) {
     final w = g.rowWidth;
-    final thenSize = ThenBlock.measure(copy, s, m);
     final bracketRight = math.max(0.0, g.dayStart - 4);
     final bracket = BracketWords.measure(copy, s, m, bracketRight);
+    if (shapesOnly) {
+      final branch = copy.stops.any(
+        (st) => st.mark.stops.every((x) => x.kind == LineStopKind.notLinked),
+      );
+      final aboveH = branch ? branchRoom : 4.0;
+      final underTop = aboveH + PlatformPainter.height + 1;
+      return RowLayout(
+        listMode: false,
+        aboveH: aboveH,
+        underTop: underTop,
+        height: underTop + bracket.height,
+        bracketRight: bracketRight,
+        thenSize: Size.zero,
+        above: const [],
+        billsNa: null,
+        below: const [],
+      );
+    }
+    final thenSize = ThenBlock.measure(copy, s, m);
     final big = m.scaler.scale(1) >= 1.5;
 
     if (!big) {
