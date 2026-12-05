@@ -394,7 +394,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     String count(int n, String one, [String? many]) =>
         '$n ${n == 1 ? one : (many ?? '${one}s')}';
 
-    final String done;
+    String done;
     if (report.imported > 0 && report.updated > 0) {
       done =
           'Imported ${count(report.imported, 'new expense')} and updated '
@@ -407,6 +407,12 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       done = 'Nothing new to import.';
     } else {
       done = 'Import complete. The file had no expenses.';
+    }
+    final outside = report.outsidePeriod;
+    if (outside > 0) {
+      done +=
+          ' $outside ${outside == 1 ? 'is' : 'are'} dated outside your '
+          'budgets, so no budget counts ${outside == 1 ? 'it' : 'them'}.';
     }
 
     final reasons = [

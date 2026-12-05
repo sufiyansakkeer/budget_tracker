@@ -63,10 +63,10 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
 
   /// When a lock was skipped because the app had opened a system screen
   /// itself (a file picker, the share sheet, the camera).
-  DateTime? _lockSkippedAt;
+  ClockMark? _lockSkippedAt;
 
   /// When the user left the app (it went to the background).
-  DateTime? _leftAt;
+  ClockMark? _leftAt;
 
   /// Covers the app while it is away with the lock on, so the app-switcher
   /// snapshot shows no figures even inside the grace period.
@@ -84,15 +84,14 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
       // locking there hid every export, import and restore result behind
       // the gate.
       if (SystemUiSession.isActive) {
-        _lockSkippedAt ??= SystemUiSession.now();
+        _lockSkippedAt ??= SystemUiSession.mark();
         return;
       }
       // Nor is the unlock prompt's own screen (Android's PIN pad).
       if (bloc.state.isAuthenticating) return;
-      _leftAt ??= SystemUiSession.now();
+      _leftAt ??= SystemUiSession.mark();
       if (bloc.lockEnabled && !_covered) setState(() => _covered = true);
     } else if (state == AppLifecycleState.resumed) {
-      final now = SystemUiSession.now();
       final skipped = _lockSkippedAt;
       final left = _leftAt;
       _lockSkippedAt = null;
@@ -101,11 +100,18 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
       // A system screen left open longer than a session allows locks on
       // return, so it is never a way around the lock. An ordinary trip
       // away locks after the grace period. The bloc decides whether the
-      // lock is on at all.
+      // lock is on at all. A clock set back counts as too long
+      // (SystemUiSession.outlasted).
       if ((skipped != null &&
-              now.difference(skipped) > SystemUiSession.maxDuration) ||
+              SystemUiSession.outlasted(
+                skipped,
+                SystemUiSession.maxDuration,
+              )) ||
           (left != null &&
-              now.difference(left) >= BiometricGateScreen.lockGracePeriod)) {
+              SystemUiSession.outlasted(
+                left,
+                BiometricGateScreen.lockGracePeriod,
+              ))) {
         bloc.add(const AppLockRequested());
       }
       if (skipped != null || left != null) bloc.add(const AppReturned());

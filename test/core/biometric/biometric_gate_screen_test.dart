@@ -287,6 +287,36 @@ void main() {
       await tester.pump();
       expect(bloc.state.status, isNot(AppLockStatus.unlocked));
     });
+
+    testWidgets('setting the clock back cannot stretch a system screen', (
+      tester,
+    ) async {
+      var now = DateTime(2026, 10, 10, 12);
+      SystemUiSession.clock = () => now;
+      final bloc = await unlocked(tester);
+      final picker = Completer<void>();
+      addTearDown(() {
+        if (!picker.isCompleted) picker.complete();
+      });
+      final session = SystemUiSession.run(() => picker.future);
+
+      lifecycle(tester, [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]);
+      now = now.subtract(const Duration(hours: 1));
+      expect(SystemUiSession.isActive, isFalse);
+      lifecycle(tester, [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+      picker.complete();
+      await session;
+      await tester.pump();
+      expect(bloc.state.status, isNot(AppLockStatus.unlocked));
+    });
   });
 
   group('leaving and coming back', () {
@@ -396,6 +426,41 @@ void main() {
       prompts.last.complete(LockAuthResult.success);
       await tester.pump();
       expect(bloc.state.status, AppLockStatus.unlocked);
+    });
+
+    // SEC-01: the time away was a wall-clock difference, so a clock set
+    // back made it negative and the app opened unlocked.
+    testWidgets('setting the clock back while away still locks', (
+      tester,
+    ) async {
+      final bloc = await unlocked(tester);
+      leave(tester);
+      now = now.subtract(const Duration(hours: 1));
+      await comeBack(tester);
+      expect(bloc.state.status, AppLockStatus.authenticating);
+      expect(prompts, hasLength(2));
+
+      prompts.last.complete(LockAuthResult.success);
+      await tester.pump();
+    });
+
+    testWidgets('a clock set back by exactly the time away still locks', (
+      tester,
+    ) async {
+      var running = Duration.zero;
+      SystemUiSession.elapsed = () => running;
+      final bloc = await unlocked(tester);
+      leave(tester);
+      // An hour away, then the clock is put back to the minute the app
+      // was left: the wall clock shows no time away, the running clock
+      // shows the hour.
+      running += const Duration(hours: 1);
+      await comeBack(tester);
+      expect(bloc.state.status, AppLockStatus.authenticating);
+      expect(prompts, hasLength(2));
+
+      prompts.last.complete(LockAuthResult.success);
+      await tester.pump();
     });
 
     testWidgets('coming back to the lock screen prompts again', (tester) async {

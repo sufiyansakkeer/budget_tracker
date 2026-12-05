@@ -7,7 +7,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../budget/domain/usecases/recalculate_remaining_amounts_usecase.dart';
 import '../../../pay_later/domain/usecases/reconcile_tab_usecase.dart';
+import '../device_only_settings.dart';
 import 'data_codec.dart';
+import 'file_record_rules.dart';
 import 'json_off_main.dart';
 
 /// Metadata captured alongside a backup.
@@ -261,6 +263,7 @@ class BackupService {
       _validateExpenseRecords(data, errors);
       _validateCategoryRecords(data, errors);
       _validateBillRecords(data, errors);
+      _validatePayLaterRecords(data, errors);
     }
 
     return errors;
@@ -379,12 +382,23 @@ class BackupService {
           ),
         );
       }
-      final amount = (item['monthlyAmount'] as num?)?.toDouble();
-      if (amount == null || !amount.isFinite || amount < 0) {
+      if (FileRecordRules.budgetAmount(item['monthlyAmount']) != null) {
         errors.add(
           ValidationError(
             field: 'budgets[$i].monthlyAmount',
             message: 'Budget has invalid amount: ${item['monthlyAmount']}.',
+          ),
+        );
+      }
+      final start = DateTime.tryParse('${item['startDate']}');
+      final end = DateTime.tryParse('${item['endDate']}');
+      if (start != null &&
+          end != null &&
+          FileRecordRules.period(start, end) != null) {
+        errors.add(
+          ValidationError(
+            field: 'budgets[$i].endDate',
+            message: 'Budget ends before it starts.',
           ),
         );
       }
@@ -406,6 +420,13 @@ class BackupService {
     Map<String, Object?> data,
     List<ValidationError> errors,
   ) {
+    // A restore replaces every budget, so an expense's currency is its
+    // budget's in this backup.
+    final currencyByBudget = {
+      for (final b in (data['budgets'] as List?) ?? const [])
+        if (b is Map && b['id'] is String && b['currency'] is String)
+          b['id'] as String: b['currency'] as String,
+    };
     final expenses = (data['expenses'] as List?) ?? [];
     for (var i = 0; i < expenses.length; i++) {
       final item = expenses[i];
@@ -426,8 +447,11 @@ class BackupService {
           ),
         );
       }
-      final amount = (item['amount'] as num?)?.toDouble();
-      if (amount == null || !amount.isFinite || amount <= 0) {
+      if (FileRecordRules.amount(
+            item['amount'],
+            currency: currencyByBudget[item['budgetId']],
+          ) !=
+          null) {
         errors.add(
           ValidationError(
             field: 'expenses[$i].amount',
@@ -437,7 +461,7 @@ class BackupService {
       }
       if (item['date'] != null) {
         final date = DateTime.tryParse(item['date'].toString());
-        if (date == null) {
+        if (date == null || FileRecordRules.date(date) != null) {
           errors.add(
             ValidationError(
               field: 'expenses[$i].date',
@@ -510,8 +534,12 @@ class BackupService {
           ),
         );
       }
-      final amount = (item['amount'] as num?)?.toDouble();
-      if (amount == null || !amount.isFinite || amount <= 0) {
+      final currency = item['currency'];
+      if (FileRecordRules.amount(
+            item['amount'],
+            currency: currency is String ? currency : null,
+          ) !=
+          null) {
         errors.add(
           ValidationError(
             field: 'bills[$i].amount',
@@ -526,6 +554,31 @@ class BackupService {
             message: 'Bill has invalid budgetId: ${item['budgetId']}.',
           ),
         );
+      }
+    }
+  }
+
+  /// Validates Pay later payment and allocation amounts: a negative or zero
+  /// payment would show as credit the user never had. Allocations are
+  /// worked out by the app, so they get any currency's decimals.
+  void _validatePayLaterRecords(
+    Map<String, Object?> data,
+    List<ValidationError> errors,
+  ) {
+    for (final table in const ['payLaterPayments', 'payLaterAllocations']) {
+      final rows = (data[table] as List?) ?? const [];
+      for (var i = 0; i < rows.length; i++) {
+        final item = rows[i];
+        if (item is! Map || FileRecordRules.amount(item['amount']) != null) {
+          errors.add(
+            ValidationError(
+              field: '$table[$i].amount',
+              message:
+                  'Pay later record has invalid amount: '
+                  '${item is Map ? item['amount'] : item}.',
+            ),
+          );
+        }
       }
     }
   }
@@ -564,7 +617,10 @@ class BackupService {
       'budgets': budgets.map(DataCodec.encodeBudget).toList(),
       'categories': categories.map(DataCodec.encodeCategory).toList(),
       'expenses': expenses.map(DataCodec.encodeExpense).toList(),
-      'settings': {for (final s in settings) s.key: s.value},
+      'settings': {
+        for (final s in settings)
+          if (!DeviceOnlySettings.keys.contains(s.key)) s.key: s.value,
+      },
       'recurringExpenses': recurringExpenses
           .map(DataCodec.encodeRecurringExpense)
           .toList(),
@@ -591,6 +647,10 @@ class BackupService {
   /// updated and reconciled, or none.
   Future<void> _replaceAll(Map<String, Object?> data) async {
     await _database.transaction(() async {
+      final deviceOnly = await (_database.select(
+        _database.settings,
+      )..where((s) => s.key.isIn(DeviceOnlySettings.keys))).get();
+
       // Clear in dependency order (children before parents). Pay later rows
       // go first: entries point at expenses, and nothing cascades to tabs.
       await (_database.delete(_database.payLaterAllocations)).go();
@@ -637,6 +697,7 @@ class BackupService {
 
       final settings = (data['settings'] as Map?) ?? const {};
       for (final entry in settings.entries) {
+        if (DeviceOnlySettings.keys.contains(entry.key)) continue;
         await _database
             .into(_database.settings)
             .insertOnConflictUpdate(
@@ -645,6 +706,10 @@ class BackupService {
                 value: entry.value.toString(),
               ),
             );
+      }
+      // The device's own lock choice survives the restore unchanged.
+      for (final row in deviceOnly) {
+        await _database.into(_database.settings).insert(row);
       }
 
       for (final map in records('recurringExpenses')) {

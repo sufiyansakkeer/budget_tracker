@@ -13,6 +13,7 @@ import 'package:monivo/features/settings/domain/services/export_service.dart';
 import 'package:monivo/features/settings/domain/services/import_service.dart';
 
 import '../../../../helpers/in_memory_database.dart';
+import '../../../../helpers/pay_later_fixtures.dart';
 
 void main() {
   late AppDatabase database;
@@ -20,7 +21,10 @@ void main() {
 
   setUp(() async {
     database = await createInMemoryDatabase();
-    importService = ImportService(database: database);
+    importService = ImportService(
+      database: database,
+      reconcileTabs: reconcileTabsOn(database),
+    );
   });
 
   tearDown(() async {
@@ -244,7 +248,12 @@ void main() {
 
         final report = await importService.importCsv(file.path);
 
-        expect(report, const ImportReport(imported: 1, otherCurrency: 1));
+        // SEC-08: the budget made for the import covers this month, so the
+        // 2024 row is said to fall outside it.
+        expect(
+          report,
+          const ImportReport(imported: 1, otherCurrency: 1, outsidePeriod: 1),
+        );
         final budgets = await (database.select(database.budgets)).get();
         expect(budgets.single.currency, 'OMR');
       });
@@ -390,6 +399,8 @@ void main() {
                   endDate: DateTime(2026, 8, 31),
                   reservedAmount: const Value(50),
                   savingsTarget: const Value(25.5),
+                  // SEC-02: older than the files below, which may update it.
+                  updatedAt: Value(DateTime(2026, 8, 1)),
                 ),
               );
           await database
@@ -403,6 +414,7 @@ void main() {
                   date: day,
                   time: Value(day),
                   billId: const Value('bill-1'),
+                  updatedAt: Value(day),
                 ),
               );
         });
@@ -491,7 +503,10 @@ void main() {
 
             final file = File('${tempDir.path}/export.json');
             await file.writeAsString(jsonEncode(exported));
-            await ImportService(database: target).importJson(file.path);
+            await ImportService(
+              database: target,
+              reconcileTabs: reconcileTabsOn(target),
+            ).importJson(file.path);
 
             final budget = await target.select(target.budgets).getSingle();
             expect(budget.reservedAmount, 50);
@@ -592,12 +607,13 @@ void main() {
         );
 
         test(
-          're-importing the same file updates rather than duplicates',
+          're-importing the same file neither duplicates nor rewrites',
           () async {
             await importAndReadTags(['a']);
             final file = File('${Directory.systemTemp.path}/tags.json');
             final report = await importService.importJson(file.path);
-            expect(report, const ImportReport(updated: 1));
+            // SEC-02: the device's copy is as new as the file's.
+            expect(report, const ImportReport(duplicates: 1));
             expect(
               await (database.select(database.expenses)).get(),
               hasLength(1),

@@ -565,6 +565,7 @@ Future<void> initDependencyInjection({
   getIt.registerLazySingleton<ImportService>(
     () => ImportService(
       database: getIt<AppDatabase>(),
+      reconcileTabs: getIt<ReconcileTabUseCase>(),
       recalculateRemaining: getIt<RecalculateRemainingAmountsUseCase>(),
     ),
   );

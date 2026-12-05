@@ -661,6 +661,24 @@ void main() {
         );
       });
 
+      // SEC-08: rows kept outside every budget's dates are said, not hidden.
+      test('rows dated outside every budget are named', () {
+        expect(
+          SettingsBloc.importMessage(
+            const ImportReport(imported: 3, outsidePeriod: 2),
+          ),
+          'Imported 3 expenses. 2 are dated outside your budgets, so no '
+          'budget counts them.',
+        );
+        expect(
+          SettingsBloc.importMessage(
+            const ImportReport(imported: 2, outsidePeriod: 1, unreadable: 1),
+          ),
+          'Imported 2 expenses. 1 is dated outside your budgets, so no '
+          "budget counts it. Skipped 1 row: 1 couldn't be read.",
+        );
+      });
+
       test('a data file that updated records says so', () {
         expect(
           SettingsBloc.importMessage(

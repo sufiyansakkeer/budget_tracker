@@ -8,8 +8,10 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/default_categories.dart';
 import '../../../budget/domain/usecases/recalculate_remaining_amounts_usecase.dart';
+import '../../../pay_later/domain/usecases/reconcile_tab_usecase.dart';
 import '../entities/import_report.dart';
 import 'data_codec.dart';
+import 'file_record_rules.dart';
 import 'json_off_main.dart';
 
 /// Handles importing data into the application from CSV or JSON files.
@@ -23,10 +25,17 @@ class ImportService {
   /// which writes expenses straight to the database.
   final RecalculateRemainingAmountsUseCase? _recalculateRemaining;
 
+  /// Re-derives every Pay later tab's allocations inside the import, as
+  /// restore does: an imported purchase amount must never leave a tab
+  /// owing less than nothing.
+  final ReconcileTabUseCase _reconcileTabs;
+
   ImportService({
     required AppDatabase database,
+    required ReconcileTabUseCase reconcileTabs,
     RecalculateRemainingAmountsUseCase? recalculateRemaining,
   }) : _database = database,
+       _reconcileTabs = reconcileTabs,
        _recalculateRemaining = recalculateRemaining;
 
   /// Imports expenses from a CSV file at [path].
@@ -88,7 +97,17 @@ class ImportService {
 
       final amount = double.tryParse(columns.read(cells, 'amount') ?? '');
       final date = _parseDate(columns.read(cells, 'date'));
-      if (amount == null || !amount.isFinite || amount <= 0 || date == null) {
+      final currency = columns.read(cells, 'currency')?.toUpperCase();
+      final named = budgetById[columns.read(cells, 'budgetid')];
+      // The forms' rules: an amount the currency can hold, no future date.
+      if (amount == null ||
+          date == null ||
+          FileRecordRules.amount(
+                amount,
+                currency: currency ?? named?.currency,
+              ) !=
+              null ||
+          FileRecordRules.date(date) != null) {
         unreadable++;
         continue;
       }
@@ -107,8 +126,6 @@ class ImportService {
           ? rawCategory
           : categoryByName[rawCategory.toLowerCase()] ?? fallbackCategoryId;
 
-      final currency = columns.read(cells, 'currency')?.toUpperCase();
-      final named = budgetById[columns.read(cells, 'budgetid')];
       if (named != null &&
           currency != null &&
           named.currency.toUpperCase() != currency) {
@@ -149,6 +166,7 @@ class ImportService {
         .nonNulls
         .firstOrNull;
     var importedCount = 0;
+    var outsidePeriod = 0;
     // The default budget is created inside the transaction, so a failed
     // import leaves no empty budget behind.
     await _database.transaction(() async {
@@ -172,6 +190,12 @@ class ImportService {
           otherCurrency++;
           continue;
         }
+        // Kept, but said: no budget's totals count a row outside its dates.
+        final id = budgetId;
+        final budget = budgetById[id] ??= await (_database.select(
+          _database.budgets,
+        )..where((b) => b.id.equals(id))).getSingle();
+        if (!_holds(budget, row.date)) outsidePeriod++;
 
         await _database
             .into(_database.expenses)
@@ -210,6 +234,7 @@ class ImportService {
       duplicates: duplicates,
       unreadable: unreadable,
       otherCurrency: otherCurrency,
+      outsidePeriod: outsidePeriod,
     );
   }
 
@@ -230,27 +255,28 @@ class ImportService {
     String currency,
     DateTime date,
   ) {
-    final day = DateTime(date.year, date.month, date.day);
     final same = budgets
         .where((b) => b.currency.toUpperCase() == currency)
         .toList();
-    bool holds(Budget b) {
-      final start = DateTime(
-        b.startDate.year,
-        b.startDate.month,
-        b.startDate.day,
-      );
-      final end = DateTime(b.endDate.year, b.endDate.month, b.endDate.day);
-      return !day.isBefore(start) && !day.isAfter(end);
-    }
-
     for (final b in same) {
-      if (!b.isArchived && holds(b)) return b.id;
+      if (!b.isArchived && _holds(b, date)) return b.id;
     }
     for (final b in same) {
       if (!b.isArchived) return b.id;
     }
     return same.isEmpty ? null : same.first.id;
+  }
+
+  /// Whether [date]'s day falls inside budget [b]'s period.
+  static bool _holds(Budget b, DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    final start = DateTime(
+      b.startDate.year,
+      b.startDate.month,
+      b.startDate.day,
+    );
+    final end = DateTime(b.endDate.year, b.endDate.month, b.endDate.day);
+    return !day.isBefore(start) && !day.isAfter(end);
   }
 
   static bool _isExpenseHeader(List<dynamic> row) {
@@ -325,24 +351,33 @@ class ImportService {
       );
     }
 
-    // Validate records before importing.
-    _validateImportData(data);
+    // Validate records before importing: amounts are checked against the
+    // currency of their budget, from the file or already on this device.
+    final stored = await _database.select(_database.budgets).get();
+    _validateImportData(data, {
+      for (final b in stored) b.id: b.currency,
+      for (final b in (data['budgets'] as List?) ?? const [])
+        if (b is Map && b['id'] is String && b['currency'] is String)
+          b['id'] as String: b['currency'] as String,
+    });
 
-    final existingIds = await _existingExpenseIds();
-    final fileIds = {
-      for (final item in (data['expenses'] as List?) ?? const [])
-        if ((item as Map)['id'] is String) item['id'] as String,
-    };
-    final updated = fileIds.where(existingIds.contains).length;
-    final expenseCount = ((data['expenses'] as List?) ?? const []).length;
-
-    await _upsertAll(data);
+    final written = await _upsertAll(data);
     await _refreshRemainingAmounts();
-    return ImportReport(imported: expenseCount - updated, updated: updated);
+    return ImportReport(
+      imported: written.added,
+      updated: written.updated,
+      // The device's copy is as new as the file's, or newer.
+      duplicates: written.unchanged,
+    );
   }
 
-  /// Validates import data records before writing to the database.
-  void _validateImportData(Map<String, Object?> data) {
+  /// Validates import data records before writing to the database, with
+  /// the forms' rules (FileRecordRules). [currencyByBudget] names each
+  /// budget's currency, for the decimals an expense amount may have.
+  void _validateImportData(
+    Map<String, Object?> data,
+    Map<String, String> currencyByBudget,
+  ) {
     // Validate expense records.
     final expenses = (data['expenses'] as List?) ?? [];
     for (var i = 0; i < expenses.length; i++) {
@@ -350,15 +385,19 @@ class ImportService {
       if (item is! Map) {
         throw FormatException('Invalid expense record at index $i.');
       }
-      final amount = (item['amount'] as num?)?.toDouble();
-      if (amount == null || !amount.isFinite || amount <= 0) {
+      final amountError = FileRecordRules.amount(
+        item['amount'],
+        currency: currencyByBudget[item['budgetId']],
+      );
+      if (amountError != null) {
         throw FormatException(
-          'Invalid expense amount at index $i: ${item['amount']}.',
+          'Invalid expense amount at index $i: ${item['amount']}. '
+          '$amountError',
         );
       }
       if (item['date'] != null) {
         final date = DateTime.tryParse(item['date'].toString());
-        if (date == null) {
+        if (date == null || FileRecordRules.date(date) != null) {
           throw FormatException(
             'Invalid expense date at index $i: ${item['date']}.',
           );
@@ -377,10 +416,18 @@ class ImportService {
       if (item is! Map) {
         throw FormatException('Invalid budget record at index $i.');
       }
-      final amount = (item['monthlyAmount'] as num?)?.toDouble();
-      if (amount == null || !amount.isFinite || amount < 0) {
+      if (FileRecordRules.budgetAmount(item['monthlyAmount']) != null) {
         throw FormatException(
           'Invalid budget amount at index $i: ${item['monthlyAmount']}.',
+        );
+      }
+      final start = DateTime.tryParse('${item['startDate']}');
+      final end = DateTime.tryParse('${item['endDate']}');
+      if (start != null &&
+          end != null &&
+          FileRecordRules.period(start, end) != null) {
+        throw FormatException(
+          'Invalid budget dates at index $i: it ends before it starts.',
         );
       }
     }
@@ -429,22 +476,46 @@ class ImportService {
   }
 
   /// Inserts or updates data from an import payload, avoiding full replacement
-  /// so the user can selectively import.
+  /// so the user can selectively import. Returns how many expenses were
+  /// added, updated, and left as they were (the device's copy is as new).
   ///
-  /// Budgets, categories and expenses are upserts (ON CONFLICT DO UPDATE),
-  /// never REPLACE: a key missing from an older export is [Value.absent], so
+  /// Writes keep a key missing from an older export as [Value.absent], so
   /// the stored reserve, savings goal, archived flag or bill link of an
-  /// existing row is kept.
-  Future<void> _upsertAll(Map<String, Object?> data) async {
+  /// existing row is kept. The screens' rules hold for what a file changes:
+  /// - a budget or expense this device has is updated only from a newer copy
+  ///   (its `updatedAt`), so an old export never rolls back a later edit;
+  /// - a budget keeps its currency: amounts already in it were recorded in
+  ///   it (`BudgetCurrencyLockedException`);
+  /// - a Pay later purchase stays in a budget in its tab's currency, else
+  ///   nothing is imported;
+  /// - every tab is reconciled before the import commits, as after restore.
+  Future<({int added, int updated, int unchanged})> _upsertAll(
+    Map<String, Object?> data,
+  ) async {
     List<Map> records(String key) => [
       for (final item in (data[key] as List?) ?? const []) item as Map,
     ];
+    bool newer(Value<DateTime> file, DateTime stored) =>
+        file.present && file.value.isAfter(stored);
 
+    var added = 0;
+    var updated = 0;
+    var unchanged = 0;
     await _database.transaction(() async {
+      final storedBudgets = {
+        for (final b in await _database.select(_database.budgets).get())
+          b.id: b,
+      };
       for (final map in records('budgets')) {
-        await _database
-            .into(_database.budgets)
-            .insertOnConflictUpdate(DataCodec.decodeBudget(map));
+        final row = DataCodec.decodeBudget(map);
+        final stored = storedBudgets[row.id.value];
+        if (stored == null) {
+          await _database.into(_database.budgets).insert(row);
+        } else if (newer(row.updatedAt, stored.updatedAt)) {
+          await (_database.update(_database.budgets)
+                ..where((b) => b.id.equals(stored.id)))
+              .write(row.copyWith(currency: const Value.absent()));
+        }
       }
       for (final map in records('categories')) {
         await _database
@@ -452,18 +523,61 @@ class ImportService {
             .insertOnConflictUpdate(DataCodec.decodeCategory(map));
       }
 
+      final budgetCurrency = {
+        for (final b in await _database.select(_database.budgets).get())
+          b.id: b.currency,
+      };
+      final tabCurrency = {
+        for (final t
+            in await _database.select(_database.payLaterAccounts).get())
+          t.id: t.currency,
+      };
+      final tabOfPurchase = {
+        for (final e in await _database.select(_database.payLaterEntries).get())
+          e.expenseId: e.accountId,
+      };
+      final storedExpenses = {
+        for (final e in await _database.select(_database.expenses).get())
+          e.id: e,
+      };
+
       String? defaultBudgetId;
       for (final map in records('expenses')) {
         final budgetId =
             (map['budgetId'] as String?) ??
             (defaultBudgetId ??= await _findOrCreateDefaultBudgetId());
-        await _database
-            .into(_database.expenses)
-            .insertOnConflictUpdate(
-              DataCodec.decodeExpense(map, budgetId: budgetId),
-            );
+        final row = DataCodec.decodeExpense(map, budgetId: budgetId);
+        final stored = storedExpenses[row.id.value];
+        if (stored != null && !newer(row.updatedAt, stored.updatedAt)) {
+          unchanged++;
+          continue;
+        }
+        final tab = tabOfPurchase[row.id.value];
+        var currency = budgetCurrency[budgetId];
+        // A default budget made for this import is not in the map yet.
+        currency ??= (await (_database.select(
+          _database.budgets,
+        )..where((b) => b.id.equals(budgetId))).getSingleOrNull())?.currency;
+        if (tab != null && currency != tabCurrency[tab]) {
+          throw const FormatException(
+            "A Pay later purchase in this file is in a budget in another "
+            "currency than its tab. Nothing was imported.",
+          );
+        }
+        if (stored == null) {
+          await _database.into(_database.expenses).insert(row);
+          added++;
+        } else {
+          await (_database.update(
+            _database.expenses,
+          )..where((e) => e.id.equals(stored.id))).write(row);
+          updated++;
+        }
       }
+
+      await _reconcileTabs.all();
     });
+    return (added: added, updated: updated, unchanged: unchanged);
   }
 }
 

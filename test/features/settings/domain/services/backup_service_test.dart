@@ -769,7 +769,10 @@ void main() {
       );
       final target = await createInMemoryDatabase();
       addTearDown(target.close);
-      await ImportService(database: target).importJson(backupPath);
+      await ImportService(
+        database: target,
+        reconcileTabs: reconcileTabsOn(target),
+      ).importJson(backupPath);
       expect(await target.select(target.expenses).get(), hasLength(2));
       expect(await payLaterCounts(target), {
         'accounts': 0,
@@ -780,7 +783,10 @@ void main() {
 
       // Importing over a database with tabs leaves them as they were.
       final before = await allocations();
-      await ImportService(database: database).importJson(backupPath);
+      await ImportService(
+        database: database,
+        reconcileTabs: reconcileTabsOn(database),
+      ).importJson(backupPath);
       expect(await payLaterCounts(database), {
         'accounts': 1,
         'entries': 2,
@@ -788,6 +794,77 @@ void main() {
         'allocations': 2,
       });
       expect(await allocations(), before);
+    });
+  });
+
+  // SEC-03: the app lock is this device's choice. A backup made before the
+  // lock was turned on, or a crafted one, used to switch it off with no
+  // prompt.
+  group('BackupService app lock', () {
+    Future<void> setLock(String value) => database
+        .into(database.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(key: 'biometricEnabled', value: value),
+        );
+
+    Future<String?> lock() async {
+      final row = await (database.select(
+        database.settings,
+      )..where((s) => s.key.equals('biometricEnabled'))).getSingleOrNull();
+      return row?.value;
+    }
+
+    Future<void> restoreSettings(Map<String, Object?> settings) async {
+      final file = File('${Directory.systemTemp.path}/lock_backup.json');
+      await file.writeAsString(
+        jsonEncode({
+          'type': 'monivo_backup',
+          'metadata': {'schemaVersion': 2, 'appVersion': '1.0.0'},
+          'data': {
+            'budgets': <Object?>[],
+            'categories': <Object?>[],
+            'expenses': <Object?>[],
+            'settings': settings,
+          },
+        }),
+      );
+      await backupService.restore(file.path);
+    }
+
+    test('a backup does not carry the lock setting', () async {
+      await setLock('true');
+
+      final payload = await backupService.buildBackupPayload();
+
+      final settings = (payload['data'] as Map)['settings'] as Map;
+      expect(settings.containsKey('biometricEnabled'), isFalse);
+    });
+
+    test('restoring a backup without the lock keeps the lock on', () async {
+      await setLock('true');
+
+      await restoreSettings({'themeMode': 'light'});
+
+      expect(await lock(), 'true');
+    });
+
+    test('restoring a backup that turns the lock off keeps it on', () async {
+      await setLock('true');
+
+      await restoreSettings({
+        'themeMode': 'light',
+        'biometricEnabled': 'false',
+      });
+
+      expect(await lock(), 'true');
+    });
+
+    test('restoring a backup that turns the lock on leaves it off', () async {
+      await setLock('false');
+
+      await restoreSettings({'biometricEnabled': 'true'});
+
+      expect(await lock(), 'false');
     });
   });
 }

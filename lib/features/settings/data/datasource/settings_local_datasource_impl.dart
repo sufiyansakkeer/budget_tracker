@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../domain/device_only_settings.dart';
 import '../../domain/entities/app_settings.dart';
 import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/currency_entity.dart';
@@ -16,7 +17,7 @@ class SettingsLocalDataSourceImpl implements SettingsLocalDataSource {
   static const String _paletteKey = 'colorPalette';
   static const String _currencyCodeKey = 'currencyCode';
   static const String _currencySymbolKey = 'currencySymbol';
-  static const String _biometricKey = 'biometricEnabled';
+  static const String _biometricKey = DeviceOnlySettings.appLock;
 
   final AppDatabase database;
   final SharedPreferences sharedPreferences;
