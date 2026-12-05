@@ -299,11 +299,16 @@ class BracketWords extends StatelessWidget {
   /// The day has closed (spec §5 demo 7): "[check] Closed ₹568.18 under".
   final bool closed;
 
+  /// How wrapped lines align: right under the row's bracket, from the start
+  /// on Home's map, where the words start under the bracket's start.
+  final TextAlign align;
+
   const BracketWords({
     super.key,
     required this.copy,
     required this.styles,
     this.closed = false,
+    this.align = TextAlign.right,
   });
 
   static Size measure(
@@ -365,7 +370,7 @@ class BracketWords extends StatelessWidget {
               semanticsLabel: CurrencyFormatter.speechLabel(
                 closedSpan.toPlainText(),
               ),
-              textAlign: TextAlign.right,
+              textAlign: align,
             ),
           ),
         ],
@@ -388,7 +393,7 @@ class BracketWords extends StatelessWidget {
     final words = Text.rich(
       span,
       semanticsLabel: CurrencyFormatter.speechLabel(span.toPlainText()),
-      textAlign: TextAlign.right,
+      textAlign: align,
     );
     if (!copy.isOver) return words;
     // The over shape sits beside the words (22 dp, as measured), so the

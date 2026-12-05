@@ -14,7 +14,6 @@ import 'line_row_layout.dart';
 import 'line_stop.dart';
 import 'platform_listbox.dart';
 import 'platform_painter.dart';
-import 'stop_highlight.dart';
 import 'stop_list.dart';
 
 /// Home's row (spec §2): the stop labels above, the platform and the line
@@ -45,8 +44,7 @@ class LineRow extends StatelessWidget {
   final bool closing;
 
   /// Home (option A): the stops' shapes only, no labels and no stop
-  /// buttons around the row; Home's Coming up list names each stop. A stop
-  /// whose row is pressed or focused is lit through [StopHighlight].
+  /// buttons around the row; Home's Coming up list names each stop.
   final bool shapesOnly;
 
   final bool _preview;
@@ -104,7 +102,6 @@ class LineRow extends StatelessWidget {
             s.dayIndex,
       },
       branchSquares: shapesOnly,
-      lit: shapesOnly ? StopHighlight.maybeOf(context) : null,
     );
 
     if (_preview) {
@@ -121,15 +118,17 @@ class LineRow extends StatelessWidget {
     }
 
     final styles = LineStyles.of(context);
+    final measure = LineMeasure(
+      MediaQuery.textScalerOf(context),
+      Directionality.of(context),
+      DefaultTextStyle.of(context).style,
+    );
+    if (g.isMap) return _map(context, styles.forMap, measure, painter);
     final layout = RowLayout.compute(
       g,
       copy,
       styles,
-      LineMeasure(
-        MediaQuery.textScalerOf(context),
-        Directionality.of(context),
-        DefaultTextStyle.of(context).style,
-      ),
+      measure,
       shapesOnly: shapesOnly,
     );
     final rowTop = layout.aboveH;
@@ -304,6 +303,124 @@ class LineRow extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+extension on LineRow {
+  /// Home's map (spec §3.1), top to bottom: the platform as the whole row
+  /// with the bracket under it, then the bracket's words, starting where
+  /// the bracket starts (moved in so they end at the row's end, and from
+  /// the row's start at 1.5× text). The words follow the bracket as it
+  /// moves. No days are drawn: Coming up names what's ahead.
+  Widget _map(
+    BuildContext context,
+    LineStyles styles,
+    LineMeasure measure,
+    PlatformPainter Function({Set<int> poles}) painter,
+  ) {
+    final g = geometry;
+    final w = g.rowWidth;
+    final hasOptions = g.pieces.any((p) => !p.isDraft && p.expenseId != null);
+    final big = measure.scaler.scale(1) >= 1.5;
+    final words = BracketWords.measure(copy, styles, measure, w);
+    const rowTop = RowLayout.mapAbove;
+    const wordsTop = rowTop + PlatformPainter.height + 1;
+    final height = wordsTop + words.height;
+
+    // Where the words start: under the bracket's start as drawn now.
+    double wordsX() {
+      if (big) return 0;
+      final frame = playback?.frameFor(g) ?? LineFrame.of(g);
+      final start = frame.bracket?.x ?? g.overrun?.start ?? g.restStart;
+      return start.clamp(0.0, math.max(0.0, w - 2 - words.width));
+    }
+
+    var order = 0;
+    Widget sorted(Widget child) => Semantics(
+      container: true,
+      sortKey: OrdinalSortKey((order++).toDouble()),
+      child: child,
+    );
+
+    final bracketWords = FadeSwap(
+      swapKey: (
+        closing && copy.closedFigure != null,
+        copy.bracketFigure,
+        copy.bracketWords,
+      ),
+      alignment: Alignment.topLeft,
+      child: BracketWords(
+        copy: copy,
+        styles: styles,
+        closed: closing,
+        align: TextAlign.start,
+      ),
+    );
+    final p = playback;
+
+    final children = <Widget>[
+      Positioned(
+        left: 0,
+        top: rowTop,
+        width: w,
+        height: PlatformPainter.height,
+        child: sorted(
+          Semantics(
+            key: const Key('lineRow'),
+            container: true,
+            label: copy.rowLabel,
+            child: CustomPaint(painter: painter()),
+          ),
+        ),
+      ),
+      if (hasOptions)
+        Positioned(
+          left: 0,
+          top: rowTop - PlatformListbox.reach,
+          child: sorted(
+            PlatformListbox(
+              key: const Key('lineListbox'),
+              geometry: g,
+              copy: copy,
+              onExpense: onExpense,
+            ),
+          ),
+        ),
+      Positioned(
+        left: 0,
+        top: wordsTop,
+        width: w,
+        child: sorted(
+          Align(
+            alignment: Alignment.topLeft,
+            child: p == null
+                ? Transform.translate(
+                    offset: Offset(wordsX(), 0),
+                    child: bracketWords,
+                  )
+                : PaintShift(
+                    animation: p.move,
+                    offset: (_) => Offset(wordsX(), 0),
+                    child: bracketWords,
+                  ),
+          ),
+        ),
+      ),
+    ];
+
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      // The row repaints on its own layer while it moves, so a motion frame
+      // never re-records the rest of Home.
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: w,
+          height: height,
+          child: Stack(clipBehavior: Clip.none, children: children),
+        ),
       ),
     );
   }

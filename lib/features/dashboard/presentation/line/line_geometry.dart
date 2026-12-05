@@ -148,6 +148,18 @@ class LineGeometry {
   /// Width of the scale break's slashes.
   static const double breakWidth = 12;
 
+  /// Home's map (spec §3.1): on track, today's amount runs to this far
+  /// short of the row's right edge, where the buffer stop stands.
+  static const double mapStopInset = 3;
+
+  /// Home's map when over: today's amount takes 78 % of the row, and the
+  /// overspend takes the room it leaves.
+  static const double mapOverShare = 0.78;
+
+  /// Home's map: the overspend stops this far short of the row's right
+  /// edge.
+  static const double mapOverrunTrim = 14;
+
   final double rowWidth;
   final int daysAfterToday;
   final DateTime today;
@@ -155,6 +167,10 @@ class LineGeometry {
   /// Add's preview (spec §2.11): the platform alone, 78 % of the row, a
   /// thin stub running on to the right edge; no days, stops or strip.
   final bool isPreview;
+
+  /// Home's map ([LineGeometry.map]): the platform is the whole row; no
+  /// days are drawn.
+  final bool isMap;
 
   final double platformWidth;
   final double pxPerRupee;
@@ -187,6 +203,7 @@ class LineGeometry {
     required this.strip,
     required this.stopMarks,
     this.isPreview = false,
+    this.isMap = false,
   });
 
   /// [safe] is today's safe amount (the platform's length in money).
@@ -260,20 +277,7 @@ class LineGeometry {
       }
     }
 
-    double xOf(int d) => dayStart + d * pxPerDay;
-
-    // Stops grouped by day (input is sorted by day, then kind).
-    final byDay = <int, List<LineStop>>{};
-    for (final stop in stops) {
-      final d = calendarDaysBetween(today, stop.day);
-      if (d < 1 || d > days) continue;
-      (byDay[d] ??= []).add(stop);
-    }
-    final dayIndexes = byDay.keys.toList()..sort();
-    final stopMarks = [
-      for (final d in dayIndexes)
-        StopMark(dayIndex: d, x: xOf(d), stops: List.unmodifiable(byDay[d]!)),
-    ];
+    final stopMarks = _stopMarks(stops, today, days, dayStart, pxPerDay);
 
     return LineGeometry._(
       rowWidth: rowWidth,
@@ -289,8 +293,96 @@ class LineGeometry {
       ringX: isOver ? null : restStart,
       overrun: overrun,
       strip: strip,
-      stopMarks: List.unmodifiable(stopMarks),
+      stopMarks: stopMarks,
     );
+  }
+
+  /// Home's map (spec §3.1): today's amount drawn the way the budget's
+  /// money map is. On track the platform runs to the row's end, the buffer
+  /// stop at its right edge; over, the stop comes in to 78 % of the row
+  /// and the overspend is drawn to scale after it, compressed when it
+  /// doesn't fit. No days are drawn (Coming up names what's ahead), so
+  /// there are no stop marks and no midnight day step; [daysAfterToday] is
+  /// kept for the words. There is no ×10 strip: a sentence says how the
+  /// overspend is shared. Inputs as for the main constructor.
+  factory LineGeometry.map({
+    required double rowWidth,
+    required double safe,
+    required List<(String id, double amount)> spentInOrder,
+    required int daysAfterToday,
+    required DateTime today,
+  }) {
+    final days = daysAfterToday < 0 ? 0 : daysAfterToday;
+    final spent = [
+      for (final (_, amount) in spentInOrder)
+        if (amount > 0) amount,
+    ].fold(0.0, (a, b) => a + b);
+    final goesOver = spent - (safe > 0 ? safe : 0) > overEpsilon;
+    final platformWidth = goesOver
+        ? rowWidth * mapOverShare
+        : _atLeastZero(rowWidth - mapStopInset);
+    final pxPerRupee = safe > 0 ? platformWidth / safe : 0.0;
+    final (:pieces, :notches, :over, :isOver, :restStart) = _platform(
+      safe: safe,
+      spentInOrder: spentInOrder,
+      draft: 0,
+      platformWidth: platformWidth,
+      pxPerRupee: pxPerRupee,
+    );
+
+    ({double start, double width, bool compressed})? overrun;
+    if (isOver) {
+      final start = platformWidth + overrunGap;
+      final room = _atLeastZero(rowWidth - start - mapOverrunTrim);
+      final toScale = over * pxPerRupee;
+      overrun = safe > 0 && toScale <= room
+          ? (start: start, width: toScale, compressed: false)
+          : (start: start, width: room, compressed: true);
+    }
+
+    return LineGeometry._(
+      rowWidth: rowWidth,
+      daysAfterToday: days,
+      today: today,
+      platformWidth: platformWidth,
+      pxPerRupee: pxPerRupee,
+      dayStart: rowWidth,
+      pxPerDay: 0,
+      pieces: pieces,
+      notches: notches,
+      restStart: restStart,
+      ringX: isOver ? null : restStart,
+      overrun: overrun,
+      strip: null,
+      stopMarks: const [],
+      isMap: true,
+    );
+  }
+
+  /// [stops] grouped by day (input is sorted by day, then kind), each day
+  /// at its x; days outside 1…[days] are skipped.
+  static List<StopMark> _stopMarks(
+    List<LineStop> stops,
+    DateTime today,
+    int days,
+    double dayStart,
+    double pxPerDay,
+  ) {
+    final byDay = <int, List<LineStop>>{};
+    for (final stop in stops) {
+      final d = calendarDaysBetween(today, stop.day);
+      if (d < 1 || d > days) continue;
+      (byDay[d] ??= []).add(stop);
+    }
+    final dayIndexes = byDay.keys.toList()..sort();
+    return List.unmodifiable([
+      for (final d in dayIndexes)
+        StopMark(
+          dayIndex: d,
+          x: dayStart + d * pxPerDay,
+          stops: List.unmodifiable(byDay[d]!),
+        ),
+    ]);
   }
 
   /// Add's preview platform (spec §2.11), on its own scale: today's amount
@@ -407,7 +499,8 @@ class LineGeometry {
     );
   }
 
-  /// The buffer stop: the end of today's amount. Never moves.
+  /// The buffer stop: the end of today's amount. Spending never moves it,
+  /// except on Home's map, where going over brings it in.
   double get stopX => platformWidth;
 
   /// Left edge of the scale break's slashes.
@@ -439,6 +532,7 @@ class LineGeometry {
           other.daysAfterToday == daysAfterToday &&
           other.today == today &&
           other.isPreview == isPreview &&
+          other.isMap == isMap &&
           other.platformWidth == platformWidth &&
           other.pxPerRupee == pxPerRupee &&
           other.dayStart == dayStart &&
@@ -457,6 +551,7 @@ class LineGeometry {
     daysAfterToday,
     today,
     isPreview,
+    isMap,
     platformWidth,
     pxPerRupee,
     dayStart,

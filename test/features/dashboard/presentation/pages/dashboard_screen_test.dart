@@ -509,7 +509,8 @@ void main() {
           spentToday: 0,
         ),
       );
-      expect(find.text('Nothing spent yet today.'), findsOneWidget);
+      expect(find.text('Spent today'), findsOneWidget);
+      expect(find.text('Nothing yet'), findsOneWidget);
       expect(find.text('All of it left today'), findsNothing);
     });
 

@@ -107,6 +107,10 @@ class LineFrame {
   /// The overspend line under the days.
   final FrameMark? share;
 
+  /// The buffer stop on Home's map, which moves when the row goes over
+  /// (width 0); null elsewhere, where it never moves.
+  final FrameMark? stop;
+
   /// The midnight step of the platform's marks (0 → one day → 0).
   final double platformShift;
 
@@ -118,6 +122,7 @@ class LineFrame {
     this.crossOpacity = 1,
     this.bracket,
     this.share,
+    this.stop,
     this.platformShift = 0,
   });
 
@@ -148,6 +153,7 @@ class LineFrame {
       crossOpacity: crossOpacity,
       bracket: find(LineMotion.bracketKey),
       share: find(LineMotion.shareKey),
+      stop: find(LineMotion.stopKey),
       platformShift: platformShift,
     );
   }
@@ -162,6 +168,7 @@ class LineFrame {
       other.crossOpacity == crossOpacity &&
       other.bracket == bracket &&
       other.share == share &&
+      other.stop == stop &&
       other.platformShift == platformShift;
 
   @override
@@ -173,6 +180,7 @@ class LineFrame {
     crossOpacity,
     bracket,
     share,
+    stop,
     platformShift,
   );
 
@@ -261,12 +269,16 @@ abstract final class LineMotion {
   static const String bracketKey = '_bracket';
   static const String shareKey = '_share';
 
+  /// Home's map: the buffer stop, which comes in when the row goes over.
+  static const String stopKey = '_stop';
+
   static const Set<String> _special = {
     restKey,
     ringKey,
     overrunKey,
     bracketKey,
     shareKey,
+    stopKey,
   };
 
   /// Pieces, the rest, the ring and the overrun move and stretch over
@@ -310,7 +322,8 @@ abstract final class LineMotion {
 
   /// The row's keyed marks at rest: pieces (by expense id, the draft as
   /// [draftKey]), then [restKey], [ringKey], [overrunKey], the bracket and
-  /// the share line. The buffer stop never moves and is not a mark.
+  /// the share line. The buffer stop never moves and is not a mark, except
+  /// on Home's map ([stopKey]).
   static List<FrameMark> marksOf(LineGeometry g) {
     final marks = <FrameMark>[
       for (final (i, p) in g.pieces.indexed)
@@ -351,14 +364,14 @@ abstract final class LineMotion {
         ),
       );
     } else if (g.restStart < g.platformWidth - 1e-9) {
+      // On Home's map the bracket runs on to the row's end, as the budget's
+      // money map does.
+      final end = g.isMap ? g.rowWidth : g.platformWidth;
       marks.add(
-        FrameMark(
-          key: bracketKey,
-          x: g.restStart,
-          w: g.platformWidth - g.restStart,
-        ),
+        FrameMark(key: bracketKey, x: g.restStart, w: end - g.restStart),
       );
     }
+    if (g.isMap) marks.add(FrameMark(key: stopKey, x: g.stopX, w: 0));
     if (!g.isPreview &&
         g.daysAfterToday > 0 &&
         g.overrun != null &&
@@ -373,7 +386,7 @@ abstract final class LineMotion {
   /// the rest, the ring and the overrun (the buffer stop never moves).
   static List<PieceTween> diff(LineGeometry from, LineGeometry to) => [
     for (final t in diffMarks(marksOf(from), marksOf(to)))
-      if (t.key != bracketKey && t.key != shareKey) t,
+      if (t.key != bracketKey && t.key != shareKey && t.key != stopKey) t,
   ];
 
   /// The keyed changes between two sets of marks; [from] may be a moment of
@@ -709,7 +722,8 @@ class _AnimatedLineRowState extends State<AnimatedLineRow>
   void _retarget(LineGeometry from, LineGeometry to, {required bool reduced}) {
     if (reduced ||
         from.rowWidth != to.rowWidth ||
-        from.isPreview != to.isPreview) {
+        from.isPreview != to.isPreview ||
+        from.isMap != to.isMap) {
       _playback.transition = null;
       _move.value = 1;
       return;

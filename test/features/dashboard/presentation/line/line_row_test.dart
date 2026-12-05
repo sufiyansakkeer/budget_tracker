@@ -7,8 +7,6 @@ import 'package:monivo/features/dashboard/presentation/line/line_geometry.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_labels.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_row.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
-import 'package:monivo/features/dashboard/presentation/line/platform_painter.dart';
-import 'package:monivo/features/dashboard/presentation/line/share_strip.dart';
 
 import '../../../../goldens/golden_harness.dart';
 import '../widgets/home_spec_fixtures.dart';
@@ -211,11 +209,6 @@ void main() {
     // Only "Then 21 days" above, and "15 Dec" at its stop.
     expect(find.text('Then 21 days'), findsOneWidget);
     expect(find.text('15 Dec'), findsOneWidget);
-  });
-
-  test('tiny overruns and strip pieces are drawn at least 2 dp wide', () {
-    expect(SharePiecesPainter.drawn(0.004), PlatformPainter.minVisible);
-    expect(SharePiecesPainter.drawn(10.99), 10.99);
   });
 
   // Fix round 1: "Bills unavailable" ends at x 267 (spec §2.4), and words

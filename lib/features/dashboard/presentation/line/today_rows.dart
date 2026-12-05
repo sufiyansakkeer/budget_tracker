@@ -7,6 +7,8 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/money_shape.dart';
+import '../../../../core/currency/currency_formatter.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/entities/today_expense.dart';
 import 'home_copy.dart';
 import 'line_copy.dart';
@@ -270,6 +272,56 @@ class _RowState extends State<_Row> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The heading of the map's key on Home (spec §3.1): "Spent today" and, at
+/// its end, the amount ("Nothing yet" before anything is spent). Smaller
+/// than a section's heading: the key belongs to the hero above it.
+class SpentTodayHeading extends StatelessWidget {
+  final SafeToSpendEntity entity;
+
+  const SpentTodayHeading({super.key, required this.entity});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final spent = entity.todaySpent > 0;
+    final aside = spent
+        ? HomeCopy.spentTodayAmount(entity)
+        : HomeCopy.nothingYetShort;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md, bottom: 2),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 12,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              HomeCopy.spentTodayTitle,
+              style: LineType.rowTitle.copyWith(
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+          Text(
+            aside,
+            key: const Key('spentTodayAside'),
+            semanticsLabel: CurrencyFormatter.speechLabel(aside),
+            style: (spent ? LineType.rowTitle : LineType.body).copyWith(
+              fontWeight: FontWeight.w600,
+              color: spent
+                  ? theme.colorScheme.onSurface
+                  : theme.colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }

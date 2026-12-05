@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/line_tokens.dart';
@@ -25,6 +24,9 @@ import 'line_stop.dart';
 /// with the slashes 3 px in from it, there is no today-end tick and no
 /// days, the buffer stop reaches 5 px above and below the platform, and
 /// the bracket (8 tall) hangs 2 px under it: [previewHeight] in all.
+///
+/// Home's map ([LineGeometry.isMap], spec §3.1) is the platform alone as
+/// the whole row, with the bracket under it: no stub, break or days.
 ///
 /// With a [playback] (Home, spec §5 demos 1 and 7) the platform's marks are
 /// drawn from the transition in flight ([LineFrame]) and the days from the
@@ -77,10 +79,6 @@ class PlatformPainter extends CustomPainter {
   /// own 14 dp dashed square above the line, where a label would carry it.
   final bool branchSquares;
 
-  /// The day whose stop is lit (its Coming up row is pressed or focused):
-  /// a 3 dp `focus` ring around the stop's shape. Repaints on change.
-  final ValueListenable<DateTime?>? lit;
-
   PlatformPainter({
     required this.geometry,
     required this.line,
@@ -92,15 +90,7 @@ class PlatformPainter extends CustomPainter {
     this.branches = const {},
     this.playback,
     this.branchSquares = false,
-    this.lit,
-  }) : super(
-         repaint: switch ((playback?.repaint, lit)) {
-           (final Listenable a, final Listenable b) => Listenable.merge([a, b]),
-           (final Listenable a, null) => a,
-           (null, final Listenable b) => b,
-           _ => null,
-         },
-       );
+  }) : super(repaint: playback?.repaint);
 
   /// The platform's marks as they would be drawn now.
   @visibleForTesting
@@ -119,7 +109,6 @@ class PlatformPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final g = geometry;
     final w = g.rowWidth;
-    final days = g.daysAfterToday;
     final frame = debugFrame;
     final play = playback;
     final step = play?.step;
@@ -142,6 +131,12 @@ class PlatformPainter extends CustomPainter {
       return;
     }
 
+    if (g.isMap) {
+      _platform(canvas, frame);
+      _bracket(canvas, frame);
+      return;
+    }
+
     // Thin stub from the buffer stop to the end of today.
     canvas.drawRect(
       Rect.fromLTRB(g.stopX, 10, g.dayStart, 16),
@@ -158,6 +153,21 @@ class PlatformPainter extends CustomPainter {
       _fill(ink),
     );
 
+    _days(canvas, frame, at);
+
+    _platform(canvas, frame);
+    _bracket(canvas, frame);
+  }
+
+  /// The day line after today: the line, the overspend's share line, the
+  /// ticks, the day slipping under at midnight, and the stops. [at] maps a
+  /// day's x to where the midnight step has it now.
+  void _days(Canvas canvas, LineFrame frame, double Function(double) at) {
+    final g = geometry;
+    final w = g.rowWidth;
+    final days = g.daysAfterToday;
+    final play = playback;
+    final step = play?.step;
     if (days > 0) {
       // The day line, its right end rounded.
       canvas.drawRRect(
@@ -237,9 +247,6 @@ class PlatformPainter extends CustomPainter {
         _stop(canvas, m, at(m.x));
       }
     }
-
-    _platform(canvas, frame);
-    _bracket(canvas, frame);
   }
 
   void _scaleBreak(Canvas canvas) {
@@ -299,18 +306,6 @@ class PlatformPainter extends CustomPainter {
       _dashedLine(canvas, Offset(x, -2), Offset(x, 12), muted, 2, 3);
     } else if (branch) {
       _dashedLine(canvas, Offset(x, 0), Offset(x, 12), muted, 2, 3);
-    }
-    final litDay = lit?.value;
-    if (litDay != null && m.stops.any((s) => s.day == litDay)) {
-      canvas.drawCircle(
-        Offset(x, branch && branchSquares ? -9 : 13),
-        13,
-        Paint()
-          ..color = line.focus
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..isAntiAlias = true,
-      );
     }
     final halo = dark ? 4.0 : 3.0;
     if (kinds.contains(LineStopKind.bill)) {
@@ -397,9 +392,11 @@ class PlatformPainter extends CustomPainter {
 
     // The buffer stop: the end of today's amount. Spending never moves it;
     // at midnight it steps with the rest of the platform (as in the mockup).
+    // On Home's map it comes in when the row goes over ([LineFrame.stop]).
+    final stopX = f.stop?.x ?? g.stopX;
     final stop = g.isPreview
-        ? Rect.fromLTWH(g.stopX - 2.5, previewStopTop, 5, previewStopHeight)
-        : Rect.fromLTWH(g.stopX - 2.5, 0, 5, rowHeight);
+        ? Rect.fromLTWH(stopX - 2.5, previewStopTop, 5, previewStopHeight)
+        : Rect.fromLTWH(stopX - 2.5, 0, 5, rowHeight);
     final stopHalo = dark ? 3.0 : 2.0;
     canvas.drawRRect(
       RRect.fromRectAndRadius(stop.inflate(stopHalo), const Radius.circular(4)),
@@ -414,8 +411,17 @@ class PlatformPainter extends CustomPainter {
     if (over != null && over.opacity > 0) {
       final width = over.w;
       final o = over.opacity;
+      // On Home's map a new overspend swells once (to 1.4× its height and
+      // back) as it grows; the words under it carry the over shape.
+      final swell = g.isMap && f.crossOpacity < 1
+          ? 1 + 0.4 * math.sin(math.pi * f.crossOpacity)
+          : 1.0;
       if (width > 0) {
-        final r = Rect.fromLTWH(over.x, 5, width, 16);
+        final r = Rect.fromCenter(
+          center: Offset(over.x + width / 2, 13),
+          width: width,
+          height: 16 * swell,
+        );
         canvas.drawRRect(
           RRect.fromRectAndCorners(
             r.inflate(1),
@@ -435,7 +441,7 @@ class PlatformPainter extends CustomPainter {
       }
       // The crossed ring, right-aligned to the overrun's end (never back
       // over the buffer stop); it fades in as a new overrun grows.
-      final cross = f.crossOpacity;
+      final cross = g.isMap ? 0.0 : f.crossOpacity;
       if (cross > 0) {
         final cx = math.max(over.x + width - 10, over.x + 10);
         final c = Offset(cx, 13);
@@ -552,8 +558,7 @@ class PlatformPainter extends CustomPainter {
       old.dark != dark ||
       !_sameSet(old.poles, poles) ||
       !_sameSet(old.branches, branches) ||
-      old.branchSquares != branchSquares ||
-      !identical(old.lit, lit);
+      old.branchSquares != branchSquares;
 
   static bool _sameSet(Set<int> a, Set<int> b) =>
       a.length == b.length && a.containsAll(b);

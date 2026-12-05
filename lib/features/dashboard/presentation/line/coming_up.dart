@@ -11,7 +11,6 @@ import 'home_copy.dart';
 import 'line_copy.dart';
 import 'line_list_row.dart';
 import 'line_stop.dart';
-import 'stop_highlight.dart';
 import '../../../../core/theme/line_type.dart';
 
 /// One thing due before the budget ends, as Home's Coming up lists it, or
@@ -198,8 +197,7 @@ class HomeSectionHeading extends StatelessWidget {
 
 /// Home's Coming up (option A): one row per thing due before the budget
 /// ends, each with the same shape as its stop on the line, its date, its
-/// amount and whether it's set aside. Pressing or focusing a row lights its
-/// stop on the line ([StopHighlight]); tapping opens its sheet.
+/// amount and whether it's set aside. Tapping a row opens its sheet.
 class ComingUpSection extends StatelessWidget {
   final SafeToSpendEntity entity;
   final List<ComingUpItem> items;
@@ -335,7 +333,6 @@ class ComingUpRow extends StatelessWidget {
     final amount = i.amount == null
         ? null
         : LineCopy.amount(i.amount!, i.currency ?? code);
-    final lit = StopHighlight.maybeOf(context);
     return LineListRow(
       semantics: CurrencyFormatter.forSpeech(
         [
@@ -352,15 +349,6 @@ class ComingUpRow extends StatelessWidget {
       state: state,
       loud: i.overdue || i.kind == LineStopKind.notLinked,
       onTap: onTap,
-      onActive: lit == null || i.day == null
-          ? null
-          : (on) {
-              if (on) {
-                lit.value = i.day;
-              } else if (lit.value == i.day) {
-                lit.value = null;
-              }
-            },
     );
   }
 }

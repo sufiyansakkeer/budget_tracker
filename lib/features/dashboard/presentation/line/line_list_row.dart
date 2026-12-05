@@ -21,9 +21,6 @@ class LineListRow extends StatefulWidget {
   final bool loud;
   final VoidCallback? onTap;
 
-  /// Called with true while the row is pressed or focused, false after.
-  final ValueChanged<bool>? onActive;
-
   const LineListRow({
     super.key,
     required this.semantics,
@@ -34,7 +31,6 @@ class LineListRow extends StatefulWidget {
     this.state,
     this.loud = false,
     this.onTap,
-    this.onActive,
   });
 
   @override
@@ -44,15 +40,12 @@ class LineListRow extends StatefulWidget {
 class _LineListRowState extends State<LineListRow> {
   final FocusNode _node = FocusNode(debugLabel: 'line list row');
   bool _pressed = false;
-  bool _focused = false;
 
   @override
   void dispose() {
     _node.dispose();
     super.dispose();
   }
-
-  void _changed() => widget.onActive?.call(_pressed || _focused);
 
   /// Focus first, so closing a sheet the tap opened returns focus here.
   void _tap() {
@@ -80,14 +73,7 @@ class _LineListRowState extends State<LineListRow> {
         child: InkWell(
           focusNode: _node,
           onTap: onTap,
-          onHighlightChanged: (v) {
-            setState(() => _pressed = v);
-            _changed();
-          },
-          onFocusChange: (v) {
-            setState(() => _focused = v);
-            _changed();
-          },
+          onHighlightChanged: (v) => setState(() => _pressed = v),
           splashFactory: NoSplash.splashFactory,
           highlightColor: line.raised,
           borderRadius: BorderRadius.circular(8),

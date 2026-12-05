@@ -40,6 +40,25 @@ class LineStyles {
     required this.ground,
   });
 
+  /// Home's map (spec §3.1): the words start under the bracket's start,
+  /// so the figure in them is the over figure's size (22), in ink.
+  LineStyles get forMap => LineStyles._(
+    thenTitle: thenTitle,
+    sub: sub,
+    label: label,
+    endTitle: endTitle,
+    date: date,
+    bracketFigure: overFigure.copyWith(color: ink),
+    bracketWords: bracketWords,
+    overFigure: overFigure,
+    overWords: overWords,
+    listDate: listDate,
+    listText: listText,
+    ink: ink,
+    muted: muted,
+    ground: ground,
+  );
+
   factory LineStyles.of(BuildContext context) {
     final theme = Theme.of(context);
     final type = context.appTypography;

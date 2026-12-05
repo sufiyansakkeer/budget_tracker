@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/unlinked_commitment_summary.dart';
 import 'package:monivo/features/dashboard/presentation/line/coming_up.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_labels.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
-import 'package:monivo/features/dashboard/presentation/line/stop_highlight.dart';
 import 'package:monivo/features/pay_later/domain/entities/tab_ledger.dart';
 
 import '../widgets/home_spec_fixtures.dart';
@@ -237,26 +235,6 @@ void main() {
       expect(find.text('Link bills'), findsOneWidget);
     });
 
-    testWidgets('focusing a row lights its stop on the line', (tester) async {
-      await pumpHome(tester, homeState(HomeScenario.home));
-      final lit = StopHighlight.maybeOf(
-        tester.element(find.byKey(const Key('comingUp'))),
-      )!;
-      expect(lit.value, isNull);
-      // Keyboard focus: Tab until the Electricity row has it.
-      for (var i = 0; i < 30; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        if (focusInside(
-          tester,
-          find.byKey(const Key('comingUp_bill_electricity')),
-        )) {
-          break;
-        }
-      }
-      expect(lit.value, DateTime(2026, 12, 15));
-    });
-
     testWidgets('overdue and due-today bills come first, named so', (
       tester,
     ) async {
@@ -293,12 +271,13 @@ void main() {
       expect(retry, lessThan(ravi.dy));
     });
 
-    testWidgets('Today and December headings carry their facts', (
+    testWidgets('Spent today and This budget headings carry their facts', (
       tester,
     ) async {
       await pumpHome(tester, homeState(HomeScenario.home));
-      expect(find.text('Today'), findsOneWidget);
-      expect(find.text('₹300 spent'), findsOneWidget);
+      expect(find.text('Spent today'), findsOneWidget);
+      expect(find.byKey(const Key('spentTodayAside')), findsOneWidget);
+      expect(find.text('₹300'), findsOneWidget);
       expect(find.text('This budget'), findsOneWidget);
       expect(find.text('22 days left, today included'), findsOneWidget);
     });
@@ -364,9 +343,9 @@ void main() {
       expect(find.textContaining('Nothing due'), findsNothing);
       final heading = tester.getTopLeft(find.text('Coming up')).dy;
       final notice = tester.getTopLeft(find.text('Bills not linked')).dy;
-      final today = tester.getTopLeft(find.text('Today')).dy;
+      final budget = tester.getTopLeft(find.text('This budget')).dy;
       expect(heading, lessThan(notice));
-      expect(notice, lessThan(today));
+      expect(notice, lessThan(budget));
     });
 
     testWidgets('nothing due and nothing to disclose says so', (tester) async {

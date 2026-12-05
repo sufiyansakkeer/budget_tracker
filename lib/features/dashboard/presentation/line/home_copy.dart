@@ -128,6 +128,13 @@ abstract final class HomeCopy {
   static String spentToday(SafeToSpendEntity e) =>
       '${LineCopy.amount(e.todaySpent, e.currency)} spent';
 
+  /// The map's key on Home: "Spent today", then the amount, or "Nothing
+  /// yet" before anything is spent.
+  static const String spentTodayTitle = 'Spent today';
+  static const String nothingYetShort = 'Nothing yet';
+  static String spentTodayAmount(SafeToSpendEntity e) =>
+      LineCopy.amount(e.todaySpent, e.currency);
+
   // ── Sheets ───────────────────────────────────────────────────────────────
 
   static const String close = 'Close';

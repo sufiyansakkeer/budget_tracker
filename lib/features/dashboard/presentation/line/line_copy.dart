@@ -131,6 +131,10 @@ class LineCopy {
   /// Over on the last day: no later day shares it.
   final String? overNote;
 
+  /// Home's map, over (spec §3.1): "The overspend is shared by the next 36
+  /// days, so tomorrow is about ₹861.90." It stands in for the ×10 strip.
+  final String? shareSentence;
+
   /// Shown above the row when bills could not load.
   final String? billsUnavailableTitle;
   final String? billsUnavailableSub;
@@ -158,6 +162,7 @@ class LineCopy {
     required this.stripMagnify,
     required this.stripSentence,
     required this.overNote,
+    this.shareSentence,
     required this.billsUnavailableTitle,
     required this.billsUnavailableSub,
     required this.stops,
@@ -200,9 +205,11 @@ class LineCopy {
             : 'spent ${amount(byId[p.expenseId]?.amount ?? p.width / g.pxPerRupee, code)}',
     ];
     final parts = [...spent, if (left > 0) '${safeFull(left, code)} left'];
-    final head =
-        'Today’s $safe drawn to scale as the platform at the start of the '
-        'line';
+    // Home's map: the platform is the whole row, and no days are drawn.
+    final head = g.isMap
+        ? 'Today’s $safe drawn to scale'
+        : 'Today’s $safe drawn to scale as the platform at the start of the '
+              'line';
     final bar = StringBuffer('$head: ${parts.join(', ')}');
     if (isOver) {
       bar.write(
@@ -234,7 +241,11 @@ class LineCopy {
       tail.write('. Today is the last day of the period');
     }
     bar.write(tail);
-    row.write(tail);
+    if (g.isMap) {
+      if (days == 0) row.write('. Today is the last day of the period');
+    } else {
+      row.write(tail);
+    }
 
     // The strip (spec §2.9).
     final strip = g.strip;
@@ -260,6 +271,18 @@ class LineCopy {
                 '${next == null ? '' : ', leaving about $next'}.'
           : 'Shared by the next ${strip.pieces} days: about $each less each'
                 '${next == null ? '' : ', tomorrow about $next'}.';
+    }
+
+    // Home's map says how the overspend is shared in one sentence.
+    String? shareSentence;
+    if (g.isMap && isOver && days > 0 && perDay != null) {
+      final tomorrow = e.tomorrowIfNoMoreSpending;
+      final next = tomorrow == null ? null : safeFull(tomorrow, code);
+      shareSentence = days == 1
+          ? 'All of it comes off tomorrow’s amount'
+                '${next == null ? '' : ', leaving about $next'}.'
+          : 'The overspend is shared by the next ${_days(days)}'
+                '${next == null ? '' : ', so tomorrow is about $next'}.';
     }
 
     final unavailable = !e.commitmentsAvailable;
@@ -295,9 +318,10 @@ class LineCopy {
       stripLabel: stripLabel,
       stripMagnify: stripMagnify,
       stripSentence: stripSentence,
-      overNote: isOver && stripSentence == null
+      overNote: isOver && stripSentence == null && shareSentence == null
           ? SafeToSpendCopy.overOnLastDay
           : null,
+      shareSentence: shareSentence,
       billsUnavailableTitle: unavailable ? 'Bills unavailable' : null,
       billsUnavailableSub: unavailable ? 'Amount may be high' : null,
       stops: [for (final m in g.stopMarks) _stop(m, e, code)],

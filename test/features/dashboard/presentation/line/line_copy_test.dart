@@ -316,4 +316,54 @@ void main() {
       );
     });
   });
+
+  group('Home\'s map', () {
+    LineCopy mapCopy(HomeScenario sc) {
+      final e = homeEntity(sc);
+      final g = LineGeometry.map(
+        rowWidth: 320,
+        safe: e.dailySafeToSpend,
+        spentInOrder: [
+          for (final t in homeTodayExpenses(sc))
+            (t.expense.id, t.expense.amount),
+        ],
+        daysAfterToday: e.remainingDays - 1,
+        today: e.today,
+      );
+      return LineCopy.of(
+        e,
+        g,
+        currencyCode: 'INR',
+        expenses: [
+          for (final t in homeTodayExpenses(sc))
+            (
+              id: t.expense.id,
+              title: t.expense.note!,
+              amount: t.expense.amount,
+            ),
+        ],
+      );
+    }
+
+    test('the bar names what was spent, and no days', () {
+      final c = mapCopy(HomeScenario.home);
+      expect(
+        c.rowLabel,
+        'Today’s ₹868.18 drawn to scale: spent ₹60, spent ₹120, spent ₹120',
+      );
+      expect(c.shareSentence, isNull);
+    });
+
+    test('over: one sentence says how the overspend is shared', () {
+      final c = mapCopy(HomeScenario.over);
+      expect(
+        c.shareSentence,
+        'The overspend is shared by the next 21 days, so tomorrow is about '
+        '₹861.90.',
+      );
+      expect(c.stripSentence, isNull);
+      expect(c.overNote, isNull);
+      expect(c.bracketWords, 'over today');
+    });
+  });
 }

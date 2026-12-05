@@ -86,7 +86,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(_closed(), findsOneWidget);
-    expect(find.text('Nothing spent yet today.'), findsNothing);
+    expect(find.text('Nothing yet'), findsNothing);
 
     // After 700 ms the new day arrives: the figure rolls, the platform
     // refills and the days step one nearer.
@@ -97,11 +97,8 @@ void main() {
     expect(_closed(), findsNothing);
     // The new day's figure, and the bracket saying all of it is left.
     expect(find.textContaining('895', findRichText: true), findsNWidgets(2));
-    expect(
-      find.text('₹895.23 left today', findRichText: true),
-      findsOneWidget,
-    );
-    expect(find.text('Nothing spent yet today.'), findsOneWidget);
+    expect(find.text('₹895.23 left today', findRichText: true), findsOneWidget);
+    expect(find.text('Nothing yet'), findsOneWidget);
     // Coming up counts from the new day.
     expect(find.text('Tue 15 Dec, in 5 days'), findsWidgets);
   });
@@ -125,7 +122,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(_closed(), findsNothing);
-    expect(find.text('Nothing spent yet today.'), findsOneWidget);
+    expect(find.text('Nothing yet'), findsOneWidget);
   });
 
   testWidgets('the bus after Home already shows the new day closes nothing', (
@@ -137,7 +134,7 @@ void main() {
     await tester.pump(); // the old day closes (it did end)
     await tester.pump(LineMotion.closeDwell);
     await tester.pumpAndSettle();
-    expect(find.text('Nothing spent yet today.'), findsOneWidget);
+    expect(find.text('Nothing yet'), findsOneWidget);
     await _dayChanged(tester);
     await tester.pump();
     expect(find.textContaining('Closed', findRichText: true), findsNothing);
@@ -171,7 +168,7 @@ void main() {
     await tester.pump(LineMotion.closeDwell);
     await tester.pumpAndSettle();
     expect(_closed(), findsNothing);
-    expect(find.text('Nothing spent yet today.'), findsOneWidget);
+    expect(find.text('Nothing yet'), findsOneWidget);
   });
 
   testWidgets('a day that ended over does not close', (tester) async {
@@ -182,7 +179,7 @@ void main() {
     await _emit(tester, bloc, _nextDay());
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('Nothing spent yet today.'), findsOneWidget);
+    expect(find.text('Nothing yet'), findsOneWidget);
   });
 
   testWidgets('reduced motion keeps a shorter dwell, then jumps', (
@@ -202,12 +199,10 @@ void main() {
     expect(_closed(), findsNothing);
     // No roll: the new figure is in place at once.
     expect(find.byKey(const Key('figureRollDigit')), findsNothing);
-    expect(find.text('Nothing spent yet today.'), findsOneWidget);
+    expect(find.text('Nothing yet'), findsOneWidget);
   });
 
-  testWidgets('tomorrow\'s figure fades, not its words', (
-    tester,
-  ) async {
+  testWidgets('tomorrow\'s figure fades, not its words', (tester) async {
     final bloc = await pumpHome(tester, homeState(HomeScenario.home));
     await _emit(
       tester,

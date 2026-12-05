@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/dashboard/domain/entities/today_expense.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_labels.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
-import 'package:monivo/features/dashboard/presentation/line/share_strip.dart';
 
 import '../widgets/home_spec_fixtures.dart';
 import '../widgets/safe_to_spend_fixtures.dart';
@@ -30,21 +29,20 @@ void main() {
       '₹868.18 today',
       'On track',
       'Today’s Safe Spending in ₹, fixed until midnight',
-      'Today’s ₹868.18 drawn to scale as the platform at the start of the '
-          'line: spent ₹60, spent ₹120, spent ₹120. Then 21 days '
-          'to 30 December, one mark per day',
+      'Today’s ₹868.18 drawn to scale: spent ₹60, spent ₹120, spent ₹120',
       '₹568.18',
       'left today',
+      // The map's key, in the hero.
+      'Spent today',
+      '₹300',
+      'Lunch',
+      'Auto to office',
+      'Chai and samosa',
       'Coming up',
       '3 by 30 Dec',
       'Electricity, ₹2,200, Tue 15 Dec, in 6 days, set aside',
       "Ravi's canteen, Tue 15 Dec, in 6 days, settle up",
       'Netflix, ₹649, Mon 21 Dec, in 12 days, not set aside',
-      'Today',
-      '₹300 spent',
-      'Lunch',
-      'Auto to office',
-      'Chai and samosa',
       'This budget',
       '22 days left, today included',
       'About ₹895.23',
@@ -65,17 +63,11 @@ void main() {
     expect(find.text('On track'), findsNothing);
     expect(find.text("Over today's amount"), findsNothing);
     expect(find.textContaining('131.82'), findsOneWidget);
-    expect(find.textContaining('6.28'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel(
-        '₹131.82 over today cut into 21 pieces of about ₹6.28, one for each '
-        'day after today, drawn at 10 times the platform’s scale',
-      ),
-      findsOneWidget,
-    );
+    // One sentence says how the overspend is shared; no ×10 strip.
+    expect(find.textContaining('6.28'), findsNothing);
     expect(
       find.text(
-        'Shared by the next 21 days: about ₹6.28 less each, tomorrow about '
+        'The overspend is shared by the next 21 days, so tomorrow is about '
         '₹861.90.',
       ),
       findsOneWidget,
@@ -103,7 +95,10 @@ void main() {
     // The bracket names the figure, like every other state.
     expect(find.text('All of it left today'), findsNothing);
     expect(find.text('₹868.18 left today', findRichText: true), findsOneWidget);
-    expect(find.text('Nothing spent yet today.'), findsOneWidget);
+    // The key's heading says it; no empty row under it.
+    expect(find.text('Spent today'), findsOneWidget);
+    expect(find.text('Nothing yet'), findsOneWidget);
+    expect(find.text('Nothing spent yet today.'), findsNothing);
     expect(find.byKey(const Key('lineListbox')), findsNothing);
     expect(find.text('About ₹909.52'), findsOneWidget);
   });
@@ -190,8 +185,7 @@ void main() {
         ],
       ),
     );
-    expect(find.byKey(const Key('shareStrip')), findsNothing);
-    expect(find.byType(ShareStrip), findsNothing);
+    expect(find.byKey(const Key('shareSentence')), findsNothing);
     expect(
       find.text(
         'Today is the last day of the period, so no later day shares the '

@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/constants/app_motion.dart';
@@ -98,7 +97,6 @@ Future<void> _pumpBlock(
                       TodayBlock(
                         entity: entity,
                         expenses: expenses,
-                        stops: homeStops(HomeScenario.home),
                         closing: closing,
                       ),
                       if (withSibling)
@@ -261,7 +259,8 @@ void main() {
     await _pumpBlock(tester, entity: _entity(), expenses: _home);
     await tester.pumpAndSettle();
     final before = _painter(tester).debugFrame;
-    expect(before.rest!.x, closeTo(52.52, 0.01));
+    // Home's map: today's amount is 317 px of the 320 px row.
+    expect(before.rest!.x, closeTo(109.54, 0.01));
 
     await _pumpBlock(
       tester,
@@ -274,7 +273,7 @@ void main() {
     final mid = _painter(tester).debugFrame;
     expect(
       _piece(mid, 'dinner').w,
-      closeTo(43.77 * AppMotion.lineOut.transform(0.5), 0.05),
+      closeTo(91.28 * AppMotion.lineOut.transform(0.5), 0.05),
     );
     // Both words are on screen mid cross-fade; only the new is spoken.
     expect(find.textContaining('₹568.18', findRichText: true), findsOneWidget);
@@ -295,7 +294,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     expect(
       _piece(_painter(tester).debugFrame, 'dinner').w,
-      closeTo(43.77, 0.05),
+      closeTo(91.28, 0.05),
     );
     expect(_painter(tester).playback!.running, isFalse);
   });
@@ -314,8 +313,8 @@ void main() {
     );
     await tester.pump();
     final f = _painter(tester).debugFrame;
-    expect(_piece(f, 'dinner').w, closeTo(43.77, 0.01));
-    expect(f.rest!.x, closeTo(96.29, 0.01));
+    expect(_piece(f, 'dinner').w, closeTo(91.28, 0.01));
+    expect(f.rest!.x, closeTo(200.82, 0.01));
     expect(f, LineFrame.of(_painter(tester).geometry));
     expect(find.textContaining('₹568.18', findRichText: true), findsNothing);
     expect(find.textContaining('₹318.18', findRichText: true), findsOneWidget);
@@ -443,12 +442,11 @@ void main() {
     expect(find.textContaining('895', findRichText: true), findsNWidgets(2));
   });
 
-  testWidgets('midnight: the platform refills and the days step together', (
+  testWidgets('midnight: the map refills in one 200 ms move, no day step', (
     tester,
   ) async {
     await _pumpBlock(tester, entity: _entity(), expenses: _home);
     await tester.pumpAndSettle();
-    final old = _painter(tester).geometry;
     await _pumpBlock(
       tester,
       entity: _entity(period: 6000, today: 0, day: DateTime(2026, 12, 10)),
@@ -456,61 +454,15 @@ void main() {
       first: false,
     );
     await tester.pump();
-    final p = _painter(tester);
-    final step = p.playback!.step!;
-    expect(step.shift, closeTo(-old.pxPerDay, 1e-9));
-    expect(LineMotion.dayStepMs, 280);
-    // The platform's marks step out and back: peak at 45 % of the
-    // (eased) step.
-    await tester.pump(const Duration(milliseconds: 140));
-    expect(_painter(tester).debugFrame.platformShift, greaterThan(0));
-    await tester.pump(const Duration(milliseconds: 140));
+    final p = _painter(tester).playback!;
+    expect(p.step, isNull);
+    expect(p.transition!.length, LineMotion.move);
+    await tester.pump(const Duration(milliseconds: 200));
     final end = _painter(tester).debugFrame;
     expect(end.platformShift, 0);
     expect(end.rest!.x, 0);
-    expect(end.rest!.w, closeTo(152, 1e-9));
+    expect(end.rest!.w, closeTo(317, 1e-9));
     expect(end.pieces, isEmpty);
-  });
-
-  testWidgets('a save during the midnight step keeps the step going', (
-    tester,
-  ) async {
-    await _pumpBlock(tester, entity: _entity(), expenses: _home);
-    await tester.pumpAndSettle();
-    final day10 = DateTime(2026, 12, 10);
-    await _pumpBlock(
-      tester,
-      entity: _entity(period: 6000, today: 0, day: day10),
-      expenses: const [],
-      first: false,
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    final g = _painter(tester).geometry;
-    final x = g.xOfDay(5);
-    final before = _painter(tester).playback!.dayOffset(x);
-    expect(before, isNot(0));
-
-    // Breakfast is saved 100 ms into the step.
-    final breakfast = TodayExpense(
-      expense: homeExpense('breakfast', 'Breakfast', 80, 0, 1),
-    );
-    await _pumpBlock(
-      tester,
-      entity: _entity(period: 6080, today: 80, day: day10),
-      expenses: [breakfast],
-      first: false,
-    );
-    await tester.pump();
-    final p = _painter(tester).playback!;
-    expect(p.step, isNotNull);
-    expect(p.stepMs, closeTo(100, 1));
-    expect(p.dayOffset(x), closeTo(before, 0.01));
-    // It ends when the step would have: 280 ms after midnight's change.
-    await tester.pump(const Duration(milliseconds: 180));
-    expect(_painter(tester).playback!.dayOffset(x), closeTo(0, 1e-9));
-    await tester.pump(const Duration(milliseconds: 30));
-    expect(_painter(tester).playback!.running, isFalse);
   });
 
   test('the stops of the day that becomes today fade with its tick', () {
@@ -543,41 +495,14 @@ void main() {
     expect(DayStep.slippingTickOpacity(280), 0);
   });
 
-  testWidgets('after the midnight step, stop targets are where they are '
-      'drawn for screen readers too', (tester) async {
-    final handle = tester.ensureSemantics();
+  testWidgets('the map draws no days and has no stop buttons: Coming up '
+      'names what is ahead', (tester) async {
     await _pumpBlock(tester, entity: _entity(), expenses: _home);
     await tester.pumpAndSettle();
-    await _pumpBlock(
-      tester,
-      entity: _entity(period: 6000, today: 0, day: DateTime(2026, 12, 10)),
-      expenses: const [],
-      first: false,
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
-    await tester.pumpAndSettle();
-    final target = find.byKey(LineRow.stopKey(DateTime(2026, 12, 15)));
-    // The node's rect in logical px: up through every parent's transform,
-    // the root's device pixel ratio taken back out.
-    final node = tester.getSemantics(target);
-    var rect = node.rect;
-    for (SemanticsNode? n = node; n != null; n = n.parent) {
-      final t = n.transform;
-      if (t != null) rect = MatrixUtils.transformRect(t, rect);
-    }
-    final dpr = tester.view.devicePixelRatio;
-    rect = Rect.fromLTRB(
-      rect.left / dpr,
-      rect.top / dpr,
-      rect.right / dpr,
-      rect.bottom / dpr,
-    );
-    final drawn = tester.getRect(target);
-    expect(rect.left, closeTo(drawn.left, 0.5));
-    expect(rect.top, closeTo(drawn.top, 0.5));
-    expect(rect.width, closeTo(drawn.width, 0.5));
-    handle.dispose();
+    expect(find.byKey(LineRow.stopKey(DateTime(2026, 12, 15))), findsNothing);
+    final g = _painter(tester).geometry;
+    expect(g.stopMarks, isEmpty);
+    expect(g.pxPerDay, 0);
   });
 
   testWidgets('day close: the ring fills and the words say it closed', (
@@ -603,5 +528,39 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('left today', findRichText: true), findsNothing);
+  });
+
+  group('Home\'s map', () {
+    LineGeometry map(List<(String, double)> spent) => LineGeometry.map(
+      rowWidth: 320,
+      safe: 868.18,
+      spentInOrder: spent,
+      daysAfterToday: 21,
+      today: homeToday,
+    );
+
+    test('the bracket runs from the ring to the row\'s end', () {
+      final f = LineFrame.of(map(_homeSpent));
+      expect(f.bracket!.x, closeTo(f.ring!.x, 1e-9));
+      expect(f.bracket!.x + f.bracket!.w, closeTo(320, 1e-9));
+      expect(f.stop!.x, 317);
+    });
+
+    test('going over brings the stop in over 200 ms', () {
+      final from = map(_homeSpent);
+      final to = map([..._homeSpent, ('dinner', 700)]);
+      final t = LineTransition.between(LineMotion.marksOf(from), to);
+      expect(t.frameAt(0).stop!.x, closeTo(317, 1e-9));
+      final mid = t.frameAt(100).stop!.x;
+      expect(mid, inExclusiveRange(320 * 0.78, 317));
+      expect(t.frameAt(200).stop!.x, closeTo(320 * 0.78, 1e-9));
+      // The bracket moves under the overspend.
+      expect(t.frameAt(200).bracket!.x, closeTo(to.overrun!.start, 1e-9));
+      // The stop is not a piece.
+      expect(
+        LineMotion.diff(from, to).map((x) => x.key),
+        isNot(contains('_stop')),
+      );
+    });
   });
 }

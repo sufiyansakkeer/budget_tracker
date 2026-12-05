@@ -381,4 +381,45 @@ void main() {
       expect(g.pieces.last.width / g.platformWidth, closeTo(250 / _safe, 1e-9));
     });
   });
+
+  group('Home\'s map (spec §3.1)', () {
+    LineGeometry map(List<(String, double)> spent, {int days = 21}) =>
+        LineGeometry.map(
+          rowWidth: _w,
+          safe: _safe,
+          spentInOrder: spent,
+          daysAfterToday: days,
+          today: _today,
+        );
+
+    test('on track, today\'s amount runs to the row\'s end', () {
+      final g = map(_default);
+      expect(g.isMap, isTrue);
+      expect(g.platformWidth, _w - LineGeometry.mapStopInset);
+      expect(g.stopX, 317);
+      expect(g.restStart, closeTo(300 * 317 / _safe, 1e-9));
+      expect(g.overrun, isNull);
+      expect(g.strip, isNull);
+    });
+
+    test(
+      'over, the stop comes in to 78 % and the overspend takes the room',
+      () {
+        final g = map(_over);
+        expect(g.platformWidth, closeTo(_w * 0.78, 1e-9));
+        final over = g.overrun!;
+        expect(over.start, closeTo(_w * 0.78 + 3, 1e-9));
+        expect(over.start + over.width, lessThanOrEqualTo(_w - 14 + 1e-9));
+        expect(g.ringX, isNull);
+        expect(g.strip, isNull);
+      },
+    );
+
+    test('no days are drawn: no stop marks, no day step', () {
+      final g = map(_default);
+      expect(g.daysAfterToday, 21);
+      expect(g.pxPerDay, 0);
+      expect(g.stopMarks, isEmpty);
+    });
+  });
 }

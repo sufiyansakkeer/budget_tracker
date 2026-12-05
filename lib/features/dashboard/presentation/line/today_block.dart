@@ -16,15 +16,14 @@ import 'line_copy.dart';
 import 'line_geometry.dart';
 import 'line_labels.dart';
 import 'line_motion.dart';
-import 'line_stop.dart';
-import 'share_strip.dart';
 import 'today_rows.dart';
 import '../../../../core/theme/line_type.dart';
 
 /// Today on Home (spec §3.1 items 2–4): the figure with "today" and the
-/// status, "fixed until midnight", the row, and (over only) the ×10 strip
-/// and its sentence. Builds the row's [LineGeometry] and [LineCopy] at the
-/// width it is given.
+/// status, "fixed until midnight", the map (today's amount drawn as the
+/// whole row, the bracket and its words under it), and (over only) the
+/// sentence that says how the overspend is shared. Builds the map's [LineGeometry] and [LineCopy] at the width
+/// it is given.
 ///
 /// Changes move (spec §5 demos 1 and 7): the platform's pieces by FLIP
 /// ([AnimatedLineRow]), the status cross-fades, and when the engine's
@@ -36,43 +35,31 @@ class TodayBlock extends StatefulWidget {
 
   /// Today's discretionary expenses, oldest first: the platform's pieces.
   final List<TodayExpense> expenses;
-  final List<LineStop> stops;
   final ValueChanged<String>? onExpense;
-  final ValueChanged<StopCopy>? onStop;
   final bool closing;
-
-  /// The line with its stops' shapes only (Home, option A); see
-  /// [LineRow.shapesOnly].
-  final bool shapesOnly;
 
   const TodayBlock({
     super.key,
     required this.entity,
     required this.expenses,
-    required this.stops,
     this.onExpense,
-    this.onStop,
     this.closing = false,
-    this.shapesOnly = false,
   });
 
   /// The row's geometry and words at [width].
   static (LineGeometry, LineCopy) lineAt(
     SafeToSpendEntity e,
     List<TodayExpense> expenses,
-    List<LineStop> stops,
     double width,
   ) {
-    final g = LineGeometry(
+    final g = LineGeometry.map(
       rowWidth: width,
       safe: e.dailySafeToSpend,
       spentInOrder: [
         for (final t in expenses) (t.expense.id, t.expense.amount),
       ],
       daysAfterToday: math.max(0, e.remainingDays - 1),
-      stops: stops,
       today: e.today,
-      shareOverspend: e.overTodayPerRemainingDay != null,
     );
     final copy = LineCopy.of(
       e,
@@ -109,8 +96,6 @@ class _TodayBlockState extends State<TodayBlock> {
   Widget build(BuildContext context) {
     final entity = widget.entity;
     final expenses = widget.expenses;
-    final stops = widget.stops;
-    final onStop = widget.onStop;
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return LayoutBuilder(
@@ -118,7 +103,6 @@ class _TodayBlockState extends State<TodayBlock> {
         final (g, copy) = TodayBlock.lineAt(
           entity,
           expenses,
-          stops,
           constraints.maxWidth,
         );
         final noMoney =
@@ -175,19 +159,22 @@ class _TodayBlockState extends State<TodayBlock> {
               geometry: g,
               copy: copy,
               closing: widget.closing,
-              shapesOnly: widget.shapesOnly,
               onExpense: widget.onExpense,
-              onStops: onStop == null
-                  ? null
-                  : (mark) => onStop(
-                      copy.stops.firstWhere((s) => s.dayIndex == mark.dayIndex),
-                    ),
             ),
-            if (g.strip != null && copy.stripSentence != null)
-              ShareStrip(
-                key: const Key('shareStrip'),
-                strip: g.strip!,
-                copy: copy,
+            if (copy.shareSentence case final share?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 34 * 14),
+                  child: Text(
+                    share,
+                    key: const Key('shareSentence'),
+                    semanticsLabel: CurrencyFormatter.speechLabel(share),
+                    style: LineType.body.copyWith(
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
               )
             else if (copy.overNote != null)
               Padding(
