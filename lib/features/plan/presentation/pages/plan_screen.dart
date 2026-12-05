@@ -11,22 +11,26 @@ import '../../../../core/widgets/info_icon.dart';
 import '../../../bills/presentation/bloc/bill_bloc.dart';
 import '../../../bills/presentation/pages/bills_list_screen.dart';
 import '../../../budget/presentation/pages/budget_tab_screen.dart';
+import '../../../currency_converter/presentation/bloc/currency_converter_bloc.dart';
 import '../../../pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import '../../../pay_later/presentation/pages/pay_later_overview_screen.dart';
+import '../../../settings/presentation/bloc/settings_bloc.dart';
+import '../../../settings/presentation/bloc/settings_event.dart';
 import '../plan_tab.dart';
+import 'tools_tab_screen.dart';
 
 /// Builds the body of one Plan tab.
 typedef PlanBodyBuilder = Widget Function(BuildContext context, PlanTab tab);
 
 /// Plan, the dock's fourth tab (decision D3; spec §3.5 item 1): the app
 /// bar "Plan" with a "Settings" gear, then the tabs Budget | Bills |
-/// Pay later.
+/// Pay later | Tools.
 ///
 /// The tabs are real tabs, 48 dp tall; the selected one is `fg` 700 over a
 /// 4 dp `brand` bar inset 20 % ([PlanTabIndicator]), the others `muted`
 /// 600. Their bodies are the existing screens without their own app bars:
 /// the active budget's period ([BudgetTabScreen]), the bills list and the
-/// Pay later overview.
+/// Pay later overview, and the Tools tab ([ToolsTabScreen]).
 ///
 /// [initialTab] comes from the link (`/app/plan?tab=…`). A new link moves to
 /// its tab, and choosing a tab updates the link, so a second link to the
@@ -47,15 +51,16 @@ class PlanScreen extends StatefulWidget {
   /// frequent motion, so 200 ms or less.
   static const Duration tabSwitch = Duration(milliseconds: 200);
 
-  /// Room each side of a tab's label (the TabBar default).
-  static const double labelPadding = 16;
+  /// Room each side of a tab's label while the tabs share the bar: tight
+  /// enough that four labels fit 360 dp at 100 % text.
+  static const double labelPadding = 8;
 
-  /// Room each side of a label once the tabs scroll (large text): tighter,
-  /// so more of the next label shows and fewer labels reach the edge.
+  /// Room each side of a label once the tabs scroll (large text), so more
+  /// of the next label shows and fewer labels reach the edge.
   static const double scrollLabelPadding = 8;
 
   /// Whether every tab's label, at its selected weight and the current text
-  /// size, fits a third of [width] with [labelPadding] each side.
+  /// size, fits its share of [width] with [labelPadding] each side.
   static bool labelsFit(BuildContext context, TextStyle style, double width) {
     final base = DefaultTextStyle.of(context).style.merge(style);
     final scaler = MediaQuery.textScalerOf(context);
@@ -84,6 +89,19 @@ class PlanScreen extends StatefulWidget {
     PlanTab.payLater => BlocProvider(
       create: (_) => getIt<PayLaterOverviewBloc>(),
       child: const PayLaterOverviewScreen(embedded: true),
+    ),
+    PlanTab.tools => MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) =>
+              getIt<CurrencyConverterBloc>()
+                ..add(const CurrencyConverterStarted()),
+        ),
+        BlocProvider(
+          create: (_) => getIt<SettingsBloc>()..add(const SettingsLoadEvent()),
+        ),
+      ],
+      child: const ToolsTabScreen(),
     ),
   };
 
@@ -201,7 +219,7 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
           divider: line.hair,
           bar: TabBar(
             controller: _tabs,
-            // Three equal tabs while every label fits; at large text sizes
+            // Equal tabs while every label fits; at large text sizes
             // the tabs take their labels' width instead and scroll, with
             // tighter padding and faded edges ([PlanTabEdgeFade]), so a label
             // running off an edge reads as "more this way", never a cut word.
@@ -209,11 +227,11 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
             isScrollable: !fits,
             tabAlignment: fits ? TabAlignment.fill : TabAlignment.start,
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            labelPadding: fits
-                ? null
-                : const EdgeInsets.symmetric(
-                    horizontal: PlanScreen.scrollLabelPadding,
-                  ),
+            labelPadding: EdgeInsets.symmetric(
+              horizontal: fits
+                  ? PlanScreen.labelPadding
+                  : PlanScreen.scrollLabelPadding,
+            ),
             indicator: PlanTabIndicator(color: line.brand),
             indicatorSize: TabBarIndicatorSize.tab,
             dividerColor: line.hair,

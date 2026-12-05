@@ -60,8 +60,8 @@ class LineRow extends StatelessWidget {
     this.shapesOnly = false,
   }) : _preview = false;
 
-  /// The platform alone, as a picture with the row's words as its label
-  /// (Add's preview, spec §2.11).
+  /// The map alone ([LineGeometry.map] with a draft), as a picture with
+  /// the row's words as its label: the Add sheet's preview (spec §2.11).
   const LineRow.preview({super.key, required this.geometry, required this.copy})
     : onExpense = null,
       onStops = null,
@@ -111,7 +111,7 @@ class LineRow extends StatelessWidget {
         label: copy.groupLabel,
         child: SizedBox(
           width: g.rowWidth,
-          height: PlatformPainter.heightFor(g),
+          height: PlatformPainter.height,
           child: CustomPaint(painter: painter()),
         ),
       );

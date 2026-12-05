@@ -33,6 +33,10 @@ String? consumePendingWidgetRoute() {
   return route;
 }
 
+/// The pending widget route, without consuming it (the launch animation
+/// reads it to choose its short version).
+String? peekPendingWidgetRoute() => _pendingWidgetRoute;
+
 /// Sets the pending widget route (called during app startup from widget).
 void setPendingWidgetRoute(String? route) {
   _pendingWidgetRoute = route;

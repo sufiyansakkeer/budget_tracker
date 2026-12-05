@@ -71,7 +71,22 @@ import 'amount_entry.dart';
 /// save the sheet closes; the snackbar says what was added with Undo, and
 /// the dock's + shows a tick ([ExpenseUndo.offerAdded]).
 class QuickAddSheet extends StatefulWidget {
-  const QuickAddSheet({super.key});
+  /// An amount to start from, in [currency] (e.g. a conversion from the
+  /// Tools tab); null for an empty pad.
+  final double? initialAmount;
+
+  /// A note to start from; null for none.
+  final String? initialNote;
+
+  /// The currency [initialAmount] is in, for its decimals.
+  final String? currency;
+
+  const QuickAddSheet({
+    super.key,
+    this.initialAmount,
+    this.initialNote,
+    this.currency,
+  });
 
   /// "Now" for the default day and time; replaced in tests.
   @visibleForTesting
@@ -89,8 +104,14 @@ class QuickAddSheet extends StatefulWidget {
 
   /// Opens the sheet over [context] unless one is already open. If the
   /// person asks for the full form (or to create a budget), that screen
-  /// opens once the sheet has closed.
-  static Future<void> show(BuildContext context) async {
+  /// opens once the sheet has closed. [initialAmount] (in [currency]) and
+  /// [initialNote] fill the form in.
+  static Future<void> show(
+    BuildContext context, {
+    double? initialAmount,
+    String? initialNote,
+    String? currency,
+  }) async {
     if (_open) return;
     _open = true;
     final String? route;
@@ -103,7 +124,11 @@ class QuickAddSheet extends StatefulWidget {
         exit: AppMotion.addSheetExit,
         builder: (_) => BlocProvider(
           create: (_) => getIt<ExpenseBloc>(),
-          child: const QuickAddSheet(),
+          child: QuickAddSheet(
+            initialAmount: initialAmount,
+            initialNote: initialNote,
+            currency: currency,
+          ),
         ),
       );
     } finally {
@@ -124,8 +149,12 @@ class QuickAddSheet extends StatefulWidget {
 
 class _QuickAddSheetState extends State<QuickAddSheet> {
   late final DateTime _now = QuickAddSheet.clock();
-  late AmountEntry _entry = AmountEntry.empty(null);
-  final TextEditingController _note = TextEditingController();
+  late AmountEntry _entry = widget.initialAmount == null
+      ? AmountEntry.empty(widget.currency)
+      : AmountEntry.of(widget.initialAmount!, widget.currency);
+  late final TextEditingController _note = TextEditingController(
+    text: widget.initialNote,
+  );
   String? _categoryId;
   late DateTime _date = _today;
 
@@ -143,7 +172,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   /// The amount the preview's live region speaks: the amount as it was
   /// when typing last paused.
-  double _spokenDraft = 0;
+  late double _spokenDraft = _entry.value;
 
   DateTime get _today => DateTime(_now.year, _now.month, _now.day);
 
@@ -177,6 +206,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   void initState() {
     super.initState();
     context.read<ExpenseBloc>().add(ExpenseLoadQuickAdd(now: _now));
+    _hadNote = _note.text.trim().isNotEmpty;
     _note.addListener(_onNoteChanged);
   }
 

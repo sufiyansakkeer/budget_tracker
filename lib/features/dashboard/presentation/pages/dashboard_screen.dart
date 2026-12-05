@@ -10,6 +10,7 @@ import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/navigation/push_unique.dart';
+import '../../../../core/splash/splash_host.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/widgets/app_list.dart';
 import '../../../../core/widgets/app_money.dart';
@@ -535,16 +536,27 @@ class _DashboardScroll extends StatelessWidget {
   static const double _twoColumnWidth = 840;
   static const double _twoColumnMaxWidth = 1120;
 
-  Widget _column(List<Widget> children) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final w in inReadingOrder(children))
-        if (glideToken == null || w is SizedBox)
-          w
-        else
-          Glide(token: glideToken, child: w),
-    ],
-  );
+  /// Each section settles in at the end of the launch animation, in
+  /// reading order ([SplashSettle]: the chips, Today's figure and map,
+  /// Spent today, its rows, then the rest together).
+  Widget _column(List<Widget> children) {
+    var group = 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final w in inReadingOrder(children))
+          if (w is SizedBox)
+            w
+          else
+            SplashSettle(
+              index: group++,
+              child: glideToken == null
+                  ? w
+                  : Glide(token: glideToken, child: w),
+            ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

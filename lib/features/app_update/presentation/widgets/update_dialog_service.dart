@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../domain/entities/app_update_result.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/splash/splash_host.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import 'update_dialog.dart';
 import 'update_prompt_policy.dart';
@@ -56,6 +57,8 @@ class UpdateDialogService {
   }) async {
     if (!await UpdatePromptPolicy.allows(result.latestVersion)) return;
     if (await (openedFromWidget ?? _openedFromWidget)()) return;
+    // Never over the launch animation.
+    await SplashHost.finished;
     final context = rootNavigatorKey.currentContext;
     if (context == null || !context.mounted) return;
     // Plain test apps have no router; the app always has one.

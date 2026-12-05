@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../data/datasource/backup_record.dart';
 import '../../domain/entities/import_report.dart';
 import '../../domain/entities/settings_failure.dart';
 import '../../domain/services/biometric_service.dart';
@@ -49,6 +50,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   /// that keep their own copy (theme, currency, app lock) re-read them.
   final void Function()? onSettingsRestored;
 
+  /// Keeps when a backup last reached the user; optional so lightweight
+  /// tests can omit it.
+  final BackupRecord? backupRecord;
+
   SettingsBloc({
     required this.loadSettingsUseCase,
     required this.updateCurrencyUseCase,
@@ -64,6 +69,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     this.integrityService,
     this.onLockPreferenceChanged,
     this.onSettingsRestored,
+    this.backupRecord,
   }) : super(const SettingsState()) {
     on<SettingsLoadEvent>(_onLoadSettings);
     on<SettingsUpdateCurrencyEvent>(_onUpdateCurrency);
@@ -132,6 +138,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             status: SettingsStatus.loaded,
             settings: data,
             clearError: true,
+            lastBackupAt: backupRecord?.lastBackupAt,
           ),
         );
         // Asynchronously check biometric availability so the Settings UI can
@@ -156,13 +163,14 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     // nothing more.
     final availability = await biometricService.getAvailability();
     if (!availability.canAuthenticate) {
-      emit(state.copyWith(biometricMessage: _noScreenLockMessage));
+      emit(state.copyWith(biometricMessage: noScreenLockMessage));
     } else {
       emit(state.copyWith(clearBiometricMessage: true));
     }
   }
 
-  static const _noScreenLockMessage =
+  /// Why the app lock can't be turned on: the phone has no screen lock.
+  static const noScreenLockMessage =
       'Set up a screen lock or fingerprint on your phone first.';
 
   Future<void> _onUpdateCurrency(
@@ -263,7 +271,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       emit(
         state.copyWith(
           isBiometricBusy: false,
-          biometricMessage: _noScreenLockMessage,
+          biometricMessage: noScreenLockMessage,
         ),
       );
       return;
@@ -440,11 +448,16 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     );
     switch (result) {
       case SettingsSuccess(:final data):
-        // Said only once the file reached the user: a backup left in the
-        // app's own storage could never be restored.
+        // Recorded and said only once the file reached the user: a backup
+        // left in the app's own storage could never be restored.
+        final reached =
+            data == FileDeliveryOutcome.saved ||
+            data == FileDeliveryOutcome.shared;
+        final at = reached ? await backupRecord?.markNow() : null;
         emit(
           state.copyWith(
             isBusy: false,
+            lastBackupAt: at,
             infoMessage: switch (data) {
               FileDeliveryOutcome.saved =>
                 'Backup saved. Restore can open it from where you saved it.',

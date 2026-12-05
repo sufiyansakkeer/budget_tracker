@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'core/currency/currency_provider.dart';
 import 'core/database/app_database.dart';
 import 'core/notifications/notification_bloc.dart';
@@ -17,12 +18,15 @@ import 'core/theme/app_theme.dart';
 import 'core/biometric/biometric_gate_screen.dart';
 import 'core/biometric/app_lock_bloc.dart';
 import 'core/biometric/app_lock_state.dart';
+import 'core/splash/splash_host.dart';
+import 'core/splash/splash_plan.dart';
 
 import 'features/app_update/presentation/bloc/app_update_bloc.dart';
 import 'features/app_update/presentation/bloc/app_update_event.dart';
 import 'features/app_update/presentation/bloc/app_update_state.dart';
 import 'features/app_update/presentation/widgets/update_dialog_service.dart';
 import 'features/budget/domain/usecases/recalculate_remaining_amounts_usecase.dart';
+import 'features/onboarding/domain/usecases/check_first_launch_usecase.dart';
 import 'features/expenses/data/services/receipt_storage_service.dart';
 import 'features/pay_later/data/services/tab_reminder_service.dart';
 import 'features/pay_later/domain/usecases/reconcile_tab_usecase.dart';
@@ -77,6 +81,12 @@ Future<void> main() async {
     registerCallbacks: _registerWidgetCallbacks,
   );
 
+  // The launch animation's choice needs to know whether onboarding follows
+  // (a preferences read, overlapping the theme read below).
+  final firstLaunch = di.getIt<CheckFirstLaunchUseCase>()().catchError(
+    (Object _) => true,
+  );
+
   // The saved palette and light/dark mode are a single preferences read;
   // waiting for them here means the first frame is already themed instead of
   // flashing the defaults and cross-fading. Never holds the splash for long.
@@ -125,7 +135,16 @@ Future<void> main() async {
         .distinct(),
   )..startListening();
 
-  runApp(const SmartBudgetApp());
+  runApp(
+    SmartBudgetApp(
+      splash: SplashPlan.choose(
+        now: DateTime.now(),
+        lastFullDay: SplashDays.lastFull(di.getIt<SharedPreferences>()),
+        firstLaunch: await firstLaunch,
+        fromWidget: peekPendingWidgetRoute() != null,
+      ),
+    ),
+  );
 }
 
 /// Configures the home_widget package for iOS App Group data sharing.
@@ -216,7 +235,10 @@ Future<void> _registerWidgetCallbacks() async {
 }
 
 class SmartBudgetApp extends StatefulWidget {
-  const SmartBudgetApp({super.key});
+  /// The launch animation to play; none when null (tests).
+  final SplashVersion? splash;
+
+  const SmartBudgetApp({super.key, this.splash});
 
   @override
   State<SmartBudgetApp> createState() => _SmartBudgetAppState();
@@ -302,67 +324,100 @@ class _SmartBudgetAppState extends State<SmartBudgetApp> {
       value: _themeBloc,
       child: BlocProvider<AppLockBloc>.value(
         value: di.getIt<AppLockBloc>(),
-        child: BiometricGateScreen(
-          child: BlocProvider<AppUpdateBloc>.value(
-            value: _appUpdateBloc,
-            child: BlocBuilder<ThemeBloc, ThemeState>(
-              builder: (context, state) {
-                return MaterialApp.router(
-                  title: 'Monivo',
-                  debugShowCheckedModeBanner: false,
-                  theme: AppTheme.buildLightTheme(state.palette),
-                  darkTheme: AppTheme.buildDarkTheme(state.palette),
-                  themeMode: state.mode.toThemeMode(),
-                  // Light ↔ dark and palette switches lerp every colour
-                  // in place (AppColorTokens implements lerp) instead of
-                  // flashing to the new theme; no restart needed.
-                  themeAnimationDuration: AppMotion.respectReducedMotion(
-                    context,
-                    AppMotion.medium,
-                  ),
-                  themeAnimationCurve: AppMotion.emphasizedCurve,
-                  routerConfig: AppRouter.router,
-                  // The builder places a BlocListener *inside* the
-                  // MaterialApp tree.  The context here is below
-                  // MaterialLocalizations but above the Navigator,
-                  // so we must NOT call showDialog with it directly.
-                  // Instead we use UpdateDialogService, which obtains a
-                  // valid Navigator context through the root navigator key
-                  // registered on GoRouter.
-                  builder: (context, child) {
-                    // Most screens scroll edge-to-edge without an AppBar, so
-                    // nothing else claims the status bar. Annotating the
-                    // whole app keeps the system icons readable against the
-                    // active theme; an AppBar paints over this region and
-                    // still wins where one exists.
-                    return AnnotatedRegion<SystemUiOverlayStyle>(
-                      value: AppTheme.systemOverlayStyle(
-                        Theme.of(context).brightness,
-                      ),
-                      child: BlocListener<AppUpdateBloc, AppUpdateState>(
-                        listenWhen: (previous, current) {
-                          // Only listen for the *first* time an update is
-                          // available after launch; ignore subsequent state
-                          // transitions (e.g. up-to-date after manual check).
-                          if (current is! AppUpdateAvailable) return false;
-                          if (previous is AppUpdateAvailable) return false;
-                          return true;
-                        },
-                        listener: (context, state) {
-                          if (state is AppUpdateAvailable) {
-                            UpdateDialogService.showOnLaunch(state.result);
-                          }
-                        },
-                        child: child ?? const SizedBox.shrink(),
-                      ),
-                    );
-                  },
-                );
-              },
+        child: _withSplash(
+          BiometricGateScreen(
+            child: BlocProvider<AppUpdateBloc>.value(
+              value: _appUpdateBloc,
+              child: BlocBuilder<ThemeBloc, ThemeState>(
+                builder: (context, state) {
+                  return MaterialApp.router(
+                    title: 'Monivo',
+                    debugShowCheckedModeBanner: false,
+                    theme: AppTheme.buildLightTheme(state.palette),
+                    darkTheme: AppTheme.buildDarkTheme(state.palette),
+                    themeMode: state.mode.toThemeMode(),
+                    // Light ↔ dark and palette switches lerp every colour
+                    // in place (AppColorTokens implements lerp) instead of
+                    // flashing to the new theme; no restart needed.
+                    themeAnimationDuration: AppMotion.respectReducedMotion(
+                      context,
+                      AppMotion.medium,
+                    ),
+                    themeAnimationCurve: AppMotion.emphasizedCurve,
+                    routerConfig: AppRouter.router,
+                    // The builder places a BlocListener *inside* the
+                    // MaterialApp tree.  The context here is below
+                    // MaterialLocalizations but above the Navigator,
+                    // so we must NOT call showDialog with it directly.
+                    // Instead we use UpdateDialogService, which obtains a
+                    // valid Navigator context through the root navigator key
+                    // registered on GoRouter.
+                    builder: (context, child) {
+                      // Most screens scroll edge-to-edge without an AppBar, so
+                      // nothing else claims the status bar. Annotating the
+                      // whole app keeps the system icons readable against the
+                      // active theme; an AppBar paints over this region and
+                      // still wins where one exists.
+                      return AnnotatedRegion<SystemUiOverlayStyle>(
+                        value: AppTheme.systemOverlayStyle(
+                          Theme.of(context).brightness,
+                        ),
+                        child: BlocListener<AppUpdateBloc, AppUpdateState>(
+                          listenWhen: (previous, current) {
+                            // Only listen for the *first* time an update is
+                            // available after launch; ignore subsequent state
+                            // transitions (e.g. up-to-date after manual check).
+                            if (current is! AppUpdateAvailable) return false;
+                            if (previous is AppUpdateAvailable) return false;
+                            return true;
+                          },
+                          listener: (context, state) {
+                            if (state is AppUpdateAvailable) {
+                              UpdateDialogService.showOnLaunch(state.result);
+                            }
+                          },
+                          child: child ?? const SizedBox.shrink(),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// The launch animation goes over the lock gate: its first frame repeats
+  /// the native launch frame, and it holds there until the lock check is
+  /// done (the gate shows a plain surface meanwhile).
+  Widget _withSplash(Widget gate) {
+    final planned = widget.splash;
+    if (planned == null) return gate;
+    return SplashHost(
+      planned: planned,
+      locked: _lockedAtLaunch,
+      onFullStarted: () =>
+          SplashDays.recordFull(di.getIt<SharedPreferences>(), DateTime.now()),
+      child: gate,
+    );
+  }
+
+  late final Future<bool> _lockedAtLaunch = _lockedAtStart(
+    di.getIt<AppLockBloc>(),
+  );
+
+  /// Whether the app opens locked, once the start-up lock check is done.
+  /// A check that takes over a second counts as locked (the calm version).
+  static Future<bool> _lockedAtStart(AppLockBloc bloc) async {
+    bool known(AppLockState s) => s.status != AppLockStatus.checking;
+    final state = known(bloc.state)
+        ? bloc.state
+        : await bloc.stream
+              .firstWhere(known)
+              .timeout(const Duration(seconds: 1), onTimeout: () => bloc.state);
+    return state.status != AppLockStatus.unlocked;
   }
 }

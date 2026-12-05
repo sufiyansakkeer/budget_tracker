@@ -354,8 +354,7 @@ class LineCopy {
       if (left > 0) '${safeFull(left, code)} left',
     ];
     final bar = StringBuffer(
-      'Today’s $safe drawn to scale as the platform at the start of the '
-      'line: ${parts.join(', ')}',
+      'Today’s $safe drawn to scale: ${parts.join(', ')}',
     );
     if (isOver) {
       bar.write(

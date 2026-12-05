@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch frame's colours (light). Keep in step with lib/core/splash/splash_wheel.dart. -->
+<resources>
+    <color name="splash_page">#F4F5F9</color>
+    <color name="splash_disc">#F5501A</color>
+</resources>

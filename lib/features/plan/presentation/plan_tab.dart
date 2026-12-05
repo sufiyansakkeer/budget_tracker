@@ -4,11 +4,13 @@ import 'package:flutter/widgets.dart';
 ///
 /// Each one has a link of its own, `/app/plan?tab=<id>`, so the old tab
 /// roots (`/app/budgets`, `/app/bills`, `/app/pay-later`) and anything that
-/// wants to open a tab can say which.
+/// wants to open a tab can say which. Tools holds the converter and the
+/// phone-level features (widget, app lock, backup, export).
 enum PlanTab {
   budget('budget', 'Budget'),
   bills('bills', 'Bills'),
-  payLater('payLater', 'Pay later');
+  payLater('payLater', 'Pay later'),
+  tools('tools', 'Tools');
 
   const PlanTab(this.id, this.label);
 

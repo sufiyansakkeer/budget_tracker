@@ -10,7 +10,7 @@ class PlatformPiece {
   /// The expense this piece stands for; `null` for the draft.
   final String? expenseId;
 
-  /// The expense being added (Add's preview); always the last piece.
+  /// The expense being added (the Add sheet's map); always the last piece.
   final bool isDraft;
 
   const PlatformPiece({
@@ -135,16 +135,6 @@ class LineGeometry {
   /// Below this many px per day the day marks go weekly.
   static const double weeklyBelowPxPerDay = 3;
 
-  /// Share of the row the platform takes in Add's preview (spec §2.11).
-  static const double previewPlatformShare = 0.78;
-
-  /// Add's overrun stops this far short of the row's right edge (spec
-  /// §2.11: `22 % − 26 px` of room past the platform).
-  static const double previewOverrunTrim = 26;
-
-  /// Add's slashes sit this far in from the row's right edge.
-  static const double previewBreakInset = 3;
-
   /// Width of the scale break's slashes.
   static const double breakWidth = 12;
 
@@ -163,10 +153,6 @@ class LineGeometry {
   final double rowWidth;
   final int daysAfterToday;
   final DateTime today;
-
-  /// Add's preview (spec §2.11): the platform alone, 78 % of the row, a
-  /// thin stub running on to the right edge; no days, stops or strip.
-  final bool isPreview;
 
   /// Home's map ([LineGeometry.map]): the platform is the whole row; no
   /// days are drawn.
@@ -202,7 +188,6 @@ class LineGeometry {
     required this.overrun,
     required this.strip,
     required this.stopMarks,
-    this.isPreview = false,
     this.isMap = false,
   });
 
@@ -304,11 +289,14 @@ class LineGeometry {
   /// doesn't fit. No days are drawn (Coming up names what's ahead), so
   /// there are no stop marks and no midnight day step; [daysAfterToday] is
   /// kept for the words. There is no ×10 strip: a sentence says how the
-  /// overspend is shared. Inputs as for the main constructor.
+  /// overspend is shared. The Add sheet draws the same map with [draft],
+  /// the expense being added, as the last piece, outlined. Inputs as for
+  /// the main constructor.
   factory LineGeometry.map({
     required double rowWidth,
     required double safe,
     required List<(String id, double amount)> spentInOrder,
+    double draft = 0,
     required int daysAfterToday,
     required DateTime today,
   }) {
@@ -316,6 +304,7 @@ class LineGeometry {
     final spent = [
       for (final (_, amount) in spentInOrder)
         if (amount > 0) amount,
+      if (draft > 0) draft,
     ].fold(0.0, (a, b) => a + b);
     final goesOver = spent - (safe > 0 ? safe : 0) > overEpsilon;
     final platformWidth = goesOver
@@ -325,7 +314,7 @@ class LineGeometry {
     final (:pieces, :notches, :over, :isOver, :restStart) = _platform(
       safe: safe,
       spentInOrder: spentInOrder,
-      draft: 0,
+      draft: draft,
       platformWidth: platformWidth,
       pxPerRupee: pxPerRupee,
     );
@@ -383,61 +372,6 @@ class LineGeometry {
           stops: List.unmodifiable(byDay[d]!),
         ),
     ]);
-  }
-
-  /// Add's preview platform (spec §2.11), on its own scale: today's amount
-  /// takes 78 % of [rowWidth], with [spentInOrder] (oldest first) and the
-  /// [draft] last, outlined. Past the buffer stop a thin stub runs to the
-  /// row's right edge, broken by slashes 3 px in from it. An overspend is
-  /// drawn to scale after a 3 px gap, shortened to `22 % − 26 px` of the
-  /// row so it always ends before the slashes ([overrun]'s `compressed`).
-  factory LineGeometry.preview({
-    required double rowWidth,
-    required double safe,
-    required List<(String id, double amount)> spentInOrder,
-    double draft = 0,
-    required DateTime today,
-  }) {
-    final platformWidth = rowWidth * previewPlatformShare;
-    final pxPerRupee = safe > 0 ? platformWidth / safe : 0.0;
-    final (:pieces, :notches, :over, :isOver, :restStart) = _platform(
-      safe: safe,
-      spentInOrder: spentInOrder,
-      draft: draft,
-      platformWidth: platformWidth,
-      pxPerRupee: pxPerRupee,
-    );
-
-    ({double start, double width, bool compressed})? overrun;
-    if (isOver) {
-      final room = _atLeastZero(rowWidth - platformWidth - previewOverrunTrim);
-      final toScale = over * pxPerRupee;
-      overrun = safe > 0 && toScale <= room
-          ? (
-              start: platformWidth + overrunGap,
-              width: toScale,
-              compressed: false,
-            )
-          : (start: platformWidth + overrunGap, width: room, compressed: true);
-    }
-
-    return LineGeometry._(
-      rowWidth: rowWidth,
-      daysAfterToday: 0,
-      today: today,
-      platformWidth: platformWidth,
-      pxPerRupee: pxPerRupee,
-      dayStart: rowWidth,
-      pxPerDay: 0,
-      pieces: pieces,
-      notches: notches,
-      restStart: restStart,
-      ringX: isOver ? null : restStart,
-      overrun: overrun,
-      strip: null,
-      stopMarks: const [],
-      isPreview: true,
-    );
   }
 
   /// The platform's pieces in time order, the draft last, clipped at the
@@ -506,10 +440,8 @@ class LineGeometry {
   /// Left edge of the scale break's slashes.
   double get breakStart => breakEnd - breakWidth;
 
-  /// Right edge of the scale break's slashes: 2 px before the days, or in
-  /// Add's preview 3 px in from the row's right edge.
-  double get breakEnd =>
-      isPreview ? rowWidth - previewBreakInset : dayStart - breakTrail;
+  /// Right edge of the scale break's slashes: 2 px before the days.
+  double get breakEnd => dayStart - breakTrail;
 
   /// Day marks go weekly when daily ones would crowd.
   bool get weeklyMarks => daysAfterToday > 0 && pxPerDay < weeklyBelowPxPerDay;
@@ -531,7 +463,6 @@ class LineGeometry {
           other.rowWidth == rowWidth &&
           other.daysAfterToday == daysAfterToday &&
           other.today == today &&
-          other.isPreview == isPreview &&
           other.isMap == isMap &&
           other.platformWidth == platformWidth &&
           other.pxPerRupee == pxPerRupee &&
@@ -550,7 +481,6 @@ class LineGeometry {
     rowWidth,
     daysAfterToday,
     today,
-    isPreview,
     isMap,
     platformWidth,
     pxPerRupee,

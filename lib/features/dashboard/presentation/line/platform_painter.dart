@@ -19,14 +19,9 @@ import 'line_stop.dart';
 /// are drawn exactly; only the overrun and strip pieces get a 2 dp minimum
 /// visible width so a tiny overspend is still seen.
 ///
-/// Add's preview ([LineGeometry.isPreview], spec §2.11) draws the platform
-/// alone: the thin stub runs on to the row's right edge (its end rounded)
-/// with the slashes 3 px in from it, there is no today-end tick and no
-/// days, the buffer stop reaches 5 px above and below the platform, and
-/// the bracket (8 tall) hangs 2 px under it: [previewHeight] in all.
-///
-/// Home's map ([LineGeometry.isMap], spec §3.1) is the platform alone as
-/// the whole row, with the bracket under it: no stub, break or days.
+/// Home's map ([LineGeometry.isMap], spec §3.1), also drawn by the Add
+/// sheet, is the platform alone as the whole row, with the bracket under
+/// it: no stub, break or days.
 ///
 /// With a [playback] (Home, spec §5 demos 1 and 7) the platform's marks are
 /// drawn from the transition in flight ([LineFrame]) and the days from the
@@ -36,18 +31,6 @@ class PlatformPainter extends CustomPainter {
   static const double bracketGap = 3;
   static const double bracketHeight = 9;
   static const double height = rowHeight + bracketGap + bracketHeight;
-
-  /// Add's preview: the buffer stop's top and height (the platform's 14 px
-  /// plus 5 above and below), and the bracket's top and height.
-  static const double previewStopTop = 1;
-  static const double previewStopHeight = 24;
-  static const double previewBracketTop = 22;
-  static const double previewBracketHeight = 8;
-  static const double previewHeight = previewBracketTop + previewBracketHeight;
-
-  /// The painter's height for [g].
-  static double heightFor(LineGeometry g) =>
-      g.isPreview ? previewHeight : height;
 
   /// Smallest width an overrun or strip piece is drawn at.
   static const double minVisible = 2;
@@ -108,28 +91,11 @@ class PlatformPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final g = geometry;
-    final w = g.rowWidth;
     final frame = debugFrame;
     final play = playback;
     final step = play?.step;
     // The midnight step: each day of the new line, where it is now.
     double at(double x) => step == null ? x : x + play!.dayOffset(x);
-
-    if (g.isPreview) {
-      // The thin stub runs on to the row's right edge.
-      canvas.drawRRect(
-        RRect.fromRectAndCorners(
-          Rect.fromLTRB(g.stopX, 10, w, 16),
-          topRight: const Radius.circular(3),
-          bottomRight: const Radius.circular(3),
-        ),
-        _fill(line.brand),
-      );
-      _scaleBreak(canvas);
-      _platform(canvas, frame);
-      _bracket(canvas, frame);
-      return;
-    }
 
     if (g.isMap) {
       _platform(canvas, frame);
@@ -394,9 +360,7 @@ class PlatformPainter extends CustomPainter {
     // at midnight it steps with the rest of the platform (as in the mockup).
     // On Home's map it comes in when the row goes over ([LineFrame.stop]).
     final stopX = f.stop?.x ?? g.stopX;
-    final stop = g.isPreview
-        ? Rect.fromLTWH(stopX - 2.5, previewStopTop, 5, previewStopHeight)
-        : Rect.fromLTWH(stopX - 2.5, 0, 5, rowHeight);
+    final stop = Rect.fromLTWH(stopX - 2.5, 0, 5, rowHeight);
     final stopHalo = dark ? 3.0 : 2.0;
     canvas.drawRRect(
       RRect.fromRectAndRadius(stop.inflate(stopHalo), const Radius.circular(4)),
@@ -485,13 +449,12 @@ class PlatformPainter extends CustomPainter {
   }
 
   void _bracket(Canvas canvas, LineFrame f) {
-    final g = geometry;
     final b = f.bracket;
     if (b == null || b.opacity <= 0 || b.w <= 0) return;
     final from = b.x;
     final to = b.x + b.w;
-    final top = g.isPreview ? previewBracketTop : rowHeight + bracketGap;
-    final tall = g.isPreview ? previewBracketHeight : bracketHeight;
+    const top = rowHeight + bracketGap;
+    const tall = bracketHeight;
     final bottom = top + tall;
     final paint = _fill(_faded(ink, b.opacity));
     canvas.drawRect(Rect.fromLTRB(from, bottom - 2, to, bottom), paint);

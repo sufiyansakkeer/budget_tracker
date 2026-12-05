@@ -372,10 +372,7 @@ abstract final class LineMotion {
       );
     }
     if (g.isMap) marks.add(FrameMark(key: stopKey, x: g.stopX, w: 0));
-    if (!g.isPreview &&
-        g.daysAfterToday > 0 &&
-        g.overrun != null &&
-        g.strip != null) {
+    if (g.daysAfterToday > 0 && g.overrun != null && g.strip != null) {
       final from = g.xOfDay(1) - 3;
       marks.add(FrameMark(key: shareKey, x: from, w: g.rowWidth - from));
     }
@@ -438,7 +435,6 @@ abstract final class LineMotion {
   /// The midnight step when [to] is the day after [from] in the same
   /// period on the same row; null otherwise (the days then simply swap).
   static DayStep? dayStep(LineGeometry from, LineGeometry to) {
-    if (from.isPreview || to.isPreview) return null;
     if (from.rowWidth != to.rowWidth) return null;
     if (calendarDaysBetween(from.today, to.today) != 1) return null;
     if (to.daysAfterToday < 1 || from.daysAfterToday != to.daysAfterToday + 1) {
@@ -720,10 +716,7 @@ class _AnimatedLineRowState extends State<AnimatedLineRow>
   }
 
   void _retarget(LineGeometry from, LineGeometry to, {required bool reduced}) {
-    if (reduced ||
-        from.rowWidth != to.rowWidth ||
-        from.isPreview != to.isPreview ||
-        from.isMap != to.isMap) {
+    if (reduced || from.rowWidth != to.rowWidth || from.isMap != to.isMap) {
       _playback.transition = null;
       _move.value = 1;
       return;

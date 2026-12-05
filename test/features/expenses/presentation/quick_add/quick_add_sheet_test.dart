@@ -460,9 +460,8 @@ void main() {
       expect(bar.hasFlag(SemanticsFlag.isImage), isTrue);
       expect(
         bar.label,
-        'Today’s ₹868.18 drawn to scale as the platform at the start of '
-        'the line: spent ₹60, spent ₹120, spent ₹120, this expense ₹250, '
-        '₹318.18 left',
+        'Today’s ₹868.18 drawn to scale: spent ₹60, spent ₹120, spent ₹120, '
+        'this expense ₹250, ₹318.18 left',
       );
       handle.dispose();
     });

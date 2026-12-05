@@ -10,12 +10,14 @@ import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../dashboard/presentation/line/line_geometry.dart';
+import '../../../dashboard/presentation/line/line_motion.dart';
 import '../../../dashboard/presentation/line/line_row.dart';
 import '../quick_add/add_copy.dart';
 
-/// What an expense not yet saved does to today (spec §2.11, §3.2): the
-/// same platform as Home's, on its own scale, with this expense as an
-/// outlined piece; the bracket's words ("₹318.18 left today", small "was
+/// What an expense not yet saved does to today (spec §2.11, §3.2): Home's
+/// map (the bar runs to the row's end until it overflows, then the stop
+/// comes in), with this expense as an outlined piece; the bracket's words,
+/// starting where the bracket starts ("₹318.18 left today", small "was
 /// ₹568.18"; over: "₹381.82 over today", "was ₹131.82 over"); "Tomorrow …
 /// About ₹883.33"; and the note "Outlined: this expense. Today’s amount
 /// stays ₹868.18 until midnight."
@@ -129,11 +131,12 @@ class _Preview extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final code = after.currency;
 
-    final g = LineGeometry.preview(
+    final g = LineGeometry.map(
       rowWidth: width,
       safe: before.dailySafeToSpend,
       spentInOrder: [for (final p in pieces) (p.id, p.amount)],
       draft: draft,
+      daysAfterToday: 0,
       today: before.today,
     );
     final copy = LineCopy.preview(
@@ -163,24 +166,35 @@ class _Preview extends StatelessWidget {
       color: muted,
     );
 
-    // The words end under the buffer stop, or under the overrun's end.
-    final overrun = g.overrun;
-    final end = overrun == null
-        ? g.stopX
-        : overrun.start + math.max(overrun.width, 2);
-    final bracket = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: AddCopy.figure(after), style: figure),
-          TextSpan(text: ' ${AddCopy.words(after)}', style: words),
-          if (draft > 0) ...[
-            TextSpan(text: '  ', style: small),
-            TextSpan(text: AddCopy.was(before), style: small),
-          ],
+    final span = TextSpan(
+      children: [
+        TextSpan(text: AddCopy.figure(after), style: figure),
+        TextSpan(text: ' ${AddCopy.words(after)}', style: words),
+        if (draft > 0) ...[
+          TextSpan(text: '  ', style: small),
+          TextSpan(text: AddCopy.was(before), style: small),
         ],
-      ),
-      textAlign: TextAlign.right,
+      ],
     );
+    final bracket = Text.rich(span);
+
+    // As on Home's map, the words start where the bracket starts, moved in
+    // so they end at the row's end (and from the row's start when they
+    // wrap). The over shape beside them takes 22 dp.
+    final measure = TextPainter(
+      text: TextSpan(
+        children: [span],
+        style: DefaultTextStyle.of(context).style,
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: math.max(0, width - (over ? 22 : 0)));
+    final wordsWidth = measure.width + (over ? 22 : 0);
+    measure.dispose();
+    final start = LineFrame.of(g).bracket?.x ?? g.overrun?.start ?? g.restStart;
+    final indent = start
+        .clamp(0.0, math.max(0.0, width - 2 - wordsWidth))
+        .toDouble();
 
     final tomorrow = AddCopy.tomorrowFigure(after);
     return Column(
@@ -190,9 +204,9 @@ class _Preview extends StatelessWidget {
         LineRow.preview(geometry: g, copy: copy),
         ExcludeSemantics(
           child: Padding(
-            padding: EdgeInsets.only(right: math.max(0, width - end)),
+            padding: EdgeInsetsDirectional.only(start: indent),
             child: Align(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerStart,
               child: over
                   ? Row(
                       mainAxisSize: MainAxisSize.min,

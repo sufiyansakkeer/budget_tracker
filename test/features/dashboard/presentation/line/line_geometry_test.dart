@@ -321,63 +321,54 @@ void main() {
     expect(g.overrun!.compressed, isFalse);
   });
 
-  group('Add preview (spec §2.11)', () {
-    LineGeometry preview({
+  group('the Add sheet\'s map (spec §2.11)', () {
+    LineGeometry add({
       double rowWidth = _w,
       List<(String, double)> spent = _default,
       double draft = 250,
-    }) => LineGeometry.preview(
+    }) => LineGeometry.map(
       rowWidth: rowWidth,
       safe: _safe,
       spentInOrder: spent,
       draft: draft,
+      daysAfterToday: 0,
       today: _today,
     );
 
-    test('preview_draft_is_28_8_percent', () {
-      final g = preview();
-
-      // The platform is 78 % of the row: ≈ 250 px at 320.
-      expect(g.isPreview, isTrue);
-      expect(g.platformWidth, closeTo(0.78 * _w, 1e-9));
+    test('the draft is the last piece, outlined, on the full-width bar', () {
+      final g = add();
+      expect(g.isMap, isTrue);
+      expect(g.platformWidth, _w - LineGeometry.mapStopInset);
       final draft = g.pieces.last;
       expect(draft.isDraft, isTrue);
-      expect(draft.width / g.platformWidth, closeTo(0.2880, 5e-5));
-      // ₹318.18 left = 36.65 % of the platform, the ring at its start.
+      expect(draft.width / g.platformWidth, closeTo(250 / _safe, 1e-9));
+      // ₹318.18 left, the ring at its start.
       final left = (g.platformWidth - g.restStart) / g.platformWidth;
-      expect(left, closeTo(0.3665, 5e-5));
+      expect(left, closeTo(318.18 / _safe, 1e-9));
       expect(g.ringX, closeTo(g.restStart, 1e-9));
       expect(g.overrun, isNull);
-      // A thin stub runs on to the row's right edge; no days, stops or
-      // strip; the slashes sit 3 px in from the right.
-      expect(g.dayStart, _w);
-      expect(g.daysAfterToday, 0);
       expect(g.stopMarks, isEmpty);
       expect(g.strip, isNull);
-      expect(g.breakEnd, _w - 3);
-      expect(g.breakStart, _w - 15);
     });
 
-    test('preview_overrun_is_to_scale_until_the_clamp', () {
-      // Over scenario + a ₹250 draft: ₹381.82 over, to scale 106.7 px,
-      // clamped to 22 % − 26 px = 44.4 px.
-      final g = preview(spent: _over);
+    test('a draft that goes over brings the stop in to 78 %', () {
+      // Over scenario + a ₹250 draft: ₹381.82 over, compressed to the room.
+      final g = add(spent: _over);
       expect(g.ringX, isNull);
+      expect(g.platformWidth, closeTo(0.78 * _w, 1e-9));
       expect(g.overrun!.start, closeTo(0.78 * _w + 3, 1e-9));
-      expect(g.overrun!.width, closeTo(0.22 * _w - 26, 1e-9));
+      expect(g.overrun!.start + g.overrun!.width, closeTo(_w - 14, 1e-9));
       expect(g.overrun!.compressed, isTrue);
 
       // A small overspend stays to scale: 300 + 600 = 31.82 over.
-      final small = preview(draft: 600);
+      final small = add(draft: 600);
       expect(small.overrun!.width, closeTo(31.82 * small.pxPerRupee, 1e-6));
       expect(small.overrun!.compressed, isFalse);
-      // The overrun ends before the slashes.
-      expect(g.overrun!.start + g.overrun!.width, lessThan(g.breakStart));
     });
 
-    test('preview_scales_with_row_width', () {
-      final g = preview(rowWidth: 280);
-      expect(g.platformWidth, closeTo(0.78 * 280, 1e-9));
+    test('it scales with the row', () {
+      final g = add(rowWidth: 280);
+      expect(g.platformWidth, 277);
       expect(g.pieces.last.width / g.platformWidth, closeTo(250 / _safe, 1e-9));
     });
   });

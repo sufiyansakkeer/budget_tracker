@@ -19,4 +19,7 @@ abstract final class PreferenceKeys {
 
   /// Currency converter: last valid amount the user entered, as typed.
   static const String converterAmount = 'converter_amount';
+
+  /// When a backup last reached the user, in milliseconds since the epoch.
+  static const String lastBackupAt = 'last_backup_at';
 }

@@ -24,9 +24,9 @@ import '../bloc/theme/theme_event.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../widgets/more_tiles.dart';
 import '../widgets/about_section.dart';
-import '../widgets/backup_destination_sheet.dart';
 import '../widgets/biometric_tile.dart';
 import '../widgets/currency_selector.dart';
+import '../widgets/data_file_flows.dart';
 import '../widgets/data_format_sheet.dart';
 import '../widgets/integrity_result_sheet.dart';
 import '../widgets/notification_time_tile.dart';
@@ -39,7 +39,6 @@ import '../widgets/theme_selector.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/platform/system_ui_session.dart';
-import '../../../../core/files/file_delivery_service.dart';
 import '../../../../core/notifications/notification_permission_notice.dart';
 
 /// Settings, grouped by what the user is trying to change, under the tiles
@@ -76,20 +75,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     return result?.files.single.path;
-  }
-
-  /// [context] is the Back up row's: the share sheet points at it on iPad.
-  Future<void> _backUp(BuildContext context, SettingsBloc bloc) async {
-    final destination = await BackupDestinationSheet.show(context);
-    if (destination == null) return;
-    bloc.add(
-      SettingsBackupEvent(
-        destination,
-        shareOrigin: destination == FileDestination.share && context.mounted
-            ? FileDeliveryService.originOf(context)
-            : null,
-      ),
-    );
   }
 
   /// What the default currency applies to, said the same on the row and in
@@ -271,20 +256,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// [context] is the Export row's: the share sheet points at it on iPad.
-  Future<void> _export(BuildContext context, SettingsBloc bloc) async {
-    final format = await DataFormatSheet.showExport(context);
-    if (format == null) return;
-    bloc.add(
-      SettingsExportEvent(
-        csv: format == DataFormat.csv,
-        shareOrigin: context.mounted
-            ? FileDeliveryService.originOf(context)
-            : null,
-      ),
-    );
-  }
-
   Future<void> _import(BuildContext context, SettingsBloc bloc) async {
     final format = await DataFormatSheet.showImport(context);
     if (format == null || !context.mounted) return;
@@ -455,7 +426,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: 'Your expenses as a spreadsheet or a data file',
                     trailing: const Icon(Icons.chevron_right),
                     enabled: dataEnabled,
-                    onTap: () => _export(rowContext, bloc),
+                    onTap: () => DataFileFlows.export(rowContext, bloc),
                   ),
                 ),
                 SettingsTile(
@@ -477,7 +448,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'settings',
                     enabled: dataEnabled,
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _backUp(rowContext, bloc),
+                    onTap: () => DataFileFlows.backUp(rowContext, bloc),
                   ),
                 ),
                 SettingsTile(

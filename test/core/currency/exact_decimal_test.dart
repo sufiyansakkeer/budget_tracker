@@ -70,6 +70,16 @@ void main() {
   });
 
   group('rounding', () {
+    test('ceilToScale rounds up, so a converted expense is never short', () {
+      // \$3 at ₹88.427 = ₹265.281, saved as ₹265.29.
+      expect((d('3') * d('88.427')).ceilToScale(2).toString(), '265.29');
+      expect(d('2210.50').ceilToScale(2).toString(), '2210.5');
+      expect(d('2.3401').ceilToScale(2).toString(), '2.35');
+      expect(d('-2.349').ceilToScale(2).toString(), '-2.34');
+      expect(d('7').ceilToScale(0).toString(), '7');
+      expect(d('7.001').ceilToScale(0).toString(), '8');
+    });
+
     test('roundToScale rounds half away from zero', () {
       expect(d('2.345').roundToScale(2).toString(), '2.35');
       expect(d('2.344').roundToScale(2).toString(), '2.34');

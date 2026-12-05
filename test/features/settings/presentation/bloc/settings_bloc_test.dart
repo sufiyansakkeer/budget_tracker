@@ -1,4 +1,5 @@
 import 'package:monivo/core/events/refresh_bus.dart';
+import 'package:monivo/features/settings/data/datasource/backup_record.dart';
 import 'package:monivo/features/settings/domain/entities/app_settings.dart';
 import 'package:monivo/features/settings/domain/entities/import_report.dart';
 import 'package:monivo/features/settings/domain/entities/settings_failure.dart';
@@ -22,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 @GenerateMocks([
   LoadSettingsUseCase,
@@ -541,7 +543,7 @@ void main() {
       restoreDataUseCase = MockRestoreDataUseCase();
     });
 
-    SettingsBloc buildBloc() {
+    SettingsBloc buildBloc({BackupRecord? backupRecord}) {
       return SettingsBloc(
         loadSettingsUseCase: MockLoadSettingsUseCase(),
         updateCurrencyUseCase: MockUpdateCurrencyUseCase(),
@@ -555,6 +557,7 @@ void main() {
         restoreDataUseCase: restoreDataUseCase,
         resetBudgetUseCase: resetBudgetUseCase,
         scheduleNotificationsUseCase: MockScheduleNotificationsUseCase(),
+        backupRecord: backupRecord,
       );
     }
 
@@ -716,6 +719,37 @@ void main() {
 
           expect(bloc.state.infoMessage, message);
           expect(bloc.state.isBusy, isFalse);
+          await bloc.close();
+        });
+      }
+    });
+
+    group('the last backup, for the Tools tab', () {
+      final at = DateTime(2026, 12, 3, 18, 30);
+
+      for (final (outcome, recorded) in [
+        (FileDeliveryOutcome.saved, true),
+        (FileDeliveryOutcome.shared, true),
+        (FileDeliveryOutcome.handedOff, false),
+        (FileDeliveryOutcome.cancelled, false),
+      ]) {
+        test('$outcome ${recorded ? 'is' : 'is not'} recorded', () async {
+          SharedPreferences.setMockInitialValues({});
+          final record = BackupRecord(
+            await SharedPreferences.getInstance(),
+            clock: () => at,
+          );
+          when(
+            backupDataUseCase.call(destination: FileDestination.device),
+          ).thenAnswer((_) async => SettingsSuccess(outcome));
+
+          final bloc = buildBloc(backupRecord: record);
+          bloc.add(const SettingsBackupEvent(FileDestination.device));
+          await Future<void>.delayed(Duration.zero);
+          await Future<void>.delayed(Duration.zero);
+
+          expect(bloc.state.lastBackupAt, recorded ? at : isNull);
+          expect(record.lastBackupAt, recorded ? at : isNull);
           await bloc.close();
         });
       }

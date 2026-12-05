@@ -22,7 +22,7 @@ Widget _fakeBody(BuildContext _, PlanTab tab) =>
     Center(child: Text('${tab.id} body'));
 
 /// Plan (spec §3.5 item 1): app bar "Plan" with a "Settings" gear, then
-/// Budget | Bills | Pay later tabs, 48 dp, the selected one `fg` 700 over a
+/// Budget | Bills | Pay later | Tools tabs, 48 dp, the selected one `fg` 700 over a
 /// 4 dp `brand` bar inset 20 %.
 void main() {
   final line = AppTheme.lightTheme.extension<LineTokens>()!;
@@ -90,17 +90,22 @@ void main() {
   }
 
   group('tab labels at large text (fix round 1)', () {
-    testWidgets('while the labels fit, the three tabs share the bar', (
+    testWidgets('while the labels fit, the four tabs share the bar', (
       tester,
     ) async {
       // Wide enough for the test font's square glyphs; with Bricolage the
       // labels fit at 360 dp, 1× (the plan_* goldens show it).
-      tester.view.physicalSize = const Size(600, 780);
+      tester.view.physicalSize = const Size(720, 780);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await pump(tester);
 
-      expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, false);
+      final bar = tester.widget<TabBar>(find.byType(TabBar));
+      expect(bar.isScrollable, false);
+      expect(
+        bar.labelPadding,
+        const EdgeInsets.symmetric(horizontal: PlanScreen.labelPadding),
+      );
       expect(find.byType(PlanTabEdgeFade), findsNothing);
       expectLabelsWhole(tester);
     });
@@ -131,9 +136,10 @@ void main() {
       expectSelectedInView(PlanTab.budget);
       expect((fade().fadeStart, fade().fadeEnd), (false, true));
 
-      bar.controller!.animateTo(PlanTab.payLater.index);
+      // Tools, the last tab: more before it, nothing after.
+      bar.controller!.animateTo(PlanTab.tools.index);
       await tester.pumpAndSettle();
-      expectSelectedInView(PlanTab.payLater);
+      expectSelectedInView(PlanTab.tools);
       expect((fade().fadeStart, fade().fadeEnd), (true, false));
     });
 
@@ -182,7 +188,9 @@ void main() {
     expect(find.text('settings page'), findsOneWidget);
   });
 
-  testWidgets('three 48 dp tabs: Budget | Bills | Pay later', (tester) async {
+  testWidgets('four 48 dp tabs: Budget | Bills | Pay later | Tools', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     await pump(tester);
 
@@ -192,11 +200,12 @@ void main() {
     }
     expect(
       [for (final t in PlanTab.values) t.label],
-      ['Budget', 'Bills', 'Pay later'],
+      ['Budget', 'Bills', 'Pay later', 'Tools'],
     );
     expect(find.text('Budget'), findsOneWidget);
     expect(find.text('Bills'), findsOneWidget);
     expect(find.text('Pay later'), findsOneWidget);
+    expect(find.byKey(const Key('planTab_tools')), findsOneWidget);
 
     // Real tabs: the selected one says so.
     final budget = tester.getSemantics(find.byKey(PlanTab.budget.key));
@@ -235,6 +244,14 @@ void main() {
     await pump(tester, location: PlanTab.payLater.location);
     expect(tabs(tester).index, PlanTab.payLater.index);
     expect(find.text('payLater body'), findsOneWidget);
+  });
+
+  testWidgets('/app/plan?tab=tools opens the Tools tab', (tester) async {
+    expect(PlanTab.tools.location, '/app/plan?tab=tools');
+    expect(PlanTab.fromQuery('tools'), PlanTab.tools);
+    await pump(tester, location: '/app/plan?tab=tools');
+    expect(tabs(tester).index, PlanTab.tools.index);
+    expect(find.text('tools body'), findsOneWidget);
   });
 
   testWidgets('a new link moves to its tab', (tester) async {

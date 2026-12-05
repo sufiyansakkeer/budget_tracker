@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/services/database_integrity_service.dart';
+import '../../features/settings/data/datasource/backup_record.dart';
 import '../../features/settings/data/datasource/settings_local_datasource.dart';
 import '../../features/settings/data/datasource/settings_local_datasource_impl.dart';
 import '../../features/settings/data/repository/settings_repository_impl.dart';
@@ -594,6 +595,9 @@ Future<void> initDependencyInjection({
   getIt.registerLazySingleton<BackupDataUseCase>(
     () => BackupDataUseCase(backupService: getIt<BackupService>()),
   );
+  getIt.registerLazySingleton<BackupRecord>(
+    () => BackupRecord(getIt<SharedPreferences>()),
+  );
   getIt.registerLazySingleton<RestoreDataUseCase>(
     () => RestoreDataUseCase(backupService: getIt<BackupService>()),
   );
@@ -646,6 +650,7 @@ Future<void> initDependencyInjection({
       resetBudgetUseCase: getIt<ResetBudgetUseCase>(),
       scheduleNotificationsUseCase: getIt<ScheduleNotificationsUseCase>(),
       integrityService: getIt<DatabaseIntegrityService>(),
+      backupRecord: getIt<BackupRecord>(),
       // The lock bloc is a singleton above the router; telling it here makes
       // the toggle take effect without a restart.
       onLockPreferenceChanged: (enabled) =>

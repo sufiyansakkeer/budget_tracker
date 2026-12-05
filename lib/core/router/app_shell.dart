@@ -5,6 +5,8 @@ import '../../features/expenses/presentation/quick_add/quick_add_sheet.dart';
 import '../navigation/animated_bottom_navigation.dart';
 import '../navigation/app_nav_destinations.dart';
 import '../navigation/nav_add_button.dart';
+import '../splash/splash_host.dart';
+import '../splash/splash_timeline.dart';
 
 /// The main application shell: hosts the dock ([AnimatedBottomNavigation])
 /// and preserves each tab's navigation stack via [StatefulShellRoute].
@@ -39,13 +41,18 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: AnimatedBottomNavigation(
-        destinations: appNavDestinations,
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: _onDestinationSelected,
-        // The + takes the dock's middle slot.
-        center: Builder(
-          builder: (context) => NavAddButton(onPressed: () => onAdd(context)),
+      // The dock settles in with Today's map at the end of the launch
+      // animation.
+      bottomNavigationBar: SplashSettle(
+        index: SplashTimeline.navIndex,
+        child: AnimatedBottomNavigation(
+          destinations: appNavDestinations,
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: _onDestinationSelected,
+          // The + takes the dock's middle slot.
+          center: Builder(
+            builder: (context) => NavAddButton(onPressed: () => onAdd(context)),
+          ),
         ),
       ),
     );
