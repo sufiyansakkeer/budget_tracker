@@ -434,7 +434,7 @@ void main() {
     final header = tester.getRect(find.byType(ActivityHeader));
     expect(header.width, lessThanOrEqualTo(AppSizes.contentMaxWidth));
     expect(header.center.dx, closeTo(512, 1));
-    // C4 (spec §3.3): rows sit 60 dp in from the column's edge, past the
+    // Spec §3.3: rows sit 60 dp in from the column's edge, past the
     // day line, and 20 dp short of its other edge.
     final row = tester.getRect(find.byType(ExpenseHistoryItem).first);
     expect(row.left, closeTo(header.left + 60, 1));
@@ -456,7 +456,7 @@ void main() {
     addTearDown(() => targets = const {});
     await pump(tester);
 
-    // C4 (spec §3.3): the last day of the targets is today, so it keeps
+    // Spec §3.3: the last day of the targets is today, so it keeps
     // today's marker and says how far over.
     expect(find.text('₹1,200 of ₹1,000'), findsOneWidget);
     expect(find.text('₹200 over'), findsOneWidget);

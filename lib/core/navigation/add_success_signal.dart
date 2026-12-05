@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Tells the dock's + that an expense was just added, so it can show its
-/// success tick (C4 spec §5 demo 8) without the shell rebuilding.
+/// success tick (spec §5 demo 8) without the shell rebuilding.
 ///
 /// Whatever saves an expense calls [fire]; [NavAddButton] listens.
 class AddSuccessSignal extends ChangeNotifier {

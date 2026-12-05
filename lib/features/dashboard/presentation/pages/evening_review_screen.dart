@@ -32,9 +32,9 @@ import '../widgets/safe_to_spend_copy.dart';
 /// Today's figures and today's expenses (newest first), for the review.
 typedef EveningReview = (SafeToSpendEntity today, List<RecentExpenseEntity>);
 
-/// The evening review, opened from the evening summary (C4 "Today and
-/// tomorrow, two bars"): today's bar and tomorrow's at one scale, a prompt
-/// for anything forgotten, then the day's expenses.
+/// The evening review, opened from the evening summary: today's bar and
+/// tomorrow's at one scale, a prompt for anything forgotten, then the day's
+/// expenses.
 class EveningReviewScreen extends StatefulWidget {
   /// The active budget's day; null when none runs today.
   final Future<EveningReview?> Function() load;
@@ -141,7 +141,7 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
   }
 }
 
-/// C4 "Today and tomorrow, two bars": today's amount as a bar of the day's
+/// Today's amount as a bar of the day's
 /// expenses and what is left, tomorrow's at the same scale with the change
 /// outlined, a prompt for anything forgotten, then the day's expenses.
 class _Review extends StatelessWidget {

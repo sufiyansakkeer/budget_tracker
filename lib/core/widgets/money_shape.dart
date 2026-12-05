@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/line_tokens.dart';
 
-/// The kinds of money C4 draws, each with a shape as well as a colour
-/// (docs/design/c4-spec.md §1.5), so no state is told by colour alone.
+/// The kinds of money the app draws, each with a shape as well as a colour
+/// (docs/design/design-spec.md §1.5), so no state is told by colour alone.
 enum MoneyShapeKind {
   /// Free / today: a ring in `brand` on the ground.
   day,

@@ -56,7 +56,7 @@ abstract final class ExpenseUndo {
   );
 
   /// "Dinner ₹250 added. Left today ₹318.18" after [added] was saved, with
-  /// Undo and its 4 s countdown (C4 spec §5 demo 8), and the dock's +
+  /// Undo and its 4 s countdown (spec §5 demo 8), and the dock's +
   /// shows its tick. [title] is what it was (the note), or its category's
   /// name. [after] is the budget's Today's Safe Spending once it is
   /// counted (`ExpenseState.afterAdd`); without it the note gives the

@@ -15,7 +15,7 @@ import '../../../plan/presentation/plan_tab.dart';
 /// Home's "Pay later" section when no budget is running (a running Home
 /// lists each tab in Coming up instead): what is owed on tabs, one line per
 /// currency (never added across currencies), the next settle-up day and
-/// what is overdue. Each row opens the overview. Drawn as C4 rows
+/// what is overdue. Each row opens the overview. Drawn as list rows
 /// ([LineListRow]), like Coming up, and like the rest of Home it doesn't
 /// cascade in.
 ///

@@ -274,7 +274,7 @@ abstract final class SafeToSpendCopy {
   }
 
   /// Over today's amount on the last day of the period: there is no later
-  /// day to share it (C4 Home, in place of the share line and strip).
+  /// day to share it (Home, in place of the share line and strip).
   static const String overOnLastDay =
       'Today is the last day of the period, so no later day shares the '
       'overspend.';

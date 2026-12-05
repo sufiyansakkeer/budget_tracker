@@ -122,7 +122,7 @@ flutter:
   # because Flutter maps FontWeight reliably only to static files; every
   # weight has `tnum`/`lnum`, U+2212 (true minus) and U+20B9 (₹).
   # `BricolageVariable` is the Google Fonts variable file, for every amount
-  # at 90% width and the C4 line labels, always used through
+  # at 90% width and the line labels, always used through
   # AppTypography.axes / figureAt. See assets/fonts/bricolage/README.md.
   fonts:
     - family: Bricolage

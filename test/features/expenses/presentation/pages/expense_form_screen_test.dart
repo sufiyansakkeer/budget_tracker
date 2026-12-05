@@ -229,7 +229,7 @@ void main() {
 
     expect(expenses.store.values.single.amount, 120);
     expect(find.byType(ExpenseFormScreen), findsNothing);
-    // C4: what it was (the category, without a note), with Undo.
+    // What it was (the category, without a note), with Undo.
     expect(
       find.textContaining('Food ₹120 added', findRichText: true),
       findsOneWidget,
@@ -830,12 +830,12 @@ void main() {
     });
   });
 
-  group('what it does to today, before saving (C4 preview)', () {
+  group('what it does to today, before saving (preview)', () {
     testWidgets('a new expense today shows left today as it is typed', (
       tester,
     ) async {
       await pumpForm(tester, safeToSpend: _TodayInput());
-      // C4's preview platform (spec §2.11): 100 a day, nothing spent.
+      // The preview platform (spec §2.11): 100 a day, nothing spent.
       expect(
         find.textContaining('₹100.00 left today', findRichText: true),
         findsOneWidget,

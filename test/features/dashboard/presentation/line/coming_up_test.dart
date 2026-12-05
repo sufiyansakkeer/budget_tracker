@@ -8,7 +8,7 @@ import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import 'package:monivo/features/dashboard/presentation/line/stop_highlight.dart';
 import 'package:monivo/features/pay_later/domain/entities/tab_ledger.dart';
 
-import '../widgets/c4_spec_fixtures.dart';
+import '../widgets/home_spec_fixtures.dart';
 import '../widgets/safe_to_spend_fixtures.dart';
 import '../../../../helpers/pay_later_fixtures.dart';
 import 'home_harness.dart';
@@ -20,14 +20,14 @@ final _urgent = safeToSpend(
   name: 'December',
   currency: 'INR',
   amount: 30000,
-  start: c4Start,
-  end: c4End,
-  today: c4Today,
+  start: homeStart,
+  end: homeEnd,
+  today: homeToday,
   periodSpent: 6000,
   todaySpent: 300,
   commitments: [
     bill('electricity', 2200, DateTime(2026, 12, 15), title: 'Electricity'),
-    bill('gas', 400, c4Today, title: 'Gas'),
+    bill('gas', 400, homeToday, title: 'Gas'),
     bill('water', 350, DateTime(2026, 12, 7), title: 'Water', overdue: true),
   ],
   reserved: 1000,
@@ -35,7 +35,7 @@ final _urgent = safeToSpend(
 );
 
 final _phoneToday = LineStop(
-  day: c4Today,
+  day: homeToday,
   kind: LineStopKind.notLinked,
   title: 'Phone',
   amount: 499,
@@ -49,9 +49,9 @@ final _unlinkedUnlisted = safeToSpend(
   name: 'December',
   currency: 'INR',
   amount: 30000,
-  start: c4Start,
-  end: c4End,
-  today: c4Today,
+  start: homeStart,
+  end: homeEnd,
+  today: homeToday,
   periodSpent: 6000,
   todaySpent: 300,
   unlinked: const UnlinkedCommitmentSummary(count: 1, total: 649),
@@ -75,7 +75,7 @@ TabLedger _ledger(
   nextSettleUp: settleUp,
   totalAdded: owed,
   totalPaid: 0,
-  asOf: c4Today,
+  asOf: homeToday,
 );
 
 void main() {
@@ -83,7 +83,7 @@ void main() {
     test('overdue, then due today, then the line stops without the end', () {
       final items = comingUpItems(
         _urgent,
-        c4Stops(C4Scenario.home),
+        homeStops(HomeScenario.home),
         tabs: [_ledger('ravi', "Ravi's canteen", 1240)],
       );
       expect(
@@ -100,7 +100,7 @@ void main() {
         'today, before the line', () {
       final items = comingUpItems(
         _urgent,
-        c4Stops(C4Scenario.home),
+        homeStops(HomeScenario.home),
         unlinkedToday: [_phoneToday],
       );
       expect([for (final i in items) i.title].take(4), [
@@ -110,14 +110,14 @@ void main() {
         'Electricity',
       ]);
       expect(items[2].kind, LineStopKind.notLinked);
-      expect(items[2].day, c4Today);
+      expect(items[2].day, homeToday);
     });
 
     test('pay later: every tab that owes is a row, the line ones in date '
         'order, the rest at the end, overdue ones first', () {
       final items = comingUpItems(
-        c4Entity(C4Scenario.home),
-        c4Stops(C4Scenario.home),
+        homeEntity(HomeScenario.home),
+        homeStops(HomeScenario.home),
         tabs: [
           _ledger('ravi', "Ravi's canteen", 1240, overdue: 400),
           _ledger('kirana', 'Kirana', 300),
@@ -148,8 +148,8 @@ void main() {
 
     test('a tab with no known amount owed has none', () {
       final items = comingUpItems(
-        c4Entity(C4Scenario.home),
-        c4Stops(C4Scenario.home),
+        homeEntity(HomeScenario.home),
+        homeStops(HomeScenario.home),
       );
       final tab = items.singleWhere((i) => i.kind == LineStopKind.tab);
       expect(tab.amount, isNull);
@@ -157,8 +157,8 @@ void main() {
 
     test('bills unavailable: only the settle-up', () {
       final items = comingUpItems(
-        c4Entity(C4Scenario.billsUnavailable),
-        c4Stops(C4Scenario.billsUnavailable),
+        homeEntity(HomeScenario.billsUnavailable),
+        homeStops(HomeScenario.billsUnavailable),
       );
       expect([for (final i in items) i.kind], [LineStopKind.tab]);
     });
@@ -168,7 +168,7 @@ void main() {
     testWidgets('the line has no labels; Coming up names each stop', (
       tester,
     ) async {
-      await pumpHome(tester, c4State(C4Scenario.home));
+      await pumpHome(tester, homeState(HomeScenario.home));
       expect(find.byType(ThenBlock), findsNothing);
       expect(find.byType(AboveLabel), findsNothing);
       expect(find.byType(BelowGroup), findsNothing);
@@ -200,7 +200,7 @@ void main() {
       tester,
     ) async {
       final handle = tester.ensureSemantics();
-      await pumpHome(tester, c4State(C4Scenario.home));
+      await pumpHome(tester, homeState(HomeScenario.home));
       expect(
         find.bySemanticsLabel(
           'Electricity, ₹2,200, Tue 15 Dec, in 6 days, set aside. '
@@ -214,7 +214,7 @@ void main() {
     testWidgets('a row opens its sheet; Close returns focus to the row', (
       tester,
     ) async {
-      await pumpHome(tester, c4State(C4Scenario.home));
+      await pumpHome(tester, homeState(HomeScenario.home));
       final row = find.byKey(const Key('comingUp_bill_electricity'));
       await tester.tap(row);
       await tester.pumpAndSettle();
@@ -231,14 +231,14 @@ void main() {
     });
 
     testWidgets('the not-linked row offers Link bills', (tester) async {
-      await pumpHome(tester, c4State(C4Scenario.home));
+      await pumpHome(tester, homeState(HomeScenario.home));
       await tester.tap(find.byKey(const Key('comingUp_notLinked_netflix')));
       await tester.pumpAndSettle();
       expect(find.text('Link bills'), findsOneWidget);
     });
 
     testWidgets('focusing a row lights its stop on the line', (tester) async {
-      await pumpHome(tester, c4State(C4Scenario.home));
+      await pumpHome(tester, homeState(HomeScenario.home));
       final lit = StopHighlight.maybeOf(
         tester.element(find.byKey(const Key('comingUp'))),
       )!;
@@ -260,7 +260,7 @@ void main() {
     testWidgets('overdue and due-today bills come first, named so', (
       tester,
     ) async {
-      await pumpHome(tester, c4State(C4Scenario.home, entity: _urgent));
+      await pumpHome(tester, homeState(HomeScenario.home, entity: _urgent));
       final water = find.byKey(const Key('comingUp_bill_water'));
       final gas = find.byKey(const Key('comingUp_bill_gas'));
       final electricity = find.byKey(const Key('comingUp_bill_electricity'));
@@ -283,7 +283,7 @@ void main() {
     testWidgets('bills unavailable: the notice sits under Coming up', (
       tester,
     ) async {
-      await pumpHome(tester, c4State(C4Scenario.billsUnavailable));
+      await pumpHome(tester, homeState(HomeScenario.billsUnavailable));
       final heading = tester.getTopLeft(find.text('Coming up')).dy;
       final retry = tester.getTopLeft(find.byKey(const Key('homeTryAgain'))).dy;
       final ravi = tester.getTopLeft(
@@ -296,7 +296,7 @@ void main() {
     testWidgets('Today and December headings carry their facts', (
       tester,
     ) async {
-      await pumpHome(tester, c4State(C4Scenario.home));
+      await pumpHome(tester, homeState(HomeScenario.home));
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('₹300 spent'), findsOneWidget);
       expect(find.text('This budget'), findsOneWidget);
@@ -308,7 +308,7 @@ void main() {
     ) async {
       await pumpHome(
         tester,
-        c4State(C4Scenario.home),
+        homeState(HomeScenario.home),
         textScale: 2,
         size: const Size(360, 3200),
       );
@@ -324,13 +324,13 @@ void main() {
     ) async {
       await pumpHome(
         tester,
-        c4State(
-          C4Scenario.home,
+        homeState(
+          HomeScenario.home,
           entity: _unlinkedUnlisted,
-          stops: [LineStop(day: c4End, kind: LineStopKind.end, title: '')],
+          stops: [LineStop(day: homeEnd, kind: LineStopKind.end, title: '')],
           unlinkedToday: [
             LineStop(
-              day: c4Today,
+              day: homeToday,
               kind: LineStopKind.notLinked,
               title: 'Phone',
               amount: 649,
@@ -355,10 +355,10 @@ void main() {
         'Coming up and "Nothing due" is not said', (tester) async {
       await pumpHome(
         tester,
-        c4State(
-          C4Scenario.home,
+        homeState(
+          HomeScenario.home,
           entity: _unlinkedUnlisted,
-          stops: [LineStop(day: c4End, kind: LineStopKind.end, title: '')],
+          stops: [LineStop(day: homeEnd, kind: LineStopKind.end, title: '')],
         ),
       );
       expect(find.textContaining('Nothing due'), findsNothing);
@@ -372,20 +372,20 @@ void main() {
     testWidgets('nothing due and nothing to disclose says so', (tester) async {
       await pumpHome(
         tester,
-        c4State(
-          C4Scenario.home,
+        homeState(
+          HomeScenario.home,
           entity: safeToSpend(
             budgetId: 'december',
             name: 'December',
             currency: 'INR',
             amount: 30000,
-            start: c4Start,
-            end: c4End,
-            today: c4Today,
+            start: homeStart,
+            end: homeEnd,
+            today: homeToday,
             periodSpent: 6000,
             todaySpent: 300,
           ),
-          stops: [LineStop(day: c4End, kind: LineStopKind.end, title: '')],
+          stops: [LineStop(day: homeEnd, kind: LineStopKind.end, title: '')],
         ),
       );
       expect(find.text('Nothing due by 30 Dec.'), findsOneWidget);
@@ -407,9 +407,9 @@ void main() {
           amount: 200,
           id: 'gym',
         ),
-        LineStop(day: c4End, kind: LineStopKind.end, title: ''),
+        LineStop(day: homeEnd, kind: LineStopKind.end, title: ''),
       ];
-      await pumpHome(tester, c4State(C4Scenario.home, stops: twice));
+      await pumpHome(tester, homeState(HomeScenario.home, stops: twice));
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('comingUp_notLinked_gym')), findsOneWidget);
       expect(
@@ -421,17 +421,17 @@ void main() {
     testWidgets('pay later folds into Coming up: no separate section', (
       tester,
     ) async {
-      await pumpHome(tester, c4State(C4Scenario.home));
+      await pumpHome(tester, homeState(HomeScenario.home));
       expect(find.byKey(const Key('payLaterHomeRow')), findsNothing);
     });
 
     testWidgets('a tab with no settle-up day reads "any time" and "Owed"', (
       tester,
     ) async {
-      final e = c4Entity(C4Scenario.home);
+      final e = homeEntity(HomeScenario.home);
       final items = comingUpItems(
         e,
-        c4Stops(C4Scenario.home),
+        homeStops(HomeScenario.home),
         tabs: [_ledger('kirana', 'Kirana', 300)],
       );
       await tester.pumpWidget(

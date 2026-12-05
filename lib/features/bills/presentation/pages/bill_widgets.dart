@@ -166,8 +166,8 @@ class BillVisuals {
   }
 }
 
-/// One bill as a C4 list row (Plan → Bills, gap G6: the spec draws no Bills
-/// screen, so the list keeps its structure in C4's type and tokens): the
+/// One bill as a list row (Plan → Bills, gap G6: the spec draws no Bills
+/// screen, so the list keeps its structure in the spec's type and tokens): the
 /// category icon, the title, the bill's money shape ([shapeKind]) with when
 /// it is due and who pays it, the amount and a quick pay action (an outline
 /// button: the screen's one filled action is the dock's +).
@@ -207,7 +207,7 @@ class BillCard extends StatelessWidget {
     return budgetName == null ? null : 'Paid from $budgetName';
   }
 
-  /// The bill's money shape (C4 spec §1.5): paid is spent, overdue is
+  /// The bill's money shape (spec §1.5): paid is spent, overdue is
   /// over, a linked bill is set aside (the bill square), an unlinked one
   /// is not (the dashed branch square).
   MoneyShapeKind get shapeKind => bill.isPaid
@@ -274,7 +274,7 @@ class BillCard extends StatelessWidget {
         highlightColor: line.raised,
         splashFactory: NoSplash.splashFactory,
         child: ConstrainedBox(
-          // C4 rows (spec §1.4): 60 dp at least.
+          // Rows (spec §1.4): 60 dp at least.
           constraints: const BoxConstraints(minHeight: 60),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),

@@ -129,7 +129,7 @@ void main() {
     expect(find.textContaining('20%'), findsOneWidget, reason: 'food +20%');
     expect(find.textContaining('75%'), findsOneWidget, reason: 'fuel −75%');
     expect(find.text('New'), findsOneWidget);
-    // C4: the arrows of "Where it went" (arrow-up-right, -down-right).
+    // The arrows of "Where it went" (arrow-up-right, -down-right).
     expect(find.byIcon(Icons.north_east_rounded), findsOneWidget);
     expect(find.byIcon(Icons.south_east_rounded), findsOneWidget);
   });

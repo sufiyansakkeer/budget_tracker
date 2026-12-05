@@ -17,7 +17,7 @@ import 'package:monivo/features/reports/presentation/widgets/day_by_day_table.da
 import 'package:monivo/features/reports/presentation/widgets/day_figures.dart';
 
 import '../features/dashboard/presentation/line/home_harness.dart';
-import '../features/dashboard/presentation/widgets/c4_spec_fixtures.dart';
+import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 import '../helpers/pay_later_fixtures.dart';
 
@@ -186,7 +186,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await pump(
       tester,
-      MoneyMap(safeToSpend: c4Entity(C4Scenario.home, currency: 'OMR')),
+      MoneyMap(safeToSpend: homeEntity(HomeScenario.home, currency: 'OMR')),
     );
 
     expectNoSign(tester);
@@ -278,9 +278,9 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpHome(
       tester,
-      c4State(
-        C4Scenario.home,
-        entity: c4Entity(C4Scenario.home, currency: 'OMR'),
+      homeState(
+        HomeScenario.home,
+        entity: homeEntity(HomeScenario.home, currency: 'OMR'),
         withPersonal: false,
       ),
       size: const Size(360, 1400),

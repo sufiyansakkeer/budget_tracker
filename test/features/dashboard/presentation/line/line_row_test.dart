@@ -11,7 +11,7 @@ import 'package:monivo/features/dashboard/presentation/line/platform_painter.dar
 import 'package:monivo/features/dashboard/presentation/line/share_strip.dart';
 
 import '../../../../goldens/golden_harness.dart';
-import '../widgets/c4_spec_fixtures.dart';
+import '../widgets/home_spec_fixtures.dart';
 import 'home_harness.dart';
 
 /// Three bills on adjacent days: their groups cannot sit side by side.
@@ -24,24 +24,24 @@ final _adjacent = [
       amount: 500,
       id: 'b$d',
     ),
-  LineStop(day: c4End, kind: LineStopKind.end, title: ''),
+  LineStop(day: homeEnd, kind: LineStopKind.end, title: ''),
 ];
 
 Future<List<StopMark>> _pumpRow(
   WidgetTester tester,
-  C4Scenario scenario, {
+  HomeScenario scenario, {
   List<LineStop>? stops,
   double textScale = 1,
 }) async {
   await loadAppFonts();
-  final SafeToSpendEntity e = c4Entity(scenario);
-  final expenses = c4TodayExpenses(scenario);
+  final SafeToSpendEntity e = homeEntity(scenario);
+  final expenses = homeTodayExpenses(scenario);
   final g = LineGeometry(
     rowWidth: 320,
     safe: e.dailySafeToSpend,
     spentInOrder: [for (final t in expenses) (t.expense.id, t.expense.amount)],
     daysAfterToday: e.remainingDays - 1,
-    stops: stops ?? c4Stops(scenario),
+    stops: stops ?? homeStops(scenario),
     today: e.today,
     shareOverspend: e.overTodayPerRemainingDay != null,
   );
@@ -104,7 +104,7 @@ void main() {
   testWidgets('labels sit on the row at normal text (spec §2.4)', (
     tester,
   ) async {
-    await _pumpRow(tester, C4Scenario.home);
+    await _pumpRow(tester, HomeScenario.home);
     expect(find.byKey(const Key('lineStopList')), findsNothing);
     expect(find.text('Netflix ₹649'), findsOneWidget);
     expect(find.text('21 Dec, not set aside'), findsOneWidget);
@@ -120,7 +120,7 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    await _pumpRow(tester, C4Scenario.home);
+    await _pumpRow(tester, HomeScenario.home);
     expect(
       tester.getSemantics(find.byKey(const Key('lineStop_2026-12-21'))),
       containsSemantics(
@@ -145,24 +145,24 @@ void main() {
   });
 
   testWidgets('a stop button opens its mark', (tester) async {
-    final opened = await _pumpRow(tester, C4Scenario.home);
+    final opened = await _pumpRow(tester, HomeScenario.home);
     await tester.tap(find.byKey(const Key('lineStop_2026-12-21')));
     expect(opened.single.dayIndex, 12);
   });
 
   testWidgets('stop_targets_do_not_overlap', (tester) async {
-    await _pumpRow(tester, C4Scenario.home);
+    await _pumpRow(tester, HomeScenario.home);
     _expectDisjoint(tester);
-    await _pumpRow(tester, C4Scenario.billsUnavailable);
+    await _pumpRow(tester, HomeScenario.billsUnavailable);
     _expectDisjoint(tester);
     expect(lineStops(), findsNWidgets(2));
-    await _pumpRow(tester, C4Scenario.home, stops: _adjacent);
+    await _pumpRow(tester, HomeScenario.home, stops: _adjacent);
     _expectDisjoint(tester);
   });
 
   testWidgets('every stop button is at least 48 × 48', (tester) async {
     for (final stops in [null, _adjacent]) {
-      await _pumpRow(tester, C4Scenario.home, stops: stops);
+      await _pumpRow(tester, HomeScenario.home, stops: stops);
       for (final e in lineStops().evaluate()) {
         final size = tester.getSize(find.byWidget(e.widget));
         expect(size.width, greaterThanOrEqualTo(48));
@@ -174,7 +174,7 @@ void main() {
   testWidgets('labels_fall_back_to_stop_list_when_they_collide', (
     tester,
   ) async {
-    final opened = await _pumpRow(tester, C4Scenario.home, stops: _adjacent);
+    final opened = await _pumpRow(tester, HomeScenario.home, stops: _adjacent);
     final list = find.byKey(const Key('lineStopList'));
     expect(list, findsOneWidget);
     expect(find.byType(AboveLabel), findsNothing);
@@ -194,7 +194,7 @@ void main() {
   testWidgets('at 200 % text the row lists its stops (spec §2.10)', (
     tester,
   ) async {
-    await _pumpRow(tester, C4Scenario.billsUnavailable, textScale: 2);
+    await _pumpRow(tester, HomeScenario.billsUnavailable, textScale: 2);
     final list = find.byKey(const Key('lineStopList'));
     expect(list, findsOneWidget);
     expect(
@@ -222,7 +222,7 @@ void main() {
   // on the row keep a real gap.
   testWidgets('bills unavailable label sits at the spec position, clear of '
       'Then', (tester) async {
-    await _pumpRow(tester, C4Scenario.billsUnavailable);
+    await _pumpRow(tester, HomeScenario.billsUnavailable);
     final row = tester.getTopLeft(find.byType(LineRow)).dx;
     final label = tester.getRect(find.byType(BillsUnavailableLabel));
     expect(label.right - row, closeTo(267, 1));

@@ -346,7 +346,7 @@ void main() {
       );
 
       expect(find.byType(PayLaterOverviewScreen), findsOneWidget);
-      // C4 §3.6: "… owed on 1 tab", then the line of tabs.
+      // Spec §3.6: "… owed on 1 tab", then the line of tabs.
       expect(find.byType(PayLaterHeadline), findsOneWidget);
       expect(
         find.textContaining('owed on 1 tab', findRichText: true),

@@ -13,8 +13,8 @@ import 'report_section.dart';
 /// The budget's plan against what has been spent so far in its period: a
 /// bar of the amount used with, while it runs, a tick where today falls, so
 /// being ahead of or behind an even pace reads at a glance. Facts only, no status word, so
-/// it can never disagree with Home. Kept below C4's sections (decision
-/// D5), in C4's tokens: `spent` for the bar, `over` past the plan.
+/// it can never disagree with Home. Kept below the spec's sections (decision
+/// D5), in the line tokens: `spent` for the bar, `over` past the plan.
 class PlannedVsActual extends StatelessWidget {
   final BudgetEntity budget;
 

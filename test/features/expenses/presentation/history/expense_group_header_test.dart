@@ -49,7 +49,7 @@ void main() {
     expect(marker(tester), DayMarkerKind.plain);
   });
 
-  testWidgets('over the day\'s target: a crossed ring and how far over (C4)', (
+  testWidgets('over the day\'s target: a crossed ring and how far over', (
     tester,
   ) async {
     await pump(
@@ -64,7 +64,7 @@ void main() {
     expect(find.text('Spent ₹4,577'), findsNothing);
   });
 
-  testWidgets('under it: by how much, of the floored target (C4)', (
+  testWidgets('under it: by how much, of the floored target', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();

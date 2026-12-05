@@ -15,7 +15,7 @@ import '../../../expenses/presentation/history/widgets/activity_chip.dart';
 /// budget's own period), the calendar presets and Custom. The filter sheet
 /// on Reports offers no dates, so the range shown is always the range used.
 ///
-/// C4 chips (spec §3.4, `aria-label="Report period"`): outlined in
+/// Chips (spec §3.4, `aria-label="Report period"`): outlined in
 /// `track`, the chosen one filled `fg` with `bg` text, as on Activity.
 ///
 /// The chosen chip is always scrolled into view: on a phone "This Month"

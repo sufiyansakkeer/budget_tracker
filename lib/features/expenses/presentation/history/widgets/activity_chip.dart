@@ -4,7 +4,7 @@ import '../../../../../core/constants/app_motion.dart';
 import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/theme/line_tokens.dart';
 
-/// A C4 chip on Activity (spec §1.4, §3.3): 48 dp, fully round, outlined
+/// A chip on Activity (spec §1.4, §3.3): 48 dp, fully round, outlined
 /// 1.5 dp in `track`; chosen, filled `fg` with `bg` text. A removable chip
 /// ("Fuel ×") is always drawn chosen and ends in an × (spec §3.3 empty
 /// state). Pressed it scales to 0.96 over 120 ms (spec §5); the choice

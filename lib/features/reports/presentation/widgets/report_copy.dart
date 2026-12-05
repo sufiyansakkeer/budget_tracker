@@ -6,7 +6,7 @@ import '../../../../core/dates/date_range_format.dart';
 typedef ReportChange = ({String lead, String rest, bool less});
 
 /// Wording for the Reports screen, built only from figures the report
-/// already carries. C4 strings are verbatim from docs/design/c4-spec.md
+/// already carries. Its strings are verbatim from docs/design/design-spec.md
 /// §3.4 and §6; curly quotes are deliberate (the chart and table labels
 /// keep the spec's straight apostrophe).
 abstract final class ReportCopy {

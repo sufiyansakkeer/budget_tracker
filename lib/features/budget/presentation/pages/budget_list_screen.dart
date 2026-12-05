@@ -21,7 +21,7 @@ import '../widgets/budget_visuals.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
 
-/// Lists all budgets (C4 "Rows with money bars"): "New budget" at the top,
+/// Lists all budgets: "New budget" at the top,
 /// then the budgets grouped by where they are in their period, each a row
 /// with a bar at its own scale. Budgets are never added together, so there
 /// is no total. Archived budgets wait behind a link.

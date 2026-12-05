@@ -184,8 +184,8 @@ void main() {
       expect(lagoon.colorScheme.primary, isNot(oliveGrove.colorScheme.primary));
     });
 
-    // C4 (decision D1): Default's primary is brandInk, tangerine as text.
-    test('default palette primary is the C4 brandInk', () {
+    // Decision D1: Default's primary is brandInk, tangerine as text.
+    test('default palette primary is the brandInk', () {
       final light = AppTheme.buildLightTheme(ColorPalette.defaultPalette);
       expect(light.colorScheme.primary, const Color(0xFFB83A0B));
       final dark = AppTheme.buildDarkTheme(ColorPalette.defaultPalette);
@@ -264,8 +264,8 @@ void main() {
     });
   });
 
-  group('Default palette is authored to C4', () {
-    test('default palette light primary and secondary are the C4 inks', () {
+  group('Default palette is authored to the spec', () {
+    test('default palette light primary and secondary are the inks', () {
       final colors = getPaletteColors(ColorPalette.defaultPalette);
       expect(colors.lightScheme.primary, const Color(0xFFB83A0B));
       expect(colors.lightScheme.secondary, const Color(0xFF2E5BFF));
@@ -350,9 +350,9 @@ void main() {
 
         // Colour belongs to accents and selection. The page and the
         // container levels keep at most a cast of the palette's hue, so no
-        // palette paints every card pink or navy. Default is exempt: C4
-        // authors its dark ground as deep enamel blue and its track as a
-        // 3:1 slate (docs/design/c4-spec.md §1.1); its levels are pinned
+        // palette paints every card pink or navy. Default is exempt: the
+        // spec authors its dark ground as deep enamel blue and its track as a
+        // 3:1 slate (docs/design/design-spec.md §1.1); its levels are pinned
         // exactly in theme_contrast_test.dart instead. Aurora Violet's dark
         // theme is exempt too: its ground is authored as a deep indigo-black
         // that every level carries on purpose, beside the indigo and violet

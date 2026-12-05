@@ -8,20 +8,20 @@ import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import 'package:monivo/features/dashboard/presentation/line/today_block.dart';
 
 import '../features/dashboard/presentation/line/home_harness.dart';
-import '../features/dashboard/presentation/widgets/c4_spec_fixtures.dart';
+import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 
-/// C4 Home in every spec state, light and dark: tap targets (48 dp), every
+/// Home in every spec state, light and dark: tap targets (48 dp), every
 /// tap target labelled, and text contrast (spec §6).
 void main() {
   for (final brightness in Brightness.values) {
-    for (final scenario in C4Scenario.values) {
-      testWidgets('C4 Home ${scenario.name} (${brightness.name}) meets the '
+    for (final scenario in HomeScenario.values) {
+      testWidgets('Home ${scenario.name} (${brightness.name}) meets the '
           'tap target, label and contrast guidelines', (tester) async {
         final handle = tester.ensureSemantics();
         await pumpHome(
           tester,
-          c4State(scenario),
+          homeState(scenario),
           size: const Size(360, 1200),
           brightness: brightness,
         );
@@ -82,7 +82,13 @@ void main() {
     List<TodayExpense> spentOf(SafeToSpendEntity e) => [
       if (e.todayDiscretionary > 0)
         TodayExpense(
-          expense: c4Expense('today', 'Groceries', e.todayDiscretionary, 12, 0),
+          expense: homeExpense(
+            'today',
+            'Groceries',
+            e.todayDiscretionary,
+            12,
+            0,
+          ),
         ),
     ];
 
@@ -101,8 +107,8 @@ void main() {
           final e = entity();
           await pumpHome(
             tester,
-            c4State(
-              C4Scenario.home,
+            homeState(
+              HomeScenario.home,
               entity: e,
               todayExpenses: spentOf(e),
               stops: [
@@ -129,19 +135,19 @@ void main() {
     }
   });
 
-  group('UX-046 · spoken money keeps the currency (C4 Home)', () {
+  group('UX-046 · spoken money keeps the currency (Home)', () {
     // The sign is drawn from the app's bundled fonts, but speech engines
     // don't know it yet and skip it: every label says the code instead.
     for (final (code, sign) in [('OMR', '⃄'), ('AED', '⃃')]) {
-      for (final scenario in [C4Scenario.home, C4Scenario.over]) {
+      for (final scenario in [HomeScenario.home, HomeScenario.over]) {
         testWidgets('the figure and the bracket name $code '
             '(${scenario.name})', (tester) async {
           final handle = tester.ensureSemantics();
           await pumpHome(
             tester,
-            c4State(
+            homeState(
               scenario,
-              entity: c4Entity(scenario, currency: code),
+              entity: homeEntity(scenario, currency: code),
               withPersonal: false,
             ),
             size: const Size(360, 1200),
@@ -157,7 +163,7 @@ void main() {
             tester.getSemantics(find.byKey(const Key('todayFigure'))).label,
             matches(RegExp('^$code \\d[\\d,]*\\.\\d+ today\$')),
           );
-          final words = scenario == C4Scenario.over
+          final words = scenario == HomeScenario.over
               ? 'over today'
               : 'left today';
           expect(

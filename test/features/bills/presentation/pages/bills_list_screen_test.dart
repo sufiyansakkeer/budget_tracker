@@ -98,7 +98,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  group('Plan → Bills (C4, gap G6)', () {
+  group('Plan → Bills (gap G6)', () {
     testWidgets('inside Plan: "Add bill" is an outline button at the top, '
         'with no floating button', (tester) async {
       await pump(tester, embedded: true);
@@ -343,7 +343,7 @@ void main() {
         ],
       );
 
-      // C4: the action is an outline button (the screen's one filled
+      // The action is an outline button (the screen's one filled
       // action is the dock's +), named for what it does, so the two never
       // look the same.
       expect(

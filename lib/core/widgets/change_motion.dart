@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../constants/app_motion.dart';
 
-/// The C4 motions that explain a change in place (spec §5 demos 1, 4, 5):
+/// The motions that explain a change in place (spec §5 demos 1, 4, 5):
 /// opacity and transforms only, each with its reduced-motion jump.
 
 /// Holds in-place motion while something leaves in front of it, so moves

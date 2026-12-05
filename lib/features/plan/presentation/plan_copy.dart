@@ -9,7 +9,7 @@ import '../../dashboard/presentation/widgets/safe_to_spend_copy.dart';
 import '../../pay_later/domain/entities/pay_later_tab.dart';
 import '../../pay_later/domain/entities/settle_rhythm.dart';
 
-/// Every string on Plan's Budget and Pay later tabs (C4 spec §3.5, §3.6),
+/// Every string on Plan's Budget and Pay later tabs (spec §3.5, §3.6),
 /// verbatim, curly quotes and minus signs included.
 abstract final class PlanCopy {
   // ── Budget ───────────────────────────────────────────────────────────────

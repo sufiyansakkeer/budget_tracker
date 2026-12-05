@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
 
-/// The day cells (C4 spec §3.5 item 7) fit the row for any period length:
+/// The day cells (spec §3.5 item 7) fit the row for any period length:
 /// one cell per day, today outlined, the cells inside the row.
 void main() {
   for (final (total, day) in [(30, 9), (31, 1), (31, 31), (90, 45)]) {

@@ -118,10 +118,11 @@ class DashboardLoaded extends DashboardState {
       .toList();
 
   /// How today's amount moved since yesterday, from [dayTargets] with both
-  /// targets floored for display by [DayResult.of] (c4-spec §8): [delta] = today's shown
-  /// target − yesterday's, and [yesterdayResult] = yesterday's shown target
-  /// − what was spent yesterday (under when ≥ 0, over when < 0). Null on the
-  /// period's first day, or when either day is missing.
+  /// targets floored for display by [DayResult.of] (design-spec §8):
+  /// [delta] = today's shown target − yesterday's, and [yesterdayResult] =
+  /// yesterday's shown target − what was spent yesterday (under when ≥ 0,
+  /// over when < 0). Null on the period's first day, or when either day is
+  /// missing.
   ({double delta, double yesterdayResult})? get changeSinceYesterday {
     final entity = activeSafeToSpend;
     if (entity == null) return null;

@@ -38,7 +38,7 @@ import '../widgets/receipt_photo.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/dates/date_range_format.dart';
 
-/// One expense, C4 "Facts first": the amount, what it was and its budget,
+/// One expense: the amount, what it was and its budget,
 /// then its facts (date, time, tags, receipt, bill, tab) as rows, and
 /// duplicate, move and delete as rows below.
 ///
@@ -381,7 +381,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
 /// Notes up to this long show whole as the title.
 const int _titleNoteLength = 80;
 
-/// C4 "Facts first": the amount as the big figure, what it was and where
+/// The amount as the big figure, what it was and where
 /// it came from, its facts as rows, then Duplicate, Move and Delete as rows.
 class _Details extends StatelessWidget {
   final ExpenseEntity expense;

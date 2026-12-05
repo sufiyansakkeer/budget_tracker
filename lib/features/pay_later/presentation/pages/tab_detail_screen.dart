@@ -38,7 +38,7 @@ import '../widgets/tab_branch_line.dart';
 
 enum _MenuAction { archive, unarchive, delete }
 
-/// One tab (C4 "The branch line"): what it owes as the big figure, then
+/// One tab: what it owes as the big figure, then
 /// its purchases and payments in date order down to the settle-up, which
 /// offers "Settle up"; "Add to tab" and "Record a part payment" under it.
 class TabDetailScreen extends StatefulWidget {

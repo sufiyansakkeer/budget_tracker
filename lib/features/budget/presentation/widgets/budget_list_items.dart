@@ -202,7 +202,7 @@ class EndedBudgetNotice extends StatelessWidget {
   }
 }
 
-/// One budget on All budgets (C4 "Rows with money bars"): its name (with
+/// One budget on All budgets: its name (with
 /// "Active" on the active one), its dates and where it is in them, a 180 dp
 /// bar at its own scale, and what is left, to spend or over. The whole row
 /// opens the budget.

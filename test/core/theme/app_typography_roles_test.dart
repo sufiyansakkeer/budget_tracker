@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/app_typography.dart';
 
-/// C4 type roles (docs/design/c4-spec.md §1.3): Bricolage Grotesque, figures
+/// Type roles (docs/design/design-spec.md §1.3): Bricolage Grotesque, figures
 /// at 800 and 90 % width with tabular lining numerals, dark compensation.
 void main() {
   Map<String, double> axesOf(TextStyle s) => {
@@ -132,7 +132,7 @@ void main() {
     expect(bigger.fontVariations, isNull);
   });
 
-  test('lerp covers the C4 roles', () {
+  test('lerp covers the roles', () {
     final mid = AppTypography.standard.lerp(AppTypography.dark, 0.5);
     expect(mid.figure.letterSpacing, closeTo(-1.2, 1e-9));
   });

@@ -8,9 +8,9 @@ import 'package:flutter/widgets.dart';
 /// * Screen transition and complex reveal ≤ 300 ms (routes, sheets,
 ///   count-ups, progress sweeps, charts)
 ///
-/// Nothing runs longer than 300 ms (C4 decision D6), and frequent motion
+/// Nothing runs longer than 300 ms (decision D6), and frequent motion
 /// stays at 200 ms or less. Curves are deliberately gentle so the app feels
-/// calm rather than bouncy; C4 surfaces use [lineOut], [lineIn] and
+/// calm rather than bouncy; surfaces use [lineOut], [lineIn] and
 /// [lineInOut].
 /// Every animation should go through [respectReducedMotion] (or check
 /// [isReduced]) so the app degrades gracefully for accessibility.
@@ -32,11 +32,11 @@ class AppMotion {
   /// Screen-level cross-fades and expanding/collapsing sections.
   static const Duration medium = Duration(milliseconds: 240);
 
-  /// C4 cross-fade (spec §5): figures, bracket words, rows and notes swap
+  /// Cross-fade (spec §5): figures, bracket words, rows and notes swap
   /// over this.
   static const Duration crossFade = Duration(milliseconds: 160);
 
-  /// C4 move (spec §5): pieces, bars and glides travel over this.
+  /// Move (spec §5): pieces, bars and glides travel over this.
   static const Duration move = Duration(milliseconds: 200);
 
   /// Number count-ups, progress bar sweeps and chart reveals: the 300 ms
@@ -50,7 +50,7 @@ class AppMotion {
   static const Duration sheet = Duration(milliseconds: 300);
   static const Duration sheetExit = Duration(milliseconds: 220);
 
-  /// C4 New expense (spec §5 demo 2): rises over [addSheet], drops over
+  /// New expense (spec §5 demo 2): rises over [addSheet], drops over
   /// [addSheetExit].
   static const Duration addSheet = Duration(milliseconds: 200);
   static const Duration addSheetExit = Duration(milliseconds: 160);
@@ -77,39 +77,39 @@ class AppMotion {
 
   // ── Curves ────────────────────────────────────────────────────────────
 
-  // The role names below predate C4. They now all resolve to C4's three
-  // curves, so every screen moves with one set of curves (spec §5).
+  // The role names below predate the redesign. They now all resolve to its
+  // three curves, so every screen moves with one set of curves (spec §5).
 
-  /// General purpose curve: C4 ease-out.
+  /// General purpose curve: ease-out.
   static const Curve standardCurve = lineOut;
 
-  /// For elements entering the screen: C4 ease-out.
+  /// For elements entering the screen: ease-out.
   static const Curve enter = lineOut;
 
-  /// For elements leaving the screen: C4 ease-in.
+  /// For elements leaving the screen: ease-in.
   static const Curve exit = lineIn;
 
-  /// For values (money, percentages) changing in place: C4 ease-in-out.
+  /// For values (money, percentages) changing in place: ease-in-out.
   static const Curve value = lineInOut;
 
-  /// For larger moves that stay on screen: C4 ease-in-out.
+  /// For larger moves that stay on screen: ease-in-out.
   static const Curve emphasizedCurve = lineInOut;
 
-  /// For things arriving on screen: C4 ease-out.
+  /// For things arriving on screen: ease-out.
   static const Curve emphasizedDecelerate = lineOut;
 
-  /// For things leaving the screen: C4 ease-in.
+  /// For things leaving the screen: ease-in.
   static const Curve emphasizedAccelerate = lineIn;
 
-  /// C4 ease-out, `cubic-bezier(0.16, 1, 0.3, 1)`: things arriving or
+  /// Ease-out, `cubic-bezier(0.16, 1, 0.3, 1)`: things arriving or
   /// growing (sheet rise, new pieces, the line's marks).
   static const Curve lineOut = Cubic(0.16, 1, 0.3, 1);
 
-  /// C4 ease-in, `cubic-bezier(0.4, 0, 1, 1)`: things leaving (sheet drop,
+  /// Ease-in, `cubic-bezier(0.4, 0, 1, 1)`: things leaving (sheet drop,
   /// departing pieces, the outgoing page).
   static const Curve lineIn = Cubic(0.4, 0, 1, 1);
 
-  /// C4 ease-in-out, `cubic-bezier(0.65, 0, 0.35, 1)`: things that move
+  /// Ease-in-out, `cubic-bezier(0.65, 0, 0.35, 1)`: things that move
   /// and stay (the midnight day step).
   static const Curve lineInOut = Cubic(0.65, 0, 0.35, 1);
 

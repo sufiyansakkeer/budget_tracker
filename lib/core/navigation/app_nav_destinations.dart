@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'nav_destination.dart';
 
-/// The four C4 dock tabs, in bar order (spec §3, decision D3). The add
+/// The four dock tabs, in bar order (spec §3, decision D3). The add
 /// button sits between Activity and Reports; it is an action, not a tab.
 ///
 /// The spec names Phosphor icons (path, list-bullets, chart-line-up,

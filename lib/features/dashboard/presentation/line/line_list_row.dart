@@ -5,7 +5,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 
-/// One C4 list row on Home: shape | title over sub | amount over state.
+/// One list row on Home: shape | title over sub | amount over state.
 /// At least 60 dp tall; the whole row is one button with one sentence.
 /// Used by Coming up and Pay later so the two lists read alike.
 class LineListRow extends StatefulWidget {

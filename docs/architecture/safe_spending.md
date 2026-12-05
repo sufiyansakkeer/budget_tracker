@@ -62,7 +62,7 @@ committed-spending read. It then attaches each budget's entity to its
 read that entity:
 
 - **Home (Today).** The active budget, through
-  `DashboardLoaded.activeSafeToSpend`, drawn as C4's line
+  `DashboardLoaded.activeSafeToSpend`, drawn as the line
   (`lib/features/dashboard/presentation/line/`): the big figure and the
   platform at money scale (`TodayBlock`), today's expenses (`TodayRows`) and
   the sum "Left in this budget − set aside now = Free to spend" (`TheSum`).
@@ -130,7 +130,7 @@ bill reads can fail:
   disappear, so the "Bills not linked" notice shows instead.
 
 The spending pace and Smart Insights are still computed into
-`DashboardLoaded`, but C4 Home does not show them and nothing in `lib/`
+`DashboardLoaded`, but Home does not show them and nothing in `lib/`
 reads them; they stay because the integration suite reads them
 (`test/integration/safe_spend_flows_test.dart` checks the pace leaves set-aside
 bill payments out, and `test/integration/app_harness.dart` wires both use

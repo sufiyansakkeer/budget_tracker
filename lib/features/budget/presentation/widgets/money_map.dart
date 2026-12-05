@@ -9,7 +9,7 @@ import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'budget_track.dart';
 
-/// Where a budget's whole amount is (C4 spec §3.5 items 3–5): the budget
+/// Where a budget's whole amount is (spec §3.5 items 3–5): the budget
 /// track in the platform grammar, its bracket ("₹24,000 left in this
 /// budget") and a key row for each part: spent, bills due, kept aside, the
 /// savings goal and what is free to spend.

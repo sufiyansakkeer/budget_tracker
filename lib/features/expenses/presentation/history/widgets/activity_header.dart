@@ -15,10 +15,10 @@ class ActivityHeader extends StatelessWidget {
   /// Lines under the title (the budgets viewed together, a caption).
   final List<Widget> below;
 
-  /// Replaces the title's style (C4 Activity: the app bar's 22/700).
+  /// Replaces the title's style (Activity: the app bar's 22/700).
   final TextStyle? titleStyle;
 
-  /// The title's start inset (C4 Activity: the page's 20 dp side padding).
+  /// The title's start inset (Activity: the page's 20 dp side padding).
   final double start;
 
   const ActivityHeader({

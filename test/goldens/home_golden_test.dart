@@ -22,7 +22,7 @@ import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
 import 'package:monivo/features/pay_later/domain/entities/tab_ledger.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 
-import '../features/dashboard/presentation/widgets/c4_spec_fixtures.dart';
+import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 import '../features/pay_later/presentation/fake_pay_later_summary_cubit.dart';
 import '../helpers/pay_later_fixtures.dart';
@@ -224,20 +224,20 @@ Widget _home(DashboardState state, {PayLaterOverview? payLater}) {
 }
 
 void main() {
-  // C4 Home in each spec state (docs/design/c4-spec.md §4), at the
-  // mockup's first-screen height (audit-out/c4/fold-*.png).
+  // Home in each spec state (docs/design/design-spec.md §4), at the
+  // mockup's first-screen height.
   for (final (name, scenario) in [
-    ('home', C4Scenario.home),
-    ('home_over', C4Scenario.over),
-    ('home_morning', C4Scenario.morning),
-    ('home_error', C4Scenario.billsUnavailable),
-    ('home_busy', C4Scenario.busy),
+    ('home', HomeScenario.home),
+    ('home_over', HomeScenario.over),
+    ('home_morning', HomeScenario.morning),
+    ('home_error', HomeScenario.billsUnavailable),
+    ('home_busy', HomeScenario.busy),
   ]) {
     testWidgets(name, (tester) async {
       await expectGoldenMatrix(
         tester,
         name,
-        _home(c4State(scenario)),
+        _home(homeState(scenario)),
         size: const Size(360, 750),
       );
     }, skip: goldenSkip);
@@ -249,7 +249,7 @@ void main() {
     await expectGoldenMatrix(
       tester,
       'home_tablet',
-      _home(c4State(C4Scenario.home)),
+      _home(homeState(HomeScenario.home)),
       size: const Size(1024, 1300),
     );
   }, skip: goldenSkip);
@@ -298,7 +298,7 @@ void main() {
           nextSettleUp: settleUp,
           totalAdded: 1240,
           totalPaid: 0,
-          asOf: c4Today,
+          asOf: homeToday,
         ),
         TabLedger(
           tab: payLaterTab('kirana', name: 'Kirana', currency: 'INR'),
@@ -311,19 +311,19 @@ void main() {
           nextSettleUp: null,
           totalAdded: 300,
           totalPaid: 0,
-          asOf: c4Today,
+          asOf: homeToday,
         ),
       ],
       activeTabCount: 2,
       upcoming: [(ravi, settleUp)],
       recentPurchases: const [],
       recentPayments: const [],
-      today: c4Today,
+      today: homeToday,
     );
     await expectGoldenMatrix(
       tester,
       'home_pay_later',
-      _home(c4State(C4Scenario.home), payLater: overview),
+      _home(homeState(HomeScenario.home), payLater: overview),
       size: const Size(360, 1100),
     );
   }, skip: goldenSkip);

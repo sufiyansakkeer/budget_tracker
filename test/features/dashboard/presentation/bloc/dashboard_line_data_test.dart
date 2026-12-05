@@ -29,9 +29,9 @@ import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview
 import '../../../../helpers/pay_later_fakes.dart';
 import '../../../../integration/app_harness.dart';
 
-/// The read-only selectors Home's C4 layout reads (today's expenses, the
+/// The read-only selectors Home's layout reads (today's expenses, the
 /// per-day targets and the stops on the line), on the real engine and
-/// repositories with the spec's demo data (c4-spec §8): budget "December"
+/// repositories with the spec's demo data (design-spec §8): budget "December"
 /// ₹30,000, 1–30 Dec 2026, today Wed 9 Dec.
 void main() {
   late AppHarness app;

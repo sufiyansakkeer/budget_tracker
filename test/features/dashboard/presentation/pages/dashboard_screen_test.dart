@@ -219,7 +219,7 @@ void main() {
     expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
   });
 
-  // C4: a bill no budget sets aside is a stop on the line (with "Link bills"
+  // A bill no budget sets aside is a stop on the line (with "Link bills"
   // in its sheet), not a notice under the figure.
   testWidgets('a running budget shows today, then how it’s worked out; a '
       'bill not linked is a stop on the line, not a notice', (tester) async {
@@ -280,7 +280,7 @@ void main() {
   });
 
   testWidgets('"How it’s worked out" opens the working down to today\'s '
-      'amount (C4 spec §3.1)', (tester) async {
+      'amount (spec §3.1)', (tester) async {
     final entity = safeToSpend(periodSpent: 250, todaySpent: 250);
     await pump(
       tester,
@@ -379,7 +379,7 @@ void main() {
       activeBudgetId: 'b1',
     );
 
-    // C4: nothing on Home cascades in; the platform carries the motion
+    // Nothing on Home cascades in; the platform carries the motion
     // (Task 10).
     testWidgets('Home has no entrance cascade', (tester) async {
       await pump(tester, loaded());
@@ -395,7 +395,7 @@ void main() {
     });
   });
 
-  group('Today (C4)', () {
+  group('Today', () {
     RecentExpenseEntity expense(String id, DateTime date) =>
         RecentExpenseEntity(
           id: id,

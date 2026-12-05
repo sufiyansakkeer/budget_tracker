@@ -1,6 +1,6 @@
 # Bricolage Grotesque
 
-Monivo's typeface (C4 "Line, Today bar", decision D2), bundled so the app
+Monivo's typeface (decision D2), bundled so the app
 stays offline. Designed by Mathieu Triay; SIL Open Font License 1.1
 (`OFL.txt`, registered in `main.dart` so it shows under Open source licenses).
 
@@ -9,7 +9,7 @@ Version 1.001, the release Google Fonts ships.
 | File | Source | Used as |
 | --- | --- | --- |
 | `BricolageGrotesque-{Regular,Medium,SemiBold,Bold,ExtraBold}.ttf` | `github.com/ateliertriay/bricolage`, commit `84745e5b96261ae5f8c6c856e262fe78d1d6efdd`, `fonts/ttf/` (the upstream static cuts: optical size 14, width 100) | family `Bricolage`, weights 400–800, for all text |
-| `BricolageGrotesque-Variable.ttf` | `github.com/google/fonts`, commit `6ce172f74aa355ea43eb964fa4a91570a4d3064d`, `ofl/bricolagegrotesque/BricolageGrotesque[opsz,wdth,wght].ttf` (renamed: brackets in asset paths are awkward) | family `BricolageVariable`, for every amount (the money and C4 figure roles, width 90) and the line labels |
+| `BricolageGrotesque-Variable.ttf` | `github.com/google/fonts`, commit `6ce172f74aa355ea43eb964fa4a91570a4d3064d`, `ofl/bricolagegrotesque/BricolageGrotesque[opsz,wdth,wght].ttf` (renamed: brackets in asset paths are awkward) | family `BricolageVariable`, for every amount (the money and figure roles, width 90) and the line labels |
 | `OFL.txt` | the same Google Fonts commit (identical to upstream's) | licence |
 
 Google Fonts publishes only the variable file; its `METADATA.pb` names the

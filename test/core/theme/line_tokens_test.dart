@@ -5,7 +5,7 @@ import 'package:monivo/core/theme/contrast.dart';
 import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
 
-/// C4 "Line, Today bar" tokens (docs/design/c4-spec.md §1.1 and §1.2).
+/// The line tokens (docs/design/design-spec.md §1.1 and §1.2).
 void main() {
   ThemeData themeOf(ColorPalette palette, Brightness brightness) =>
       brightness == Brightness.light
@@ -60,7 +60,7 @@ void main() {
       'scrim': '#0E1530',
     });
     expect(t.scrimOpacity, 0.5);
-    // The neutrals the C4 tokens sit on: bg, surface, fg and muted.
+    // The neutrals the tokens sit on: bg, surface, fg and muted.
     expect(hex(theme.scaffoldBackgroundColor), '#F4F5F9');
     expect(hex(theme.cardTheme.color!), '#FFFFFF');
     expect(hex(theme.colorScheme.onSurface), '#0E1530');

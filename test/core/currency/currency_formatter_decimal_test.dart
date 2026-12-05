@@ -33,6 +33,53 @@ void main() {
       expect(CurrencyFormatter.resolveSymbol('MVR', providerSymbol: 'MVR'), '⃂');
     });
 
+    test('uses the sign the country writes where the provider differs', () {
+      // Frankfurter's symbol for each, as of 2026-12-05.
+      const expected = {
+        'TWD': (r'$', r'NT$'),
+        'DOP': (r'$', r'RD$'),
+        'KYD': (r'$', r'CI$'),
+        'XCD': (r'$', r'EC$'),
+        'NIO': (r'C$', r'C$'),
+        'JMD': (r'$', r'J$'),
+        'NAD': (r'$', r'N$'),
+        'LRD': (r'$', r'L$'),
+        'SBD': (r'$', r'SI$'),
+        'BMD': (r'$', r'BD$'),
+        'BND': (r'$', r'B$'),
+        'BSD': (r'$', r'B$'),
+        'CUP': (r'$', r'$MN'),
+        'CVE': (r'$', 'Esc'),
+        'SDG': ('£', 'ج.س'),
+        'MOP': ('P', r'MOP$'),
+        'XOF': ('Fr', 'F CFA'),
+        'BIF': ('Fr', 'FBu'),
+        'CDF': ('Fr', 'FC'),
+        'GNF': ('Fr', 'FG'),
+        'KMF': ('Fr', 'CF'),
+        'TZS': ('Sh', 'TSh'),
+      };
+      for (final MapEntry(key: code, value: (provider, sign))
+          in expected.entries) {
+        expect(
+          CurrencyFormatter.resolveSymbol(code, providerSymbol: provider),
+          sign,
+          reason: code,
+        );
+      }
+    });
+
+    test('an Arabic-script sign stays in front of the digits', () {
+      expect(
+        CurrencyFormatter.formatDecimal(
+          d('10'),
+          symbol: CurrencyFormatter.resolveSymbol('SDG', providerSymbol: '£'),
+          decimalDigits: 0,
+        ),
+        'ج.س‎10',
+      );
+    });
+
     test('never borrows a symbol an app currency owns', () {
       expect(
         CurrencyFormatter.resolveSymbol('MXN', providerSymbol: r'$'),

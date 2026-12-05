@@ -31,7 +31,7 @@ Future<void> loadAppFonts() async {
   }
   await bricolage.load();
 
-  // The variable file: figures at 90% width and the C4 line labels.
+  // The variable file: figures at 90% width and the line labels.
   final variable = FontLoader('BricolageVariable')
     ..addFont(
       Future.value(

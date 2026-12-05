@@ -8,9 +8,9 @@ import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
 import 'package:monivo/features/plan/presentation/plan_copy.dart';
 
-import '../../../dashboard/presentation/widgets/c4_spec_fixtures.dart';
+import '../../../dashboard/presentation/widgets/home_spec_fixtures.dart';
 
-/// Plan → Budget (C4 spec §3.5): the whole budget in the platform grammar,
+/// Plan → Budget (spec §3.5): the whole budget in the platform grammar,
 /// its bracket, its key and the day cells.
 void main() {
   BudgetEntity budgetOf(SafeToSpendEntity e) => BudgetEntity(
@@ -47,11 +47,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Widget map(C4Scenario s) =>
-      MoneyMap(safeToSpend: c4Entity(s), heading: false);
+  Widget map(HomeScenario s) =>
+      MoneyMap(safeToSpend: homeEntity(s), heading: false);
 
   testWidgets('budget_track_semantics_verbatim', (tester) async {
-    await pump(tester, map(C4Scenario.home));
+    await pump(tester, map(HomeScenario.home));
 
     expect(
       find.bySemanticsLabel(
@@ -82,7 +82,7 @@ void main() {
 
   testWidgets('bracket_words', (tester) async {
     // Wide enough for the test font's square glyphs to fit after 20 %.
-    await pump(tester, map(C4Scenario.home), width: 640);
+    await pump(tester, map(HomeScenario.home), width: 640);
 
     expect(
       find.text('₹24,000 left in this budget', findRichText: true),
@@ -97,7 +97,7 @@ void main() {
   });
 
   testWidgets('key_rows', (tester) async {
-    await pump(tester, map(C4Scenario.home));
+    await pump(tester, map(HomeScenario.home));
 
     for (final (label, value) in const [
       ('Spent', '₹6,000'),
@@ -121,7 +121,7 @@ void main() {
   });
 
   testWidgets('bills_unavailable_reads_unavailable', (tester) async {
-    await pump(tester, map(C4Scenario.billsUnavailable));
+    await pump(tester, map(HomeScenario.billsUnavailable));
 
     expect(
       find.descendant(
@@ -153,7 +153,7 @@ void main() {
       findsOneWidget,
     );
     // The bills piece is absent from the track (gap G4).
-    final e = c4Entity(C4Scenario.billsUnavailable);
+    final e = homeEntity(HomeScenario.billsUnavailable);
     final pieces = BudgetTrack.layout(
       width: 320,
       budget: e.budgetAmount,
@@ -198,14 +198,14 @@ void main() {
   });
 
   testWidgets('day_cells', (tester) async {
-    final e = c4Entity(C4Scenario.home);
+    final e = homeEntity(HomeScenario.home);
     await pump(
       tester,
       BudgetPeriodView(
         budget: budgetOf(e),
         e: e,
         expenseCount: 21,
-        others: [(budgetOf(c4Personal()), c4Personal())],
+        others: [(budgetOf(homePersonal()), homePersonal())],
         onShowWorking: () {},
         onChangeTarget: () {},
         onOpenBills: () {},

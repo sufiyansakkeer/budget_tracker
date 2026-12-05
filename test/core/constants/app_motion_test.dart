@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/constants/app_motion.dart';
 
-/// D6 and spec §5: nothing over 300 ms app-wide; C4's three easing curves.
+/// D6 and spec §5: nothing over 300 ms app-wide; the three easing curves.
 void main() {
   test('no_token_exceeds_300ms', () {
     const ceiling = Duration(milliseconds: 300);

@@ -6,7 +6,7 @@ import '../constants/app_motion.dart';
 import '../theme/line_tokens.dart';
 import 'add_success_signal.dart';
 
-/// The + in the middle slot of the dock: an action, not a tab (C4 spec §3).
+/// The + in the middle slot of the dock: an action, not a tab (spec §3).
 ///
 /// A 60 dp `action` circle with a 28 dp `on-brand` plus, set in a 5 dp
 /// `nav-bg` ring and rising above the tab slots so the ring crosses the

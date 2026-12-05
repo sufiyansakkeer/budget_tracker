@@ -29,7 +29,7 @@ import '../bloc/pay_later_overview_event.dart';
 import '../bloc/pay_later_overview_state.dart';
 import '../widgets/tab_tile.dart';
 
-/// Plan → Pay later (C4 spec §3.6): what is owed in each currency and this
+/// Plan → Pay later (spec §3.6): what is owed in each currency and this
 /// month's activity, then every tab on one line, each branching off to its
 /// settle-up ([TabBranchLine]), ending at "New tab". Archived tabs with
 /// nothing owed fold away under the line. No charts: the spec has none, and

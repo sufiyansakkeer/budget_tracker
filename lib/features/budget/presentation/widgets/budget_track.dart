@@ -41,7 +41,7 @@ class BudgetTrackPiece {
   String toString() => 'BudgetTrackPiece(${kind.name}, $left, $width)';
 }
 
-/// The whole budget in the platform grammar (C4 spec §3.5 item 3): one
+/// The whole budget in the platform grammar (spec §3.5 item 3): one
 /// 14 dp stroke from the start of the budget to a buffer stop at its end,
 /// cut into pieces to scale (spent, bills due, kept aside, savings goal,
 /// free to spend), each at least [minPiece] wide, with 2 dp ground-coloured

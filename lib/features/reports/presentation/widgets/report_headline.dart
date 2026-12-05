@@ -78,7 +78,7 @@ class ReportChangeFigures {
 /// otherwise the report's (over every day of the range).
 typedef HeadlineAverage = ({double amount, int finishedDays});
 
-/// C4 Reports' headline (spec §3.4, item 3): "₹6,000 spent, 1 – 9 Dec";
+/// Reports' headline (spec §3.4, item 3): "₹6,000 spent, 1 – 9 Dec";
 /// "Daily average ₹712.50 over 8 finished days."; "21 expenses in
 /// December."; then what changed against the stretch before.
 class ReportHeadline extends StatelessWidget {
@@ -287,7 +287,7 @@ class _ChangeLine extends StatelessWidget {
   }
 }
 
-/// C4's forecast section (spec §3.4 item 5): "About ₹3,425 free on 30 Dec"
+/// The forecast section (spec §3.4 item 5): "About ₹3,425 free on 30 Dec"
 /// and "Forecast, a guide only. …". Every figure is the engine's forecast
 /// (its margin at the period's end and its average over the finished
 /// days); it never changes today's amount.

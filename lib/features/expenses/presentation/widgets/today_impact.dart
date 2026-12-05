@@ -13,7 +13,7 @@ import '../../../dashboard/presentation/line/line_geometry.dart';
 import '../../../dashboard/presentation/line/line_row.dart';
 import '../quick_add/add_copy.dart';
 
-/// What an expense not yet saved does to today (C4 spec §2.11, §3.2): the
+/// What an expense not yet saved does to today (spec §2.11, §3.2): the
 /// same platform as Home's, on its own scale, with this expense as an
 /// outlined piece; the bracket's words ("₹318.18 left today", small "was
 /// ₹568.18"; over: "₹381.82 over today", "was ₹131.82 over"); "Tomorrow …

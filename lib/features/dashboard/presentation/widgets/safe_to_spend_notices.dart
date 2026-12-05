@@ -23,8 +23,8 @@ class SafeToSpendNotices extends StatelessWidget {
   /// Reloads the dashboard; the action is hidden when null.
   final VoidCallback? onRetry;
 
-  /// Whether "Bills not included" and "Bills not linked" are shown. C4's
-  /// Home says both on the line instead (the "Bills couldn’t load." notice
+  /// Whether "Bills not included" and "Bills not linked" are shown. Home
+  /// says both on the line instead (the "Bills couldn’t load." notice
   /// and the not-linked stop), so it keeps only the other-currency one.
   final bool includeBillsUnavailable;
   final bool includeNotLinked;

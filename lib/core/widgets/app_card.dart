@@ -10,7 +10,7 @@ import 'pressable.dart';
 /// Shares the theme's card radius, color and hairline border so every screen
 /// feels like one application. When [onTap] is set the card gets a ripple and
 /// a subtle press-scale response. Colour and border changes (for example a
-/// budget becoming the active one) are instant, as C4 changes colour
+/// budget becoming the active one) are instant, as the spec changes colour
 /// (spec §5).
 class AppCard extends StatelessWidget {
   /// Blueprint --lift: the light card's shadow.

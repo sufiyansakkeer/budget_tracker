@@ -5,10 +5,10 @@ import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 
 import '../expense_test_fakes.dart';
 
-/// Spec §8's December as the C4 mockup draws Activity: the budget
+/// Spec §8's December as the mockup draws Activity: the budget
 /// "December" (₹30,000, 1–30 Dec 2026), today Wed 9 Dec, the 21 expenses
 /// of the mockup list (₹6,000 in all) and the per-day targets.
-abstract final class C4Activity {
+abstract final class ActivityFixture {
   static final BudgetEntity budget = testBudget(
     id: 'december',
     name: 'December',

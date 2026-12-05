@@ -443,7 +443,7 @@ void main() {
     });
   });
 
-  group('C4: the budget\'s days (read only, for Day by day)', () {
+  group('the budget\'s days (read only, for Day by day)', () {
     final days = ReportBudgetDays(
       days: [
         DayTarget(

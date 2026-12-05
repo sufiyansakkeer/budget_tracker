@@ -4,7 +4,7 @@ import '../../../../core/widgets/app_money.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 
-/// Every string on C4's New expense sheet, its preview and the "added"
+/// Every string on the New expense sheet, its preview and the "added"
 /// snackbar (spec §3.2, §4, §5 demo 8, §6). Verbatim where the spec gives
 /// the words; pure presentation: figures come formatted from what the
 /// engine ([SafeToSpendEntity]) worked out.

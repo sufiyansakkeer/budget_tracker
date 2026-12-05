@@ -289,7 +289,7 @@ class BillsUnavailableNotice extends StatelessWidget {
 
 /// A bill no budget sets aside that the line does not show (due today, or
 /// the stops could not be built): the existing "Bills not linked" notice in
-/// the C4 notice look (a `raised` pill, radius 14), with "Link bills".
+/// the notice look (a `raised` pill, radius 14), with "Link bills".
 class NotLinkedNotice extends StatelessWidget {
   final String message;
   final VoidCallback? onLinkBills;

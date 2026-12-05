@@ -27,12 +27,12 @@ void main() {
     );
   }
 
-  // Default is authored to C4 (docs/design/c4-spec.md §1.1, decision D1)
-  // with the blueprint's status fills (docs/design/monivo-blueprint.html,
+  // Default is authored to the spec (docs/design/design-spec.md §1.1,
+  // decision D1) with the blueprint's status fills (docs/design/monivo-blueprint.html,
   // :root): its neutrals are pinned exactly, and its hairline and input fill
   // are as quiet as the spec draws them, so the derived palettes'
-  // visibility floors don't apply to it. C4 has two text levels, so ink3 is
-  // muted. C4's `track` is the 3:1 slate border (the outline); the trough
+  // visibility floors don't apply to it. The spec has two text levels, so
+  // ink3 is muted. The spec's `track` is the 3:1 slate border (the outline); the trough
   // behind progress fills (surfaceContainerHighest) is the quiet `hair`.
   group('Default palette is the blueprint', () {
     String hex(Color c) =>

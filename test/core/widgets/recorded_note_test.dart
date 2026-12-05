@@ -7,7 +7,7 @@ import 'package:monivo/core/widgets/recorded_note.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/presentation/widgets/expense_undo.dart';
 
-/// The note Plan and Reports say when an added expense lands (C4 spec §5
+/// The note Plan and Reports say when an added expense lands (spec §5
 /// demos 4 and 5): set only by adding, said once, in a slot that never
 /// moves anything.
 void main() {

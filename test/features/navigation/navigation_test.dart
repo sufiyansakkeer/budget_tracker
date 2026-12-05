@@ -12,12 +12,12 @@ import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
 
-/// The C4 dock (spec §3 navigation, decision D3): Today / Activity / + /
+/// The dock (spec §3 navigation, decision D3): Today / Activity / + /
 /// Reports / Plan, with Plan holding Budget | Bills | Pay later and a gear
 /// to Settings. The router here mirrors app_router.dart's shell: the same
 /// branch order, the same branch container and the same legacy redirect.
 void main() {
-  group('C4 dock and Plan', () {
+  group('Dock and Plan', () {
     late GoRouter router;
     late int adds;
 

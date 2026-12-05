@@ -1,6 +1,6 @@
 # Bottom navigation
 
-The bottom bar is the C4 dock (`docs/design/c4-spec.md` §3, decision D3):
+The bottom bar is the dock (`docs/design/design-spec.md` §3, decision D3):
 **Today**, **Activity**, a raised **+**, **Reports** and **Plan**. It lives in
 `lib/core/navigation/`.
 

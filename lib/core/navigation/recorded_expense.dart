@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// The expense just added, for the one note Plan → Budget or Reports says
-/// when its figures land (C4 spec §5 demos 4 and 5): "Dinner ₹250
+/// when its figures land (spec §5 demos 4 and 5): "Dinner ₹250
 /// recorded. …". Only adding sets it (quick add and the full form's create
 /// path, beside [AddSuccessSignal]); edits, deletes and imports never do.
 @immutable

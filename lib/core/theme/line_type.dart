@@ -1,8 +1,8 @@
 import 'package:flutter/painting.dart';
 
-/// The text roles of Home and its sheets (C4, docs/design/c4-spec.md §1.3).
+/// The text roles of Home and its sheets (docs/design/design-spec.md §1.3).
 ///
-/// C4 sets Home in 19 / 17 / 15 / 14 / 13 / 12, which the Material
+/// Sets Home in 19 / 17 / 15 / 14 / 13 / 12, which the Material
 /// [TextTheme] (20 / 16 / 14 / 12) doesn't carry, so Home names its own
 /// roles here instead of hand-setting sizes. Amounts never use these: they
 /// take [AppTypography]'s money and figure roles (tabular figures).

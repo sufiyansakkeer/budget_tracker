@@ -61,7 +61,7 @@ import '../../../../core/theme/line_type.dart';
 
 /// Home (Today): what can I spend today, and what is coming.
 ///
-/// C4 "Line, Today bar" (docs/design/c4-spec.md §3.1): the budget chips,
+/// The layout (docs/design/design-spec.md §3.1): the budget chips,
 /// today's amount as the platform at the start of the line through the
 /// period's end, today's expenses, then the sum behind today's amount.
 class DashboardScreen extends StatefulWidget {
@@ -135,13 +135,13 @@ void _refresh(BuildContext context) =>
 /// by their titles, not by borders.
 const double _sectionGap = AppSpacing.xl;
 
-/// C4 Home's page padding: 20 dp sides (spec §1.4), so the row is 320 dp
+/// Home's page padding: 20 dp sides (spec §1.4), so the row is 320 dp
 /// on a 360 dp phone.
 const EdgeInsets _linePadding = EdgeInsets.fromLTRB(20, 2, 20, 32);
 
 // ── Loaded content ─────────────────────────────────────────────────────────
 
-/// C4 Home (spec §3.1), top to bottom: the budget chips; today's amount,
+/// Home (spec §3.1), top to bottom: the budget chips; today's amount,
 /// fixed until midnight, as the platform at the start of the line (with
 /// the stops through the period's end); over only, the ×10 strip; today's
 /// expenses in the platform's order; (bills unavailable) the notice; the

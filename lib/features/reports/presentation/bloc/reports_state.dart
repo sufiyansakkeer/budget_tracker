@@ -48,7 +48,7 @@ class ReportsState extends Equatable {
 
   /// The active budget's days from the Safe to Spend engine (each day's
   /// target, what was spent, the forecast), read alongside the report for
-  /// C4's Day by day and forecast. Null when there is no running budget or
+  /// The Day by day and forecast. Null when there is no running budget or
   /// they couldn't be read: those sections then step aside.
   final ReportBudgetDays? budgetDays;
 

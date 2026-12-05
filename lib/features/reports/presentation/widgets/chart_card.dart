@@ -9,7 +9,7 @@ import 'report_section.dart';
 /// an optional one-line answer ("what does this chart tell me"), an
 /// optional info icon and the chart itself. Flat, like every other section
 /// in the redesign: the report reads as one page, not a stack of cards.
-/// Its title and caption are C4's section h2 and description
+/// Its title and caption are the spec's section h2 and description
 /// ([ReportSection]), so the kept charts (decision D5) match the rest.
 class ChartCard extends StatelessWidget {
   final String title;

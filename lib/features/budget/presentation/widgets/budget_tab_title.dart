@@ -5,7 +5,7 @@ import '../../../dashboard/presentation/line/today_block.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 
-/// Plan → Budget's title row (C4 spec §3.5 item 2): the budget's name
+/// Plan → Budget's title row (spec §3.5 item 2): the budget's name
 /// (22/700), which switches the active budget, its status chip, and the
 /// [actions] (the overflow menu).
 ///

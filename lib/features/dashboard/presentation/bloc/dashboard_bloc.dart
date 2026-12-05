@@ -45,7 +45,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   /// Optional: without it the dashboard simply shows no pace chart.
   final GetSpendingPaceUseCase? getSpendingPaceUseCase;
 
-  /// Home's read-only selectors (C4). Each is optional: without it the
+  /// Home's read-only selectors. Each is optional: without it the
   /// matching [DashboardLoaded] field is simply empty.
   ///
   /// Every expense of the active budget today ([DashboardLoaded.todayExpenses]).

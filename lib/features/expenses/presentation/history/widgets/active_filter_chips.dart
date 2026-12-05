@@ -19,7 +19,7 @@ typedef ActiveFilter = ({
   ExpenseHistoryFilter without,
 });
 
-/// The active filters as removable C4 chips, "Fuel ×", each read as
+/// The active filters as removable chips, "Fuel ×", each read as
 /// "Remove filter: Fuel" (spec §3.3 empty state, §6), in one scrolling row.
 class ActiveFilterChips extends StatelessWidget {
   final ExpenseHistoryFilter filter;

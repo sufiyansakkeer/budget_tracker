@@ -4,15 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_tab_title.dart';
 
-import '../../../dashboard/presentation/widgets/c4_spec_fixtures.dart';
+import '../../../dashboard/presentation/widgets/home_spec_fixtures.dart';
 
-/// Plan → Budget's title row (C4 spec §3.5 item 2; fix round 1): the name
+/// Plan → Budget's title row (spec §3.5 item 2; fix round 1): the name
 /// keeps the row's room and never breaks inside a word for the status chip
 /// or the menu; at large text the row never overflows.
 void main() {
   Future<void> pump(
     WidgetTester tester, {
-    required C4Scenario scenario,
+    required HomeScenario scenario,
     double textScale = 1,
   }) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -31,7 +31,7 @@ void main() {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: BudgetTabTitle(
                 name: 'December',
-                figures: c4Entity(scenario),
+                figures: homeEntity(scenario),
                 onSwitch: () {},
                 actions: [
                   IconButton(
@@ -64,7 +64,7 @@ void main() {
 
   testWidgets('at 360 dp the name stays on one line beside "Over today’s '
       'amount", which moves under it', (tester) async {
-    await pump(tester, scenario: C4Scenario.over);
+    await pump(tester, scenario: HomeScenario.over);
 
     expect(find.text('Over today’s amount'), findsOneWidget);
     expectOneLine(tester);
@@ -77,7 +77,7 @@ void main() {
   });
 
   testWidgets('with "On track" the name stays on one line too', (tester) async {
-    await pump(tester, scenario: C4Scenario.home);
+    await pump(tester, scenario: HomeScenario.home);
 
     expect(find.text('On track'), findsOneWidget);
     expectOneLine(tester);
@@ -85,7 +85,7 @@ void main() {
   });
 
   testWidgets('at 2× text the row never overflows', (tester) async {
-    for (final s in [C4Scenario.home, C4Scenario.over]) {
+    for (final s in [HomeScenario.home, HomeScenario.over]) {
       await pump(tester, scenario: s, textScale: 2);
       expect(tester.takeException(), isNull, reason: s.name);
       final row = tester.getRect(find.byType(BudgetTabTitle));

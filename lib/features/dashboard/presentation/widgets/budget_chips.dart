@@ -74,7 +74,7 @@ class _BudgetChip extends StatefulWidget {
   State<_BudgetChip> createState() => _BudgetChipState();
 }
 
-/// C4 (spec §3.1 item 1, §1.4): the selected chip is `raised` with a 2 dp
+/// Spec §3.1 item 1, §1.4: the selected chip is `raised` with a 2 dp
 /// `fg` border and a tangerine mark; the others are outlined in `track`
 /// (1.5 dp) with an outlined mark and their amount a day. Pressed: 0.96.
 class _BudgetChipState extends State<_BudgetChip> {

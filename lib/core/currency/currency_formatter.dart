@@ -131,10 +131,41 @@ class CurrencyFormatter {
   /// Official signs the rate provider doesn't list yet: it still gives
   /// "som" for KGS, "ر.س" for SAR and the code for MVR. AED and OMR get
   /// theirs from [availableCurrencies].
+  ///
+  /// Also the sign each country actually writes, where the provider's
+  /// symbol differs from it (checked 2026-12-05 against `/v2/currencies`).
   static const Map<String, String> _officialSigns = {
     'KGS': '\u20C0',
     'SAR': '\u20C1',
     'MVR': '\u20C2',
+    // Dollars: each country's own prefix, never one made up from the code
+    // (TW$, DO$, \u2026). NIO keeps C$ although CAD owns it: Nicaragua writes it
+    // that way. Brunei and the Bahamas both write B$.
+    'TWD': r'NT$',
+    'DOP': r'RD$',
+    'KYD': r'CI$',
+    'XCD': r'EC$',
+    'NIO': r'C$',
+    'JMD': r'J$',
+    'NAD': r'N$',
+    'LRD': r'L$',
+    'SBD': r'SI$',
+    'BMD': r'BD$',
+    'BND': r'B$',
+    'BSD': r'B$',
+    'CUP': r'$MN',
+    // Cape Verde writes the cifr\u00E3o as the decimal mark (1$00), which a sign
+    // in front of the number can't show; Esc is its abbreviation.
+    'CVE': 'Esc',
+    // The provider's symbol is wrong for these.
+    'SDG': '\u062C.\u0633',
+    'MOP': r'MOP$',
+    'XOF': 'F\u00A0CFA',
+    'BIF': 'FBu',
+    'CDF': 'FC',
+    'GNF': 'FG',
+    'KMF': 'CF',
+    'TZS': 'TSh',
   };
 
   /// Display symbol for any ISO 4217 [code].

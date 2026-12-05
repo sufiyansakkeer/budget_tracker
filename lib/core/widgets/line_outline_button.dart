@@ -4,7 +4,7 @@ import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import '../theme/line_tokens.dart';
 
-/// C4's outline button (spec §1.4): 48 dp tall, fully round, a 1.5 dp `fg`
+/// The outline button (spec §1.4): 48 dp tall, fully round, a 1.5 dp `fg`
 /// border, 15/700 `fg` words with an 18 dp icon. Pressed it fills `raised`
 /// and settles to 0.96 over 120 ms (instant with reduced motion).
 ///

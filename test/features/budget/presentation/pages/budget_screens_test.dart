@@ -281,7 +281,7 @@ void main() {
       expect(find.byType(BudgetRow), findsNWidgets(5));
       expect(find.text('Archived'), findsOneWidget);
 
-      // C4: "New budget" leads, then the rows, the active budget first.
+      // "New budget" leads, then the rows, the active budget first.
       final create = tester
           .getTopLeft(find.byKey(const Key('budgetsNewBudget')))
           .dy;
@@ -693,7 +693,7 @@ void main() {
       await register([household, september], 'household');
       await pumpRouted(tester, '/app/budgets');
 
-      // C4: an outline "Start <next> from <name>" under the Ended rows.
+      // An outline "Start <next> from <name>" under the Ended rows.
       await tester.tap(find.byKey(const Key('budgetsStartNext')));
       await tester.pumpAndSettle();
       expect(find.text('Form sep'), findsOneWidget);
@@ -796,7 +796,7 @@ void main() {
       );
       await pumpRouted(tester, '/app/budgets/household');
 
-      // C4: one look for a budget, the Plan → Budget view.
+      // One look for a budget, the Plan → Budget view.
       expect(find.byType(BudgetPeriodView), findsOneWidget);
       expect(find.byType(AppSurface), findsNothing);
       String keyValue(String label) => tester
@@ -1055,7 +1055,7 @@ void main() {
       matching: find.text(name),
     );
 
-    testWidgets('the period (C4 §3.5): name and status, the total, the '
+    testWidgets('the period (spec §3.5): name and status, the total, the '
         'track and its bracket', (tester) async {
       await tab(tester);
 

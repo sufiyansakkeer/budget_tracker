@@ -247,8 +247,8 @@ void main() {
     });
   });
 
-  testWidgets('leads with the total, the average and what changed (C4 '
-      'headline)', (tester) async {
+  testWidgets('leads with the total, the average and what changed '
+      '(headline)', (tester) async {
     await pump(tester);
 
     expect(find.text('₹9,000 spent, 1 – 9 Oct'), findsOneWidget);
@@ -390,7 +390,7 @@ void main() {
     expect(find.text('Amount range'), findsOneWidget);
   });
 
-  testWidgets('export is reached from the app bar (C4 §3.4)', (tester) async {
+  testWidgets('export is reached from the app bar (spec §3.4)', (tester) async {
     await pump(tester, size: const Size(400, 6000));
     expect(find.byKey(const Key('reportsMenu')), findsNothing);
     expect(find.text('Export CSV'), findsNothing);
@@ -496,7 +496,7 @@ void main() {
       final reports = await filtered(tester);
       expect(find.byKey(const ValueKey('activeFilter_Food')), findsOneWidget);
 
-      // C4 chip (spec §3.3): the whole chip removes the filter.
+      // Chip (spec §3.3): the whole chip removes the filter.
       await tester.tap(find.byKey(const ValueKey('activeFilter_Food')));
       await tester.pumpAndSettle();
       expect(reports.state.filter.isActive, isFalse);
@@ -700,7 +700,7 @@ void main() {
     });
   });
 
-  group('C4 Reports (spec §3.4, the §8 demo)', () {
+  group('Reports (spec §3.4, the §8 demo)', () {
     late MemoryExpenseRepository demoExpenses;
     late ListBudgetRepository demoBudgets;
 

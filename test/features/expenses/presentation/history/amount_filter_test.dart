@@ -60,7 +60,7 @@ void main() {
 
     expect(find.text(r'Min $12.50'), findsOneWidget);
     expect(find.text(r'Max $99.99'), findsOneWidget);
-    // C4: the whole chip removes it, read as "Remove filter: …" (spec §6).
+    // The whole chip removes it, read as "Remove filter: …" (spec §6).
     final handle = tester.ensureSemantics();
     expect(find.bySemanticsLabel(r'Remove filter: Min $12.50'), findsOneWidget);
     handle.dispose();

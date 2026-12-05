@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Monivo's typography: Bricolage Grotesque for text and numbers (C4,
-/// docs/design/c4-spec.md §1.3).
+/// Monivo's typography: Bricolage Grotesque for text and numbers
+/// (docs/design/design-spec.md §1.3).
 ///
 /// Two bundled families of the one typeface: [fontFamily] (static cuts,
 /// 400 to 800) for all text, and [variableFamily] for every role that
@@ -26,7 +26,7 @@ import 'package:flutter/material.dart';
 ///
 /// [eyebrow] is the small label above a figure or section ("Spent today").
 ///
-/// C4 roles, all in [variableFamily] with tabular lining figures:
+/// Roles, all in [variableFamily] with tabular lining figures:
 ///
 /// | Role            | Size / line | Weight | Width | Used for                                  |
 /// | --------------- | ----------- | ------ | ----- | ----------------------------------------- |
@@ -115,7 +115,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
     FontFeature.tabularFigures(),
   ];
 
-  /// Tabular lining figures, for the C4 figure roles.
+  /// Tabular lining figures, for the figure roles.
   static const List<FontFeature> figureFeatures = [
     FontFeature.tabularFigures(),
     FontFeature.liningFigures(),
@@ -333,7 +333,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
     ),
   );
 
-  /// The dark theme's roles: C4's dark compensation (spec §1.3) loosens
+  /// The dark theme's roles: the spec's dark compensation (spec §1.3) loosens
   /// the figure's tracking to −0.02 em and sets the line labels at 650.
   static const AppTypography dark = AppTypography(
     moneyHero: TextStyle(
@@ -575,7 +575,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
 
 /// Access to [AppTypography] from a [BuildContext].
 extension AppTypographyContext on BuildContext {
-  /// Money, eyebrow and C4 roles for the current theme, falling back to
+  /// Money, eyebrow and Home roles for the current theme, falling back to
   /// [AppTypography.standard] when the theme was not built by `AppTheme`.
   AppTypography get appTypography =>
       Theme.of(this).extension<AppTypography>() ?? AppTypography.standard;

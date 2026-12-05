@@ -42,7 +42,7 @@ import '../widgets/report_section.dart';
 import '../widgets/reports_error_widget.dart';
 import '../widgets/weekday_rhythm.dart';
 
-/// Reports tab (C4, spec §3.4). C4's sections first: the headline with
+/// Reports tab (spec §3.4). The spec's sections first: the headline with
 /// what changed, "Day by day" in the platform grammar with its table of
 /// mini platforms, the forecast, "Where it went"; then the app's other
 /// sections, restyled (decision D5): the shares, categories against the
@@ -179,7 +179,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final header = ActivityHeader(
       title: 'Reports',
       start: 20,
-      // C4 app bar h1: 22/700 (spec §1.3), as Activity's.
+      // App bar h1: 22/700 (spec §1.3), as Activity's.
       titleStyle: theme.textTheme.titleLarge?.copyWith(
         fontSize: 22,
         height: 1.25,
@@ -469,7 +469,7 @@ class _ReportContent extends StatelessWidget {
     final endedBefore = scoped && range.start.isAfter(active.endDate.dateOnly);
     final scopeName = (budget ?? active)?.name;
 
-    // C4: the engine's days in this range. Their targets and the forecast
+    // The engine's days in this range. Their targets and the forecast
     // cover every expense, so a filter sets them aside, as it does the
     // plan.
     final budgetDays = filtered ? null : state.budgetDays;
@@ -569,7 +569,7 @@ class _ReportContent extends StatelessWidget {
             ),
           ),
         ),
-        // ── Kept below C4's sections, restyled (decision D5) ──
+        // ── Kept below the spec's sections, restyled (decision D5) ──
         if (data.categoryAnalytics.length > 1)
           section(
             ReportSection(

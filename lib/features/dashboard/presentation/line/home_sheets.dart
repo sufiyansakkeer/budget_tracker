@@ -58,7 +58,7 @@ abstract final class HomeSheets {
       ),
       LineStopKind.end => null,
     };
-    return C4Sheet.show(
+    return TitledSheet.show(
       context,
       title: item.kind == LineStopKind.tab
           ? HomeCopy.settleUp(item.title)
@@ -104,7 +104,7 @@ abstract final class HomeSheets {
   }) {
     final e = expense.expense;
     final tab = expense.tabName;
-    return C4Sheet.show(
+    return TitledSheet.show(
       context,
       title: TodayRows.titleOf(expense),
       builder: (context) {
@@ -162,7 +162,7 @@ abstract final class HomeSheets {
     required String currency,
   }) {
     final sum = expenses.fold<double>(0, (s, t) => s + t.expense.amount);
-    return C4Sheet.show(
+    return TitledSheet.show(
       context,
       title: HomeCopy.earlierSheetTitle(
         expenses.length,
@@ -185,14 +185,14 @@ abstract final class HomeSheets {
   }
 }
 
-/// A C4 sheet (spec §3.1): `surface`, top radius 20, padding 6/20/28, a
+/// A sheet (spec §3.1): `surface`, top radius 20, padding 6/20/28, a
 /// 56 dp header with the title (20/700) and a 48 dp Close that takes
 /// focus. Named by its title for screen readers.
-class C4Sheet extends StatelessWidget {
+class TitledSheet extends StatelessWidget {
   final String title;
   final WidgetBuilder builder;
 
-  const C4Sheet({super.key, required this.title, required this.builder});
+  const TitledSheet({super.key, required this.title, required this.builder});
 
   static Future<void> show(
     BuildContext context, {
@@ -201,7 +201,7 @@ class C4Sheet extends StatelessWidget {
   }) => AppBottomSheet.show<void>(
     context: context,
     showDragHandle: false,
-    builder: (_) => C4Sheet(title: title, builder: builder),
+    builder: (_) => TitledSheet(title: title, builder: builder),
   );
 
   @override

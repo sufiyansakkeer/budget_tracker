@@ -9,7 +9,7 @@ import '../theme/line_tokens.dart';
 /// * a plain message stays [messageDuration] (4 s);
 /// * one with an action (Undo, Retry, Make active) stays [actionDuration]
 ///   (6 s), so there is time to reach the button;
-/// * Undo after an add ([presentUndo], C4 spec §5) stays [undoDuration]
+/// * Undo after an add ([presentUndo], spec §5) stays [undoDuration]
 ///   (4 s) with a countdown line, and moves on its own (see there).
 ///
 /// A new snackbar always replaces the one on screen rather than queueing
@@ -122,7 +122,7 @@ abstract final class AppSnack {
   static const Duration undoEnter = Duration(milliseconds: 200);
   static const Duration undoExit = Duration(milliseconds: 160);
 
-  /// "Dinner ₹250 added. Left today **₹318.18**" with Undo (C4 spec §5):
+  /// "Dinner ₹250 added. Left today **₹318.18**" with Undo (spec §5):
   /// `fg` with `bg` text, radius 14, 12 dp in from the sides and above the
   /// dock, a 48 dp Undo underlined in `brand`, and a 3 dp `brand` countdown
   /// line under the text that shrinks linearly to nothing over

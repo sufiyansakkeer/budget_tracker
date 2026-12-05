@@ -29,7 +29,7 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
   final DateTime Function() clock;
 
   /// Reads a budget's days from the Safe to Spend engine (each day's
-  /// target and the forecast) as of a moment, for C4's Day by day. Read
+  /// target and the forecast) as of a moment, for Day by day. Read
   /// only; null leaves those sections out.
   final Future<ReportBudgetDays?> Function(String budgetId, DateTime now)?
   budgetDays;
@@ -83,7 +83,7 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     _dayChangeSubscription = RefreshBuses.day.changes.listen((_) => refresh());
 
     // Bills set money aside, which moves each day's target and the
-    // forecast (C4's Day by day).
+    // forecast (Day by day).
     _billsSubscription = RefreshBuses.bills.changes.listen((_) => refresh());
   }
 

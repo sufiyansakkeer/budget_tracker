@@ -15,7 +15,7 @@ import 'line_tokens.dart';
 /// shapes so the whole app feels consistent, while the dark theme uses an
 /// intentional surface hierarchy (not a simple inversion of light).
 ///
-/// Component themes follow one shape language (C4, spec §1.4):
+/// Component themes follow one shape language (spec §1.4):
 /// * Buttons, chips and segments → fully round ([LineShapes.round])
 /// * Sheet tops → [LineShapes.sheetTop]; snackbars → [LineShapes.notice]
 /// * Cards & dialogs → [AppSpacing.radiusLg] / [AppSpacing.radiusXl]
@@ -334,7 +334,7 @@ class AppTheme {
     final lgShape = RoundedRectangleBorder(
       borderRadius: AppSpacing.borderRadiusLg,
     );
-    // C4: buttons, chips and segments are fully round (24 at the 48 dp
+    // Buttons, chips and segments are fully round (24 at the 48 dp
     // target); fields 12, dialogs 28.
     const roundRadius = BorderRadius.all(Radius.circular(LineShapes.round));
     const buttonShape = RoundedRectangleBorder(borderRadius: roundRadius);
@@ -434,7 +434,7 @@ class AppTheme {
         if (states.contains(WidgetState.disabled)) {
           return colorScheme.onSurface.withValues(alpha: 0.12);
         }
-        // C4: the main action is the action fill with its on-brand ink
+        // The main action is the action fill with its on-brand ink
         // (for derived palettes, their primary and onPrimary).
         return line.action;
       }),
@@ -633,7 +633,7 @@ class AppTheme {
       surfaceTintColor: Colors.transparent,
       modalBackgroundColor: raisedSurface,
       showDragHandle: true,
-      // The 3:1 outline (Default: the C4 track slate).
+      // The 3:1 outline (Default: the track slate).
       dragHandleColor: outline,
       dragHandleSize: const Size(
         AppSizes.dragHandleWidth,
@@ -723,7 +723,7 @@ class AppTheme {
       space: 1,
     );
 
-    // C4: the Add button is the action fill; dark has no shadows.
+    // The Add button is the action fill; dark has no shadows.
     final floatingActionButtonTheme = FloatingActionButtonThemeData(
       backgroundColor: line.action,
       foregroundColor: line.onBrand,
@@ -745,7 +745,7 @@ class AppTheme {
       }),
       trackColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) return colorScheme.primary;
-        // Default: the C4 track slate, so the card-tone thumb stands 3:1
+        // Default: the track slate, so the card-tone thumb stands 3:1
         // apart from it; derived palettes keep the trough.
         return palette == ColorPalette.defaultPalette
             ? outline

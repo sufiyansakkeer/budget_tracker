@@ -650,7 +650,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     if (openForm == true && mounted) await context.pushUnique(edit);
   }
 
-  /// The tab's title row (C4 spec §3.5 item 2): the budget's name (22/700),
+  /// The tab's title row (spec §3.5 item 2): the budget's name (22/700),
   /// which switches the active budget, its status, and the overflow menu
   /// that keeps every other budget action.
   Widget _tabTitle(BudgetEntity budget, [SafeToSpendEntity? e]) => Padding(
@@ -681,7 +681,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     return e != null && e.isRunning ? e : null;
   }
 
-  /// The budget as Plan → Budget shows it (C4 spec §3.5), on the tab and
+  /// The budget as Plan → Budget shows it (spec §3.5), on the tab and
   /// in the pushed route. [title] is the tab's title row; null under an app
   /// bar. A budget that isn't the active one says so under its track and
   /// shows its own daily amount.

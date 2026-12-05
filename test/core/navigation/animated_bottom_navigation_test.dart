@@ -152,7 +152,7 @@ void main() {
     }
   });
 
-  testWidgets('uses the C4 line tokens, not hard-coded colours', (
+  testWidgets('uses the line tokens, not hard-coded colours', (
     tester,
   ) async {
     await tester.pumpWidget(

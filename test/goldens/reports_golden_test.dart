@@ -24,10 +24,9 @@ import '../helpers/pay_later_fakes.dart';
 import '../features/reports/presentation/reports_demo_fixture.dart';
 
 void main() {
-  // The C4 demo (docs/design/c4-spec.md §8), on fixed dates read through
+  // The demo (docs/design/design-spec.md §8), on fixed dates read through
   // the bloc's clock, so the image never changes with the calendar or the
-  // time zone, and it can be set beside the mockup
-  // (design-artifacts/monivo-final/audit-out/c4/reports.png).
+  // time zone, and it can be set beside the mockup.
   late MemoryExpenseRepository expenses;
   late ListBudgetRepository budgets;
 

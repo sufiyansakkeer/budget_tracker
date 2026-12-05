@@ -8,7 +8,7 @@ import '../navigation/recorded_expense.dart';
 import '../theme/line_tokens.dart';
 
 /// The note a screen says when an expense just added lands in its figures
-/// (C4 spec §5 demos 4 and 5), e.g. "Dinner ₹250 recorded. Spent is now
+/// (spec §5 demos 4 and 5), e.g. "Dinner ₹250 recorded. Spent is now
 /// ₹6,250 and Free to spend ₹18,550. Today’s amount stays ₹868.18."
 ///
 /// The slot takes no space until an expense for this screen is added

@@ -3,7 +3,7 @@ import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spe
 import 'package:monivo/features/dashboard/presentation/widgets/dashboard_info.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/safe_to_spend_copy.dart';
 
-// The C4 Home replaced the old SafeSpendingHero; what stays here covers the
+// The Home replaced the old SafeSpendingHero; what stays here covers the
 // copy and info sheet it shared with the live Home.
 void main() {
   test('labels every status distinctly', () {

@@ -15,7 +15,7 @@ import 'package:monivo/main.dart';
 
 import 'helpers/in_memory_database.dart';
 
-/// The C4 dock end to end in the real app (real router, DI and database,
+/// The dock end to end in the real app (real router, DI and database,
 /// in memory): every tab of Today | Activity | + | Reports | Plan shows its
 /// face for a running budget with spending today; Plan holds Budget, Bills
 /// and Pay later, and its gear opens Settings (decision D3).
@@ -78,7 +78,7 @@ void main() {
     );
     await settle(tester);
 
-    // Today (C4, option A): today's amount as the platform on the line,
+    // Today (option A): today's amount as the platform on the line,
     // what is left said once, Coming up, the money map and tomorrow's
     // amount.
     expect(find.byKey(const ValueKey('hero_household')), findsOneWidget);
@@ -99,7 +99,7 @@ void main() {
     await settle(tester);
     expect(find.text('New expense'), findsNothing);
 
-    // Activity: today's header carries its C4 marker and result.
+    // Activity: today's header carries its marker and result.
     await tester.tap(find.byKey(const Key('nav_activity')));
     await settle(tester);
     expect(find.text('Activity'), findsWidgets);
@@ -117,7 +117,7 @@ void main() {
     expect(find.text('Reports'), findsWidgets);
 
     // Plan opens on Budget: the active budget's period, its total and the
-    // budget track (C4 spec §3.5).
+    // budget track (spec §3.5).
     await tester.tap(find.byKey(const Key('nav_plan')));
     await settle(tester);
     expect(find.byKey(const Key('planTab_budget')), findsOneWidget);

@@ -18,7 +18,7 @@ import 'report_copy.dart';
 ///
 /// Shows up to [maxRows] categories ordered by the size of the change, each
 /// with its change as a percentage, or "New" when nothing was spent on it
-/// before. Kept below C4's "Where it went" (decision D5), which already
+/// before. Kept below "Where it went" (decision D5), which already
 /// states each category's amount and its change in money, so this card
 /// adds only what is its own: the percentage and "New" (each figure once
 /// per screen).
@@ -148,7 +148,7 @@ class _ComparisonRow extends StatelessWidget {
       deltaText = 'Same';
     } else {
       final up = diff > 0;
-      // C4: a change is ink, an arrow and a word, never a status colour.
+      // A change is ink, an arrow and a word, never a status colour.
       deltaColor = ink;
       deltaIcon = up ? Icons.north_east_rounded : Icons.south_east_rounded;
       // Not new, so something was spent before and there is a percentage.

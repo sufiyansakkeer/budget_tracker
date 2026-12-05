@@ -131,7 +131,7 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     // saturated dark surface turns vivid as the container levels lighten
     // (the retired Violet palette reached 60% saturation at 36% lightness),
     // and colour should come from the accents, not from every card.
-    // Default's midnight enamel is authored saturated (C4), so it is left as
+    // Default's midnight enamel is authored saturated, so it is left as
     // written.
     final surface = isDark && !authored
         ? _capSaturation(scheme.surface, _darkSurfaceMaxSaturation)
@@ -169,10 +169,10 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     final bg = isDark ? _darken(surface, 0.04) : step(away(0.035), 1.07);
     final cardColor = isDark ? step(away(0.045), 1.15) : surface;
     final container = isDark ? step(away(0.08), 1.3) : step(away(0.06), 1.12);
-    // Default's levels are authored (C4); its accents are held to its own
+    // Default's levels are authored; its accents are held to its own
     // deepest text container.
     final containerHigh = authored
-        ? (isDark ? _c4Dark : _c4Light).insetHigh
+        ? (isDark ? _defaultDark : _defaultLight).insetHigh
         : isDark
         ? step(away(0.13), 1.55)
         : step(away(0.10), 1.22);
@@ -246,11 +246,11 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     Color onFill(Color accent, Color fill) =>
         Contrast.ensureContrast(accent, fill);
 
-    // Default is authored, not derived: the C4 neutrals
-    // (docs/design/c4-spec.md §1.1) and the blueprint's status fills
+    // Default is authored, not derived: the neutrals
+    // (docs/design/design-spec.md §1.1) and the blueprint's status fills
     // (docs/design/monivo-blueprint.html, :root), exactly.
     if (authored) {
-      final n = isDark ? _c4Dark : _c4Light;
+      final n = isDark ? _defaultDark : _defaultLight;
       return AppColorTokens(
         primary: primary,
         secondary: secondary,
@@ -267,14 +267,14 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
         surface: surface,
         surfaceContainer: n.inset,
         surfaceContainerHigh: n.insetHigh,
-        // The trough behind progress fills, quiet like C4's hairline.
+        // The trough behind progress fills, quiet like the spec's hairline.
         surfaceContainerHighest: n.track,
         card: n.card,
         textPrimary: scheme.onSurface,
         textSecondary: n.ink2,
         textTertiary: n.ink3,
         divider: n.hairline,
-        // C4's track is the 3:1 border for chips and fields.
+        // The track is the 3:1 border for chips and fields.
         outline: n.border,
         successContainer: n.okFill,
         warningContainer: n.cautionFill,
@@ -459,19 +459,19 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
   /// The most saturation a dark-theme surface keeps.
   static const double _darkSurfaceMaxSaturation = 0.3;
 
-  /// The Default palette's neutrals (docs/design/c4-spec.md §1.1: `bg` →
+  /// The Default palette's neutrals (docs/design/design-spec.md §1.1: `bg` →
   /// page, `surface` → card, `raised` → inset, `hair` → hairline, `track` →
   /// border, `muted` → ink2) and the blueprint's status fills
-  /// (docs/design/monivo-blueprint.html, `:root`). C4 has two text levels,
-  /// so ink3 is `muted` too. [insetHigh] has no C4 name; it sits halfway
+  /// (docs/design/monivo-blueprint.html, `:root`). The spec has two text
+  /// levels, so ink3 is `muted` too. [insetHigh] has no spec name; it sits halfway
   /// between `raised` and `hair`.
   ///
-  /// C4's `track` is a 3:1 border and stroke ([_Neutrals.border], the
+  /// The `track` is a 3:1 border and stroke ([_Neutrals.border], the
   /// outline), not a fill: as the trough behind progress fills it left the
   /// fills under 3:1 against it. The trough ([_Neutrals.track],
   /// surfaceContainerHighest) is the quiet `hair` instead, which every fill
   /// the app draws on it clears by 3:1.
-  static const _c4Light = _Neutrals(
+  static const _defaultLight = _Neutrals(
     page: Color(0xFFF4F5F9),
     card: Color(0xFFFFFFFF),
     inset: Color(0xFFE9EBF2),
@@ -486,7 +486,7 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     errorFill: Color(0xFFEED3D4),
     infoFill: Color(0xFFD8E6F1),
   );
-  static const _c4Dark = _Neutrals(
+  static const _defaultDark = _Neutrals(
     page: Color(0xFF0A1230),
     card: Color(0xFF111B40),
     inset: Color(0xFF18244F),
@@ -545,7 +545,7 @@ extension AppColorTokensExtension on BuildContext {
   }
 }
 
-/// One theme's authored neutrals (see [AppColorTokens._c4Light]). [track]
+/// One theme's authored neutrals (see [AppColorTokens._defaultLight]). [track]
 /// is the trough fill behind progress; [border] the 3:1 outline.
 class _Neutrals {
   final Color page;

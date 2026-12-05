@@ -51,7 +51,7 @@ import '../widgets/today_impact.dart';
 import 'add_copy.dart';
 import 'amount_entry.dart';
 
-/// C4's New expense (spec §3.2), the sheet the dock's + opens: the amount
+/// The New expense (spec §3.2), the sheet the dock's + opens: the amount
 /// on a docked number pad, what it was, one of the most used categories
 /// and Paid: Now or Pay later, over a preview of what it does to today.
 /// Defaults are today and Now, so amount, category and Add are three
@@ -490,7 +490,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         active: _hasInput,
         onSwipeDown: () => Navigator.of(context).maybePop(),
         child: ColoredBox(
-          // C4: the form on the ground, as the platform's cuts expect.
+          // The form on the ground, as the platform's cuts expect.
           color: Theme.of(context).scaffoldBackgroundColor,
           child: BlocConsumer<ExpenseBloc, ExpenseState>(
             listenWhen: (a, b) =>
@@ -907,7 +907,7 @@ class _NoteField extends StatelessWidget {
   }
 }
 
-/// A C4 chip (spec §1.4, §3.2.4): 48 dp, fully round, a 1.5 dp `track`
+/// A chip (spec §1.4, §3.2.4): 48 dp, fully round, a 1.5 dp `track`
 /// border, its icon and label in `fg`; chosen, `fg` with `bg` icon and
 /// text. Pressing scales it to 0.96 over
 /// 160 ms (spec §5 demo 3); the choice itself shows at once.
@@ -1396,7 +1396,7 @@ class _PadDock extends StatelessWidget {
               onClear: onClear,
             ),
             const SizedBox(height: 6),
-            // C4's save: `action` with `on-brand` text, 52 dp, radius 26,
+            // The save: `action` with `on-brand` text, 52 dp, radius 26,
             // 17 dp; it shrinks to 0.96 while pressed.
             Theme(
               data: theme.copyWith(

@@ -81,7 +81,7 @@ void main() {
     });
   });
 
-  group('AppSnack.presentUndo (C4 spec §5 demo 8)', () {
+  group('AppSnack.presentUndo (spec §5 demo 8)', () {
     Future<ScaffoldMessengerState> pump(
       WidgetTester tester, {
       bool reduce = false,

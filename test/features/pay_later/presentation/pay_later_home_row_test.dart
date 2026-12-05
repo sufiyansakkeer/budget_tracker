@@ -117,7 +117,7 @@ void main() {
     await pumpRow(tester);
 
     expect(find.text('Pay later'), findsOneWidget);
-    // Like the rest of Home it doesn't cascade in (C4: nothing over 300 ms).
+    // Like the rest of Home it doesn't cascade in (nothing over 300 ms).
     expect(find.byType(FadeSlideIn), findsNothing);
     expect(find.text(AppMoney.format(4.5, currency: 'OMR')), findsOneWidget);
     expect(find.text(AppMoney.format(300, currency: 'INR')), findsOneWidget);

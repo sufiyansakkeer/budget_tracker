@@ -270,7 +270,7 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
   }
 }
 
-/// C4 "Payments, then what's next": the amount, the bill and where it is
+/// The amount, the bill and where it is
 /// paid from; a line down its payments to this bill (with its actions) and
 /// the next date; then its facts, and Delete.
 class _Details extends StatelessWidget {

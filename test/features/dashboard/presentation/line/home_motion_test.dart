@@ -10,7 +10,7 @@ import 'package:monivo/features/dashboard/presentation/line/home_day_hold.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_motion.dart';
 import 'package:monivo/features/dashboard/presentation/line/the_sum.dart';
 
-import '../widgets/c4_spec_fixtures.dart';
+import '../widgets/home_spec_fixtures.dart';
 import '../widgets/safe_to_spend_fixtures.dart';
 import 'home_harness.dart';
 
@@ -23,9 +23,9 @@ SafeToSpendEntity _entity({
   budgetId: 'december',
   name: 'December',
   amount: 30000,
-  start: c4Start,
-  end: c4End,
-  today: day ?? c4Today,
+  start: homeStart,
+  end: homeEnd,
+  today: day ?? homeToday,
   periodSpent: period,
   todaySpent: today,
   commitments: [
@@ -38,8 +38,8 @@ SafeToSpendEntity _entity({
 
 /// Thursday 10 December, nothing spent yet: ₹895.23 (spec §8, "Day close /
 /// midnight demo").
-DashboardLoaded _nextDay() => c4State(
-  C4Scenario.morning,
+DashboardLoaded _nextDay() => homeState(
+  HomeScenario.morning,
   entity: _entity(period: 6000, today: 0, day: DateTime(2026, 12, 10)),
   todayExpenses: const [],
 );
@@ -73,7 +73,7 @@ void main() {
   testWidgets('day close then midnight: closes, dwells 700 ms, steps a day', (
     tester,
   ) async {
-    final bloc = await pumpHome(tester, c4State(C4Scenario.home));
+    final bloc = await pumpHome(tester, homeState(HomeScenario.home));
     expect(_closed(), findsNothing);
 
     // The watcher saw the date change: the day that ended closes.
@@ -109,7 +109,7 @@ void main() {
   testWidgets('a slow reload: the closed day stays closed until it lands', (
     tester,
   ) async {
-    final bloc = await pumpHome(tester, c4State(C4Scenario.home));
+    final bloc = await pumpHome(tester, homeState(HomeScenario.home));
     await _dayChanged(tester);
     await tester.pump();
     expect(_closed(), findsOneWidget);
@@ -132,7 +132,7 @@ void main() {
     tester,
   ) async {
     // Another reload got the new day on screen before the day bus fired.
-    final bloc = await pumpHome(tester, c4State(C4Scenario.home));
+    final bloc = await pumpHome(tester, homeState(HomeScenario.home));
     await _emit(tester, bloc, _nextDay());
     await tester.pump(); // the old day closes (it did end)
     await tester.pump(LineMotion.closeDwell);
@@ -164,7 +164,7 @@ void main() {
   testWidgets('a reload of the next day without the bus still closes first', (
     tester,
   ) async {
-    final bloc = await pumpHome(tester, c4State(C4Scenario.home));
+    final bloc = await pumpHome(tester, homeState(HomeScenario.home));
     await _emit(tester, bloc, _nextDay());
     await tester.pump();
     expect(_closed(), findsOneWidget);
@@ -175,7 +175,7 @@ void main() {
   });
 
   testWidgets('a day that ended over does not close', (tester) async {
-    final bloc = await pumpHome(tester, c4State(C4Scenario.over));
+    final bloc = await pumpHome(tester, homeState(HomeScenario.over));
     await _dayChanged(tester);
     await tester.pump();
     expect(find.textContaining('Closed', findRichText: true), findsNothing);
@@ -188,7 +188,7 @@ void main() {
   testWidgets('reduced motion keeps a shorter dwell, then jumps', (
     tester,
   ) async {
-    final bloc = await pumpHome(tester, c4State(C4Scenario.home));
+    final bloc = await pumpHome(tester, homeState(HomeScenario.home));
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         FakeAccessibilityFeatures.allOn;
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -208,15 +208,15 @@ void main() {
   testWidgets('tomorrow\'s figure fades, not its words', (
     tester,
   ) async {
-    final bloc = await pumpHome(tester, c4State(C4Scenario.home));
+    final bloc = await pumpHome(tester, homeState(HomeScenario.home));
     await _emit(
       tester,
       bloc,
-      c4State(
-        C4Scenario.home,
+      homeState(
+        HomeScenario.home,
         todayExpenses: [
-          ...c4TodayExpenses(C4Scenario.home),
-          TodayExpense(expense: c4Expense('dinner', 'Dinner', 250, 19, 45)),
+          ...homeTodayExpenses(HomeScenario.home),
+          TodayExpense(expense: homeExpense('dinner', 'Dinner', 250, 19, 45)),
         ],
         entity: _entity(period: 6250, today: 550),
       ),
@@ -239,7 +239,7 @@ void main() {
   testWidgets('content under a block that grew glides to its place', (
     tester,
   ) async {
-    final bloc = await pumpHome(tester, c4State(C4Scenario.morning));
+    final bloc = await pumpHome(tester, homeState(HomeScenario.morning));
     final glideBox = find.descendant(
       of: find.ancestor(of: find.byType(TheSum), matching: find.byType(Glide)),
       matching: find.byWidgetPredicate(
@@ -257,9 +257,9 @@ void main() {
     await _emit(
       tester,
       bloc,
-      c4State(
-        C4Scenario.home,
-        todayExpenses: c4TodayExpenses(C4Scenario.home).take(1).toList(),
+      homeState(
+        HomeScenario.home,
+        todayExpenses: homeTodayExpenses(HomeScenario.home).take(1).toList(),
         entity: _entity(period: 5760, today: 60),
       ),
     );

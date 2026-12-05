@@ -67,7 +67,7 @@ class BranchRow {
   bool get isEnd => mark == BranchMark.settle || mark == BranchMark.open;
 }
 
-/// Plan → Pay later (C4 spec §3.6 item 3): one vertical `spent` line. Its
+/// Plan → Pay later (spec §3.6 item 3): one vertical `spent` line. Its
 /// first stop says the purchases are already counted; each tab then
 /// branches off it, listing what is owed in date order (what was owed when
 /// the month began, payments and purchases this month) down to its

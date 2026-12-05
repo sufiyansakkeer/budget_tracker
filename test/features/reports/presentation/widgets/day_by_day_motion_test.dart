@@ -8,7 +8,7 @@ import 'package:monivo/features/reports/presentation/widgets/day_by_day_chart.da
 
 import '../reports_demo_fixture.dart';
 
-/// Reports' motion (C4 spec §5 demo 5): Dinner out ₹700 recorded tonight
+/// Reports' motion (spec §5 demo 5): Dinner out ₹700 recorded tonight
 /// moves today's stop from its old height to its new one (200 ms,
 /// ease-out), its link to yesterday cross-fades to the new copy (160 ms),
 /// and today's table cells cross-fade to "₹131.82 over".

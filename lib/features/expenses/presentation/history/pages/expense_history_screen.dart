@@ -569,7 +569,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     final lead = _lead(state);
     return ActivityHeader(
       start: 20,
-      // C4 app bar h1: 22/700 (spec §1.3).
+      // App bar h1: 22/700 (spec §1.3).
       titleStyle: theme.textTheme.titleLarge?.copyWith(
         fontSize: 22,
         height: 1.25,

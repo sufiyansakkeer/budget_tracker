@@ -5,16 +5,16 @@ import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
 import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 
-import '../c4_pay_later_fixture.dart';
+import '../pay_later_fixture.dart';
 
-/// Plan → Pay later (C4 spec §3.6): the totals, then one vertical line
+/// Plan → Pay later (spec §3.6): the totals, then one vertical line
 /// with each tab branching off to its settle-up.
 void main() {
   Future<void> pump(WidgetTester tester, {bool dark = false}) async {
     tester.view.physicalSize = const Size(360, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final bloc = c4PayLaterBloc();
+    final bloc = fixturePayLaterBloc();
     addTearDown(bloc.close);
     await tester.pumpWidget(
       MaterialApp(

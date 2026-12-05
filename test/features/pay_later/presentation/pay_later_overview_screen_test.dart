@@ -150,7 +150,7 @@ void main() {
   Finder branch(String id) => find.byKey(Key('payLaterBranch_$id'));
 
   testWidgets('a tab\'s branch ends at what it owes and says what is '
-      'overdue (C4 §3.6)', (tester) async {
+      'overdue (spec §3.6)', (tester) async {
     tabs.add(payLaterTab('t1', rhythm: weekly));
     // 2 Oct settles on 8 Oct (overdue); 1 Nov settles on 5 Nov.
     ledger.purchases['t1'] = [
@@ -330,7 +330,7 @@ void main() {
   });
 
   testWidgets('no floating button: a screen has one filled action, the '
-      'dock\'s + (C4 §3)', (tester) async {
+      'dock\'s + (spec §3)', (tester) async {
     tabs
       ..add(payLaterTab('t1'))
       ..add(payLaterTab('old', name: 'Old').copyWith(isArchived: true));

@@ -15,7 +15,7 @@ import '../../domain/entities/category_analytics.dart';
 import '../../../../core/dates/date_range_format.dart';
 import 'report_copy.dart';
 
-/// Where the money went (C4, spec §3.4 item 6): every category ranked by
+/// Where the money went (spec §3.4 item 6): every category ranked by
 /// amount, each row its rank, icon, name, amount and share, an 8 dp
 /// `spent` bar to scale (total ÷ largest) and its change against the
 /// stretch before. Tapping one lists those expenses, and tapping an

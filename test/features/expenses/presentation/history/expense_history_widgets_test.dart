@@ -219,7 +219,7 @@ void main() {
         ),
       );
 
-      // C4 row (spec §3.3 item 5): "Food, 12:00 AM" under the note.
+      // Row (spec §3.3 item 5): "Food, 12:00 AM" under the note.
       expect(find.textContaining('Food, '), findsOneWidget);
       expect(find.text('Pizza'), findsOneWidget);
       expect(find.byIcon(Icons.receipt_long_rounded), findsOneWidget);

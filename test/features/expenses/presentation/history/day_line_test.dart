@@ -21,10 +21,10 @@ import 'package:monivo/features/expenses/presentation/history/widgets/expense_hi
 import 'package:monivo/features/expenses/presentation/history/widgets/quick_filter_chips.dart';
 
 import '../expense_test_fakes.dart';
-import 'c4_activity_fixture.dart';
+import 'activity_fixture.dart';
 
-/// C4 Activity (docs/design/c4-spec.md §3.3, §8): the days on a vertical
-/// `spent` line, each with its C4 marker and its result.
+/// Activity (docs/design/design-spec.md §3.3, §8): the days on a vertical
+/// `spent` line, each with its marker and its result.
 void main() {
   late MemoryExpenseRepository expenses;
   late StubBudgetRepository budgets;
@@ -33,7 +33,7 @@ void main() {
 
   setUp(() {
     expenses = MemoryExpenseRepository();
-    budgets = StubBudgetRepository([C4Activity.budget]);
+    budgets = StubBudgetRepository([ActivityFixture.budget]);
   });
 
   Future<ExpenseHistoryBloc> pump(
@@ -42,11 +42,11 @@ void main() {
     Size size = const Size(360, 3000),
     Future<void> Function(ExpenseHistoryBloc bloc)? prepare,
   }) async {
-    for (final e in C4Activity.expenses(over: over)) {
+    for (final e in ActivityFixture.expenses(over: over)) {
       expenses.store[e.id] = e;
     }
-    targets = C4Activity.dayTargets(over: over);
-    extras = C4Activity.extras;
+    targets = ActivityFixture.dayTargets(over: over);
+    extras = ActivityFixture.extras;
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

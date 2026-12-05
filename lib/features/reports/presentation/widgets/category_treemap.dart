@@ -48,7 +48,7 @@ List<Rect> treemapLayout(List<double> values, Rect area) {
 
 /// Where the money went, as areas: one block per category in its own
 /// colour, sized by its share. The six largest get a block each; the rest
-/// share "Other". Kept below C4's "Where it went" (decision D5), which
+/// share "Other". Kept below "Where it went" (decision D5), which
 /// already states every amount and share, so the blocks carry names only
 /// (each figure once per screen) and a screen reader hears the names.
 class CategoryTreemap extends StatelessWidget {

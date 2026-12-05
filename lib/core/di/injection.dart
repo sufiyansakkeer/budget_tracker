@@ -496,7 +496,7 @@ Future<void> initDependencyInjection({
   );
 
   // Reports Feature - BLoC
-  // Reports Feature - the budget's days for C4's Day by day (read only).
+  // Reports Feature - the budget's days for Day by day (read only).
   getIt.registerLazySingleton<GetReportBudgetDaysUseCase>(
     () => GetReportBudgetDaysUseCase(
       safeToSpend: (budgetId, now) => getIt<GetSafeToSpendUseCase>()(

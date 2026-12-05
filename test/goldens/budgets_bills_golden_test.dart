@@ -23,8 +23,8 @@ import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
 
-import '../features/dashboard/presentation/widgets/c4_spec_fixtures.dart';
-import '../features/pay_later/presentation/c4_pay_later_fixture.dart';
+import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
+import '../features/pay_later/presentation/pay_later_fixture.dart';
 import '../helpers/bill_ui_fakes.dart';
 import '../helpers/pay_later_fakes.dart';
 import '../helpers/safe_to_spend_fakes.dart';
@@ -269,10 +269,9 @@ void main() {
     );
   }, skip: goldenSkip);
 
-  // C4 spec §3.5 with the spec's December figures (compare with
-  // design-artifacts/monivo-final/audit-out/c4/budget.png).
+  // Spec §3.5 with the spec's December figures.
   testWidgets('plan budget', (tester) async {
-    final e = c4Entity(C4Scenario.home);
+    final e = homeEntity(HomeScenario.home);
     BudgetEntity of(SafeToSpendEntity f) => _budget(
       f.budgetId,
       f.budgetName,
@@ -294,7 +293,7 @@ void main() {
                       budget: of(e),
                       e: e,
                       expenseCount: 21,
-                      others: [(of(c4Personal()), c4Personal())],
+                      others: [(of(homePersonal()), homePersonal())],
                       // The real title row; the menu stands in for the
                       // screen's overflow menu (one 48 dp icon button).
                       title: BudgetTabTitle(
@@ -326,8 +325,7 @@ void main() {
     );
   }, skip: goldenSkip);
 
-  // C4 spec §3.6 with the spec's tabs (compare with
-  // design-artifacts/monivo-final/audit-out/c4/pay-later.png).
+  // Spec §3.6 with the spec's tabs.
   testWidgets('plan pay later', (tester) async {
     await expectGoldenMatrix(
       tester,
@@ -337,7 +335,7 @@ void main() {
         bodyBuilder: (context, tab) => tab != PlanTab.payLater
             ? const SizedBox.shrink()
             : BlocProvider(
-                create: (_) => c4PayLaterBloc(),
+                create: (_) => fixturePayLaterBloc(),
                 child: const PayLaterOverviewScreen(embedded: true),
               ),
       ),

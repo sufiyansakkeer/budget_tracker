@@ -9,7 +9,7 @@ import '../line/home_sheets.dart';
 import '../line/line_copy.dart';
 import '../../../../core/theme/line_type.dart';
 
-/// "How it’s worked out" (C4 spec §3.1): the whole working as one list,
+/// "How it’s worked out" (spec §3.1): the whole working as one list,
 /// with an operator column, from the budget down to today's amount:
 ///
 /// ```
@@ -36,7 +36,7 @@ abstract final class SafeToSpendWorkingSheet {
     SafeToSpendEntity e, {
     String? note,
   }) {
-    return C4Sheet.show(
+    return TitledSheet.show(
       context,
       title: HomeCopy.howWorkedOut,
       builder: (context) => note == null

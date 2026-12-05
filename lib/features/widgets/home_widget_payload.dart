@@ -170,7 +170,7 @@ abstract final class HomeWidgetPayload {
   /// card the widget's figure sits on (the app's card colour), its text, the
   /// track and the status tones.
   ///
-  /// The accent and the critical tone follow the C4 line tokens. The
+  /// The accent and the critical tone follow the line tokens. The
   /// widget's Add button is filled tangerine with navy on it, like + in the
   /// dock: [LineTokens.action] (the spec's "Add (+), filled buttons"; the
   /// same colour as [LineTokens.brand] in light, the brighter of the two

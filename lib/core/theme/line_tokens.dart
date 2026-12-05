@@ -5,7 +5,7 @@ import 'app_colors_extension.dart';
 import 'color_palettes.dart';
 import 'contrast.dart';
 
-/// The C4 "Line, Today bar" colour tokens (docs/design/c4-spec.md §1.1).
+/// The line colour tokens (docs/design/design-spec.md §1.1).
 ///
 /// "Tangerine marks the money you can spend, the line and the main action;
 /// navy is what you spent; cobalt, amber and green each mark one other kind
@@ -362,7 +362,7 @@ class LineTokens extends ThemeExtension<LineTokens> {
   );
 }
 
-/// C4 shapes and strokes (spec §1.4), shared by the component themes and
+/// Shapes and strokes (spec §1.4), shared by the component themes and
 /// the line's own widgets.
 abstract final class LineShapes {
   /// Chips, buttons and segments: fully round at the 48 dp target.
@@ -398,6 +398,6 @@ abstract final class LineShapes {
 
 /// Access to [LineTokens] from a [BuildContext].
 extension LineTokensContext on BuildContext {
-  /// The C4 tokens of the current theme (see [LineTokens.of]).
+  /// The tokens of the current theme (see [LineTokens.of]).
   LineTokens get line => LineTokens.of(this);
 }

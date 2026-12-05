@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_typography.dart';
 
-/// A section of the C4 Reports screen (spec §3.4, `c-sec`): an h2 at
+/// A section of the Reports screen (spec §3.4, `c-sec`): an h2 at
 /// 20 / 700 (tracking −0.015 em), an optional muted description at 14 dp
 /// capped at 34 em, then its content 12 dp below. Every Reports section
 /// uses it, the kept ones too (decision D5), so they read as one page.

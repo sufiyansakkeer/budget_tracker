@@ -37,7 +37,7 @@ void main() {
     ),
   );
 
-  // C4 (spec §3.1 item 1): the selected chip is its name (today's amount
+  // Spec §3.1 item 1: the selected chip is its name (today's amount
   // is the figure right under it); the others show their amount a day.
   testWidgets('one chip per running budget: the others with their amount a '
       'day, in a group named Budgets', (tester) async {
@@ -103,7 +103,7 @@ void main() {
   });
 
   testWidgets('pills: the selected one raised with a 2 dp ink border, the '
-      'others outlined in track (C4 spec §1.4)', (tester) async {
+      'others outlined in track (spec §1.4)', (tester) async {
     await tester.pumpWidget(harness([household, personal]));
     final theme = AppTheme.lightTheme;
     final line = theme.extension<LineTokens>()!;

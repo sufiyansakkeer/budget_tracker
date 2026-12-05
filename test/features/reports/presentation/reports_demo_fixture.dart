@@ -4,7 +4,7 @@ import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spe
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/reports/domain/entities/report_budget_days.dart';
 
-/// The C4 demo (docs/design/c4-spec.md §8): budget "December" ₹30,000,
+/// The demo (docs/design/design-spec.md §8): budget "December" ₹30,000,
 /// 1–30 Dec 2026, today Wed 9 Dec.
 abstract final class ReportsDemo {
   static final DateTime now = DateTime(2026, 12, 9, 10);

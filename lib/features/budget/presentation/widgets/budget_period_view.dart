@@ -20,7 +20,7 @@ import 'money_map.dart';
 /// be worked out.
 typedef OtherBudget = (BudgetEntity budget, SafeToSpendEntity? figures);
 
-/// Plan → Budget (C4 spec §3.5): the budget's total, the whole budget in the
+/// Plan → Budget (spec §3.5): the budget's total, the whole budget in the
 /// platform grammar with its bracket and key, how today's amount is worked
 /// out, one cell per day of the period, the forecast, the actions ("Edit
 /// budget", "Start new budget period") and the other budgets, each worked
@@ -220,7 +220,7 @@ class BudgetPeriodView extends StatelessWidget {
   }
 }
 
-/// A C4 section: 28 dp above, a 20/700 heading (spec §1.3) and its body.
+/// A section: 28 dp above, a 20/700 heading (spec §1.3) and its body.
 class _Section extends StatelessWidget {
   final String title;
   final Widget? action;

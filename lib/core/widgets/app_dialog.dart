@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
 
-/// Shows dialogs with a C4 fade + scale entrance and exit.
+/// Shows dialogs with a fade + scale entrance and exit.
 ///
 /// The same route [showGeneralDialog] pushes, keeping [showDialog]'s
 /// behaviour (captured inherited themes, safe area, root navigator, barrier

@@ -106,7 +106,7 @@ Most expense trackers answer "what did I spend?" Monivo answers "what can I spen
 ## Brand Commitments
 
 - Name: **Monivo**. Tagline: "Know what you can spend today."
-- The look is C4 "Line, Today bar" (`docs/design/c4-spec.md`). Home is one line from today
+- The look is set in the design spec (`docs/design/design-spec.md`). Home is one line from today
   to the end of the budget: today is a thick platform at money scale (today's amount,
   notched per expense, the rest bracketed in tangerine, closed by a buffer stop); past a
   scale break the same stroke runs on thin at one width per day, with bills and settle-ups

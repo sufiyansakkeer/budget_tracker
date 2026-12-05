@@ -2,7 +2,7 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../domain/entities/expense_history_filter.dart';
 import '../../domain/entities/quick_date_preset.dart';
 
-/// Every C4 Activity string (docs/design/c4-spec.md §3.3 and §6, verbatim
+/// Every Activity string (docs/design/design-spec.md §3.3 and §6, verbatim
 /// where the spec has them). Pure presentation: figures arrive formatted.
 abstract final class ActivityCopy {
   // ── App bar and chips ────────────────────────────────────────────────────

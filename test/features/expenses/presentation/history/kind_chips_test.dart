@@ -8,7 +8,7 @@ import 'package:monivo/features/expenses/presentation/history/widgets/activity_c
 import 'package:monivo/features/expenses/presentation/history/widgets/quick_filter_chips.dart';
 
 void main() {
-  testWidgets('All leads; the kinds come before the date shortcuts (C4)', (
+  testWidgets('All leads; the kinds come before the date shortcuts', (
     tester,
   ) async {
     final picked = <ExpenseHistoryFilter>[];
@@ -60,7 +60,7 @@ void main() {
         ),
       ),
     );
-    // C4 (spec §3.3): the kind's own name, "Pay later ×", read as
+    // Spec §3.3: the kind's own name, "Pay later ×", read as
     // "Remove filter: …".
     final handle = tester.ensureSemantics();
     expect(find.text('Bills'), findsOneWidget);

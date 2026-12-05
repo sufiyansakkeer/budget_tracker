@@ -4,29 +4,29 @@ import 'package:monivo/features/dashboard/presentation/line/home_copy.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_copy.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_geometry.dart';
 
-import '../widgets/c4_spec_fixtures.dart';
+import '../widgets/home_spec_fixtures.dart';
 import '../widgets/safe_to_spend_fixtures.dart';
 
-LineGeometry _geometry(C4Scenario s, SafeToSpendEntity e) => LineGeometry(
+LineGeometry _geometry(HomeScenario s, SafeToSpendEntity e) => LineGeometry(
   rowWidth: 320,
   safe: e.dailySafeToSpend,
   spentInOrder: [
-    for (final t in c4TodayExpenses(s)) (t.expense.id, t.expense.amount),
+    for (final t in homeTodayExpenses(s)) (t.expense.id, t.expense.amount),
   ],
   daysAfterToday: e.remainingDays - 1,
-  stops: c4Stops(s),
+  stops: homeStops(s),
   today: e.today,
   shareOverspend: e.overTodayPerRemainingDay != null,
 );
 
-LineCopy _copy(C4Scenario s) {
-  final e = c4Entity(s);
+LineCopy _copy(HomeScenario s) {
+  final e = homeEntity(s);
   return LineCopy.of(
     e,
     _geometry(s, e),
     currencyCode: 'INR',
     expenses: [
-      for (final t in c4TodayExpenses(s))
+      for (final t in homeTodayExpenses(s))
         (id: t.expense.id, title: t.expense.note!, amount: t.expense.amount),
     ],
   );
@@ -35,7 +35,7 @@ LineCopy _copy(C4Scenario s) {
 void main() {
   group('the spec fixtures hold the spec §8 figures', () {
     test('default', () {
-      final e = c4Entity(C4Scenario.home);
+      final e = homeEntity(HomeScenario.home);
       expect(e.availableBalance, 24000);
       expect(e.totalDeductions, 5200);
       expect(e.freeToSpend, 18800);
@@ -46,17 +46,17 @@ void main() {
     });
 
     test('over, morning, error, busy', () {
-      final over = c4Entity(C4Scenario.over);
+      final over = homeEntity(HomeScenario.over);
       expect(over.overToday, closeTo(131.818, 1e-3));
       expect(over.overTodayPerRemainingDay, closeTo(6.277, 1e-3));
       expect(over.tomorrowIfNoMoreSpending, closeTo(861.904, 1e-3));
       expect(over.freeToSpend, 18100);
-      expect(c4Entity(C4Scenario.morning).freeToSpend, 19100);
-      final error = c4Entity(C4Scenario.billsUnavailable);
+      expect(homeEntity(HomeScenario.morning).freeToSpend, 19100);
+      final error = homeEntity(HomeScenario.billsUnavailable);
       expect(error.dailySafeToSpend, closeTo(968.18, 1e-2));
       expect(error.freeToSpend, 21000);
       expect(error.totalDeductions, 3000);
-      final busy = c4Entity(C4Scenario.busy);
+      final busy = homeEntity(HomeScenario.busy);
       expect(busy.remainingToday, closeTo(108.18, 1e-2));
       expect(busy.freeToSpend, 18340);
     });
@@ -64,7 +64,7 @@ void main() {
 
   group('LineCopy, verbatim (spec §2–§4)', () {
     test('default: figure, bracket, group label, stops', () {
-      final c = _copy(C4Scenario.home);
+      final c = _copy(HomeScenario.home);
       expect(c.figure, '₹868.18');
       expect(c.today, 'today');
       expect(c.status, 'On track');
@@ -95,7 +95,7 @@ void main() {
     });
 
     test('default stops: labels, sentences, sheet titles, list lines', () {
-      final c = _copy(C4Scenario.home);
+      final c = _copy(HomeScenario.home);
       final marks = {for (final m in c.stops) m.dayIndex: m};
       expect(marks.keys, [6, 12, 21]);
 
@@ -135,7 +135,7 @@ void main() {
     });
 
     test('over: bracket, strip, group label; no status', () {
-      final c = _copy(C4Scenario.over);
+      final c = _copy(HomeScenario.over);
       expect(c.status, isNull);
       expect(c.bracketFigure, '₹131.82');
       expect(c.bracketWords, 'over today');
@@ -174,8 +174,8 @@ void main() {
         budgetId: 'december',
         name: 'December',
         amount: 30000,
-        start: c4Start,
-        end: c4End,
+        start: homeStart,
+        end: homeEnd,
         today: DateTime(2026, 12, 29),
         periodSpent: 29500,
         todaySpent: 1200,
@@ -215,7 +215,7 @@ void main() {
     });
 
     test('morning: the whole amount left, said with its figure', () {
-      final c = _copy(C4Scenario.morning);
+      final c = _copy(HomeScenario.morning);
       expect(c.bracketFigure, '₹868.18');
       expect(c.bracketWords, 'left today');
       expect(
@@ -235,7 +235,7 @@ void main() {
     });
 
     test('bills unavailable: 15 Dec is the tab only, the label says so', () {
-      final c = _copy(C4Scenario.billsUnavailable);
+      final c = _copy(HomeScenario.billsUnavailable);
       expect(c.figure, '₹968.18');
       expect(c.status, 'Spend carefully');
       expect(c.bracketFigure, '₹668.18');
@@ -251,7 +251,7 @@ void main() {
     });
 
     test('busy: ₹108.18 left today', () {
-      final c = _copy(C4Scenario.busy);
+      final c = _copy(HomeScenario.busy);
       expect(c.bracketFigure, '₹108.18');
       expect(c.status, 'Spend carefully');
     });
@@ -280,11 +280,11 @@ void main() {
     });
 
     test('the sum, days, tomorrow and the change line', () {
-      final e = c4Entity(C4Scenario.home);
+      final e = homeEntity(HomeScenario.home);
       expect(HomeCopy.daysLeft(e), '22 days left, today included');
       expect(HomeCopy.tomorrowValue(e), 'About ₹895.23');
       expect(
-        HomeCopy.tomorrowValue(c4Entity(C4Scenario.billsUnavailable)),
+        HomeCopy.tomorrowValue(homeEntity(HomeScenario.billsUnavailable)),
         'About ₹1,000.00',
       );
       expect(
@@ -308,7 +308,7 @@ void main() {
     });
 
     test('the forecast under tomorrow', () {
-      final e = c4Entity(C4Scenario.home);
+      final e = homeEntity(HomeScenario.home);
       expect(
         HomeCopy.endForecast(e),
         'Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your '

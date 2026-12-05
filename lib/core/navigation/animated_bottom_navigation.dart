@@ -8,7 +8,7 @@ import '../feedback/app_haptics.dart';
 import '../theme/line_tokens.dart';
 import 'nav_destination.dart';
 
-/// Monivo's bottom dock (C4 spec §3 navigation).
+/// Monivo's bottom dock (spec §3 navigation).
 ///
 /// Five slots on `nav-bg` under a `hair` top line, padded 6 / 4 / 22: the
 /// [destinations] with an optional [center] (the add button) in the middle

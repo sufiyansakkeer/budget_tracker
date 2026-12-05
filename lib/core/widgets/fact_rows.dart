@@ -4,7 +4,7 @@ import '../constants/app_spacing.dart';
 import '../currency/currency_formatter.dart';
 import '../theme/line_tokens.dart';
 
-/// One fact on a details screen (C4): a muted label at the start and its
+/// One fact on a details screen: a muted label at the start and its
 /// value at the end, with an optional muted [sub] under the value and an
 /// optional [trailing] action (a text link) after it.
 ///

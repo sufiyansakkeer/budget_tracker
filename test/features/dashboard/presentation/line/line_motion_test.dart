@@ -14,10 +14,10 @@ import 'package:monivo/features/dashboard/presentation/line/platform_painter.dar
 import 'package:monivo/features/dashboard/presentation/line/today_block.dart';
 
 import '../../../../goldens/golden_harness.dart';
-import '../widgets/c4_spec_fixtures.dart';
+import '../widgets/home_spec_fixtures.dart';
 import '../widgets/safe_to_spend_fixtures.dart';
 
-/// The C4 December budget on [day] with [period] spent in the period and
+/// The December budget on [day] with [period] spent in the period and
 /// [today] spent today (spec §8), from the real calculator.
 SafeToSpendEntity _entity({
   double period = 6000,
@@ -27,9 +27,9 @@ SafeToSpendEntity _entity({
   budgetId: 'december',
   name: 'December',
   amount: 30000,
-  start: c4Start,
-  end: c4End,
-  today: day ?? c4Today,
+  start: homeStart,
+  end: homeEnd,
+  today: day ?? homeToday,
   periodSpent: period,
   todaySpent: today,
   commitments: [
@@ -40,11 +40,11 @@ SafeToSpendEntity _entity({
   savings: 2000,
 );
 
-final _home = c4TodayExpenses(C4Scenario.home);
+final _home = homeTodayExpenses(HomeScenario.home);
 final _dinner = TodayExpense(
-  expense: c4Expense('dinner', 'Dinner', 250, 19, 45),
+  expense: homeExpense('dinner', 'Dinner', 250, 19, 45),
 );
-final _tea = TodayExpense(expense: c4Expense('tea', 'Tea', 100, 19, 50));
+final _tea = TodayExpense(expense: homeExpense('tea', 'Tea', 100, 19, 50));
 
 LineGeometry _geo(
   List<(String, double)> spent, {
@@ -55,8 +55,8 @@ LineGeometry _geo(
   safe: 868.18,
   spentInOrder: spent,
   daysAfterToday: days,
-  stops: c4Stops(C4Scenario.home),
-  today: today ?? c4Today,
+  stops: homeStops(HomeScenario.home),
+  today: today ?? homeToday,
 );
 
 const _homeSpent = [('chai', 60.0), ('auto', 120.0), ('lunch', 120.0)];
@@ -98,7 +98,7 @@ Future<void> _pumpBlock(
                       TodayBlock(
                         entity: entity,
                         expenses: expenses,
-                        stops: c4Stops(C4Scenario.home),
+                        stops: homeStops(HomeScenario.home),
                         closing: closing,
                       ),
                       if (withSibling)
@@ -493,7 +493,7 @@ void main() {
 
     // Breakfast is saved 100 ms into the step.
     final breakfast = TodayExpense(
-      expense: c4Expense('breakfast', 'Breakfast', 80, 0, 1),
+      expense: homeExpense('breakfast', 'Breakfast', 80, 0, 1),
     );
     await _pumpBlock(
       tester,
@@ -522,7 +522,7 @@ void main() {
         amount: 500,
         id: 'rent',
       ),
-      ...c4Stops(C4Scenario.home),
+      ...homeStops(HomeScenario.home),
     ];
     LineGeometry at(DateTime today, int days) => LineGeometry(
       rowWidth: 320,
@@ -533,7 +533,7 @@ void main() {
       today: today,
     );
     final step = LineMotion.dayStep(
-      at(c4Today, 21),
+      at(homeToday, 21),
       at(DateTime(2026, 12, 10), 20),
     )!;
     expect(step.slipping!.stops.single.id, 'rent');

@@ -24,7 +24,7 @@ import 'package:monivo/features/expenses/presentation/pages/expense_details_scre
 import 'package:monivo/features/expenses/presentation/quick_add/quick_add_sheet.dart';
 
 import '../features/expenses/presentation/expense_test_fakes.dart';
-import '../features/expenses/presentation/history/c4_activity_fixture.dart';
+import '../features/expenses/presentation/history/activity_fixture.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/quick_filter_chips.dart';
 import 'golden_harness.dart';
 import '../helpers/pay_later_fakes.dart';
@@ -130,11 +130,11 @@ void main() {
     );
   }, skip: goldenSkip);
 
-  // C4 Activity (spec §3.3) as the mockup draws it: spec §8's December,
+  // Activity (spec §3.3) as the mockup draws it: spec §8's December,
   // today Wed 9 Dec, 21 expenses on the day line. Fixed dates, so the
   // image never changes with the calendar.
-  ExpenseHistoryState c4State({ExpenseHistoryFilter? filter}) {
-    final all = C4Activity.expenses();
+  ExpenseHistoryState homeState({ExpenseHistoryFilter? filter}) {
+    final all = ActivityFixture.expenses();
     final visible = filter == null ? all : const <ExpenseEntity>[];
     return ExpenseHistoryState(
       status: ExpenseHistoryStatus.loaded,
@@ -145,28 +145,28 @@ void main() {
       categories: defaultCategories,
       filter: filter ?? const ExpenseHistoryFilter(),
       summary: const CalculateExpenseSummaryUseCase()(visible),
-      budgetId: C4Activity.budget.id,
-      budgetName: C4Activity.budget.name,
+      budgetId: ActivityFixture.budget.id,
+      budgetName: ActivityFixture.budget.name,
       budgetCurrency: 'INR',
-      dayTargets: C4Activity.dayTargets(),
-      extras: C4Activity.extras,
+      dayTargets: ActivityFixture.dayTargets(),
+      extras: ActivityFixture.extras,
     );
   }
 
-  testWidgets('activity c4', (tester) async {
+  testWidgets('activity', (tester) async {
     ExpenseGroupHeader.dateAfterToday = true;
     await expectGoldenMatrix(
       tester,
-      'activity_c4',
+      'activity',
       BlocProvider<ExpenseHistoryBloc>(
-        create: (_) => _StaticHistoryBloc(c4State()),
+        create: (_) => _StaticHistoryBloc(homeState()),
         child: const ExpenseHistoryScreen(),
       ),
       size: const Size(360, 2000),
     );
   }, skip: goldenSkip);
 
-  testWidgets('activity c4 nothing matches the filters', (tester) async {
+  testWidgets('activity nothing matches the filters', (tester) async {
     final week = QuickDatePreset.thisWeek.range();
     final filter = const ExpenseHistoryFilter()
         .copyWithCategory('fuel')
@@ -174,9 +174,9 @@ void main() {
         .copyWithDateRange(from: week.$1, to: week.$2);
     await expectGoldenMatrix(
       tester,
-      'activity_c4_empty',
+      'activity_empty',
       BlocProvider<ExpenseHistoryBloc>(
-        create: (_) => _StaticHistoryBloc(c4State(filter: filter)),
+        create: (_) => _StaticHistoryBloc(homeState(filter: filter)),
         child: const ExpenseHistoryScreen(),
       ),
     );
@@ -275,7 +275,7 @@ void main() {
     end: DateTime(2026, 10, 31),
   );
 
-  // C4 New expense (spec §3.2) as the mockup draws it: spec §8's default
+  // New expense (spec §3.2) as the mockup draws it: spec §8's default
   // day (₹868.18 today, ₹300 spent in three pieces) with "Dinner", ₹250 and
   // Food entered, so the preview shows the outlined piece, ₹318.18 left.
   testWidgets('quick add', (tester) async {

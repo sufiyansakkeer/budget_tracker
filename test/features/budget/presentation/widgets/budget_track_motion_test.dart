@@ -8,10 +8,10 @@ import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
 import 'package:monivo/features/plan/presentation/plan_copy.dart';
 
-import '../../../dashboard/presentation/widgets/c4_spec_fixtures.dart';
+import '../../../dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../../../dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 
-/// Plan → Budget's motion (C4 spec §5 demo 4): recording Dinner ₹250 moves
+/// Plan → Budget's motion (spec §5 demo 4): recording Dinner ₹250 moves
 /// the Spent and Free pieces, the ring, the bracket and its words by FLIP
 /// (200 ms, ease-out), and the key's figures cross-fade (160 ms).
 void main() {
@@ -181,9 +181,9 @@ void main() {
       budgetId: 'december',
       name: 'December',
       amount: 30000,
-      start: c4Start,
-      end: c4End,
-      today: c4Today,
+      start: homeStart,
+      end: homeEnd,
+      today: homeToday,
       periodSpent: 6250,
       todaySpent: 550,
       commitments: [
@@ -208,7 +208,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: MoneyMap(
-              safeToSpend: c4Entity(C4Scenario.home),
+              safeToSpend: homeEntity(HomeScenario.home),
               heading: false,
               note: const SizedBox(key: Key('noteSlot'), height: 40),
             ),
@@ -230,7 +230,7 @@ void main() {
   testWidgets('budget_progress: an idle note slot leaves no gap', (
     tester,
   ) async {
-    final e = c4Entity(C4Scenario.home);
+    final e = homeEntity(HomeScenario.home);
     Future<double> keyTop(Widget? note) async {
       await tester.pumpWidget(
         MaterialApp(

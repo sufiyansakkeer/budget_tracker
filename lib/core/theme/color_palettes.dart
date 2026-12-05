@@ -135,11 +135,11 @@ const Color _warningDark = Color(0xFFDEB17C);
 const Color _infoDark = Color(0xFF79ADD2);
 
 // =============================================================================
-// Default Palette  (C4 "Line": tangerine / cobalt / green on porcelain and
+// Default Palette  (tangerine / cobalt / green on porcelain and
 // midnight enamel)
 // =============================================================================
 //
-// Authored from docs/design/c4-spec.md §1.1 (decision D1). Tangerine never
+// Authored from docs/design/design-spec.md §1.1 (decision D1). Tangerine never
 // carries text, so the scheme's primary, the colour the app writes links,
 // accents and selected icons in, is brandInk (B83A0B light, FF915F dark);
 // the tangerine fill itself (brand, action) lives in LineTokens. Secondary

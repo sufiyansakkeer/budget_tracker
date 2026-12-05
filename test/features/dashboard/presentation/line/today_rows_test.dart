@@ -4,7 +4,7 @@ import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/dashboard/domain/entities/today_expense.dart';
 import 'package:monivo/features/dashboard/presentation/line/today_rows.dart';
 
-import '../widgets/c4_spec_fixtures.dart';
+import '../widgets/home_spec_fixtures.dart';
 
 Future<(List<TodayExpense>, List<List<TodayExpense>>)> _pump(
   WidgetTester tester,
@@ -36,7 +36,10 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    final (opened, _) = await _pump(tester, c4TodayExpenses(C4Scenario.home));
+    final (opened, _) = await _pump(
+      tester,
+      homeTodayExpenses(HomeScenario.home),
+    );
     final ids = ['lunch', 'auto', 'chai'];
     double top(String id) =>
         tester.getTopLeft(find.byKey(ValueKey('recent_$id'))).dy;
@@ -62,7 +65,10 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    final (_, earlier) = await _pump(tester, c4TodayExpenses(C4Scenario.over));
+    final (_, earlier) = await _pump(
+      tester,
+      homeTodayExpenses(HomeScenario.over),
+    );
     expect(find.byKey(const ValueKey('recent_dinner')), findsOneWidget);
     expect(find.byKey(const ValueKey('recent_lunch')), findsOneWidget);
     expect(find.byKey(const ValueKey('recent_auto')), findsNothing);
@@ -98,7 +104,7 @@ void main() {
   testWidgets('long names stop at two lines', (tester) async {
     await _pump(tester, [
       TodayExpense(
-        expense: c4Expense(
+        expense: homeExpense(
           'long',
           'A very long expense name that keeps going and going and going on '
               'and on past any sensible length for a row',
@@ -125,7 +131,7 @@ void main() {
         ('n1', 5.0, 19),
         ('n2', 5.0, 20),
       ])
-        TodayExpense(expense: c4Expense(id, id, amount, hour, 0)),
+        TodayExpense(expense: homeExpense(id, id, amount, hour, 0)),
     ];
     await _pump(tester, xs);
     final row = find.byKey(const Key('todayEarlier'));

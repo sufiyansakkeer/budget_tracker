@@ -21,8 +21,8 @@ final class BackspaceKey extends AmountPadKey {
   const BackspaceKey();
 }
 
-/// A number pad for entering an amount without the system keyboard (C4
-/// spec §3.2).
+/// A number pad for entering an amount without the system keyboard
+/// (spec §3.2).
 ///
 /// Three columns: 1–9, then the decimal point (hidden when the currency has
 /// no minor units), 0 and delete. Holding delete clears the amount. Keys
@@ -47,7 +47,7 @@ class AppAmountPad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // C4 .c-pad: three columns of clear keys, 6 apart, rows 2 apart.
+    // The pad: three columns of clear keys, 6 apart, rows 2 apart.
     Widget row(List<Widget> keys, {bool last = false}) => Padding(
       padding: EdgeInsets.only(bottom: last ? 0 : _rowGap),
       child: Row(

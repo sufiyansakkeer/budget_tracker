@@ -21,7 +21,7 @@ enum AppTransition {
 /// Builds go_router pages and imperative routes with the app's transitions.
 ///
 /// Durations are short ([AppMotion.page] in, [AppMotion.standard] out),
-/// pages shift [AppMotion.navShift] dp on C4's curves, and
+/// pages shift [AppMotion.navShift] dp on the spec's curves, and
 /// every transition collapses to an instant switch when the platform asks
 /// for reduced motion.
 class AppPageTransitions {
@@ -192,7 +192,7 @@ class _Shift extends AnimatedWidget {
   }
 }
 
-/// Container for [StatefulShellRoute] branches that plays C4's shared-axis
+/// Container for [StatefulShellRoute] branches that plays the shared-axis
 /// tab change (spec §5 demo 6) instead of snapping like an [IndexedStack].
 ///
 /// The leaving page moves 16 dp toward the start and fades out over 80 ms
