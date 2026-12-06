@@ -16,31 +16,58 @@ void main() {
         ColorPalette.fromString('defaultPalette'),
         ColorPalette.defaultPalette,
       );
-      expect(ColorPalette.fromString('ocean'), ColorPalette.ocean);
-      expect(ColorPalette.fromString('forest'), ColorPalette.forest);
-      expect(ColorPalette.fromString('sunset'), ColorPalette.sunset);
-      expect(ColorPalette.fromString('violet'), ColorPalette.violet);
-      expect(ColorPalette.fromString('rose'), ColorPalette.rose);
+      expect(
+        ColorPalette.fromString('auroraVioletPalette'),
+        ColorPalette.auroraVioletPalette,
+      );
+      expect(
+        ColorPalette.fromString('midnightIndigo'),
+        ColorPalette.midnightIndigo,
+      );
+      expect(ColorPalette.fromString('lagoon'), ColorPalette.lagoon);
+      expect(ColorPalette.fromString('oliveGrove'), ColorPalette.oliveGrove);
+      expect(
+        ColorPalette.fromString('graphiteCopper'),
+        ColorPalette.graphiteCopper,
+      );
     });
 
-    test('the eight stored palette names are unchanged', () {
+    test('the six stored palette names are pinned', () {
       // Settings store the palette by name; renaming one would silently
       // reset everyone who chose it back to Default on the next launch.
       expect(
         ColorPalette.values.map((p) => p.name),
         unorderedEquals([
           'defaultPalette',
-          'ocean',
-          'blossomVapor',
-          'mahoganyBlaze',
-          'forest',
-          'sunset',
-          'violet',
-          'rose',
+          'auroraVioletPalette',
+          'midnightIndigo',
+          'lagoon',
+          'oliveGrove',
+          'graphiteCopper',
         ]),
       );
       for (final palette in ColorPalette.values) {
         expect(ColorPalette.fromString(palette.name), palette);
+      }
+    });
+
+    test('a saved name from a retired palette falls back to Default', () {
+      // The eight-palette set was replaced by six; anyone who had chosen
+      // one of the retired palettes starts on Default, not on an error.
+      for (final retired in [
+        'ocean',
+        'blossomVapor',
+        'mahoganyBlaze',
+        'forest',
+        'sunset',
+        'violet',
+        'rose',
+      ]) {
+        expect(
+          ColorPalette.fromString(retired),
+          ColorPalette.defaultPalette,
+          reason: retired,
+        );
       }
     });
 
@@ -142,24 +169,27 @@ void main() {
       }
     });
 
-    test('Ocean + Light has different primary than Ocean + Dark', () {
-      final light = AppTheme.buildLightTheme(ColorPalette.ocean);
-      final dark = AppTheme.buildDarkTheme(ColorPalette.ocean);
+    test('Lagoon + Light has different primary than Lagoon + Dark', () {
+      final light = AppTheme.buildLightTheme(ColorPalette.lagoon);
+      final dark = AppTheme.buildDarkTheme(ColorPalette.lagoon);
 
       // The ColorScheme should be different
       expect(light.colorScheme.primary, isNot(dark.colorScheme.primary));
     });
 
-    test('Ocean + Light has different primary than Forest + Light', () {
-      final ocean = AppTheme.buildLightTheme(ColorPalette.ocean);
-      final forest = AppTheme.buildLightTheme(ColorPalette.forest);
+    test('Lagoon + Light has different primary than Olive Grove + Light', () {
+      final lagoon = AppTheme.buildLightTheme(ColorPalette.lagoon);
+      final oliveGrove = AppTheme.buildLightTheme(ColorPalette.oliveGrove);
 
-      expect(ocean.colorScheme.primary, isNot(forest.colorScheme.primary));
+      expect(lagoon.colorScheme.primary, isNot(oliveGrove.colorScheme.primary));
     });
 
-    test('default palette matches original app colors for primary', () {
+    // Decision D1: Default's primary is brandInk, tangerine as text.
+    test('default palette primary is the brandInk', () {
       final light = AppTheme.buildLightTheme(ColorPalette.defaultPalette);
-      expect(light.colorScheme.primary, const Color(0xFF3155D4));
+      expect(light.colorScheme.primary, const Color(0xFFB83A0B));
+      final dark = AppTheme.buildDarkTheme(ColorPalette.defaultPalette);
+      expect(dark.colorScheme.primary, const Color(0xFFFF915F));
     });
 
     test(
@@ -207,20 +237,20 @@ void main() {
     });
 
     test('lerp produces intermediate colors', () {
-      final ocean = AppColorTokens.fromPalette(
-        ColorPalette.ocean,
+      final lagoon = AppColorTokens.fromPalette(
+        ColorPalette.lagoon,
         Brightness.light,
       );
-      final forest = AppColorTokens.fromPalette(
-        ColorPalette.forest,
+      final oliveGrove = AppColorTokens.fromPalette(
+        ColorPalette.oliveGrove,
         Brightness.light,
       );
 
-      final lerped = ocean.lerp(forest, 0.5);
+      final lerped = lagoon.lerp(oliveGrove, 0.5);
       expect(lerped, isA<AppColorTokens>());
       // Lerped primary should be different from both inputs
-      expect(lerped.primary, isNot(ocean.primary));
-      expect(lerped.primary, isNot(forest.primary));
+      expect(lerped.primary, isNot(lagoon.primary));
+      expect(lerped.primary, isNot(oliveGrove.primary));
     });
 
     test('copyWith works correctly', () {
@@ -234,11 +264,12 @@ void main() {
     });
   });
 
-  group('Default palette preserves existing appearance', () {
-    test('default palette light primary matches original', () {
+  group('Default palette is authored to the spec', () {
+    test('default palette light primary and secondary are the inks', () {
       final colors = getPaletteColors(ColorPalette.defaultPalette);
-      expect(colors.lightScheme.primary, const Color(0xFF3155D4));
-      expect(colors.lightScheme.secondary, const Color(0xFF159A9C));
+      expect(colors.lightScheme.primary, const Color(0xFFB83A0B));
+      expect(colors.lightScheme.secondary, const Color(0xFF2E5BFF));
+      expect(colors.lightScheme.tertiary, const Color(0xFF009670));
     });
 
     test('default palette dark primary is lighter than light', () {
@@ -319,24 +350,42 @@ void main() {
 
         // Colour belongs to accents and selection. The page and the
         // container levels keep at most a cast of the palette's hue, so no
-        // palette paints every card pink or navy.
-        test('$where surfaces stay near-neutral', () {
-          final tokens = AppColorTokens.fromPalette(palette, brightness);
-          final levels = {
-            'background': tokens.background,
-            'card': tokens.card,
-            'surfaceContainer': tokens.surfaceContainer,
-            'surfaceContainerHigh': tokens.surfaceContainerHigh,
-            'surfaceContainerHighest': tokens.surfaceContainerHighest,
-          };
-          for (final level in levels.entries) {
-            expect(
-              _channelSpread(level.value),
-              lessThanOrEqualTo(20),
-              reason: '$where ${level.key} reads as a colour',
-            );
-          }
-        });
+        // palette paints every card pink or navy. Default is exempt: the
+        // spec authors its dark ground as deep enamel blue and its track as a
+        // 3:1 slate (docs/design/design-spec.md §1.1); its levels are pinned
+        // exactly in theme_contrast_test.dart instead. Aurora Violet's dark
+        // theme is exempt too: its ground is authored as a deep indigo-black
+        // that every level carries on purpose, beside the indigo and violet
+        // containers. The engine still caps that ground's saturation (0.3).
+        final tintedOnPurpose =
+            palette == ColorPalette.auroraVioletPalette &&
+            brightness == Brightness.dark;
+        test(
+          '$where surfaces stay near-neutral',
+          () {
+            if (palette == ColorPalette.defaultPalette) return;
+            final tokens = AppColorTokens.fromPalette(palette, brightness);
+            final levels = {
+              'background': tokens.background,
+              'card': tokens.card,
+              'surfaceContainer': tokens.surfaceContainer,
+              'surfaceContainerHigh': tokens.surfaceContainerHigh,
+              'surfaceContainerHighest': tokens.surfaceContainerHighest,
+            };
+            for (final level in levels.entries) {
+              expect(
+                _channelSpread(level.value),
+                lessThanOrEqualTo(20),
+                reason: '$where ${level.key} reads as a colour',
+              );
+            }
+          },
+          skip: tintedOnPurpose
+              ? 'Aurora Violet dark is tinted indigo on purpose: its ground '
+                    '(171526) and containers (2B2170, 0B4556, 0D4F38) are '
+                    'authored in the palette hue'
+              : false,
+        );
 
         test('$where gradient is a short sweep of the primary', () {
           final colors = getPaletteColors(palette);

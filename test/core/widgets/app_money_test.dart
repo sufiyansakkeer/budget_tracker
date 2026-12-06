@@ -77,6 +77,31 @@ void main() {
       expect(text.style!.fontSize, AppTypography.standard.moneyBody.fontSize);
     });
 
+    testWidgets('split draws the symbol at 700 and the fraction at half size '
+        'with matching font axes', (tester) async {
+      await tester.pumpWidget(
+        harness(
+          const AppMoney(
+            amount: 867.62,
+            currency: 'INR',
+            role: MoneyRole.hero,
+            split: true,
+          ),
+        ),
+      );
+      final text = tester.widget<Text>(find.byType(Text).last);
+      final spans = (text.textSpan! as TextSpan).children!.cast<TextSpan>();
+      Map<String, double> axes(TextStyle s) => {
+        for (final v in s.fontVariations!) v.axis: v.value,
+      };
+      final symbol = spans.firstWhere((s) => s.text == '₹').style!;
+      expect(symbol.fontWeight, FontWeight.w700);
+      expect(axes(symbol), {'wght': 700, 'wdth': 90, 'opsz': 24});
+      final fraction = spans.firstWhere((s) => s.text == '.62').style!;
+      expect(axes(fraction)['opsz'], 24);
+      expect(axes(fraction)['wght'], 800);
+    });
+
     testWidgets('split keeps the plain text identical to the formatter', (
       tester,
     ) async {

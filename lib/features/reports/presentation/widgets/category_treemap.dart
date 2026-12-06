@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/widgets/app_money.dart';
 import '../../../expenses/presentation/widgets/category_visuals.dart';
 import '../../domain/entities/category_analytics.dart';
 
@@ -49,17 +48,13 @@ List<Rect> treemapLayout(List<double> values, Rect area) {
 
 /// Where the money went, as areas: one block per category in its own
 /// colour, sized by its share. The six largest get a block each; the rest
-/// share "Other". A picture of the ranking below it, which carries the
-/// figures and the taps, so it is not read out.
+/// share "Other". Kept below "Where it went" (decision D5), which
+/// already states every amount and share, so the blocks carry names only
+/// (each figure once per screen) and a screen reader hears the names.
 class CategoryTreemap extends StatelessWidget {
   final List<CategoryAnalytics> analytics;
-  final String currency;
 
-  const CategoryTreemap({
-    super.key,
-    required this.analytics,
-    required this.currency,
-  });
+  const CategoryTreemap({super.key, required this.analytics});
 
   static const int _blocks = 6;
   // Blueprint .tm: 220 high.
@@ -74,10 +69,7 @@ class CategoryTreemap extends StatelessWidget {
     final otherAmount = ranked
         .skip(_blocks)
         .fold<double>(0, (sum, a) => sum + a.totalAmount);
-    String line(double amount, double? pct) =>
-        '${AppMoney.format(amount, currency: currency)}'
-        '${pct == null ? '' : ' · ${pct.round()}%'}';
-    final total = ranked.fold<double>(0, (sum, a) => sum + a.totalAmount);
+    final others = ranked.length - _blocks;
     final blocks = [
       for (final a in top)
         (
@@ -85,19 +77,21 @@ class CategoryTreemap extends StatelessWidget {
           a.categoryName,
           a.totalAmount,
           CategoryVisuals.adaptiveColor(context, a.colorHex),
-          line(a.totalAmount, a.percentageOfTotal),
+          a.categoryName,
         ),
       if (otherAmount > 0)
         (
           'treemap_other',
-          '+${ranked.length - _blocks}',
+          '+$others',
           otherAmount,
           theme.colorScheme.outline,
-          line(otherAmount, total > 0 ? otherAmount / total * 100 : null),
+          '$others more ${others == 1 ? 'category' : 'categories'}',
         ),
     ];
 
-    return ExcludeSemantics(
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
       child: SizedBox(
         height: _height,
         child: LayoutBuilder(
@@ -113,7 +107,7 @@ class CategoryTreemap extends StatelessWidget {
                     rect: rects[i],
                     child: _Block(
                       label: blocks[i].$2,
-                      line: blocks[i].$5,
+                      spoken: blocks[i].$5,
                       color: blocks[i].$4,
                     ),
                   ),
@@ -128,68 +122,61 @@ class CategoryTreemap extends StatelessWidget {
 
 class _Block extends StatelessWidget {
   final String label;
-  final String line;
+
+  /// What a screen reader says: the category's name.
+  final String spoken;
   final Color color;
 
-  const _Block({required this.label, required this.line, required this.color});
+  const _Block({
+    required this.label,
+    required this.spoken,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     // Blueprint .tb2: the category's colour at 20% on the card, the name
-    // in ink at the top and its share in secondary ink at the foot.
+    // in ink at the top. The area is the share; the figures are the
+    // ranking's.
     final fill = Color.alphaBlend(
       color.withValues(alpha: 0.2),
       theme.cardTheme.color ?? theme.colorScheme.surface,
     );
-    return Padding(
-      padding: const EdgeInsets.all(2),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: fill,
-          borderRadius: AppSpacing.borderRadiusSm,
-        ),
-        child: LayoutBuilder(
-          builder: (context, c) => c.maxWidth < 56 || c.maxHeight < 28
-              ? const SizedBox.expand()
-              : Padding(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Large text shrinks to the block rather than spilling.
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.topStart,
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: theme.colorScheme.onSurface,
-                              fontWeight: FontWeight.w700,
-                            ),
+    return Semantics(
+      container: true,
+      label: spoken,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: AppSpacing.borderRadiusSm,
+          ),
+          child: LayoutBuilder(
+            builder: (context, c) => c.maxWidth < 56 || c.maxHeight < 28
+                ? const SizedBox.expand()
+                : Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    // Large text shrinks to the block rather than spilling.
+                    child: Align(
+                      alignment: AlignmentDirectional.topStart,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.topStart,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      if (c.maxHeight >= 48)
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.bottomStart,
-                            child: Text(
-                              line,
-                              maxLines: 1,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
-                ),
+          ),
         ),
       ),
     );

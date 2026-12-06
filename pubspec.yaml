@@ -88,6 +88,18 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/icon/app_icon.png"
+  min_sdk_android: 23
+  # Android adaptive icon: the foreground art already sits inside the 66 dp
+  # safe zone; the 12% inset brings it to about 70% of the visible circle,
+  # matching the iOS proportion.
+  adaptive_icon_background: "#F5501A"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  adaptive_icon_foreground_inset: 12
+  adaptive_icon_monochrome: "assets/icon/app_icon_monochrome.png"
+  # iOS 18+ dark and tinted appearances.
+  remove_alpha_ios: true
+  image_path_ios_dark_transparent: "assets/icon/app_icon_dark.png"
+  image_path_ios_tinted_grayscale: "assets/icon/app_icon_tinted.png"
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
@@ -100,30 +112,36 @@ flutter:
   uses-material-design: true
 
   assets:
-    # Licence text for the bundled font, registered with LicenseRegistry in
+    # Licence text for the bundled fonts, registered with LicenseRegistry in
     # main.dart so it appears under Settings → About → Open source licenses.
-    - assets/fonts/manrope/OFL.txt
+    - assets/fonts/bricolage/OFL.txt
     - assets/fonts/currency_signs/OFL.txt
 
-  # Manrope (SIL Open Font License 1.1), bundled so the app stays offline.
-  # Static instances cut from the google/fonts variable file with fontTools,
-  # because Flutter maps FontWeight reliably only to static files. Every
-  # weight keeps the `tnum` feature (tabular figures for amounts), U+2212
-  # (true minus) and U+20B9 (₹). See lib/core/theme/app_typography.dart.
+  # Bricolage Grotesque 1.001 (SIL Open Font License 1.1), bundled so the app
+  # stays offline. `Bricolage` is the upstream static cuts (optical size 14),
+  # because Flutter maps FontWeight reliably only to static files; every
+  # weight has `tnum`/`lnum`, U+2212 (true minus) and U+20B9 (₹).
+  # `BricolageVariable` is the Google Fonts variable file, for every amount
+  # at 90% width and the line labels, always used through
+  # AppTypography.axes / figureAt. See assets/fonts/bricolage/README.md.
   fonts:
-    - family: Manrope
+    - family: Bricolage
       fonts:
-        - asset: assets/fonts/manrope/Manrope-Regular.ttf
+        - asset: assets/fonts/bricolage/BricolageGrotesque-Regular.ttf
           weight: 400
-        - asset: assets/fonts/manrope/Manrope-Medium.ttf
+        - asset: assets/fonts/bricolage/BricolageGrotesque-Medium.ttf
           weight: 500
-        - asset: assets/fonts/manrope/Manrope-SemiBold.ttf
+        - asset: assets/fonts/bricolage/BricolageGrotesque-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/manrope/Manrope-Bold.ttf
+        - asset: assets/fonts/bricolage/BricolageGrotesque-Bold.ttf
           weight: 700
-        - asset: assets/fonts/manrope/Manrope-ExtraBold.ttf
+        - asset: assets/fonts/bricolage/BricolageGrotesque-ExtraBold.ttf
           weight: 800
-    # U+20C4 OMANI RIAL SIGN only, a fallback after Manrope until system
+    - family: BricolageVariable
+      fonts:
+        - asset: assets/fonts/bricolage/BricolageGrotesque-Variable.ttf
+          weight: 800
+    # U+20C4 OMANI RIAL SIGN only, a fallback after Bricolage until system
     # fonts draw it. See assets/fonts/omani_rial/README.md.
     - family: MonivoOmaniRial
       fonts:
@@ -133,7 +151,7 @@ flutter:
           weight: 500
         - asset: assets/fonts/omani_rial/MonivoOmaniRial-Bold.ttf
           weight: 700
-    # Currency signs Manrope lacks (₳ ₸ ₼ …) and the new official signs
+    # Currency signs the text font lacks and the new official signs
     # (UAE dirham, Saudi riyal, rufiyaa, som). See
     # assets/fonts/currency_signs/README.md.
     - family: MonivoCurrencySigns

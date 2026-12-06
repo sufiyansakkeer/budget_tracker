@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_spacing.dart';
-import 'activity_switch.dart';
 
-/// The top of both sides of Activity (blueprint `ACT_TOP`): the title with
-/// its actions, then the Stream | Insights switch. Stream and Insights use
-/// this one widget so switching sides keeps the title, the icons and the
-/// switch in place; only what is below them changes.
+/// The top of Activity and of Reports: the title with its actions. Since
+/// decision D3 Reports is a dock tab of its own, so there is no Stream |
+/// Insights switch under the title any more.
 class ActivityHeader extends StatelessWidget {
-  /// Whether Insights is the side on screen.
-  final bool insights;
+  /// The page's title.
+  final String title;
 
   /// Icon buttons at the end of the title row.
   final List<Widget> actions;
@@ -17,11 +15,19 @@ class ActivityHeader extends StatelessWidget {
   /// Lines under the title (the budgets viewed together, a caption).
   final List<Widget> below;
 
+  /// Replaces the title's style (Activity: the app bar's 22/700).
+  final TextStyle? titleStyle;
+
+  /// The title's start inset (Activity: the page's 20 dp side padding).
+  final double start;
+
   const ActivityHeader({
     super.key,
-    required this.insights,
+    this.title = 'Activity',
     this.actions = const [],
     this.below = const [],
+    this.titleStyle,
+    this.start = AppSpacing.md,
   });
 
   @override
@@ -31,8 +37,8 @@ class ActivityHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.md,
+          padding: EdgeInsetsDirectional.fromSTEB(
+            start,
             AppSpacing.md,
             AppSpacing.xs,
             AppSpacing.xs,
@@ -52,12 +58,14 @@ class ActivityHeader extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
                         child: Text(
-                          'Activity',
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.7,
-                          ),
+                          title,
+                          style:
+                              titleStyle ??
+                              theme.textTheme.headlineMedium?.copyWith(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.7,
+                              ),
                           maxLines: 1,
                         ),
                       ),
@@ -69,15 +77,6 @@ class ActivityHeader extends StatelessWidget {
               ...actions,
             ],
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            0,
-            AppSpacing.md,
-            AppSpacing.sm,
-          ),
-          child: ActivitySwitch(insights: insights),
         ),
       ],
     );

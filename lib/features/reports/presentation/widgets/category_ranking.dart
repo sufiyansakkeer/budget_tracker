@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_track.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
@@ -12,10 +13,13 @@ import '../../../expenses/presentation/widgets/category_visuals.dart';
 import '../../../expenses/presentation/widgets/transaction_row.dart';
 import '../../domain/entities/category_analytics.dart';
 import '../../../../core/dates/date_range_format.dart';
+import 'report_copy.dart';
 
-/// Where the money went: every category ranked by amount, each with a bar
-/// in its own colour, scaled to the largest. Tapping one lists those
-/// expenses, and tapping an expense there opens it.
+/// Where the money went (spec §3.4 item 6): every category ranked by
+/// amount, each row its rank, icon, name, amount and share, an 8 dp
+/// `spent` bar to scale (total ÷ largest) and its change against the
+/// stretch before. Tapping one lists those expenses, and tapping an
+/// expense there opens it.
 ///
 /// The five largest show first; the rest are one tap away, so a long tail
 /// never pushes the rest of the report down.
@@ -32,6 +36,13 @@ class CategoryRanking extends StatefulWidget {
   /// stale behind them.
   final ValueChanged<ExpenseEntity> onOpenExpense;
 
+  /// Each category's change against the stretch before (this − before),
+  /// by id; null when there is nothing to compare with.
+  final Map<String, double>? changes;
+
+  /// That stretch ("22 – 30 Nov"), said in each change.
+  final String? previous;
+
   const CategoryRanking({
     super.key,
     required this.analytics,
@@ -39,6 +50,8 @@ class CategoryRanking extends StatefulWidget {
     required this.expenses,
     required this.currency,
     required this.onOpenExpense,
+    this.changes,
+    this.previous,
   });
 
   static const int collapsed = 5;
@@ -85,18 +98,22 @@ class _CategoryRankingState extends State<CategoryRanking> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final a in shown)
+        for (var i = 0; i < shown.length; i++)
           _CategoryBar(
-            key: ValueKey('rank_${a.categoryId}'),
-            analytics: a,
-            category: _category(a.categoryId),
+            key: ValueKey('rank_${shown[i].categoryId}'),
+            rank: i + 1,
+            divided: i > 0,
+            analytics: shown[i],
+            category: _category(shown[i].categoryId),
             // Bars are relative to the largest, so the ranking is easy to
             // read even when one category dominates. They have no track:
             // on one a 37% category drawn full width read as a full
             // budget (UX-088).
-            fraction: largest <= 0 ? 0 : a.totalAmount / largest,
+            fraction: largest <= 0 ? 0 : shown[i].totalAmount / largest,
             currency: widget.currency,
-            onTap: () => _open(a),
+            change: widget.changes?[shown[i].categoryId],
+            previous: widget.previous,
+            onTap: () => _open(shown[i]),
           ),
         if (ranked.length > CategoryRanking.collapsed)
           Align(
@@ -116,102 +133,192 @@ class _CategoryRankingState extends State<CategoryRanking> {
 }
 
 class _CategoryBar extends StatelessWidget {
+  final int rank;
+
+  /// A hairline above every row but the first.
+  final bool divided;
   final CategoryAnalytics analytics;
   final ExpenseCategory? category;
   final double fraction;
   final String currency;
+  final double? change;
+  final String? previous;
   final VoidCallback onTap;
 
   const _CategoryBar({
     super.key,
+    required this.rank,
+    required this.divided,
     required this.analytics,
     required this.category,
     required this.fraction,
     required this.currency,
+    required this.change,
+    required this.previous,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = CategoryVisuals.adaptiveColor(context, analytics.colorHex);
+    final type = context.appTypography;
+    final line = context.line;
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
     final percent = analytics.percentageOfTotal.round();
     final count = analytics.transactionCount;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
     final amount = AppMoney.format(analytics.totalAmount, currency: currency);
+
+    String? changeText;
+    var less = false;
+    final diff = change;
+    final before = previous;
+    if (diff != null && before != null) {
+      final figure = AppMoney.format(diff.abs(), currency: currency);
+      final same = figure == AppMoney.format(0, currency: currency);
+      less = diff < 0;
+      changeText = ReportCopy.rankChange(
+        figure,
+        less: less,
+        same: same,
+        previous: before,
+      );
+    }
+
+    final small = TextStyle(
+      fontFamily: AppTypography.fontFamily,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      height: 1.3,
+      color: muted,
+    );
 
     return Semantics(
       button: true,
       label: CurrencyFormatter.forSpeech(
-        '${analytics.categoryName}, $amount, $percent% of spending, '
-        '$count ${count == 1 ? 'expense' : 'expenses'}',
+        '$rank, ${analytics.categoryName}, $amount, $percent% of spending, '
+        '$count ${count == 1 ? 'expense' : 'expenses'}'
+        '${changeText == null ? '' : ', $changeText'}',
       ),
       hint: 'Shows these expenses',
       excludeSemantics: true,
       onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppSpacing.borderRadiusSm,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          child: Row(
-            children: [
-              IconTile(
-                icon: CategoryVisuals.iconFor(category?.icon ?? ''),
-                color: color,
-                size: AppSizes.avatarSm,
-              ),
-              const SizedBox(width: AppSpacing.smd),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: divided ? Border(top: BorderSide(color: line.hair)) : null,
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 14,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        '$rank',
+                        style: AppTypography.figureAt(
+                          type.moneyCaption,
+                          size: 13,
+                          weight: FontWeight.w700,
+                        ).copyWith(color: muted),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      CategoryVisuals.iconFor(category?.icon ?? ''),
+                      size: 20,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            analytics.categoryName,
-                            style: theme.textTheme.titleSmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          spacing: 12,
+                          children: [
+                            Text(
+                              analytics.categoryName,
+                              style: TextStyle(
+                                fontFamily: AppTypography.fontFamily,
+                                fontFamilyFallback:
+                                    AppTypography.fontFamilyFallback,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                height: 1.35,
+                                color: ink,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            // Wraps the share under the amount at large
+                            // text rather than overflowing.
+                            Wrap(
+                              spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.end,
+                              children: [
+                                AppMoney(
+                                  amount: analytics.totalAmount,
+                                  currency: currency,
+                                  role: MoneyRole.body,
+                                  color: ink,
+                                ),
+                                Text(
+                                  '$percent%',
+                                  style: AppTypography.figureAt(
+                                    type.moneyCaption,
+                                    size: 12,
+                                    weight: FontWeight.w500,
+                                  ).copyWith(color: muted),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: MediaQuery.sizeOf(context).width * 0.4,
-                          ),
-                          child: AppMoney(
-                            amount: analytics.totalAmount,
-                            currency: currency,
-                            textAlign: TextAlign.end,
-                          ),
+                        const SizedBox(height: 6),
+                        // To scale, with no track: on one a category drawn
+                        // full width read as a full budget (UX-088).
+                        AppTrack(
+                          value: fraction,
+                          color: line.spent,
+                          trackColor: Colors.transparent,
+                          height: 8,
                         ),
+                        if (changeText != null) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Icon(
+                                less
+                                    ? Icons.south_east_rounded
+                                    : Icons.north_east_rounded,
+                                size: 15,
+                                color: ink,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(child: Text(changeText, style: small)),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    AppTrack(
-                      value: fraction,
-                      color: color,
-                      trackColor: Colors.transparent,
-                      height: 6,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      '$percent% · $count ${count == 1 ? 'expense' : 'expenses'}',
-                      style: muted,
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSpacing.xs),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
+            ),
           ),
         ),
       ),

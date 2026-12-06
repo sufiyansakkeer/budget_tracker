@@ -17,10 +17,15 @@ import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
 import 'package:monivo/features/dashboard/presentation/pages/dashboard_screen.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/dashboard_header.dart';
+import 'package:monivo/features/pay_later/domain/entities/pay_later_overview.dart';
+import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
+import 'package:monivo/features/pay_later/domain/entities/tab_ledger.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 
+import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 import '../features/pay_later/presentation/fake_pay_later_summary_cubit.dart';
+import '../helpers/pay_later_fixtures.dart';
 import 'golden_harness.dart';
 
 /// Holds one state; events are ignored.
@@ -204,65 +209,130 @@ BudgetDailyLimitEntity _withUtilization(
   safeToSpend: limit.safeToSpend,
 );
 
+Widget _home(DashboardState state, {PayLaterOverview? payLater}) {
+  final bloc = _StaticDashboardBloc(state);
+  addTearDown(bloc.close);
+  final payLaterCubit = FakePayLaterSummaryCubit(payLater);
+  addTearDown(payLaterCubit.close);
+  return MultiBlocProvider(
+    providers: [
+      BlocProvider<DashboardBloc>.value(value: bloc),
+      BlocProvider<PayLaterSummaryCubit>.value(value: payLaterCubit),
+    ],
+    child: const DashboardScreen(),
+  );
+}
+
 void main() {
-  testWidgets('home', (tester) async {
-    DashboardHeader.clock = () => DateTime(2026, 10, 8, 15, 30);
-    addTearDown(() => DashboardHeader.clock = DateTime.now);
-    final bloc = _StaticDashboardBloc(_sampleState());
-    addTearDown(bloc.close);
-    final payLater = FakePayLaterSummaryCubit();
-    addTearDown(payLater.close);
-    await expectGoldenMatrix(
-      tester,
-      'home',
-      MultiBlocProvider(
-        providers: [
-          BlocProvider<DashboardBloc>.value(value: bloc),
-          BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
-        ],
-        child: const DashboardScreen(),
-      ),
-      size: const Size(360, 2000),
-    );
-  }, skip: goldenSkip);
+  // Home in each spec state (docs/design/design-spec.md §4), at the
+  // mockup's first-screen height.
+  for (final (name, scenario) in [
+    ('home', HomeScenario.home),
+    ('home_over', HomeScenario.over),
+    ('home_morning', HomeScenario.morning),
+    ('home_error', HomeScenario.billsUnavailable),
+    ('home_busy', HomeScenario.busy),
+  ]) {
+    testWidgets(name, (tester) async {
+      await expectGoldenMatrix(
+        tester,
+        name,
+        _home(homeState(scenario)),
+        size: const Size(360, 750),
+      );
+    }, skip: goldenSkip);
+  }
 
   testWidgets('home tablet', (tester) async {
-    DashboardHeader.clock = () => DateTime(2026, 10, 8, 15, 30);
-    addTearDown(() => DashboardHeader.clock = DateTime.now);
-    final bloc = _StaticDashboardBloc(_sampleState());
-    addTearDown(bloc.close);
-    final payLater = FakePayLaterSummaryCubit();
-    addTearDown(payLater.close);
-    // Two columns from 840 dp: today's figure on the left, the rest beside.
+    // Two columns from 840 dp: today and its line on the left, the sum
+    // beside it.
     await expectGoldenMatrix(
       tester,
       'home_tablet',
-      MultiBlocProvider(
-        providers: [
-          BlocProvider<DashboardBloc>.value(value: bloc),
-          BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
-        ],
-        child: const DashboardScreen(),
-      ),
+      _home(homeState(HomeScenario.home)),
       size: const Size(1024, 1300),
     );
   }, skip: goldenSkip);
 
+  testWidgets('home, the earlier sample budget', (tester) async {
+    DashboardHeader.clock = () => DateTime(2026, 10, 8, 15, 30);
+    addTearDown(() => DashboardHeader.clock = DateTime.now);
+    await expectGoldenMatrix(
+      tester,
+      'home_sample',
+      _home(_sampleState()),
+      size: const Size(360, 1400),
+    );
+  }, skip: goldenSkip);
+
+  testWidgets('home with a pay later tab', (tester) async {
+    // Option A: pay later lives in Coming up. Ravi's canteen owes ₹1,240
+    // and settles up on 15 Dec (a stop on the line); Kirana owes ₹300 with
+    // no settle-up day, so its row closes the list. No separate section.
+    final ravi = payLaterTab(
+      'ravi',
+      name: "Ravi's canteen",
+      currency: 'INR',
+      rhythm: const MonthlyDay(day: 15),
+    );
+    final settleUp = DateTime(2026, 12, 15);
+    final overview = PayLaterOverview(
+      totals: const [
+        CurrencyTotals(
+          currency: 'INR',
+          owed: 1540,
+          overdue: 0,
+          addedThisMonth: 1540,
+          paidThisMonth: 0,
+        ),
+      ],
+      tabs: [
+        TabLedger(
+          tab: ravi,
+          purchases: const [],
+          payments: const [],
+          periods: const [],
+          owed: 1240,
+          credit: 0,
+          overdue: 0,
+          nextSettleUp: settleUp,
+          totalAdded: 1240,
+          totalPaid: 0,
+          asOf: homeToday,
+        ),
+        TabLedger(
+          tab: payLaterTab('kirana', name: 'Kirana', currency: 'INR'),
+          purchases: const [],
+          payments: const [],
+          periods: const [],
+          owed: 300,
+          credit: 0,
+          overdue: 0,
+          nextSettleUp: null,
+          totalAdded: 300,
+          totalPaid: 0,
+          asOf: homeToday,
+        ),
+      ],
+      activeTabCount: 2,
+      upcoming: [(ravi, settleUp)],
+      recentPurchases: const [],
+      recentPayments: const [],
+      today: homeToday,
+    );
+    await expectGoldenMatrix(
+      tester,
+      'home_pay_later',
+      _home(homeState(HomeScenario.home), payLater: overview),
+      size: const Size(360, 1100),
+    );
+  }, skip: goldenSkip);
+
   testWidgets('home without a budget', (tester) async {
-    final bloc = _StaticDashboardBloc(const DashboardEmpty());
-    addTearDown(bloc.close);
-    final payLater = FakePayLaterSummaryCubit();
-    addTearDown(payLater.close);
     await expectGoldenMatrix(
       tester,
       'home_empty',
-      MultiBlocProvider(
-        providers: [
-          BlocProvider<DashboardBloc>.value(value: bloc),
-          BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
-        ],
-        child: const DashboardScreen(),
-      ),
+      _home(const DashboardEmpty()),
       size: const Size(360, 780),
     );
   }, skip: goldenSkip);

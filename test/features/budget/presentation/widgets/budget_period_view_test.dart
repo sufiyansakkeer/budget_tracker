@@ -1,56 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
-import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
-import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
 
-import '../../../dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
-
+/// The day cells (spec §3.5 item 7) fit the row for any period length:
+/// one cell per day, today outlined, the cells inside the row.
 void main() {
-  BudgetEntity budgetOf(SafeToSpendEntity e) => BudgetEntity(
-    id: e.budgetId,
-    name: e.budgetName,
-    monthlyAmount: e.budgetAmount,
-    remainingAmount: e.availableBalance,
-    currency: e.currency,
-    startDate: e.startDate,
-    endDate: e.endDate,
-    createdAt: e.startDate,
-    updatedAt: e.startDate,
-  );
-
-  for (final (label, e) in [
-    // Almost nothing spent: the free block is wide and short.
-    (
-      'wide free block, 27 days',
-      safeToSpend(today: DateTime(2026, 8, 5), periodSpent: 10),
-    ),
-    // Most spent: the free block is narrow.
-    ('narrow free block', safeToSpend(periodSpent: 17000)),
-  ]) {
-    testWidgets('every day of free money is a square inside its block '
-        '($label)', (tester) async {
-      tester.view.physicalSize = const Size(412, 2400);
+  for (final (total, day) in [(30, 9), (31, 1), (31, 31), (90, 45)]) {
+    testWidgets('every day of a $total-day period is a cell inside the row '
+        '(day $day)', (tester) async {
+      tester.view.physicalSize = const Size(360, 400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.darkTheme,
           home: Scaffold(
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: BudgetPeriodView(
-                budget: budgetOf(e),
-                e: e,
-                expenseCount: 1,
-                others: const [],
-                onShowWorking: () {},
-                onChangeTarget: () {},
-                onOpenBills: () {},
-                onOpenSpent: () {},
-                onAllBudgets: () {},
-                onOpenOther: (_) {},
+            body: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: BudgetDayCells(totalDays: total, day: day),
               ),
             ),
           ),
@@ -58,14 +28,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final block = tester.getRect(find.byKey(const Key('money_map_free')));
-      for (var i = 0; i < e.remainingDays; i++) {
-        final square = find.byKey(Key('money_map_day_$i'));
-        expect(square, findsOneWidget, reason: 'day $i');
-        final r = tester.getRect(square);
-        expect(r.bottom, lessThanOrEqualTo(block.bottom), reason: 'day $i');
-        expect(r.right, lessThanOrEqualTo(block.right), reason: 'day $i');
+      final row = tester.getRect(find.byType(BudgetDayCells));
+      for (var i = 0; i < total; i++) {
+        final cell = find.byKey(Key('budgetDay_$i'));
+        expect(cell, findsOneWidget, reason: 'day $i');
+        final r = tester.getRect(cell);
+        expect(r.width, greaterThan(0), reason: 'day $i');
+        expect(r.left, greaterThanOrEqualTo(row.left - 0.01));
+        expect(r.right, lessThanOrEqualTo(row.right + 0.01));
       }
+      expect(find.bySemanticsLabel('Day $day of $total'), findsOneWidget);
     });
   }
 }

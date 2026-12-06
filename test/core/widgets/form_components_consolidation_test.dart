@@ -206,7 +206,7 @@ void main() {
         'lib/features/pay_later/presentation/pages/tab_form_screen.dart',
         'lib/features/pay_later/presentation/widgets/payment_sheet.dart',
         'lib/features/categories/presentation/widgets/category_form_sheet.dart',
-        'lib/features/onboarding/presentation/widgets/onboarding_step_layout.dart',
+        'lib/features/onboarding/presentation/widgets/onboarding_continue_button.dart',
       ];
       for (final path in saves) {
         expect(

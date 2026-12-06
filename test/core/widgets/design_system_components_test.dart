@@ -170,8 +170,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         final tone = theme.extension<AppColorTokens>()!.tone(AppTone.caution);
-        final box = tester.widget<AnimatedContainer>(
-          find.byType(AnimatedContainer),
+        final box = tester.widget<Container>(
+          find
+              .descendant(
+                of: find.byType(StatusChip),
+                matching: find.byType(Container),
+              )
+              .first,
         );
         expect((box.decoration! as BoxDecoration).color, tone.container);
         final icon = tester.widget<Icon>(

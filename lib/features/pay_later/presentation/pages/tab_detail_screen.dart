@@ -2,13 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_tone.dart';
@@ -16,38 +16,31 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_list.dart';
-import '../../../../core/widgets/app_metric.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_page_body.dart';
-import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
-import '../../../../core/widgets/app_surface.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
-import '../../../../core/widgets/status_chip.dart';
-import '../../../expenses/domain/entities/expense_category.dart';
-import '../../../expenses/presentation/widgets/category_visuals.dart';
-import '../../domain/entities/settle_rhythm.dart';
 import '../../domain/entities/tab_ledger.dart';
 import '../bloc/tab_detail_bloc.dart';
 import '../bloc/tab_detail_event.dart';
 import '../bloc/tab_detail_state.dart';
-import '../widgets/payment_history_tile.dart';
 import '../widgets/payment_sheet.dart';
-import '../widgets/period_group.dart';
 import '../widgets/tab_tile.dart';
-import '../widgets/tab_visuals.dart';
-
-enum _Segment { purchases, payments }
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/line_outline_button.dart';
+import '../../../dashboard/presentation/line/the_sum.dart';
+import '../../../plan/presentation/plan_copy.dart';
+import '../widgets/tab_branch_line.dart';
 
 enum _MenuAction { archive, unarchive, delete }
 
-/// One tab (spec §7 "Tab detail"): what it owes, overdue, the next
-/// settle-up, totals, the actions on it, its purchases by period, its
-/// payments and a breakdown by expense category.
+/// One tab: what it owes as the big figure, then
+/// its purchases and payments in date order down to the settle-up, which
+/// offers "Settle up"; "Add to tab" and "Record a part payment" under it.
 class TabDetailScreen extends StatefulWidget {
   final String tabId;
 
@@ -58,8 +51,6 @@ class TabDetailScreen extends StatefulWidget {
 }
 
 class _TabDetailScreenState extends State<TabDetailScreen> {
-  _Segment _segment = _Segment.purchases;
-
   TabDetailBloc get _bloc => context.read<TabDetailBloc>();
 
   DateTime get _today => _bloc.clock().dateOnly;
@@ -178,10 +169,23 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     TabDetailState state,
     TabLedger ledger,
   ) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     final tab = ledger.tab;
     final today = _today;
     final owes = ledger.owed > 0;
     final busy = state.busy;
+    final contact = tab.contact?.trim();
+    final rows = TabBranchLine.rows(
+      ledger,
+      today: today,
+      wholeHistory: true,
+      categoryNames: {
+        for (final MapEntry(:key, :value) in state.categories.entries)
+          key: value.name,
+      },
+    );
+    final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
     return AppPageBody(
       builder: (context, padding) => ListView(
         padding: padding,
@@ -216,161 +220,78 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
-          _Header(ledger: ledger, today: today),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              if (owes)
-                FilledButton.icon(
-                  key: const Key('tabRecordPaymentButton'),
-                  onPressed: busy ? null : () => _recordPayment(state, ledger),
-                  icon: const Icon(Icons.payments_outlined),
-                  label: const Text('Record payment'),
-                ),
-              if (owes)
-                FilledButton.tonalIcon(
-                  style: AppTheme.tonal(context),
-                  key: const Key('tabSettleAllButton'),
-                  onPressed: busy
-                      ? null
-                      : () => _recordPayment(state, ledger, settleAll: true),
-                  icon: const Icon(Icons.done_all_rounded),
-                  label: const Text('Settle all'),
-                ),
-              // Archived tabs can't take new purchases.
-              if (!tab.isArchived)
-                OutlinedButton.icon(
-                  key: const Key('tabAddButton'),
-                  onPressed: busy
-                      ? null
-                      : () => context.pushUnique(
-                          '/app/expenses/add?tab=${tab.id}',
-                        ),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Add to tab'),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          SegmentedButton<_Segment>(
-            segments: const [
-              ButtonSegment(
-                value: _Segment.purchases,
-                label: Text('Purchases'),
-                icon: Icon(Icons.receipt_long_outlined),
-              ),
-              ButtonSegment(
-                value: _Segment.payments,
-                label: Text('Payments'),
-                icon: Icon(Icons.payments_outlined),
-              ),
-            ],
-            selected: {_segment},
-            showSelectedIcon: false,
-            onSelectionChanged: (selected) =>
-                setState(() => _segment = selected.single),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppStateSwitcher(
-            child: KeyedSubtree(
-              key: ValueKey(_segment),
-              child: _segment == _Segment.purchases
-                  ? _purchases(state, ledger, today)
-                  : _payments(state, ledger, today),
-            ),
-          ),
-          if (state.byCategory case final byCategory?
-              when byCategory.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.lg),
-            _CategoryBreakdown(
-              key: const Key('tabCategoryBreakdown'),
-              byCategory: byCategory,
-              categories: state.categories,
-              currency: tab.currency,
+          Text(PlanCopy.tabKind(tab), style: mutedBody),
+          if (contact != null && contact.isNotEmpty)
+            Text(contact, style: mutedBody),
+          const SizedBox(height: 10),
+          _Balance(key: const Key('tabBalance'), ledger: ledger),
+          if (ledger.purchases.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 34 * 15),
+              child: Text(_alreadyCounted, style: mutedBody),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: 20),
+          TabBranch(
+            name: tab.name,
+            rows: rows,
+            arm: false,
+            onRow: busy ? null : (row) => _openRow(state, ledger, row),
+            endAction: owes
+                ? LineOutlineButton(
+                    key: const Key('tabSettleAllButton'),
+                    label: PlanCopy.settleUp,
+                    semanticLabel: PlanCopy.settleUpFor(tab.name),
+                    icon: Icons.payments_outlined,
+                    onPressed: busy
+                        ? null
+                        : () => _recordPayment(state, ledger, settleAll: true),
+                  )
+                : null,
+          ),
+          const SizedBox(height: 16),
+          // Archived tabs can't take new purchases.
+          if (!tab.isArchived)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineOutlineButton(
+                key: const Key('tabAddButton'),
+                label: 'Add to tab',
+                icon: Icons.add_rounded,
+                onPressed: busy
+                    ? null
+                    : () =>
+                          context.pushUnique('/app/expenses/add?tab=${tab.id}'),
+              ),
+            ),
+          if (owes)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineTextLink(
+                key: const Key('tabRecordPaymentButton'),
+                label: 'Record a part payment',
+                onTap: busy ? null : () => _recordPayment(state, ledger),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.lg),
         ],
       ),
     );
   }
 
-  Widget _purchases(TabDetailState state, TabLedger ledger, DateTime today) {
-    final theme = Theme.of(context);
-    final currency = ledger.tab.currency;
-    if (ledger.purchases.isEmpty) {
-      return Text(
-        ledger.tab.isArchived
-            ? 'Nothing was put on this tab.'
-            : 'Nothing on this tab yet. Use Add to tab to put a purchase on it.',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      );
+  /// A purchase opens its expense; a payment offers Edit and Delete.
+  void _openRow(TabDetailState state, TabLedger ledger, BranchRow row) {
+    if (row.expenseId case final id?) {
+      context.pushUnique('/app/expenses/$id');
+      return;
     }
-    void open(PurchaseLine line) =>
-        context.pushUnique('/app/expenses/${line.expense.id}');
-
-    // With a rhythm every purchase has a period: grouped, newest first.
-    if (ledger.periods.isNotEmpty) {
-      final periods = ledger.periods.reversed.toList();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < periods.length; i++) ...[
-            if (i > 0) const SizedBox(height: AppSpacing.smd),
-            PeriodGroup(
-              summary: periods[i],
-              currency: currency,
-              today: today,
-              categories: state.categories,
-              onOpen: open,
-            ),
-          ],
-        ],
-      );
+    for (final line in ledger.payments) {
+      if (line.payment.id == row.paymentId) {
+        _paymentActions(state, ledger, line);
+        return;
+      }
     }
-    return AppGroupedList(
-      children: [
-        for (final line in ledger.purchases.reversed)
-          PurchaseRow(
-            line: line,
-            currency: currency,
-            today: today,
-            categoryName: state.categories[line.expense.categoryId]?.name,
-            onTap: () => open(line),
-          ),
-      ],
-    );
-  }
-
-  Widget _payments(TabDetailState state, TabLedger ledger, DateTime today) {
-    final theme = Theme.of(context);
-    if (ledger.payments.isEmpty) {
-      return Text(
-        'No payments yet.',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      );
-    }
-    final purchases = {for (final p in ledger.purchases) p.expense.id: p};
-    return AppGroupedList(
-      dividerIndent: AppSizes.iconMd + AppSpacing.smd,
-      children: [
-        for (final line in ledger.payments.reversed)
-          PaymentHistoryTile(
-            line: line,
-            currency: ledger.tab.currency,
-            today: today,
-            purchases: purchases,
-            categories: state.categories,
-            onActions: () => _paymentActions(state, ledger, line),
-          ),
-      ],
-    );
   }
 
   // ── Actions ────────────────────────────────────────────────────────────
@@ -393,7 +314,11 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
       categories: state.categories,
       clock: _bloc.clock,
     );
-    if (message != null && mounted) _show(message);
+    if (message != null && mounted) {
+      // A recorded payment confirms like a recorded expense.
+      AppHaptics.confirm();
+      _show(message);
+    }
   }
 
   Future<void> _paymentActions(
@@ -536,188 +461,59 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
   }
 }
 
-/// The tab, what it owes (or its credit), overdue, the next settle-up and
-/// its totals, on one surface.
-class _Header extends StatelessWidget {
-  final TabLedger ledger;
-  final DateTime today;
+const String _alreadyCounted =
+    "Already counted: paying it doesn't change today's amount.";
 
-  const _Header({required this.ledger, required this.today});
+/// What the tab owes as the big figure: "₹1,240 owed", "₹X in credit",
+/// "Settled", or "Nothing yet" before any purchase.
+class _Balance extends StatelessWidget {
+  final TabLedger ledger;
+
+  const _Balance({super.key, required this.ledger});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tab = ledger.tab;
-    final currency = tab.currency;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-
-    final AppMetric balance;
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final type = context.appTypography;
+    final currency = ledger.tab.currency;
+    final double amount;
+    final String word;
     if (ledger.owed > 0) {
-      balance = AppMetric(
-        label: 'Owed',
-        value: AppMoney(
-          amount: ledger.owed,
-          currency: currency,
-          role: MoneyRole.display,
-        ),
-      );
+      amount = ledger.owed;
+      word = 'owed';
     } else if (ledger.credit > 0) {
-      balance = AppMetric(
-        label: 'In credit',
-        value: AppMoney(
-          amount: ledger.credit,
-          currency: currency,
-          role: MoneyRole.display,
-        ),
-      );
+      amount = ledger.credit;
+      word = 'in credit';
     } else {
-      balance = AppMetric(
-        label: 'Owed',
-        value: Text(
-          ledger.purchases.isEmpty ? 'Nothing yet' : 'Settled',
-          style: theme.textTheme.headlineSmall,
-        ),
+      return Text(
+        ledger.purchases.isEmpty ? 'Nothing yet' : 'Settled',
+        style: AppTypography.figureAt(
+          type.bracketFigure,
+          size: 26,
+          weight: FontWeight.w800,
+        ).copyWith(color: ink),
       );
     }
-
-    final settle = _settleLine();
-    return AppSurface(
-      key: const Key('tabHeader'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return MergeSemantics(
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 8,
         children: [
-          Row(
-            children: [
-              IconTile(
-                icon: tabCategoryIcon(tab.category),
-                color: theme.colorScheme.primary,
-                size: AppSizes.avatarSm,
-              ),
-              const SizedBox(width: AppSpacing.smd),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tab.name,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (tab.contact?.trim().isNotEmpty ?? false)
-                      Text(tab.contact!.trim(), style: muted),
-                  ],
-                ),
-              ),
-            ],
+          AppMoney(
+            amount: amount,
+            currency: currency,
+            split: true,
+            style: type.figure.copyWith(color: ink),
           ),
-          const SizedBox(height: AppSpacing.md),
-          KeyedSubtree(key: const Key('tabBalance'), child: balance),
-          if (ledger.overdue > 0 || settle != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (ledger.overdue > 0)
-                  StatusChip.tone(
-                    label:
-                        '${AppMoney.format(ledger.overdue, currency: currency)} '
-                        'overdue',
-                    tone: AppTone.critical,
-                    icon: Icons.schedule_rounded,
-                    wrapLabel: true,
-                  ),
-                if (settle != null) Text(settle, style: muted),
-              ],
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              word,
+              style: TextStyle(fontSize: 17, height: 1.3, color: muted),
             ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: AppMetric(
-                  label: 'Total added',
-                  value: AppMoney(
-                    amount: ledger.totalAdded,
-                    currency: currency,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: AppMetric(
-                  label: 'Total paid',
-                  alignEnd: true,
-                  value: AppMoney(
-                    amount: ledger.totalPaid,
-                    currency: currency,
-                    textAlign: TextAlign.end,
-                  ),
-                ),
-              ),
-            ],
           ),
-        ],
-      ),
-    );
-  }
-
-  /// The next settle-up day, worded as everywhere else
-  /// ([TabTile.settleUpLine]: none while nothing is owed). Null when the
-  /// notice above asks for a date instead.
-  String? _settleLine() {
-    if (ledger.needsSettleDate) return null;
-    if (ledger.tab.rhythm is OnDemand) return 'Pay when you like';
-    return TabTile.settleUpLine(ledger);
-  }
-}
-
-/// This tab's purchases by expense category, largest first.
-class _CategoryBreakdown extends StatelessWidget {
-  final Map<String, double> byCategory;
-  final Map<String, ExpenseCategory> categories;
-  final String currency;
-
-  const _CategoryBreakdown({
-    super.key,
-    required this.byCategory,
-    required this.categories,
-    required this.currency,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final money = MoneyMath.forCurrency(currency);
-    final entries = byCategory.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final total = money.sumUnits(byCategory.values);
-    return AppSection(
-      title: 'By category',
-      child: AppGroupedList(
-        dividerIndent: AppSizes.avatarSm + AppSpacing.md,
-        children: [
-          for (final MapEntry(key: id, value: amount) in entries)
-            AppListRow(
-              leading: IconTile(
-                icon: CategoryVisuals.iconFor(categories[id]?.icon ?? ''),
-                color: theme.colorScheme.primary,
-                size: AppSizes.avatarSm,
-              ),
-              title: categories[id]?.name ?? 'Other',
-              subtitle: total <= 0
-                  ? null
-                  : '${(money.toUnits(amount) * 100 / total).round()}%',
-              trailing: AppMoney(
-                amount: amount,
-                currency: currency,
-                textAlign: TextAlign.end,
-              ),
-            ),
         ],
       ),
     );

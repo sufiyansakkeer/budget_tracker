@@ -1,4 +1,5 @@
 import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/dates/date_range_format.dart';
 import '../../../settings/domain/entities/currency_entity.dart';
 
 import '../../../dashboard/domain/entities/smart_insight_entity.dart';
@@ -59,15 +60,31 @@ class ReportInsightGenerator {
     final change = data.trend.growthRate;
     if (change.abs() < 0.02) return;
     final decreased = change < 0;
+    // "This budget" is compared with the start of the previous budget.
+    // When that budget was shorter, the stretch is not "the same number of
+    // days", so it is named ("1 – 28 Feb").
+    final String than;
+    if (data.comparisonStart == null) {
+      than = 'than in the same number of days before this period';
+    } else if (data.previousClamped) {
+      final stretch = AppDates.span(
+        data.previousStart,
+        data.previousEnd,
+        now: data.previousEnd,
+      );
+      than = 'than in $stretch, at the start of your previous budget';
+    } else {
+      than =
+          'than in the same number of days at the start of your previous '
+          'budget';
+    }
+    final percent = (change.abs() * 100).toStringAsFixed(0);
     insights.add(
       SmartInsight(
         id: decreased ? 'spending_decreased' : 'spending_increased',
         message: decreased
-            ? 'You spent ${(change.abs() * 100).toStringAsFixed(0)}% less '
-                  'than in the same number of days before this period. '
-                  'Great job!'
-            : 'You spent ${(change.abs() * 100).toStringAsFixed(0)}% more '
-                  'than in the same number of days before this period.',
+            ? 'You spent $percent% less $than.'
+            : 'You spent $percent% more $than.',
         type: decreased ? InsightType.positive : InsightType.warning,
       ),
     );

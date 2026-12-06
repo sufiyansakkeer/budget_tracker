@@ -187,23 +187,34 @@ class _AppAmountFieldState extends State<AppAmountField> {
 
     // The amount is the screen's main input: a soft primary glow while
     // focused makes that unmistakable. Nothing animates while typing.
+    // The glow fades by opacity alone (spec §5: transform and opacity).
     final glow = _focused && widget.errorText == null;
-    return AnimatedContainer(
-      duration: AppMotion.respectReducedMotion(context, AppMotion.standard),
-      curve: AppMotion.standardCurve,
-      decoration: BoxDecoration(
-        borderRadius: AppSpacing.borderRadiusSm,
-        boxShadow: glow
-            ? [
-                BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.16),
-                  blurRadius: 18,
-                  spreadRadius: 1,
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: glow ? 1 : 0,
+              duration: AppMotion.respectReducedMotion(context, AppMotion.fast),
+              curve: AppMotion.lineOut,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: AppSpacing.borderRadiusSm,
+                  boxShadow: [
+                    BoxShadow(
+                      color: scheme.primary.withValues(alpha: 0.16),
+                      blurRadius: 18,
+                      spreadRadius: 1,
+                    ),
+                  ],
                 ),
-              ]
-            : const [],
-      ),
-      child: field,
+              ),
+            ),
+          ),
+        ),
+        field,
+      ],
     );
   }
 
@@ -211,8 +222,10 @@ class _AppAmountFieldState extends State<AppAmountField> {
     valueListenable: widget.controller,
     builder: (context, value, _) => AnimatedSwitcher(
       duration: AppMotion.respectReducedMotion(context, AppMotion.fast),
+      switchInCurve: AppMotion.lineOut,
+      switchOutCurve: AppMotion.lineIn,
       transitionBuilder: (child, animation) => ScaleTransition(
-        scale: animation,
+        scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
         child: FadeTransition(opacity: animation, child: child),
       ),
       child: value.text.isEmpty

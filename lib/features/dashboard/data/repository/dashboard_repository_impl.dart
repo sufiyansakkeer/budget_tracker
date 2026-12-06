@@ -23,6 +23,14 @@ class DashboardRepositoryImpl implements DashboardRepository {
   }
 
   @override
+  Future<List<RecentExpenseEntity>> getExpensesOn({
+    required String budgetId,
+    required DateTime day,
+  }) {
+    return localDataSource.getExpensesOn(budgetId: budgetId, day: day);
+  }
+
+  @override
   Future<Map<String, CommittedSpending>> getCommittedSpending({
     required List<BudgetEntity> budgets,
     required DateTime today,

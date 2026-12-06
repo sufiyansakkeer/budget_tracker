@@ -49,10 +49,7 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final duration = AppMotion.respectReducedMotion(
-      context,
-      AppMotion.standard,
-    );
+    final duration = AppMotion.respectReducedMotion(context, AppMotion.fast);
     final Color background;
     final Color foreground;
     if (tone != null) {
@@ -82,16 +79,10 @@ class StatusChip extends StatelessWidget {
         ) ??
         TextStyle(color: foreground, fontWeight: FontWeight.w700);
 
-    final text = AnimatedDefaultTextStyle(
-      duration: duration,
-      curve: AppMotion.standardCurve,
-      style: textStyle,
-      child: Text(label),
-    );
+    // Colours change at once (spec §5); only the icon swap moves.
+    final text = DefaultTextStyle(style: textStyle, child: Text(label));
 
-    return AnimatedContainer(
-      duration: duration,
-      curve: AppMotion.standardCurve,
+    return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,
         vertical: AppSpacing.xs,
@@ -105,10 +96,10 @@ class StatusChip extends StatelessWidget {
         children: [
           AnimatedSwitcher(
             duration: duration,
-            switchInCurve: AppMotion.enter,
-            switchOutCurve: AppMotion.exit,
+            switchInCurve: AppMotion.lineOut,
+            switchOutCurve: AppMotion.lineIn,
             transitionBuilder: (child, animation) => ScaleTransition(
-              scale: Tween<double>(begin: 0.7, end: 1).animate(animation),
+              scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
               child: FadeTransition(opacity: animation, child: child),
             ),
             child: Icon(

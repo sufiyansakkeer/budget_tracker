@@ -4,6 +4,7 @@ import '../../../../core/domain/entities/budget_entity.dart';
 
 import '../../../dashboard/domain/entities/smart_insight_entity.dart';
 import '../../../expenses/domain/entities/expense_history_filter.dart';
+import '../../domain/entities/report_budget_days.dart';
 import '../../domain/entities/report_data.dart';
 import '../../domain/entities/report_period.dart';
 
@@ -45,6 +46,12 @@ class ReportsState extends Equatable {
   /// is none or it couldn't be read.
   final BudgetEntity? activeBudget;
 
+  /// The active budget's days from the Safe to Spend engine (each day's
+  /// target, what was spent, the forecast), read alongside the report for
+  /// The Day by day and forecast. Null when there is no running budget or
+  /// they couldn't be read: those sections then step aside.
+  final ReportBudgetDays? budgetDays;
+
   const ReportsState({
     this.status = ReportsStatus.initial,
     this.period = ReportPeriod.thisMonth,
@@ -58,6 +65,7 @@ class ReportsState extends Equatable {
     this.followsBudget = false,
     this.budget,
     this.activeBudget,
+    this.budgetDays,
   });
 
   ReportsState copyWith({
@@ -76,6 +84,8 @@ class ReportsState extends Equatable {
     bool clearBudget = false,
     BudgetEntity? activeBudget,
     bool clearActiveBudget = false,
+    ReportBudgetDays? budgetDays,
+    bool clearBudgetDays = false,
 
     /// Drops the report and its insights: they describe another budget.
     bool clearData = false,
@@ -95,6 +105,9 @@ class ReportsState extends Equatable {
       activeBudget: clearActiveBudget
           ? null
           : (activeBudget ?? this.activeBudget),
+      budgetDays: clearData || clearBudgetDays
+          ? null
+          : (budgetDays ?? this.budgetDays),
     );
   }
 
@@ -112,5 +125,6 @@ class ReportsState extends Equatable {
     followsBudget,
     budget,
     activeBudget,
+    budgetDays,
   ];
 }

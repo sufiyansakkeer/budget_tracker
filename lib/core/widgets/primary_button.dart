@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
+import '../currency/currency_formatter.dart';
 import 'pressable.dart';
 
 /// The app's one primary action, and every form's and sheet's Save
@@ -29,6 +30,10 @@ class PrimaryButton extends StatelessWidget {
   /// The key of the [FilledButton] itself, for finders that read it.
   final Key? buttonKey;
 
+  /// How far the button shrinks while pressed
+  /// ([AppMotion.buttonPressedScale], spec §5).
+  final double pressedScale;
+
   const PrimaryButton({
     super.key,
     required this.label,
@@ -39,6 +44,7 @@ class PrimaryButton extends StatelessWidget {
     this.isDone = false,
     this.doneLabel = 'Saved',
     this.buttonKey,
+    this.pressedScale = AppMotion.buttonPressedScale,
   });
 
   @override
@@ -75,6 +81,9 @@ class PrimaryButton extends StatelessWidget {
                 Flexible(
                   child: Text(
                     isDone ? doneLabel : label,
+                    semanticsLabel: CurrencyFormatter.speechLabel(
+                      isDone ? doneLabel : label,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -83,8 +92,10 @@ class PrimaryButton extends StatelessWidget {
           ),
           AnimatedSwitcher(
             duration: duration,
+            switchInCurve: AppMotion.lineOut,
+            switchOutCurve: AppMotion.lineIn,
             transitionBuilder: (child, animation) => ScaleTransition(
-              scale: animation,
+              scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
               child: FadeTransition(opacity: animation, child: child),
             ),
             child: isLoading
@@ -103,7 +114,11 @@ class PrimaryButton extends StatelessWidget {
       ),
     );
 
-    final pressable = Pressable(enabled: enabled, child: button);
+    final pressable = Pressable(
+      enabled: enabled,
+      pressedScale: pressedScale,
+      child: button,
+    );
     if (isExpanded) {
       return SizedBox(width: double.infinity, child: pressable);
     }

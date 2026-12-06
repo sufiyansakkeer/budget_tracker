@@ -219,8 +219,10 @@ void main() {
         ),
       );
 
-      expect(find.text('Food'), findsOneWidget);
+      // Row (spec §3.3 item 5): "Food, 12:00 AM" under the note.
+      expect(find.textContaining('Food, '), findsOneWidget);
       expect(find.text('Pizza'), findsOneWidget);
+      expect(find.byIcon(Icons.receipt_long_rounded), findsOneWidget);
       expect(find.text('₹250'), findsOneWidget);
     });
   });
@@ -307,7 +309,7 @@ void main() {
         ),
       );
 
-      expect(find.text('No filtered results'), findsOneWidget);
+      expect(find.text('Nothing matches these filters'), findsOneWidget);
       expect(find.text('Clear filters'), findsOneWidget);
     });
   });

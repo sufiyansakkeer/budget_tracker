@@ -112,7 +112,7 @@ void main() {
         );
 
         expect(
-          find.textContaining('Locks again when you leave the app'),
+          find.textContaining('Locks again when you leave.'),
           findsOneWidget,
         );
         expect(find.text(note), findsOneWidget);
@@ -139,8 +139,7 @@ void main() {
 
       expect(
         find.text(
-          'Unlock the app with your device\'s fingerprint, face unlock '
-          'or screen lock. Locks again when you leave the app',
+          'Fingerprint, face or screen lock. Locks again when you leave.',
         ),
         findsOneWidget,
       );

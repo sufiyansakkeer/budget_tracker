@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/files/file_delivery_service.dart';
 
 import '../entities/report_data.dart';
@@ -15,7 +16,8 @@ import '../entities/report_failure.dart';
 import '../services/report_filter_text.dart';
 import '../services/report_insight_generator.dart';
 
-/// The fonts a report PDF is drawn with: the app's own Manrope, and the
+/// The fonts a report PDF is drawn with: the app's own Bricolage Grotesque
+/// (its static cuts), and the
 /// bundled Omani Rial sign and other currency signs as fallbacks.
 ///
 /// The PDF used the built-in Helvetica, which only has Latin-1 glyphs, so
@@ -34,8 +36,12 @@ class PdfFonts {
   });
 
   static Future<PdfFonts> load() async => PdfFonts(
-    regular: await rootBundle.load('assets/fonts/manrope/Manrope-Regular.ttf'),
-    bold: await rootBundle.load('assets/fonts/manrope/Manrope-Bold.ttf'),
+    regular: await rootBundle.load(
+      'assets/fonts/bricolage/BricolageGrotesque-Regular.ttf',
+    ),
+    bold: await rootBundle.load(
+      'assets/fonts/bricolage/BricolageGrotesque-Bold.ttf',
+    ),
     omaniRial: await rootBundle.load(
       'assets/fonts/omani_rial/MonivoOmaniRial-Medium.ttf',
     ),
@@ -213,17 +219,28 @@ class ExportPdfUseCase {
   }
 
   /// The line under the title: the budget the report covers, when known,
-  /// and its dates.
+  /// and its dates ("December · 1 – 30 Dec 2026"). Dates are written the
+  /// app's way ([AppDates.span]); the year is always stated, since the PDF
+  /// is read later.
   @visibleForTesting
   static String subtitle(ReportData data, {String? budgetName}) {
-    final dates = '${_fmtDate(data.range.start)} — ${_fmtDate(data.range.end)}';
+    final dates = AppDates.span(
+      data.range.start,
+      data.range.end,
+      withYear: true,
+    );
     return budgetName == null || budgetName.isEmpty
         ? dates
         : '$budgetName · $dates';
   }
 
   /// The "Spending Trends" lines. Growth is left out when nothing was spent
-  /// in the period before: "0.0%" would read as "no change".
+  /// in the period before: "0.0%" would read as "no change". It names the
+  /// dates it compared with ("1 – 28 Feb"): the days before the range, or
+  /// for "This budget" the start of the previous budget. They are written
+  /// the app's way ([AppDates.span]); the year shows only when the stretch
+  /// isn't in the report's own year ("2 – 31 Dec 2026" under a January 2027
+  /// subtitle), since the subtitle states that one.
   @visibleForTesting
   static List<String> trendLines(
     ReportData data,
@@ -235,7 +252,8 @@ class ExportPdfUseCase {
       'Weekly average: ${money(trend.weeklyAverage)}',
       'Monthly average: ${money(trend.monthlyAverage)}',
       if (trend.hasPreviousPeriod)
-        'Growth vs previous period: '
+        'Growth vs previous period '
+            '(${AppDates.span(data.previousStart, data.previousEnd, now: data.range.end)}): '
             '${(trend.growthRate * 100).toStringAsFixed(1)}%',
       'Consistency score: '
           '${(trend.consistencyScore * 100).toStringAsFixed(0)}%',
@@ -287,7 +305,4 @@ class ExportPdfUseCase {
   static final RegExp _bidiMarks = RegExp(
     '[\u200E\u200F\u202A-\u202E\u2066-\u2069]',
   );
-
-  static String _fmtDate(DateTime d) =>
-      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 }

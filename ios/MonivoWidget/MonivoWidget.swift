@@ -646,10 +646,11 @@ private struct Message: View {
 /// U+20C3 UAE DIRHAM SIGN (Central Bank of the UAE, 2025). The app formats AED
 /// with it and draws it from a bundled font (assets/fonts/currency_signs). The
 /// widget doesn't bundle it: until the system font draws the sign, it shows
-/// the abbreviation the app used before it.
+/// the currency code (as notifications do). Not the Arabic abbreviation: in an
+/// English line it reads backwards and its dot runs into the digits.
 enum UaeDirhamSign {
     static let sign = "\u{20C3}"
-    static let fallback = "\u{062F}.\u{0625}\u{200E}"
+    static let fallback = "AED\u{00A0}"
 
     static let systemDrawsSign: Bool = {
         let system = CTFontCreateUIFontForLanguage(.system, 17, nil)!
@@ -672,11 +673,10 @@ enum UaeDirhamSign {
 /// with it, but iOS fonts don't draw it yet, so the widget registers the same
 /// glyph the app bundles (assets/fonts/omani_rial, embedded below) and sets
 /// the sign in it. Should the system font gain the sign, it is used as is; if
-/// the font can't be registered, the widget shows the abbreviation the app
-/// used before the sign.
+/// the font can't be registered, the widget shows the currency code.
 enum OmaniRialSign {
     static let sign = "\u{20C4}"
-    static let fallback = "\u{0631}.\u{0639}.\u{200E}"
+    static let fallback = "OMR\u{00A0}"
 
     enum Mode { case system, bundled, abbreviated }
 

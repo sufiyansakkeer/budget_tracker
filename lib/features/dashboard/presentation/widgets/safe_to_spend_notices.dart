@@ -23,23 +23,35 @@ class SafeToSpendNotices extends StatelessWidget {
   /// Reloads the dashboard; the action is hidden when null.
   final VoidCallback? onRetry;
 
+  /// Whether "Bills not included" and "Bills not linked" are shown. Home
+  /// says both on the line instead (the "Bills couldn’t load." notice
+  /// and the not-linked stop), so it keeps only the other-currency one.
+  final bool includeBillsUnavailable;
+  final bool includeNotLinked;
+
   const SafeToSpendNotices({
     super.key,
     required this.safeToSpend,
     this.onLinkBills,
     this.onRetry,
+    this.includeBillsUnavailable = true,
+    this.includeNotLinked = true,
   });
 
-  static bool hasNotices(SafeToSpendEntity e) =>
-      !e.commitmentsAvailable ||
-      !e.unlinked.isEmpty ||
+  static bool hasNotices(
+    SafeToSpendEntity e, {
+    bool includeBillsUnavailable = true,
+    bool includeNotLinked = true,
+  }) =>
+      (includeBillsUnavailable && !e.commitmentsAvailable) ||
+      (includeNotLinked && !e.unlinked.isEmpty) ||
       !e.currencyExcluded.isEmpty;
 
   @override
   Widget build(BuildContext context) {
     final e = safeToSpend;
     final notices = <Widget>[
-      if (!e.commitmentsAvailable)
+      if (includeBillsUnavailable && !e.commitmentsAvailable)
         AppNotice(
           key: const ValueKey('notice_bills_unavailable'),
           tone: AppTone.caution,
@@ -52,7 +64,7 @@ class SafeToSpendNotices extends StatelessWidget {
               ? null
               : TextButton(onPressed: onRetry, child: const Text('Try again')),
         ),
-      if (!e.unlinked.isEmpty)
+      if (includeNotLinked && !e.unlinked.isEmpty)
         AppNotice(
           key: const ValueKey('notice_bills_not_linked'),
           tone: AppTone.info,

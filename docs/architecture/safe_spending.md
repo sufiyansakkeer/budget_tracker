@@ -1,7 +1,7 @@
 # Today's Safe Spending
 
-This is the number shown on the dashboard hero, in "Other budgets today", in
-the morning notification and on the home-screen widget. It answers one
+This is the number shown as the big figure on Home (Today), on the budget
+chips, in the morning notification and on the home-screen widget. It answers one
 question: *after the bills this budget still has to pay, the money I keep
 aside and my savings goal, what can I spend today?*
 
@@ -61,14 +61,18 @@ committed-spending read. It then attaches each budget's entity to its
 `BudgetDailyLimitEntity.safeToSpend`. The surfaces that show a daily amount
 read that entity:
 
-- **Dashboard hero and "Free to spend" breakdown.** The active budget,
-  through `DashboardLoaded.activeSafeToSpend`. Two informational figures on
-  the same entity come from the same division: `tomorrowIfNoMoreSpending`
-  (the working sheet's "tomorrow" note) and `overTodayPerRemainingDay` (the
-  hero's "about ₹X less on each of the next N days" line). Neither changes
-  today's amount. The spending pace chart reads
-  `DashboardLoaded.spendingPace`, built from discretionary spending only.
-- **Other budgets today.** One tile per running budget. Amounts are never
+- **Home (Today).** The active budget, through
+  `DashboardLoaded.activeSafeToSpend`, drawn as the line
+  (`lib/features/dashboard/presentation/line/`): the big figure and the
+  platform at money scale (`TodayBlock`), today's expenses (`TodayRows`) and
+  the sum "Left in this budget − set aside now = Free to spend" (`TheSum`).
+  Two informational figures on the same entity come from the same division:
+  `tomorrowIfNoMoreSpending` (the sum's "tomorrow" line) and
+  `overTodayPerRemainingDay` (in over, the ×10 strip that shares the
+  overspend across the later days, and its sentence). Neither changes
+  today's amount.
+- **Other budgets today.** The budget chips at the top of Home: one chip per
+  running budget, the others with their own amount a day. Amounts are never
   summed across budgets.
 - **Morning notification.** `NotificationService.morningBody`. When the daily
   amount is 0, it explains why (over budget, overcommitted, or everything set
@@ -97,6 +101,40 @@ not-started or ended result, not as an error.
 
 `DashboardBloc` computes "today" once per load and passes it to the summary,
 the per-budget figures and the bills query.
+
+### What else Home reads
+
+Home's line needs three things the engine result does not carry. The bloc
+reads them in the same `_loadOrThrow` pass, read-only: the today list, the
+day targets and the line's inputs (bills, budgets, Pay later) load in the
+same `Future.wait` as the per-budget limits, and only `lineStops` is built
+afterwards, from those inputs and the engine result. None of them feeds back
+into a figure:
+
+| `DashboardLoaded` field | Source | Used for |
+|---|---|---|
+| `todayExpenses` | `GetTodayExpensesUseCase`: every expense of the active budget today, oldest first, with its Pay later tab | the platform's notches and the today rows (bill payments are left out: they are counted in B) |
+| `dayTargets` | `GetDayTargetsUseCase`, i.e. `SafeToSpendCalculator.targetSeries` from the first day to today | the change since yesterday (`changeSinceYesterday`, both days floored for display); Activity's day headers use the same series |
+| `lineStops` | `buildLineStops` (`line/line_stop.dart`) over the engine's commitments, the unlinked bills from `BillOccurrenceEnumerator` and the Pay later settle-ups | the stops after today: linked bills (set aside), bills no budget sets aside (disclosed, not deducted), settle-ups (already counted) and the period's end |
+
+If a read fails the line degrades rather than erroring: no today list falls
+back to the recent list, and no targets hides the change line. Two different
+bill reads can fail:
+
+- **The engine's bill read** (`commitmentsAvailable` false): there are no
+  bill or not-linked stops, the line says "Bills unavailable", the notice
+  under the bracket says "Bills couldn’t load." with Try again, and the sum's
+  "Bills due, not in this sum" row reads "Unavailable".
+- **The line's own bill read** (`_lineInputs`), with the engine's read fine:
+  linked stops stay, titled from the engine's commitment; not-linked stops
+  disappear, so the "Bills not linked" notice shows instead.
+
+The spending pace and Smart Insights are still computed into
+`DashboardLoaded`, but Home does not show them and nothing in `lib/`
+reads them; they stay because the integration suite reads them
+(`test/integration/safe_spend_flows_test.dart` checks the pace leaves set-aside
+bill payments out, and `test/integration/app_harness.dart` wires both use
+cases) and that suite must pass unchanged.
 
 ## Bills and budgets
 
@@ -178,8 +216,9 @@ The status is the first rule that matches:
 7. Spend carefully
 8. On track
 
-Each status is shown with an icon and a text label, never colour alone. The
-hero shows one explanation line, taken from the highest-priority reason.
+Each status is shown with an icon and a text label, never colour alone. When
+today's amount shows as zero, the Today block (`line/today_block.dart`) adds
+one explanation line, taken from the highest-priority reason.
 Notices with actions cover bills that are unavailable, not linked or in
 another currency.
 

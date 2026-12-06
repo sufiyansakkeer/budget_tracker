@@ -83,13 +83,13 @@ void main() {
         reason: 'Initial palette should be Default',
       );
 
-      // ── Switch to Ocean ──
-      bloc.add(const ColorPaletteChanged(ColorPalette.ocean));
+      // ── Switch to Lagoon ──
+      bloc.add(const ColorPaletteChanged(ColorPalette.lagoon));
       await tester.pump();
       await tester.pump();
 
-      final oceanPrimary = AppTheme.buildLightTheme(
-        ColorPalette.ocean,
+      final lagoonPrimary = AppTheme.buildLightTheme(
+        ColorPalette.lagoon,
       ).colorScheme.primary.toARGB32();
       final allTexts = tester
           .widgetList<Text>(find.byType(Text))
@@ -97,19 +97,19 @@ void main() {
           .toList();
 
       expect(
-        allTexts.any((t) => t.contains('$oceanPrimary')),
+        allTexts.any((t) => t.contains('$lagoonPrimary')),
         isTrue,
         reason:
-            'After switching to Ocean, theme primary should be $oceanPrimary but got $allTexts',
+            'After switching to Lagoon, theme primary should be $lagoonPrimary but got $allTexts',
       );
 
-      // ── Switch to Forest ──
-      bloc.add(const ColorPaletteChanged(ColorPalette.forest));
+      // ── Switch to Olive Grove ──
+      bloc.add(const ColorPaletteChanged(ColorPalette.oliveGrove));
       await tester.pump();
       await tester.pump();
 
-      final forestPrimary = AppTheme.buildLightTheme(
-        ColorPalette.forest,
+      final oliveGrovePrimary = AppTheme.buildLightTheme(
+        ColorPalette.oliveGrove,
       ).colorScheme.primary.toARGB32();
       final texts2 = tester
           .widgetList<Text>(find.byType(Text))
@@ -117,10 +117,10 @@ void main() {
           .toList();
 
       expect(
-        texts2.any((t) => t.contains('$forestPrimary')),
+        texts2.any((t) => t.contains('$oliveGrovePrimary')),
         isTrue,
         reason:
-            'After switching to Forest, theme primary should be $forestPrimary but got $texts2',
+            'After switching to Olive Grove, theme primary should be $oliveGrovePrimary but got $texts2',
       );
 
       // Closing is fire-and-forget: awaiting a bloc close inside the fake
@@ -166,13 +166,13 @@ void main() {
       findsOneWidget,
     );
 
-    // Switch to Ocean in dark mode.
-    bloc.add(const ColorPaletteChanged(ColorPalette.ocean));
+    // Switch to Lagoon in dark mode.
+    bloc.add(const ColorPaletteChanged(ColorPalette.lagoon));
     await tester.pump();
     await tester.pump();
 
-    final oceanDarkPrimary = AppTheme.buildDarkTheme(
-      ColorPalette.ocean,
+    final lagoonDarkPrimary = AppTheme.buildDarkTheme(
+      ColorPalette.lagoon,
     ).colorScheme.primary.toARGB32();
     final texts = tester
         .widgetList<Text>(find.byType(Text))
@@ -180,9 +180,9 @@ void main() {
         .toList();
 
     expect(
-      texts.any((t) => t.contains('$oceanDarkPrimary')),
+      texts.any((t) => t.contains('$lagoonDarkPrimary')),
       isTrue,
-      reason: 'Dark mode + Ocean should use Ocean dark scheme primary',
+      reason: 'Dark mode + Lagoon should use Lagoon dark scheme primary',
     );
 
     // See note above: never await bloc.close() inside testWidgets.

@@ -93,3 +93,7 @@ The design system is Material 3 plus a small set of local widgets in
 fight the palette system and add an upgrade treadmill. The typeface,
 Manrope, is bundled as font assets rather than fetched by a package, so the
 app stays offline (see `lib/core/theme/app_typography.dart`).
+
+2026-12-03: the redesign (decision D2) replaced Manrope with Bricolage
+Grotesque, bundled the same way (`assets/fonts/bricolage/`), so the reasoning
+above is unchanged.

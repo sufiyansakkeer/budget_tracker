@@ -6,14 +6,16 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_provider.dart';
 import '../../../../core/di/injection.dart' as di;
 import '../../../../core/theme/app_colors_extension.dart';
+import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../app_update/presentation/bloc/app_update_bloc.dart';
-import '../../../budget/domain/usecases/manage_budget_usecase.dart';
-import '../../../app_update/presentation/widgets/app_update_section.dart';
+import '../../../expenses/domain/entities/expense_category.dart';
+import '../../../expenses/domain/entities/expense_failure.dart';
+import '../../../expenses/domain/usecases/get_categories_usecase.dart';
 import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/theme_mode_entity.dart';
 import '../bloc/settings_bloc.dart';
@@ -21,12 +23,13 @@ import '../bloc/settings_event.dart';
 import '../bloc/settings_state.dart';
 import '../bloc/theme/theme_bloc.dart';
 import '../bloc/theme/theme_event.dart';
-import '../../../../core/constants/app_motion.dart';
-import '../widgets/more_tiles.dart';
+import '../../../../core/widgets/info_content.dart';
+import '../../../../core/widgets/info_icon.dart';
 import '../widgets/about_section.dart';
-import '../widgets/backup_destination_sheet.dart';
 import '../widgets/biometric_tile.dart';
 import '../widgets/currency_selector.dart';
+import '../widgets/data_choice_sheet.dart';
+import '../widgets/data_file_flows.dart';
 import '../widgets/data_format_sheet.dart';
 import '../widgets/integrity_result_sheet.dart';
 import '../widgets/notification_time_tile.dart';
@@ -39,12 +42,17 @@ import '../widgets/theme_selector.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/platform/system_ui_session.dart';
-import '../../../../core/files/file_delivery_service.dart';
 import '../../../../core/notifications/notification_permission_notice.dart';
 
-/// Settings, grouped by what the user is trying to change.
+/// Settings in six groups: Reminders, Look, Money, Privacy, Your data and
+/// About. Your data is two rows split by direction, each opening a sheet:
+/// copies going out (back up, export) and data coming in (import,
+/// restore). Opened from Plan's gear.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  /// Today, for the last backup's date; tests replace it.
+  static DateTime Function() clock = DateTime.now;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -54,44 +62,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Set once a load has completed so reloads keep the list on screen.
   bool _loadedOnce = false;
 
-  /// The Data section, where the "Your data" tile scrolls.
-  final _dataKey = GlobalKey();
+  /// How many categories there are, for the Categories row; null until
+  /// read, or when it can't be.
+  int? _categoryCount;
+
+  static const _privacy = InfoContent(
+    title: 'What stays on this phone',
+    whatIsThis:
+        'Your budgets, expenses, bills and settings are stored only on this '
+        'device, and everything works without an internet connection.',
+    additionalNotes:
+        '• No account is needed\n'
+        '• No personal or financial data is collected or sent anywhere\n'
+        '• The app makes two kinds of network request, and neither carries '
+        'any of your data: each time it opens, and when you tap "Check for '
+        'updates", it asks GitHub for the latest release version; the '
+        'currency converter fetches exchange rates from Frankfurter',
+  );
 
   @override
   void initState() {
     super.initState();
     context.read<SettingsBloc>().add(const SettingsLoadEvent());
+    _readCategoryCount();
   }
 
-  Future<String?> _pickFile({required bool json}) async {
+  Future<void> _readCategoryCount() async {
+    if (!di.getIt.isRegistered<GetCategoriesUseCase>()) return;
+    try {
+      final result = await di.getIt<GetCategoriesUseCase>()();
+      if (!mounted) return;
+      if (result is ExpenseSuccess<List<ExpenseCategory>>) {
+        setState(() => _categoryCount = result.data.length);
+      }
+    } catch (e) {
+      // The row still opens Categories; it only leaves out the count.
+      debugPrint('[error] Reading the categories: $e');
+    }
+  }
+
+  /// A spreadsheet or a data file; which one is told by the extension.
+  Future<String?> _pickImportFile() async {
     // The picker takes the foreground; the session keeps the app lock from
     // treating it as leaving the app.
     final result = await SystemUiSession.run(
       () => FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: json ? ['json'] : ['csv'],
+        allowedExtensions: ['csv', 'json'],
         withData: false,
       ),
     );
     return result?.files.single.path;
   }
 
-  /// [context] is the Back up row's: the share sheet points at it on iPad.
-  Future<void> _backUp(BuildContext context, SettingsBloc bloc) async {
-    final destination = await BackupDestinationSheet.show(context);
-    if (destination == null) return;
-    bloc.add(
-      SettingsBackupEvent(
-        destination,
-        shareOrigin: destination == FileDestination.share && context.mounted
-            ? FileDeliveryService.originOf(context)
-            : null,
-      ),
-    );
-  }
-
-  /// What the default currency applies to, said the same on the row and in
-  /// the picker.
+  /// What the default currency applies to, said in the picker.
   static const _currencyScope = 'Default for new budgets and Pay later tabs';
 
   /// Mirrors a saved currency into [CurrencyProvider], which new budgets
@@ -144,13 +168,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await RestoreBackupFlow.showProgressUntil(context, done);
   }
 
-  Future<void> _pickAndImport(
-    BuildContext context,
-    SettingsBloc bloc, {
-    required bool json,
-  }) async {
-    final path = await _pickFile(json: json);
+  Future<void> _pickAndImport(BuildContext context, SettingsBloc bloc) async {
+    final path = await _pickImportFile();
     if (path == null || !context.mounted) return;
+    final json = path.toLowerCase().endsWith('.json');
     final confirm = await ResetConfirmationDialog.show(
       context,
       title: 'Import this file?',
@@ -164,41 +185,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirm) bloc.add(SettingsImportEvent(path: path, json: json));
   }
 
-  Future<void> _startNewPeriod(BuildContext context, SettingsBloc bloc) async {
-    // With no budget there is nothing to carry on: the new period would
-    // have no amount. Create the first budget instead.
-    var hasBudget = true;
-    try {
-      hasBudget = await di.getIt<ManageBudgetUseCase>().getActive() != null;
-    } catch (e) {
-      // Unknown: ask as before; starting the period reports its own error.
-      debugPrint('[error] Reading the active budget: $e');
-    }
-    if (!context.mounted) return;
-    if (!hasBudget) {
-      await context.pushUnique('${AppRouter.budgetsPath}/create');
-      return;
-    }
-    final confirm = await ResetConfirmationDialog.show(
-      context,
-      title: 'Start a new budget period?',
-      message:
-          'The active budget is archived (its expenses are kept) and a new '
-          '31-day budget with the same amount and currency starts today. '
-          'Unpaid bills paid from it, and its kept-aside and savings '
-          'amounts, move to the new budget.',
-      confirmLabel: 'Start',
-      icon: Icons.replay_rounded,
-      isDestructive: false,
-    );
-    if (confirm) bloc.add(const SettingsResetMonthEvent());
-  }
-
   @override
   Widget build(BuildContext context) {
     final bloc = context.read<SettingsBloc>();
     return Scaffold(
-      // Blueprint: the title is the page's own, large, as on Activity.
+      // Pushed over the dock from Plan's gear (decision D3), so it has its
+      // own way back.
+      appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
         bottom: false,
         child: BlocListener<SettingsBloc, SettingsState>(
@@ -208,11 +201,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           listener: (_, state) => _syncCurrencyProvider(state),
           child: BlocConsumer<SettingsBloc, SettingsState>(
             // Showing a snackbar immediately clears the message, so every toast
-            // emitted twice and rebuilt this ~20-tile list both times.
+            // emitted twice and rebuilt this list both times.
             buildWhen: (prev, curr) =>
                 prev.settings != curr.settings ||
                 prev.status != curr.status ||
                 prev.isBusy != curr.isBusy ||
+                prev.lastBackupAt != curr.lastBackupAt ||
                 prev.isBiometricBusy != curr.isBiometricBusy ||
                 prev.biometricMessage != curr.biometricMessage,
             listener: (context, state) {
@@ -267,24 +261,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// [context] is the Export row's: the share sheet points at it on iPad.
-  Future<void> _export(BuildContext context, SettingsBloc bloc) async {
-    final format = await DataFormatSheet.showExport(context);
-    if (format == null) return;
-    bloc.add(
-      SettingsExportEvent(
-        csv: format == DataFormat.csv,
-        shareOrigin: context.mounted
-            ? FileDeliveryService.originOf(context)
-            : null,
-      ),
-    );
+  /// Back up or export: the sheet picks the job, then the job runs from
+  /// the Settings row, so the share sheet points at the row on iPad.
+  Future<void> _backUpOrExport(
+    BuildContext rowContext,
+    SettingsBloc bloc,
+  ) async {
+    final choice = await DataChoiceSheet.showOut(rowContext);
+    if (choice == null || !rowContext.mounted) return;
+    switch (choice) {
+      case DataChoice.backUp:
+        await DataFileFlows.backUp(rowContext, bloc);
+      case DataChoice.exportCsv:
+        DataFileFlows.exportAs(rowContext, bloc, DataFormat.csv);
+      case DataChoice.exportJson:
+        DataFileFlows.exportAs(rowContext, bloc, DataFormat.json);
+      case DataChoice.import || DataChoice.restore:
+        break;
+    }
   }
 
-  Future<void> _import(BuildContext context, SettingsBloc bloc) async {
-    final format = await DataFormatSheet.showImport(context);
-    if (format == null || !context.mounted) return;
-    await _pickAndImport(context, bloc, json: format == DataFormat.json);
+  /// Import or restore: import adds, restore replaces (and shows what the
+  /// backup holds first).
+  Future<void> _importOrRestore(BuildContext context, SettingsBloc bloc) async {
+    final choice = await DataChoiceSheet.showIn(context);
+    if (choice == null || !context.mounted) return;
+    switch (choice) {
+      case DataChoice.import:
+        await _pickAndImport(context, bloc);
+      case DataChoice.restore:
+        await _pickAndRestore(context, bloc);
+      case DataChoice.backUp || DataChoice.exportCsv || DataChoice.exportJson:
+        break;
+    }
+  }
+
+  Future<void> _openCategories(BuildContext context) async {
+    await context.pushUnique(AppRouter.categoriesPath);
+    // A category added or archived there changes the count here.
+    if (mounted) _readCategoryCount();
   }
 
   Widget _buildContent(
@@ -302,223 +317,183 @@ class _SettingsScreenState extends State<SettingsScreen> {
         )
         .label;
     final dataEnabled = !state.isBusy;
+    final backedUp = state.lastBackupAt;
+    final theme = Theme.of(context);
 
-    return RefreshIndicator(
+    return AppPageBody(
       key: const ValueKey('content'),
-      onRefresh: () {
-        bloc.add(const SettingsLoadEvent());
-        return bloc.stream
-            .firstWhere((s) => s.status != SettingsStatus.loading)
-            .timeout(const Duration(seconds: 8), onTimeout: () => bloc.state);
-      },
-      child: AppPageBody(
-        builder: (context, padding) => ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: padding,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                'More',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.7,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            // Blueprint: every feature beyond the daily view, one tap
-            // away, each with a live line.
-            MoreTiles(
-              key: const Key('moreTiles'),
-              onData: () {
-                final target = _dataKey.currentContext;
-                if (target != null) {
-                  Scrollable.ensureVisible(
-                    target,
-                    duration: AppMotion.respectReducedMotion(
-                      context,
-                      AppMotion.medium,
-                    ),
-                    curve: AppMotion.standardCurve,
-                  );
-                }
-              },
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            SettingsSection(
-              title: 'Your daily rhythm',
-              description:
-                  'Notification permission must be allowed in your device '
-                  'settings.',
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    NotificationToggle(
-                      title: 'Daily notifications',
-                      subtitle: 'Morning target and evening review',
-                      value: notifications.notificationsEnabled,
-                      onChanged: (v) => bloc.add(
-                        SettingsUpdateNotificationsEvent(
-                          notifications.copyWith(notificationsEnabled: v),
-                        ),
+      builder: (context, padding) => ListView(
+        padding: padding,
+        children: [
+          SettingsSection(
+            title: 'Reminders',
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NotificationToggle(
+                    title: 'Morning and evening reminders',
+                    subtitle:
+                        "Today's Safe Spending, then a look back at the day",
+                    value: notifications.notificationsEnabled,
+                    onChanged: (v) => bloc.add(
+                      SettingsUpdateNotificationsEvent(
+                        notifications.copyWith(notificationsEnabled: v),
                       ),
                     ),
-                    NotificationPermissionNotice(
-                      remindersOn: notifications.notificationsEnabled,
+                  ),
+                  NotificationPermissionNotice(
+                    remindersOn: notifications.notificationsEnabled,
+                  ),
+                ],
+              ),
+              NotificationTimeTile(
+                title: 'Morning',
+                subtitle: "Today's Safe Spending for each running budget",
+                icon: Icons.wb_sunny_outlined,
+                enabled: notifications.notificationsEnabled,
+                time: notifications.morningReminderTime,
+                onChanged: (time) => bloc.add(
+                  SettingsUpdateNotificationsEvent(
+                    notifications.copyWith(morningReminderTime: time),
+                  ),
+                ),
+              ),
+              NotificationTimeTile(
+                title: 'Evening',
+                subtitle: 'A nudge to review the day',
+                icon: Icons.nights_stay_outlined,
+                enabled: notifications.notificationsEnabled,
+                time: notifications.eveningSummaryTime,
+                onChanged: (time) => bloc.add(
+                  SettingsUpdateNotificationsEvent(
+                    notifications.copyWith(eveningSummaryTime: time),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          SettingsSection(
+            title: 'Look',
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.smd),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Shown for sighted readers; each segment already says
+                    // what it does.
+                    ExcludeSemantics(
+                      child: Text('Theme', style: theme.textTheme.titleSmall),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    ThemeSelector(
+                      selectedMode: themeState.mode,
+                      onChanged: (AppThemeMode mode) =>
+                          context.read<ThemeBloc>().add(ThemeChanged(mode)),
                     ),
                   ],
                 ),
-                NotificationTimeTile(
-                  title: 'Morning target',
-                  subtitle:
-                      "Today's Safe Spending for each budget running today",
-                  icon: Icons.wb_sunny_outlined,
-                  enabled: notifications.notificationsEnabled,
-                  time: notifications.morningReminderTime,
-                  onChanged: (time) => bloc.add(
-                    SettingsUpdateNotificationsEvent(
-                      notifications.copyWith(morningReminderTime: time),
-                    ),
-                  ),
-                ),
-                NotificationTimeTile(
-                  title: 'Evening review',
-                  subtitle: 'A nudge to review the day',
-                  icon: Icons.nights_stay_outlined,
-                  enabled: notifications.notificationsEnabled,
-                  time: notifications.eveningSummaryTime,
-                  onChanged: (time) => bloc.add(
-                    SettingsUpdateNotificationsEvent(
-                      notifications.copyWith(eveningSummaryTime: time),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              SettingsTile(
+                leading: _PaletteSwatch(palette: themeState.palette),
+                title: 'Color palette',
+                value: paletteLabel,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.pushUnique(AppRouter.palettePath),
+              ),
+            ],
+          ),
 
-            SettingsSection(
-              title: 'Appearance',
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.smd),
-                  child: ThemeSelector(
-                    selectedMode: themeState.mode,
-                    onChanged: (AppThemeMode mode) =>
-                        context.read<ThemeBloc>().add(ThemeChanged(mode)),
-                  ),
-                ),
-                SettingsTile(
-                  leading: _PaletteSwatch(palette: themeState.palette),
-                  title: 'Color palette',
-                  value: paletteLabel,
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.pushUnique(AppRouter.palettePath),
-                ),
-              ],
-            ),
+          SettingsSection(
+            title: 'Money',
+            children: [
+              SettingsTile(
+                icon: Icons.payments_outlined,
+                title: 'Currency for new budgets',
+                subtitle: 'And new Pay later tabs',
+                value: '${settings.currencySymbol} ${settings.currencyCode}',
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    _showCurrencyPicker(context, settings.currencyCode),
+              ),
+              SettingsTile(
+                key: const Key('settingsCategories'),
+                icon: Icons.sell_outlined,
+                title: 'Categories',
+                subtitle: 'Add your own, rename or archive',
+                value: _categoryCount?.toString(),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openCategories(context),
+              ),
+            ],
+          ),
 
-            SettingsSection(
-              title: 'Security and defaults',
-              children: [
-                BiometricTile(
-                  enabled: settings.biometricEnabled,
-                  isBusy: state.isBiometricBusy,
-                  message: state.biometricMessage,
-                  onChanged: (v) => bloc.add(SettingsUpdateBiometricEvent(v)),
-                ),
-                SettingsTile(
-                  icon: Icons.payments_outlined,
-                  title: 'Currency',
-                  subtitle: _currencyScope,
-                  value: '${settings.currencySymbol} ${settings.currencyCode}',
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () =>
-                      _showCurrencyPicker(context, settings.currencyCode),
-                ),
-                SettingsTile(
-                  icon: Icons.replay_rounded,
-                  title: 'Start new budget period',
-                  subtitle:
-                      'Archive the active budget and start a fresh 31-day one '
-                      'with the same amount',
-                  onTap: () => _startNewPeriod(context, bloc),
-                ),
-              ],
-            ),
+          SettingsSection(
+            title: 'Privacy',
+            children: [
+              BiometricTile(
+                enabled: settings.biometricEnabled,
+                isBusy: state.isBiometricBusy,
+                message: state.biometricMessage,
+                onChanged: (v) => bloc.add(SettingsUpdateBiometricEvent(v)),
+              ),
+              SettingsTile(
+                icon: Icons.shield_outlined,
+                title: 'What stays on this phone',
+                subtitle: 'All of it. None of your data is sent anywhere.',
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => InfoIcon.showSheet(context, _privacy),
+              ),
+            ],
+          ),
 
-            SettingsSection(
-              key: _dataKey,
-              title: 'Data',
-              busy: state.isBusy,
-              children: [
-                Builder(
-                  builder: (rowContext) => SettingsTile(
-                    key: const Key('settingsExportTile'),
-                    icon: Icons.ios_share_rounded,
-                    title: 'Export',
-                    subtitle: 'Your expenses as a spreadsheet or a data file',
-                    trailing: const Icon(Icons.chevron_right),
-                    enabled: dataEnabled,
-                    onTap: () => _export(rowContext, bloc),
-                  ),
-                ),
-                SettingsTile(
-                  key: const Key('settingsImportTile'),
-                  icon: Icons.download_rounded,
-                  title: 'Import',
-                  subtitle: 'Merge expenses from a spreadsheet or a data file',
-                  trailing: const Icon(Icons.chevron_right),
-                  enabled: dataEnabled,
-                  onTap: () => _import(context, bloc),
-                ),
-                Builder(
-                  builder: (rowContext) => SettingsTile(
-                    key: const Key('settingsBackupTile'),
-                    icon: Icons.backup_outlined,
-                    title: 'Back up',
-                    subtitle:
-                        'One file with all your budgets, expenses, bills and '
-                        'settings',
-                    enabled: dataEnabled,
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _backUp(rowContext, bloc),
-                  ),
-                ),
-                SettingsTile(
-                  key: const Key('settingsRestoreTile'),
-                  icon: Icons.settings_backup_restore_rounded,
-                  title: 'Restore from backup',
-                  subtitle: 'Replaces everything on this device with a backup',
-                  destructive: true,
-                  enabled: dataEnabled,
-                  onTap: () => _pickAndRestore(context, bloc),
-                ),
-                if (bloc.integrityService != null)
-                  SettingsTile(
+          SettingsSection(
+            title: 'Your data',
+            busy: state.isBusy,
+            footer: bloc.integrityService == null
+                ? null
+                : TextButton(
                     key: const Key('checkIntegrityButton'),
-                    icon: Icons.health_and_safety_outlined,
-                    title: 'Check database health',
-                    subtitle:
-                        'Looks for expenses, bills or budgets that no longer '
-                        'link up correctly',
-                    enabled: dataEnabled,
-                    onTap: () => bloc.add(const SettingsCheckIntegrityEvent()),
+                    onPressed: dataEnabled
+                        ? () => bloc.add(const SettingsCheckIntegrityEvent())
+                        : null,
+                    child: const Text('Check records for broken links'),
                   ),
-              ],
-            ),
+            children: [
+              Builder(
+                builder: (rowContext) => SettingsTile(
+                  key: const Key('settingsBackUpOrExport'),
+                  icon: Icons.cloud_upload_outlined,
+                  title: 'Back up or export',
+                  state: backedUp == null
+                      ? 'Never backed up'
+                      : 'Last backed up '
+                            '${AppDates.weekday(backedUp, now: SettingsScreen.clock())}',
+                  subtitle: 'A full backup, or your expenses as a file',
+                  trailing: const Icon(Icons.chevron_right),
+                  enabled: dataEnabled,
+                  onTap: () => _backUpOrExport(rowContext, bloc),
+                ),
+              ),
+              SettingsTile(
+                key: const Key('settingsImportOrRestore'),
+                icon: Icons.download_rounded,
+                title: 'Import or restore',
+                subtitle: 'Add expenses from a file, or restore a backup',
+                trailing: const Icon(Icons.chevron_right),
+                enabled: dataEnabled,
+                onTap: () => _importOrRestore(context, bloc),
+              ),
+            ],
+          ),
 
-            BlocProvider<AppUpdateBloc>.value(
-              value: di.getIt<AppUpdateBloc>(),
-              child: const AppUpdateSection(),
-            ),
-
-            const AboutSection(),
-          ],
-        ),
+          BlocProvider<AppUpdateBloc>.value(
+            value: di.getIt<AppUpdateBloc>(),
+            child: const AboutSection(),
+          ),
+        ],
       ),
     );
   }

@@ -115,7 +115,10 @@ void main() {
       await ExportService(database: source).collectJsonData(),
     );
 
-    await ImportService(database: target).importJson(path);
+    await ImportService(
+      database: target,
+      reconcileTabs: reconcileTabsOn(target),
+    ).importJson(path);
 
     // Import recalculates what is left of each budget from its expenses.
     List<Object?> withoutRemaining(List<Object?> rows) => [

@@ -45,10 +45,11 @@ class StaticThemeBloc extends Bloc<ThemeEvent, ThemeState>
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// The update section's bloc, idle until asked.
+/// The update bloc, holding a given state (idle by default); events are
+/// ignored.
 class StaticAppUpdateBloc extends Bloc<AppUpdateEvent, AppUpdateState>
     implements AppUpdateBloc {
-  StaticAppUpdateBloc() : super(const AppUpdateInitial()) {
+  StaticAppUpdateBloc([super.initialState = const AppUpdateInitial()]) {
     on<AppUpdateEvent>((_, _) {});
   }
 

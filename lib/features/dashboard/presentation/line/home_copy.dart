@@ -1,0 +1,215 @@
+import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/dates/date_range_format.dart';
+import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import 'line_copy.dart';
+
+/// Home's strings below the line (spec §3.1 and §4, verbatim): today's
+/// rows, the notice, the sum and what follows it, and the sheets those open.
+/// [LineCopy] holds the line's own words.
+abstract final class HomeCopy {
+  /// The budget chips' group.
+  static const String budgetsLabel = 'Budgets';
+
+  // ── Today's rows ─────────────────────────────────────────────────────────
+
+  static const String rowsLabel = 'Today’s expenses, in the platform’s order';
+  static const String nothingYet = 'Nothing spent yet today.';
+  static const String inAll = 'in all';
+
+  /// "Lunch, 1:10 PM, ₹120. Open".
+  static String rowSemantics(String title, String time, String amount) =>
+      CurrencyFormatter.forSpeech('$title, $time, $amount. Open');
+
+  /// "2 earlier today".
+  static String earlierTitle(int n) => '$n earlier today';
+
+  /// "from 8:40 AM".
+  static String earlierFrom(String time) => 'from $time';
+
+  /// "2 earlier expenses today, ₹180 in all. Open the list".
+  static String earlierSemantics(int n, String sum) =>
+      CurrencyFormatter.forSpeech(
+        '$n earlier ${n == 1 ? 'expense' : 'expenses'} today, $sum in all. '
+        'Open the list',
+      );
+
+  /// "2 earlier today, ₹180 in all".
+  static String earlierSheetTitle(int n, String sum) =>
+      '$n earlier today, $sum in all';
+
+  // ── Notice (bills unavailable) ───────────────────────────────────────────
+
+  static const String noticeText = 'Bills couldn’t load.';
+  static const String tryAgain = 'Try again';
+  static const String notLinkedTitle = 'Bills not linked';
+  static const String noticeAlert =
+      'Bills couldn’t be loaded, so they aren’t included. Today’s amount may '
+      'be too high.';
+
+  // ── The sum and below ────────────────────────────────────────────────────
+
+  static const String howWorkedOut = 'How it’s worked out';
+  static const String unavailable = 'Unavailable';
+  static const String tomorrowLabel =
+      'Tomorrow, if nothing more is spent today';
+
+  /// "22 days left, today included".
+  static String daysLeft(SafeToSpendEntity e) => e.remainingDays <= 1
+      ? 'Last day of the period'
+      : '${e.remainingDays} days left, today included';
+
+  /// "About ₹895.23"; null on the last day.
+  static String? tomorrowValue(SafeToSpendEntity e) {
+    final t = e.tomorrowIfNoMoreSpending;
+    return t == null ? null : 'About ${LineCopy.safeFull(t, e.currency)}';
+  }
+
+  /// "Up ₹12.97 from yesterday. Tue closed ₹285.21 under."
+  static String change({
+    required double delta,
+    required double yesterdayResult,
+    required DateTime yesterday,
+    required String currency,
+  }) {
+    final move = delta == 0
+        ? 'Same as yesterday.'
+        : '${delta > 0 ? 'Up' : 'Down'} '
+              '${_two(delta.abs(), currency)} from yesterday.';
+    final closed =
+        '${AppDates.weekdayShort(yesterday)} closed '
+        '${LineCopy.amount(yesterdayResult.abs(), currency)} '
+        '${yesterdayResult < 0 ? 'over' : 'under'}.';
+    return '$move $closed';
+  }
+
+  /// A difference of two shown targets, always with its decimals.
+  static String _two(double v, String code) => CurrencyFormatter.format(
+    v,
+    code: code,
+    decimalDigits: CurrencyFormatter.decimalDigitsFor(code),
+  );
+
+  // ── Coming up (option A) ─────────────────────────────────────────────────
+
+  static const String comingUpTitle = 'Coming up';
+  static const String todayTitle = 'Today';
+
+  /// The money map's heading. Not the budget's name: the chip says it.
+  static const String thisBudgetTitle = 'This budget';
+  static const String setAside = 'Set aside';
+  static const String settleUpWord = 'Settle up';
+
+  /// A pay later tab that owes something and has no settle-up day.
+  static const String owed = 'Owed';
+  static const String anyTime = 'Pay later, any time';
+  static const String tabOverdueSub =
+      'A settle-up day has passed. Already counted: the purchases came out '
+      'of your budget when you bought them';
+  static const String notSetAside = 'Not set aside';
+  static const String overdue = 'Overdue';
+  static const String dueToday = 'Due today';
+  static const String openBill = 'Open bill';
+  static const String openTab = 'Open tab';
+  static const String overdueSub =
+      'Overdue. Still set aside, so today’s amount already allows for it';
+  static const String dueTodaySub =
+      'Due today. Set aside, so today’s amount already allows for it';
+
+  /// "3 by 30 Dec".
+  static String comingUpCount(int n, DateTime end) =>
+      '$n by ${AppDates.dayMonth(end)}';
+
+  /// "Nothing due by 30 Dec."
+  static String nothingDue(DateTime end) =>
+      'Nothing due by ${AppDates.dayMonth(end)}.';
+
+  /// "₹300 spent".
+  static String spentToday(SafeToSpendEntity e) =>
+      '${LineCopy.amount(e.todaySpent, e.currency)} spent';
+
+  /// The map's key on Home: "Spent today", then the amount, or "Nothing
+  /// yet" before anything is spent.
+  static const String spentTodayTitle = 'Spent today';
+  static const String nothingYetShort = 'Nothing yet';
+  static String spentTodayAmount(SafeToSpendEntity e) =>
+      LineCopy.amount(e.todaySpent, e.currency);
+
+  // ── Sheets ───────────────────────────────────────────────────────────────
+
+  static const String close = 'Close';
+  static const String editExpense = 'Edit expense';
+  static const String paidNow = 'Paid now';
+  static const String paidNowSub = 'Part of today’s spending';
+  static const String onTabSub =
+      'Already counted: it came out of today when you bought it';
+  static const String billSub =
+      'Upcoming bill. Set aside, so today’s amount already allows for it';
+  static const String tabSub =
+      'Already counted: the purchases came out of your budget when you '
+      'bought them';
+  static const String notLinkedSub =
+      'Not linked to a budget, so it is not set aside. Paying it will come '
+      'out of what you spend that day';
+  static const String linkBills = 'Link bills';
+
+  /// "Today, 1:10 PM".
+  static String expenseWhen(String time) => 'Today, $time';
+
+  /// "Pay later, Ravi's canteen".
+  static String onTab(String tab) => 'Pay later, $tab';
+
+  /// "Settle up Ravi's canteen".
+  static String settleUp(String tab) => 'Settle up $tab';
+
+  /// "Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your
+  /// average of ₹712.50 a day."; null without a reliable forecast.
+  static String? endForecast(SafeToSpendEntity e) {
+    final f = e.forecast;
+    final margin = f?.projectedMargin;
+    final average = f?.averageDaily;
+    if (f == null || !f.isReliable || margin == null || average == null) {
+      return null;
+    }
+    final avg = CurrencyFormatter.format(
+      average,
+      code: e.currency,
+      decimalDigits: CurrencyFormatter.decimalDigitsFor(e.currency),
+    );
+    final end = AppDates.dayMonth(e.endDate);
+    return 'Forecast, a guide only: about '
+        '${LineCopy.amount(margin.abs(), e.currency)} '
+        '${margin < 0 ? 'short' : 'free'} on $end if you keep your average '
+        'of $avg a day.';
+  }
+
+  // ── The working (How it’s worked out) ────────────────────────────────────
+
+  static const String workingNote =
+      'Today’s amount is fixed until midnight. Spending today moves Left '
+      'today and tomorrow’s amount.';
+  static const String spentSoFar = 'Spent so far';
+  static const String leftInBudget = 'Left in this budget';
+  static const String bills = 'Bills';
+  static const String keptAside = 'Kept aside';
+  static const String savingsGoal = 'Savings goal';
+  static const String freeToSpend = 'Free to spend';
+  static const String freeToSpendNoBills = 'Free to spend, bills not included';
+  static const String spentTodayBack =
+      'Spent today (added back, so today’s amount stays fixed)';
+  static const String todaysSafe = 'Today’s Safe Spending';
+
+  /// "December budget".
+  static String budgetLine(SafeToSpendEntity e) => '${e.budgetName} budget';
+
+  /// "Electricity, due 15 Dec".
+  static String billLine(CommitmentOccurrence o) =>
+      '${o.title}, due ${AppDates.dayMonth(o.dueDate)}';
+
+  /// "22 days left, today included" / "22 days".
+  static String daysDivisor(SafeToSpendEntity e) =>
+      '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'} left, '
+      'today included';
+  static String daysValue(SafeToSpendEntity e) =>
+      '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'}';
+}

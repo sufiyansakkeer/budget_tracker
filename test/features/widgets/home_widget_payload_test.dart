@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
@@ -210,9 +212,36 @@ void main() {
       }
     });
 
+    test('payload_uses_line_tokens', () {
+      String hex(Color c) =>
+          '#${c.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
+      final light = colors(ColorPalette.defaultPalette, 'light');
+      final dark = colors(ColorPalette.defaultPalette, 'dark');
+
+      // The widget's Add button is tangerine, like + in the dock: brand in
+      // light; in dark the brighter action orange, since navy on the line's
+      // darker brand (3.85:1) is below AA for the button's label.
+      expect(light['accent'], hex(LineTokens.light.brand));
+      expect(dark['accent'], hex(LineTokens.dark.action));
+      expect(light['onAccent'], hex(LineTokens.light.onBrand));
+      expect(dark['onAccent'], hex(LineTokens.dark.onBrand));
+      // Crimson is kept for over, in the widget too.
+      expect(light['critical'], hex(LineTokens.light.over));
+      expect(dark['critical'], hex(LineTokens.dark.over));
+
+      // Derived palettes use their own derived line tokens.
+      final lagoon = colors(ColorPalette.lagoon, 'light');
+      expect(
+        lagoon['accent'],
+        hex(
+          LineTokens.fromPalette(ColorPalette.lagoon, Brightness.light).action,
+        ),
+      );
+    });
+
     test('the accent follows the palette; status colours do not', () {
       final a = colors(ColorPalette.defaultPalette, 'light');
-      final b = colors(ColorPalette.ocean, 'light');
+      final b = colors(ColorPalette.lagoon, 'light');
       expect(a['accent'], isNot(b['accent']));
       for (final tone in ['positive', 'caution', 'critical']) {
         expect(a[tone], b[tone], reason: tone);
@@ -271,7 +300,7 @@ void main() {
             calculationService: BudgetCalculationService(),
             safeToSpend: fakeSafeToSpendUseCase(repository, clock: () => today),
           ),
-          palette: () async => ColorPalette.forest,
+          palette: () async => ColorPalette.oliveGrove,
         );
 
     test('no active budget', () async {
@@ -293,7 +322,7 @@ void main() {
         p['colors'],
         HomeWidgetPayload.noBudget(
           now: today,
-          palette: ColorPalette.forest,
+          palette: ColorPalette.oliveGrove,
         )['colors'],
       );
     });
@@ -315,13 +344,13 @@ void main() {
         palette: () => loaded.future,
       );
       final payload = widget.buildPayload(today);
-      loaded.complete(ColorPalette.blossomVapor);
+      loaded.complete(ColorPalette.auroraVioletPalette);
 
       expect(
         (await payload)['colors'],
         HomeWidgetPayload.noBudget(
           now: today,
-          palette: ColorPalette.blossomVapor,
+          palette: ColorPalette.auroraVioletPalette,
         )['colors'],
       );
     });
@@ -390,7 +419,7 @@ void main() {
       )..startListening();
       addTearDown(listener.stopListening);
 
-      palettes.add(ColorPalette.ocean);
+      palettes.add(ColorPalette.lagoon);
       await Future<void>.delayed(Duration.zero);
       expect(service.updates, 1);
     });

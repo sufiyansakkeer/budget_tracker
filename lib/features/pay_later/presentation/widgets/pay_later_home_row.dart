@@ -1,35 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/navigation/push_unique.dart';
-import '../../../../core/router/app_router.dart';
-import '../../../../core/theme/app_tone.dart';
-import '../../../../core/widgets/app_card.dart';
-import '../../../../core/widgets/app_list.dart';
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/app_money.dart';
-import '../../../../core/widgets/app_section.dart';
-import '../../../../core/widgets/fade_slide_in.dart';
+import '../../../../core/widgets/money_shape.dart';
+import '../../../dashboard/presentation/line/coming_up.dart';
+import '../../../dashboard/presentation/line/line_list_row.dart';
 import '../../domain/entities/pay_later_overview.dart';
 import '../bloc/pay_later_summary_cubit.dart';
 import 'tab_tile.dart';
+import '../../../plan/presentation/plan_tab.dart';
 
-/// Home's "Pay later" section: what is owed on tabs, one line per currency
-/// (never added across currencies), the next settle-up day and what is
-/// overdue. One tap opens the overview.
+/// Home's "Pay later" section when no budget is running (a running Home
+/// lists each tab in Coming up instead): what is owed on tabs, one line per
+/// currency (never added across currencies), the next settle-up day and
+/// what is overdue. Each row opens the overview. Drawn as list rows
+/// ([LineListRow]), like Coming up, and like the rest of Home it doesn't
+/// cascade in.
 ///
 /// Renders nothing, and takes no space, until there is a tab worth showing:
 /// not while loading, not when the summary could not be read, and not when
 /// there is no tab that is active or still has a balance.
 class PayLaterHomeRow extends StatelessWidget {
-  /// The sections above it use [AppSpacing.xl]; the gap lives here so an
-  /// empty row adds none.
-  static const double _topGap = AppSpacing.xl;
-
-  /// Position in Home's entrance sequence.
-  final int index;
-
-  const PayLaterHomeRow({super.key, this.index = 3});
+  const PayLaterHomeRow({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -38,13 +32,7 @@ class PayLaterHomeRow extends StatelessWidget {
         if (overview == null || !_shows(overview)) {
           return const SizedBox.shrink();
         }
-        return Padding(
-          padding: const EdgeInsets.only(top: _topGap),
-          child: FadeSlideIn(
-            index: index,
-            child: _PayLaterSection(overview: overview),
-          ),
-        );
+        return _PayLaterSection(overview: overview);
       },
     );
   }
@@ -62,7 +50,6 @@ class _PayLaterSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     // The overview's own day: a reload on a new day is a new state, so
     // "tomorrow" can't outlive midnight.
     final today = overview.today;
@@ -70,38 +57,60 @@ class _PayLaterSection extends StatelessWidget {
       for (final totals in overview.totals)
         if (totals.owed > 0) totals,
     ];
-    final overdueCount = owing.where((t) => t.overdue > 0).length;
-    return AppSection(
+    final overdue = owing.any((t) => t.overdue > 0);
+    void open() => context.go(PlanTab.payLater.location);
+    return Column(
       key: const Key('payLaterHomeRow'),
-      title: 'Pay later',
-      subtitle: overdueCount == 0 ? null : 'Something is overdue',
-      action: TextButton(
-        onPressed: () => context.pushUnique(AppRouter.payLaterPath),
-        child: const Text('See all'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HomeSectionHeading(
+          title: 'Pay later',
+          aside: overdue ? 'Something is overdue' : null,
+        ),
+        if (owing.isEmpty)
+          LineListRow(
+            key: const Key('payLaterHomeNothingOwed'),
+            semantics: 'Pay later, nothing owed. Your tabs are settled',
+            leading: const MoneyShape(kind: MoneyShapeKind.tab, size: 16),
+            title: 'Nothing owed',
+            sub: 'Your tabs are settled',
+            onTap: open,
+          ),
+        for (final totals in owing)
+          _currencyRow(totals, _nextSettleUp(totals.currency), today, open),
+      ],
+    );
+  }
+
+  static Widget _currencyRow(
+    CurrencyTotals totals,
+    DateTime? settleUp,
+    DateTime today,
+    VoidCallback open,
+  ) {
+    final overdue = totals.overdue > 0;
+    final owed = AppMoney.format(totals.owed, currency: totals.currency);
+    final overdueText =
+        '${AppMoney.format(totals.overdue, currency: totals.currency)} overdue';
+    final String? settleText = settleUp == null
+        ? null
+        : 'Next settle-up ${TabTile.relativeDay(settleUp, today: today)}';
+    return LineListRow(
+      key: ValueKey('payLaterHome_${totals.currency}'),
+      semantics: CurrencyFormatter.forSpeech(
+        [
+          'Pay later, owed $owed',
+          if (overdue) overdueText,
+          ?settleText,
+        ].join(', '),
       ),
-      child: AppGroupedList(
-        dividerIndent: AppSizes.avatarSm + AppSpacing.md,
-        children: [
-          if (owing.isEmpty)
-            AppListRow(
-              key: const Key('payLaterHomeNothingOwed'),
-              leading: IconTile(
-                icon: Icons.credit_card_outlined,
-                color: theme.colorScheme.primary,
-                size: AppSizes.avatarSm,
-              ),
-              title: 'Nothing owed',
-              subtitle: 'Your tabs are settled',
-              onTap: () => context.pushUnique(AppRouter.payLaterPath),
-            ),
-          for (final totals in owing)
-            _CurrencyRow(
-              totals: totals,
-              settleUp: _nextSettleUp(totals.currency),
-              today: today,
-            ),
-        ],
-      ),
+      leading: const MoneyShape(kind: MoneyShapeKind.tab, size: 16),
+      title: 'You owe',
+      sub: settleText,
+      amount: owed,
+      state: overdue ? overdueText : null,
+      loud: overdue,
+      onTap: open,
     );
   }
 
@@ -111,76 +120,5 @@ class _PayLaterSection extends StatelessWidget {
       if (tab.currency == currency) return day;
     }
     return null;
-  }
-}
-
-class _CurrencyRow extends StatelessWidget {
-  final CurrencyTotals totals;
-  final DateTime? settleUp;
-  final DateTime today;
-
-  const _CurrencyRow({
-    required this.totals,
-    required this.settleUp,
-    required this.today,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final overdue = totals.overdue > 0;
-    final overdueText =
-        '${AppMoney.format(totals.overdue, currency: totals.currency)} overdue';
-    final String? settleText = settleUp == null
-        ? null
-        : 'Next settle-up ${TabTile.relativeDay(settleUp!, today: today)}';
-    final spoken = [
-      'owed ${AppMoney.format(totals.owed, currency: totals.currency)}',
-      if (overdue) overdueText,
-      ?settleText,
-    ].join(', ');
-    final style = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    return AppListRow(
-      key: ValueKey('payLaterHome_${totals.currency}'),
-      leading: IconTile(
-        icon: Icons.credit_card_outlined,
-        color: overdue
-            ? context.tone(AppTone.critical).accent
-            : theme.colorScheme.primary,
-        size: AppSizes.avatarSm,
-      ),
-      title: 'You owe',
-      subtitleWidget: (overdue || settleText != null)
-          ? Text.rich(
-              TextSpan(
-                children: [
-                  if (overdue)
-                    TextSpan(
-                      text: overdueText,
-                      style: TextStyle(
-                        color: context.tone(AppTone.critical).accent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  if (overdue && settleText != null)
-                    const TextSpan(text: ' · '),
-                  if (settleText != null) TextSpan(text: settleText),
-                ],
-              ),
-              style: style,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            )
-          : null,
-      trailing: AppMoney(
-        amount: totals.owed,
-        currency: totals.currency,
-        textAlign: TextAlign.end,
-      ),
-      semanticLabel: 'Pay later, $spoken',
-      onTap: () => context.pushUnique(AppRouter.payLaterPath),
-    );
   }
 }

@@ -158,7 +158,7 @@ font draws it yet, so:
 
 | Surface | What it shows |
 |---|---|
-| The app | The sign, from the bundled `MonivoOmaniRial` font (fallback after Manrope) |
+| The app | The sign, from the bundled `MonivoOmaniRial` font (fallback after Bricolage Grotesque) |
 | iOS widget | The sign: the extension registers the same font at runtime (embedded in `MonivoWidget.swift`) |
 | Android widget | "ر.ع." — launchers draw widgets with system fonts only (they inflate them in a restricted context that can't load app fonts). Once the system font has the sign (`Paint.hasGlyph`), it appears with no change |
 | Notifications | "ر.ع." via `CurrencyFormatter.forSystemText` — the system draws them |

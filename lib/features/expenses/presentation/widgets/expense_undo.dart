@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/di/injection.dart';
-import '../../../../core/widgets/app_money.dart';
+import '../../../../core/navigation/add_success_signal.dart';
+import '../../../../core/navigation/recorded_expense.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../pay_later/domain/entities/purchase_change_impact.dart';
@@ -9,9 +10,11 @@ import '../../domain/entities/expense_entity.dart';
 import '../bloc/expense_bloc.dart';
 import '../bloc/expense_event.dart';
 import '../bloc/expense_state.dart';
+import '../quick_add/add_copy.dart';
 
 /// "Expense deleted · Undo" for a screen that closes as it deletes, and
-/// "₹250 added · Undo" for one that closes as it adds.
+/// "Dinner ₹250 added. Left today ₹318.18 · Undo" for one that closes as
+/// it adds.
 ///
 /// The screen's own [ExpenseBloc] is gone by the time Undo is tapped, so
 /// the undo runs on a short-lived bloc that closes itself once it has
@@ -52,44 +55,52 @@ abstract final class ExpenseUndo {
     onAction: onUndo,
   );
 
-  /// "₹250 added · tomorrow ₹863.61" after [added] was saved, with Undo.
-  /// [after] is the budget's Today's Safe Spending once it is counted
-  /// (`ExpenseState.afterAdd`); without it the note gives the amount only.
+  /// "Dinner ₹250 added. Left today ₹318.18" after [added] was saved, with
+  /// Undo and its 4 s countdown (spec §5 demo 8), and the dock's +
+  /// shows its tick. [title] is what it was (the note), or its category's
+  /// name. [after] is the budget's Today's Safe Spending once it is
+  /// counted (`ExpenseState.afterAdd`); without it the note gives the
+  /// amount only. Undo deletes the expense (a purchase on a tab comes off
+  /// it too).
   static void offerAdded(
     ScaffoldMessengerState messenger,
     ExpenseEntity added, {
+    required String title,
     required String? currency,
     SafeToSpendEntity? after,
   }) {
-    AppSnack.present(
-      messenger,
-      snackBar(
-        message: _addedMessage(added, currency: currency, after: after),
-        onUndo: () => remove(added.id),
-      ),
+    final words = AddCopy.added(
+      title: title,
+      amount: added.amount,
+      currency: currency,
+      after: after,
     );
-  }
-
-  static String _addedMessage(
-    ExpenseEntity added, {
-    required String? currency,
-    SafeToSpendEntity? after,
-  }) {
-    final amount = AppMoney.format(added.amount, currency: currency);
-    if (after == null) return '$amount added';
-    // Blueprint: tomorrow's new target; on the last day, today's result.
-    final tomorrow = after.tomorrowIfNoMoreSpending;
-    if (tomorrow != null) {
-      return '$amount added · tomorrow '
-          '${AppMoney.format(tomorrow, currency: after.currency, floored: true)}';
-    }
-    return after.overToday > 0
-        ? '$amount added · over by '
-              '${AppMoney.format(after.overToday, currency: after.currency)} '
-              'today'
-        : '$amount added · '
-              '${AppMoney.format(after.remainingToday, currency: after.currency, floored: true)} '
-              'left today';
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('undoAddSnackBar'),
+      message: TextSpan(
+        children: [
+          TextSpan(text: words.lead),
+          if (words.figure != null)
+            TextSpan(
+              text: words.figure,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          if (words.tail != null) TextSpan(text: words.tail),
+        ],
+      ),
+      undoLabel: AddCopy.undo,
+      onUndo: () {
+        // Undone: no screen should say it was recorded.
+        final slot = RecordedExpenseSlot.instance;
+        if (slot.value?.expenseId == added.id) slot.value = null;
+        remove(added.id);
+      },
+    );
+    AddSuccessSignal.instance.fire();
   }
 
   /// "Moved to Home · Undo" after [original] was moved to [to], the same

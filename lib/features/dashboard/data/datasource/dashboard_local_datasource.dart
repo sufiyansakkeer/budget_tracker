@@ -12,6 +12,12 @@ abstract class DashboardLocalDataSource {
     String? budgetId,
   });
 
+  /// See [DashboardRepository.getExpensesOn].
+  Future<List<RecentExpenseEntity>> getExpensesOn({
+    required String budgetId,
+    required DateTime day,
+  });
+
   /// See [DashboardRepository.getCommittedSpending].
   Future<Map<String, CommittedSpending>> getCommittedSpending({
     required List<BudgetEntity> budgets,

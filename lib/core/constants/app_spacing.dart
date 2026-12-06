@@ -140,9 +140,6 @@ class AppSizes {
   /// Bottom padding that keeps the last list item clear of an extended FAB.
   static const double fabClearance = 96.0;
 
-  /// Height of the bottom navigation bar.
-  static const double navBarHeight = 68.0;
-
   /// Height of a standard chart area.
   static const double chartHeight = 200.0;
   static const double chartHeightSm = 140.0;

@@ -106,9 +106,22 @@ Most expense trackers answer "what did I spend?" Monivo answers "what can I spen
 ## Brand Commitments
 
 - Name: **Monivo**. Tagline: "Know what you can spend today."
-- The current look is binding: the Manrope typeface, the eight colour palettes with Light,
-  Dark and System modes, and the existing component set. Future work follows them rather
-  than replacing them.
+- The look is set in the design spec (`docs/design/design-spec.md`). Home is one line from today
+  to the end of the budget: today is a thick platform at money scale (today's amount,
+  notched per expense, the rest bracketed in tangerine, closed by a buffer stop); past a
+  scale break the same stroke runs on thin at one width per day, with bills and settle-ups
+  as shaped stops on their dates. Activity, Reports and Plan reuse the same line grammar.
+- Typeface: Bricolage Grotesque, bundled, with amounts at 90% width in tabular figures.
+- Colour: the Default palette is authored to the spec, light porcelain and dark deep enamel
+  blue. Tangerine marks the money you can spend, the line and the main action, and never
+  carries text (a darker ink does); navy is what was spent; cobalt, amber and green mark
+  bills, kept aside and the savings goal; crimson is kept for over. Each kind of money also
+  has a shape. The other five palettes derive the same roles from their own colour, with
+  Light, Dark and System modes.
+- Navigation: a bottom dock of Today, Activity, a raised + (straight to New expense),
+  Reports and Plan. Plan holds the Budget, Bills and Pay later tabs, with a gear to
+  Settings.
+- Motion: nothing over 300 ms, transform and opacity only, with a reduced-motion path.
 - Voice: plain and matter-of-fact. The app explains where its number comes from ("How it's
   worked out") instead of asking for trust.
 

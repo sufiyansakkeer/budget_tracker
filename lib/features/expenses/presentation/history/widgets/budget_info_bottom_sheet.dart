@@ -145,6 +145,7 @@ class _InfoRow extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
                     value,
+                    semanticsLabel: CurrencyFormatter.speechLabel(value),
                     style: theme.textTheme.titleSmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

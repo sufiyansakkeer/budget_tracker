@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:equatable/equatable.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/currency/money_math.dart';
 
@@ -11,13 +14,52 @@ import '../../../settings/domain/entities/currency_entity.dart';
 
 enum OnboardingStatus { initial, loading, success, failure }
 
+/// The four steps, as [OnboardingState.currentPageIndex] counts them.
+abstract final class OnboardingStep {
+  static const int welcome = 0;
+  static const int amount = 1;
+  static const int dates = 2;
+  static const int ready = 3;
+
+  /// How many steps there are.
+  static const int count = 4;
+}
+
+/// The words for the onboarding date limits (the spec,
+/// `design-artifacts/onboarding/HANDOVER.md` §2.3). The app's shared
+/// `ValidationCopy` has none for these.
+abstract final class OnboardingDateCopy {
+  /// Shorter than 2 days, or the end before the start.
+  static const String endTooSoon =
+      'The end has to be at least a day after the start.';
+
+  /// Longer than [OnboardingState.longestDays].
+  static const String tooLong = 'A year is the longest.';
+
+  /// The end is before today.
+  static const String alreadyOver =
+      'These dates are already over. Pick an end from today on.';
+
+  /// The start is outside today − 31 … today + 365. The start sheet never
+  /// offers such a day, so this is a guard; the spec has no words for it.
+  static const String startOutOfRange =
+      'Pick a start from a month ago to a year ahead.';
+
+  /// The limits as notes beside the ruler's − and + (spoken too).
+  static const String longestNote = 'A year is the longest.';
+  static const String shortestNote = '2 days is the shortest.';
+  static const String beforeTodayNote = 'It can’t end before today.';
+}
+
 class OnboardingState extends Equatable {
+  /// The step on screen: 0 Welcome, 1 Amount, 2 Dates, 3 Ready.
   final int currentPageIndex;
+
+  /// The name as typed on Ready; empty means [suggestedName] is used.
   final String budgetNameInput;
   final String monthlyBudgetInput;
   final double? parsedBudget;
   final String? budgetValidationError;
-  final String? nameValidationError;
   final String? dateValidationError;
   final CurrencyEntity selectedCurrency;
   final DateTime startDate;
@@ -25,10 +67,21 @@ class OnboardingState extends Equatable {
   final OnboardingStatus status;
   final String? errorMessage;
 
-  /// The amount asked first is a day's (blueprint): [parsedBudget] is the
-  /// daily target and the budget amount follows ([budgetAmount]). False:
-  /// it is the total.
+  /// "A day": [parsedBudget] is the daily target and the budget amount
+  /// follows ([budgetAmount]). False ("In total", the default): it is the
+  /// total.
   final bool amountByDay;
+
+  /// The longest name Ready takes (the spec's cap).
+  static const int nameMaxLength = 40;
+
+  /// The shortest and longest period, both ends counted.
+  static const int shortestDays = 2;
+  static const int longestDays = 366;
+
+  /// How far before and after today the start may be.
+  static const int startDaysBefore = 31;
+  static const int startDaysAfter = 365;
 
   const OnboardingState({
     this.currentPageIndex = 0,
@@ -36,7 +89,6 @@ class OnboardingState extends Equatable {
     this.monthlyBudgetInput = '',
     this.parsedBudget,
     this.budgetValidationError,
-    this.nameValidationError,
     this.dateValidationError,
     this.selectedCurrency = const CurrencyEntity(
       code: 'INR',
@@ -68,13 +120,63 @@ class OnboardingState extends Equatable {
       parsedBudget! > 0 &&
       budgetValidationError == null;
 
-  bool get isNameValid =>
-      budgetNameInput.trim().isNotEmpty && nameValidationError == null;
-
   bool get isDateRangeValid =>
       endDate.isAfter(startDate) && dateValidationError == null;
 
-  bool get isAllValid => isBudgetValid && isNameValid && isDateRangeValid;
+  /// The name is never in the way: an empty one saves [suggestedName].
+  bool get isAllValid => isBudgetValid && isDateRangeValid;
+
+  /// A name from the dates (the spec, §4.3):
+  /// 1. start and end in the same month and year: that month ("December");
+  /// 2. else, 35 days or less ending on the 7th or earlier: the start's
+  ///    month (5 Dec – 4 Jan gives "December");
+  /// 3. else, 35 days or less: both months ("Dec–Jan");
+  /// 4. else "Personal".
+  String get suggestedName {
+    final s = startDate;
+    final e = endDate;
+    if (s.month == e.month && s.year == e.year) return _month.format(s);
+    final span = calendarDaysBetween(s, e);
+    if (span <= 35 && e.day <= 7) return _month.format(s);
+    if (span <= 35) return '${_monthShort.format(s)}–${_monthShort.format(e)}';
+    return 'Personal';
+  }
+
+  static final DateFormat _month = DateFormat('MMMM');
+  static final DateFormat _monthShort = DateFormat('MMM');
+
+  /// The name the budget is saved with: the typed name, or the suggestion
+  /// when it is empty.
+  String get budgetName {
+    final typed = budgetNameInput.trim();
+    return typed.isEmpty ? suggestedName : typed;
+  }
+
+  /// The shortest period from this start: 2 days, or from a start that has
+  /// passed to [today] (the end can't be before today).
+  int shortestDaysOn(DateTime today) => math.max(
+    shortestDays,
+    calendarDaysBetween(startDate.dateOnly, today.dateOnly) + 1,
+  );
+
+  /// The date limits (the spec, §2.3 and §4.3) for [start] to [end] seen on
+  /// [today], or null when they hold: 2 to [longestDays] days, the end not
+  /// before today, the start from today − [startDaysBefore] to today +
+  /// [startDaysAfter].
+  static String? dateErrorFor(DateTime start, DateTime end, DateTime today) {
+    final s = start.dateOnly;
+    final e = end.dateOnly;
+    final t = today.dateOnly;
+    final days = calendarDaysBetween(s, e) + 1;
+    if (days < shortestDays) return OnboardingDateCopy.endTooSoon;
+    if (days > longestDays) return OnboardingDateCopy.tooLong;
+    if (e.isBefore(t)) return OnboardingDateCopy.alreadyOver;
+    if (s.isBefore(t.addDays(-startDaysBefore)) ||
+        s.isAfter(t.addDays(startDaysAfter))) {
+      return OnboardingDateCopy.startOutOfRange;
+    }
+    return null;
+  }
 
   static final SafeToSpendCalculator _safeToSpend = SafeToSpendCalculator(
     BudgetCalculationService(),
@@ -91,7 +193,7 @@ class OnboardingState extends Equatable {
     return _safeToSpend.calculate(
       SafeToSpendInput(
         budgetId: '',
-        budgetName: budgetNameInput.trim(),
+        budgetName: budgetName,
         currency: selectedCurrency.code,
         startDate: startDate,
         endDate: endDate,
@@ -113,8 +215,6 @@ class OnboardingState extends Equatable {
     bool clearParsedBudget = false,
     String? budgetValidationError,
     bool clearBudgetValidationError = false,
-    String? nameValidationError,
-    bool clearNameValidationError = false,
     String? dateValidationError,
     bool clearDateValidationError = false,
     CurrencyEntity? selectedCurrency,
@@ -135,9 +235,6 @@ class OnboardingState extends Equatable {
       budgetValidationError: clearBudgetValidationError
           ? null
           : (budgetValidationError ?? this.budgetValidationError),
-      nameValidationError: clearNameValidationError
-          ? null
-          : (nameValidationError ?? this.nameValidationError),
       dateValidationError: clearDateValidationError
           ? null
           : (dateValidationError ?? this.dateValidationError),
@@ -159,7 +256,6 @@ class OnboardingState extends Equatable {
     monthlyBudgetInput,
     parsedBudget,
     budgetValidationError,
-    nameValidationError,
     dateValidationError,
     selectedCurrency,
     startDate,

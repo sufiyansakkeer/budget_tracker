@@ -92,6 +92,34 @@ abstract final class ConverterCopy {
         now: now.toLocal(),
       );
 
+  /// When the rate was fetched, for the Tools tab's small print: "today
+  /// 12:00 PM", "yesterday 6:03 PM", or an older rate's date, "3 Dec".
+  static String fetchedWhen(
+    BuildContext context,
+    RateLookup lookup,
+    DateTime now,
+  ) {
+    final local = lookup.rate.fetchedAt.toLocal();
+    final relative = _relativeDay(local, now);
+    if (relative == null) return AppDates.day(local, now: now);
+    return '$relative ${AppDates.time(context, local)}';
+  }
+
+  /// The currency in a word, for "No dollar rate on this phone yet": the
+  /// last word of its name ("US Dollar" → "dollar"), or its code.
+  static String currencyWord(String name, String code) {
+    final words = name.trim().split(RegExp(r'\s+'));
+    final last = words.isEmpty ? '' : words.last;
+    return last.isEmpty ? code : last.toLowerCase();
+  }
+
+  static String noRateTitle(String name, String code) =>
+      'No ${currencyWord(name, code)} rate on this phone yet';
+
+  static const String noRateBody =
+      "Connect once to get today's rate. It is kept for when you are "
+      'offline; an older rate shows its date.';
+
   static String derivedNote(RateLookup lookup) =>
       'Calculated from the ${lookup.rate.quoteCurrency} → '
       '${lookup.rate.baseCurrency} rate';

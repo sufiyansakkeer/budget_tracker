@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/features/pay_later/domain/entities/pay_later_tab.dart';
-import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_analytics_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_event.dart';
@@ -26,29 +25,29 @@ void main() {
         getLedger: ledger,
         clock: () => now,
       ),
-      getAnalytics: GetPayLaterAnalyticsUseCase(
-        getTabs: getTabs,
-        getLedger: ledger,
-        clock: () => now,
-      ),
     );
   });
 
   tearDown(() => bloc.close());
 
-  Future<PayLaterOverviewState> loaded() => bloc.stream.firstWhere(
-    (s) =>
-        s.status == PayLaterOverviewStatus.loaded &&
-        s.analyticsStatus != PayLaterAnalyticsStatus.loading,
-  );
+  Future<PayLaterOverviewState> loaded() =>
+      bloc.stream.firstWhere((s) => s.status == PayLaterOverviewStatus.loaded);
 
-  test('loads the overview and the first currency charts', () async {
+  test('loads the overview', () async {
     bloc.add(const PayLaterOverviewStarted());
     final state = await loaded();
 
     expect(state.overview?.tabs.single.tab.id, 't1');
-    expect(state.currency, 'OMR');
-    expect(state.analytics?.currency, 'OMR');
+  });
+
+  test('reads only the overview: no chart analytics on load', () async {
+    bloc.add(const PayLaterOverviewStarted());
+    await loaded();
+    await pumpEventQueue();
+
+    // The overview reads the tabs once; the removed chart analytics read
+    // them a second time after every load.
+    expect(getTabs.calls, 1);
   });
 
   for (final (name, bus) in [

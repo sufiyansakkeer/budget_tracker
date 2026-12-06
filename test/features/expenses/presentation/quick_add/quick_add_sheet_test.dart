@@ -6,28 +6,39 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/currency/currency_formatter.dart';
-import 'package:monivo/core/theme/app_theme.dart';
-import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/di/injection.dart';
+import 'package:monivo/core/navigation/nav_add_button.dart';
+import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_bottom_sheet.dart';
+import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/features/budget/domain/entities/budget_error.dart';
-import 'package:monivo/features/budget/presentation/start_next_period.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import 'package:monivo/features/budget/domain/services/budget_calculation_service.dart';
 import 'package:monivo/features/budget/domain/services/safe_to_spend_calculator.dart';
+import 'package:monivo/features/budget/presentation/start_next_period.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/presentation/bloc/expense_bloc.dart';
 import 'package:monivo/features/expenses/presentation/quick_add/quick_add_sheet.dart';
 import 'package:monivo/features/expenses/presentation/widgets/expense_undo.dart';
+import 'package:monivo/features/pay_later/domain/usecases/get_tabs_usecase.dart';
 
+import '../../../../helpers/pay_later_fakes.dart';
+import '../../../../helpers/pay_later_fixtures.dart';
 import '../expense_test_fakes.dart';
 
 final _now = DateTime(2026, 10, 8, 14, 30);
 
+/// Spec §8's day, 9 Dec, moved to 9 Nov 2026 at 8 PM so it is never in
+/// the future (a 1–30 Nov budget has the same 22 days left, today
+/// included).
+final _specNow = DateTime(2026, 11, 9, 20);
+
 /// Today's Safe Spending for the Personal budget as the engine works it out
-/// from [periodSpent] and [todaySpent], dated [_now].
+/// from [periodSpent] and [todaySpent], dated [_now]: 2,400 over 24 days
+/// (8–31 Oct), 100 a day.
 class _FakeSafeToSpend implements GetSafeToSpendUseCase {
   double budgetAmount = 2400;
   double todaySpent = 0;
@@ -69,6 +80,67 @@ class _FakeSafeToSpend implements GetSafeToSpendUseCase {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Spec §8 (on [_specNow]): ₹30,000 for the month, ₹6,000 spent (₹300
+/// today), Electricity ₹2,200 due on the 15th, ₹1,000 kept aside and a
+/// ₹2,000 savings goal: ₹868.18 today. [over] adds Dinner out ₹700
+/// (₹131.82 over).
+class _SpecSafeToSpend implements GetSafeToSpendUseCase {
+  double periodSpent;
+  double todaySpent;
+
+  _SpecSafeToSpend({bool over = false})
+    : periodSpent = over ? 6700 : 6000,
+      todaySpent = over ? 1000 : 300;
+
+  SafeToSpendInput _input(String budgetId) => SafeToSpendInput(
+    budgetId: budgetId,
+    budgetName: 'Personal',
+    currency: 'INR',
+    startDate: DateTime(2026, 11, 1),
+    endDate: DateTime(2026, 11, 30),
+    today: DateTime(2026, 11, 9),
+    budgetAmount: 30000,
+    periodSpent: periodSpent,
+    todaySpent: todaySpent,
+    commitments: [
+      CommitmentOccurrence(
+        billId: 'electricity',
+        title: 'Electricity',
+        amount: 2200,
+        dueDate: DateTime(2026, 11, 15),
+        isOverdue: false,
+      ),
+    ],
+    reservedAmount: 1000,
+    savingsTarget: 2000,
+  );
+
+  /// What the engine sees once [amount] more is saved today.
+  void spend(double amount) {
+    periodSpent += amount;
+    todaySpent += amount;
+  }
+
+  @override
+  Future<BudgetResult<SafeToSpendEntity>> call({
+    required String budgetId,
+    DateTime? referenceDate,
+  }) async => BudgetSuccess(
+    SafeToSpendCalculator(
+      BudgetCalculationService(),
+    ).calculate(_input(budgetId)),
+  );
+
+  @override
+  Future<SafeToSpendInput?> inputFor({
+    required String budgetId,
+    DateTime? referenceDate,
+  }) async => _input(budgetId);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// Reads the active budget only once [gate] completes.
 class _GatedBudgetRepository extends StubBudgetRepository {
   final gate = Completer<void>();
@@ -92,34 +164,76 @@ void main() {
     budgets = StubBudgetRepository([
       testBudget(start: DateTime(2026, 10, 1), end: DateTime(2026, 10, 31)),
     ]);
+    ExpenseUndo.blocFactory = () => memoryExpenseBloc(expenses, budgets);
   });
-  tearDown(() => QuickAddSheet.clock = DateTime.now);
+  tearDown(() {
+    QuickAddSheet.clock = DateTime.now;
+    ExpenseUndo.blocFactory = () => getIt<ExpenseBloc>();
+  });
 
-  ExpenseEntity spent(String categoryId, int day) => ExpenseEntity(
-    id: 'seed_${categoryId}_$day',
+  ExpenseEntity spent(
+    String categoryId,
+    int day, {
+    String? id,
+    double amount = 100,
+    int month = 10,
+    int hour = 9,
+    int minute = 0,
+    String? note,
+  }) => ExpenseEntity(
+    id: id ?? 'seed_${categoryId}_$day',
     budgetId: 'personal',
-    amount: 100,
+    amount: amount,
     categoryId: categoryId,
-    date: DateTime(2026, 10, day),
-    time: DateTime(2026, 10, day, 9),
-    createdAt: DateTime(2026, 10, day),
-    updatedAt: DateTime(2026, 10, day),
+    note: note,
+    date: DateTime(2026, month, day),
+    time: DateTime(2026, month, day, hour, minute),
+    createdAt: DateTime(2026, month, day),
+    updatedAt: DateTime(2026, month, day),
   );
 
+  /// Spec §8's default (or [over]) day: the budget running and today's
+  /// expenses on the platform, oldest first.
+  _SpecSafeToSpend specDay({bool over = false}) {
+    QuickAddSheet.clock = () => _specNow;
+    budgets = StubBudgetRepository([
+      testBudget(start: DateTime(2026, 11, 1), end: DateTime(2026, 11, 30)),
+    ]);
+    ExpenseUndo.blocFactory = () => memoryExpenseBloc(expenses, budgets);
+    for (final e in [
+      spent('food', 9, id: 'chai', amount: 60, month: 11, hour: 8, minute: 40),
+      spent('travel', 9, id: 'auto', amount: 120, month: 11, hour: 9),
+      spent('food', 9, id: 'lunch', amount: 120, month: 11, hour: 13),
+      if (over)
+        spent('food', 9, id: 'dinnerOut', amount: 700, month: 11, hour: 19),
+    ]) {
+      expenses.store[e.id] = e;
+    }
+    return _SpecSafeToSpend(over: over);
+  }
+
   /// Opens the sheet from a button, as the app does, so closing it and the
-  /// value it returns can be checked. Returns the route it asked for.
+  /// value it returns can be checked. Returns the route it asked for. The
+  /// dock's + is on screen too, for its success tick.
   Future<List<String?>> open(
     WidgetTester tester, {
     Size size = const Size(400, 900),
     double textScale = 1,
+    bool reduceMotion = false,
     GetSafeToSpendUseCase? safeToSpend,
+    FakeTabPurchaseUseCase? tabPurchases,
     bool settle = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final results = <String?>[];
-    final bloc = memoryExpenseBloc(expenses, budgets, safeToSpend: safeToSpend);
+    final bloc = memoryExpenseBloc(
+      expenses,
+      budgets,
+      safeToSpend: safeToSpend,
+      tabPurchases: tabPurchases,
+    );
     addTearDown(bloc.close);
     await tester.pumpWidget(
       MaterialApp(
@@ -128,6 +242,7 @@ void main() {
           data: MediaQueryData(
             size: size,
             textScaler: TextScaler.linear(textScale),
+            disableAnimations: reduceMotion,
           ),
           child: Scaffold(
             body: Builder(
@@ -149,6 +264,10 @@ void main() {
                   child: const Text('open'),
                 ),
               ),
+            ),
+            bottomNavigationBar: Align(
+              heightFactor: 1,
+              child: NavAddButton(onPressed: () {}),
             ),
           ),
         ),
@@ -173,11 +292,40 @@ void main() {
     }
   }
 
+  Future<void> tapCategory(WidgetTester tester, String id) async {
+    final chip = find.byKey(Key('quickCategory_$id'));
+    await tester.ensureVisible(chip);
+    await tester.pump();
+    await tester.tap(chip);
+    await tester.pump();
+  }
+
+  /// Taps Add and lets the save finish and the sheet drop, but stops well
+  /// inside the snackbar's 4 s.
   Future<void> tapAdd(WidgetTester tester) async {
     await tester.ensureVisible(find.byKey(const Key('quickAddSave')));
     await tester.tap(find.byKey(const Key('quickAddSave')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// Picks [day] of the month shown in the date chip's picker.
+  Future<void> pickDate(WidgetTester tester, int day) async {
+    await tester.tap(find.byKey(const Key('quickDate')));
+    await tester.pumpAndSettle();
+    // In the picker: the pad under it has digits too.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DatePickerDialog),
+        matching: find.text('$day'),
+      ),
+    );
+    await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
   }
+
+  Finder rich(String text) => find.textContaining(text, findRichText: true);
 
   testWidgets('a budget that cannot be read is not reported as missing', (
     tester,
@@ -205,69 +353,156 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text("Couldn't load"), findsNothing);
-    expect(find.text('To Personal · until 31 Oct'), findsOneWidget);
+    expect(find.byKey(const Key('quickCategory_food')), findsOneWidget);
   });
 
-  testWidgets('adds an expense to the active budget for today in a few taps', (
+  testWidgets('opens as New expense: today, paid now, most used first', (
     tester,
   ) async {
+    for (final s in [spent('fuel', 2), spent('fuel', 3), spent('travel', 5)]) {
+      expenses.store[s.id] = s;
+    }
+    final handle = tester.ensureSemantics();
     await open(tester);
-    expect(find.text('To Personal · until 31 Oct'), findsOneWidget);
 
+    expect(find.text('New expense'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    final date = tester
+        .getSemantics(find.byKey(const Key('quickDate')))
+        .getSemanticsData();
+    expect(date.label, 'Date: today. Change date');
+    expect(date.hasFlag(SemanticsFlag.isButton), isTrue);
+    expect(date.hasAction(SemanticsAction.tap), isTrue);
+    final now = tester.getSemantics(find.byKey(const Key('quickPaid_now')));
+    expect(now.getSemanticsData().hasFlag(SemanticsFlag.isChecked), isTrue);
+    expect(
+      now.getSemanticsData().hasFlag(SemanticsFlag.isInMutuallyExclusiveGroup),
+      isTrue,
+    );
+    final later = tester.getSemantics(find.byKey(const Key('quickPaid_later')));
+    expect(later.getSemanticsData().hasFlag(SemanticsFlag.isChecked), isFalse);
+    expect(find.bySemanticsLabel('Category, most used first'), findsOneWidget);
+    expect(find.bySemanticsLabel('Paid'), findsOneWidget);
+    expect(chipOrder(tester).take(2), ['fuel', 'travel']);
+    handle.dispose();
+  });
+
+  testWidgets('three_interactions: amount, category, save', (tester) async {
+    await open(tester);
+
+    // The amount counts as one interaction, however many digits.
+    await typeAmount(tester, '250');
+    await tapCategory(tester, 'food');
+    await tapAdd(tester);
+
+    final saved = expenses.store.values.single;
+    expect(saved.budgetId, 'personal');
+    expect(saved.amount, 250);
+    expect(saved.categoryId, 'food');
+    expect(saved.date, DateTime(2026, 10, 8));
+    expect(saved.time, DateTime(2026, 10, 8, 14, 30));
+    expect(saved.note, isNull);
+    expect(find.byType(QuickAddSheet), findsNothing);
+  });
+
+  testWidgets('what it was is saved as the note', (tester) async {
+    await open(tester);
     await typeAmount(tester, '250.5');
-    await tester.tap(find.byKey(const Key('quickCategory_grocery')));
-    await tester.pump();
+    await tester.enterText(find.byKey(const Key('quickAddNote')), ' Dinner ');
+    await tapCategory(tester, 'grocery');
     expect(find.text('Add ₹250.50'), findsOneWidget);
     await tapAdd(tester);
 
-    expect(expenses.store, hasLength(1));
     final saved = expenses.store.values.single;
-    expect(saved.budgetId, 'personal');
     expect(saved.amount, 250.5);
+    expect(saved.note, 'Dinner');
     expect(saved.categoryId, 'grocery');
-    expect(saved.date, DateTime(2026, 10, 8));
-    expect(saved.time, DateTime(2026, 10, 8, 14, 30));
-    // Quiet success: the sheet closes and a short note confirms it.
-    expect(find.byType(QuickAddSheet), findsNothing);
-    expect(find.text('₹250.50 added'), findsOneWidget);
   });
 
-  group('before saving: what it does to today (blueprint)', () {
-    // 2400 over 24 days (8–31 Oct): 100 a day, nothing spent yet.
-    testWidgets('left today and tomorrow move as the amount is typed', (
-      tester,
-    ) async {
-      await open(tester, safeToSpend: _FakeSafeToSpend());
-      final impact = find.byKey(const Key('todayImpact'));
-      expect(impact, findsOneWidget);
-      expect(find.text('Left today'), findsOneWidget);
-      expect(find.text('Tomorrow'), findsOneWidget);
-      // 2400 ÷ 23.
-      expect(find.text('₹104.34'), findsOneWidget);
+  testWidgets('save_label: "Add ₹250"', (tester) async {
+    await open(tester);
+    expect(find.text('Add expense'), findsOneWidget);
+    await typeAmount(tester, '250');
+    expect(find.text('Add ₹250'), findsOneWidget);
+  });
 
-      await typeAmount(tester, '40');
-      // Before → after, as the blueprint's two lines; the ring's centre
-      // shows what would be left too.
-      expect(find.text('₹60'), findsNWidgets(2));
-      // 2360 ÷ 23.
-      expect(find.text('₹102.60'), findsOneWidget);
-      expect(find.byIcon(Icons.arrow_forward_rounded), findsNWidgets(2));
-      // The ring beside the amount previews the new expense.
-      expect(find.byKey(const Key('quickAddRing')), findsOneWidget);
+  group('the preview platform (spec §2.11, §3.2)', () {
+    testWidgets('preview_values', (tester) async {
+      final handle = tester.ensureSemantics();
+      final safe = specDay();
+      await open(tester, safeToSpend: safe);
+      await typeAmount(tester, '250');
+
+      expect(rich('₹318.18'), findsOneWidget);
+      expect(rich('left today'), findsOneWidget);
+      expect(rich('was ₹568.18'), findsOneWidget);
+      expect(find.text('Tomorrow'), findsOneWidget);
+      expect(find.text('About ₹883.33'), findsOneWidget);
+      expect(
+        find.text(
+          'Outlined: this expense. Today’s amount stays ₹868.18 until '
+          'midnight.',
+        ),
+        findsOneWidget,
+      );
+
+      // A polite live region, named "What this expense does".
+      final region = tester
+          .getSemantics(find.byKey(const Key('todayImpact')))
+          .getSemanticsData();
+      expect(region.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+      expect(region.label, startsWith('What this expense does'));
+
+      // The platform is a picture that says every piece.
+      final bar = tester
+          .getSemantics(find.byKey(const Key('linePreview')))
+          .getSemanticsData();
+      expect(bar.hasFlag(SemanticsFlag.isImage), isTrue);
+      expect(
+        bar.label,
+        'Today’s ₹868.18 drawn to scale: spent ₹60, spent ₹120, spent ₹120, '
+        'this expense ₹250, ₹318.18 left',
+      );
+      handle.dispose();
     });
 
-    testWidgets('past today\'s amount it says how far over', (tester) async {
-      await open(tester, safeToSpend: _FakeSafeToSpend());
+    testWidgets('the region speaks once typing pauses', (tester) async {
+      final handle = tester.ensureSemantics();
+      final safe = specDay();
+      await open(tester, safeToSpend: safe);
+      String label() => tester
+          .getSemantics(find.byKey(const Key('todayImpact')))
+          .getSemanticsData()
+          .label;
+      final before = label();
       await typeAmount(tester, '250');
-      expect(find.text('over by ₹150'), findsOneWidget);
-      // The ring's centre says it too, in amber.
-      expect(find.text('+₹150'), findsOneWidget);
+      // Not after every key.
+      expect(label(), before);
+      await tester.pump(QuickAddSheet.amountAnnounceDelay);
+      expect(
+        label(),
+        'What this expense does: ₹318.18 left today, was ₹568.18. '
+        'Tomorrow, about ₹883.33.',
+      );
+      handle.dispose();
+    });
+
+    testWidgets('over_preview', (tester) async {
+      final safe = specDay(over: true);
+      await open(tester, safeToSpend: safe);
+      await typeAmount(tester, '250');
+
+      expect(rich('₹381.82'), findsOneWidget);
+      expect(rich('over today'), findsOneWidget);
+      expect(rich('was ₹131.82 over'), findsOneWidget);
+      expect(find.text('About ₹850.00'), findsOneWidget);
     });
 
     testWidgets('an expense on another day leaves today alone', (tester) async {
       await open(tester, safeToSpend: _FakeSafeToSpend());
-      await tester.tap(find.text('Yesterday'));
-      await tester.pump();
+      expect(find.byKey(const Key('todayImpact')), findsOneWidget);
+      await pickDate(tester, 7);
+      expect(find.text('Yesterday'), findsOneWidget);
       expect(find.byKey(const Key('todayImpact')), findsNothing);
     });
 
@@ -277,61 +512,194 @@ void main() {
     });
   });
 
-  group('the "added" note', () {
-    late _FakeSafeToSpend safe;
-    setUp(() {
-      safe = _FakeSafeToSpend();
-      ExpenseUndo.blocFactory = () => memoryExpenseBloc(expenses, budgets);
-    });
-    tearDown(() => ExpenseUndo.blocFactory = () => getIt<ExpenseBloc>());
-
-    Future<void> add(WidgetTester tester, String amount) async {
+  group('after saving', () {
+    testWidgets('snackbar: what was added and what is left today', (
+      tester,
+    ) async {
+      final safe = specDay();
       await open(tester, safeToSpend: safe);
-      await typeAmount(tester, amount);
-      await tester.tap(find.byKey(const Key('quickCategory_food')));
-      await tester.pump();
-      // What the engine sees once the expense is saved.
-      safe.todaySpent = double.parse(amount);
+      await typeAmount(tester, '250');
+      await tester.enterText(find.byKey(const Key('quickAddNote')), 'Dinner');
+      await tapCategory(tester, 'food');
+      safe.spend(250);
       await tapAdd(tester);
-    }
 
-    testWidgets("says what is left today, from the engine", (tester) async {
-      await add(tester, '40');
-      expect(safe.asked, ['personal']);
-      // 2400 over 24 days is 100 a day; 40 spent leaves 60.
-      // Blueprint: the note gives tomorrow's new target. 2360 ÷ 23.
-      expect(find.text('₹40 added · tomorrow ₹102.60'), findsOneWidget);
+      expect(rich('Dinner ₹250 added. Left today ₹318.18'), findsOneWidget);
+      final undo = find.byKey(const Key('undoAddAction'));
+      expect(tester.getSize(undo).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(undo).width, greaterThanOrEqualTo(64));
+    });
+
+    testWidgets('the title is the category without a note', (tester) async {
+      final safe = _FakeSafeToSpend();
+      await open(tester, safeToSpend: safe);
+      await typeAmount(tester, '40');
+      await tapCategory(tester, 'food');
+      safe.todaySpent = 40;
+      await tapAdd(tester);
+      // 100 a day; 40 spent leaves 60.
+      expect(rich('Food ₹40 added. Left today ₹60.00'), findsOneWidget);
     });
 
     testWidgets('or how far over today it is', (tester) async {
-      await add(tester, '250');
-      // 2150 ÷ 23.
-      expect(find.text('₹250 added · tomorrow ₹93.47'), findsOneWidget);
+      final safe = _FakeSafeToSpend();
+      await open(tester, safeToSpend: safe);
+      await typeAmount(tester, '250');
+      await tapCategory(tester, 'food');
+      safe.todaySpent = 250;
+      await tapAdd(tester);
+      expect(rich('Food ₹250 added. ₹150 over today'), findsOneWidget);
     });
 
-    testWidgets('an expense on another day shows the amount only', (
+    testWidgets('an expense on another day gives the amount only', (
       tester,
     ) async {
-      budgets.budgets['personal'] = testBudget(
-        start: DateTime(2026, 10, 1),
-        end: DateTime(2026, 10, 31),
-      );
-      await open(tester, safeToSpend: safe);
+      await open(tester, safeToSpend: _FakeSafeToSpend());
       await typeAmount(tester, '30');
-      await tester.tap(find.byKey(const Key('quickCategory_food')));
-      await tester.tap(find.byKey(const Key('quickDate_yesterday')));
-      await tester.pump();
+      await tapCategory(tester, 'food');
+      await pickDate(tester, 7);
       await tapAdd(tester);
-      expect(find.text('₹30 added'), findsOneWidget);
+      expect(rich('Food ₹30 added'), findsOneWidget);
+      expect(rich('Left today'), findsNothing);
     });
 
+    for (final reduce in [false, true]) {
+      testWidgets('undoCountdown runs 4 s, linear '
+          '(${reduce ? 'reduced motion' : 'motion on'})', (tester) async {
+        await open(tester, reduceMotion: reduce);
+        await typeAmount(tester, '40');
+        await tapCategory(tester, 'food');
+        await tapAdd(tester);
+
+        double scale() => tester
+            .widget<Transform>(find.byKey(const Key('undoCountdown')))
+            .transform
+            .storage[0];
+        final start = scale();
+        await tester.pump(const Duration(seconds: 1));
+        final one = scale();
+        await tester.pump(const Duration(seconds: 1));
+        final two = scale();
+        // Linear: the same amount each second, a quarter of the bar.
+        expect(start - one, closeTo(one - two, 0.01));
+        expect(one - two, closeTo(0.25, 0.01));
+        // Gone once the 4 s are up.
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('undoCountdown')), findsNothing);
+        expect(rich('Food ₹40 added'), findsNothing);
+      });
+    }
+
     testWidgets('Undo deletes the expense it added', (tester) async {
-      await add(tester, '40');
+      await open(tester);
+      await typeAmount(tester, '40');
+      await tapCategory(tester, 'food');
+      await tapAdd(tester);
       expect(expenses.store, hasLength(1));
 
-      await tester.tap(find.text('Undo'));
+      await tester.tap(find.byKey(const Key('undoAddAction')));
       await tester.pumpAndSettle();
       expect(expenses.store, isEmpty);
+      expect(rich('Food ₹40 added'), findsNothing);
+    });
+
+    testWidgets('success_tick: the + shows a tick for 1,400 ms', (
+      tester,
+    ) async {
+      await open(tester);
+      double plus() => tester
+          .widget<FadeTransition>(find.byKey(const Key('nav_add_plus')))
+          .opacity
+          .value;
+      double tick() => tester
+          .widget<FadeTransition>(find.byKey(const Key('nav_add_tick')))
+          .opacity
+          .value;
+      expect((plus(), tick()), (1.0, 0.0));
+
+      await typeAmount(tester, '40');
+      await tapCategory(tester, 'food');
+      // The save lands in tapAdd's first 50 ms; tapAdd runs 400 ms.
+      await tapAdd(tester);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect((plus(), tick()), (0.0, 1.0));
+
+      // Still the tick at ≈ 1.2 s, the plus again after the 1,400 ms
+      // dwell and 160 ms back.
+      await tester.pump(const Duration(milliseconds: 600));
+      expect((plus(), tick()), (0.0, 1.0));
+      await tester.pump(const Duration(milliseconds: 600));
+      // The way back starts on the next frame and takes 160 ms.
+      await tester.pump(const Duration(milliseconds: 200));
+      expect((plus(), tick()), (1.0, 0.0));
+    });
+  });
+
+  group('Paid: Now or Pay later', () {
+    late FakeTabPurchaseUseCase purchases;
+
+    setUp(() async {
+      purchases = FakeTabPurchaseUseCase();
+      await getIt.reset();
+      getIt.registerSingleton<GetTabsUseCase>(
+        FakeGetTabsUseCase([
+          payLaterTab('t1', name: 'Ravi’s canteen', currency: 'INR'),
+          payLaterTab('t2', name: 'Deli', currency: 'USD'),
+        ]),
+      );
+    });
+    tearDown(getIt.reset);
+
+    testWidgets('pay_later_choice: the tab picker, then the purchase on it', (
+      tester,
+    ) async {
+      await open(tester, tabPurchases: purchases);
+      expect(find.byKey(const Key('tab_t1')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('quickPaid_later')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tab_t1')), findsOneWidget);
+
+      await typeAmount(tester, '120');
+      await tapCategory(tester, 'food');
+      await tester.ensureVisible(find.byKey(const Key('tab_t1')));
+      await tester.tap(find.byKey(const Key('tab_t1')));
+      await tester.pump();
+      await tapAdd(tester);
+
+      // The purchase goes through the Pay later path, onto tab t1.
+      expect(purchases.calls, hasLength(1));
+      expect(purchases.calls.single, matches(RegExp(r'^create:.+:t1$')));
+      expect(purchases.tabIds.values.single, 't1');
+      expect(find.byType(QuickAddSheet), findsNothing);
+    });
+
+    testWidgets('Pay later without a tab says so', (tester) async {
+      await open(tester, tabPurchases: purchases);
+      await tester.tap(find.byKey(const Key('quickPaid_later')));
+      await tester.pumpAndSettle();
+      await typeAmount(tester, '120');
+      await tapCategory(tester, 'food');
+      await tapAdd(tester);
+
+      expect(find.text('Choose a tab for this purchase.'), findsOneWidget);
+      expect(expenses.store, isEmpty);
+    });
+
+    testWidgets('back to Now saves a plain expense', (tester) async {
+      await open(tester, tabPurchases: purchases);
+      await tester.tap(find.byKey(const Key('quickPaid_later')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('quickPaid_now')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tab_t1')), findsNothing);
+      await typeAmount(tester, '120');
+      await tapCategory(tester, 'food');
+      await tapAdd(tester);
+
+      expect(expenses.store, hasLength(1));
+      expect(purchases.calls.where((c) => c.startsWith('create')), isEmpty);
     });
   });
 
@@ -345,13 +713,16 @@ void main() {
       expect(results, [null]);
     });
 
+    testWidgets('Close on an untouched sheet closes it', (tester) async {
+      await open(tester);
+      await tester.tap(find.byKey(const Key('quickAddClose')));
+      await tester.pumpAndSettle();
+      expect(find.byType(QuickAddSheet), findsNothing);
+    });
+
     testWidgets('an untouched sheet still swipes away', (tester) async {
       await open(tester);
-      await tester.fling(
-        find.text('Add expense').first,
-        const Offset(0, 400),
-        2000,
-      );
+      await tester.fling(find.text('New expense'), const Offset(0, 400), 2000);
       await tester.pumpAndSettle();
       expect(find.byType(QuickAddSheet), findsNothing);
     });
@@ -381,8 +752,7 @@ void main() {
 
     testWidgets('a scrim tap with a category asks', (tester) async {
       await open(tester);
-      await tester.tap(find.byKey(const Key('quickCategory_food')));
-      await tester.pump();
+      await tapCategory(tester, 'food');
 
       await tester.tapAt(const Offset(200, 10));
       await tester.pumpAndSettle();
@@ -394,11 +764,7 @@ void main() {
       await open(tester);
       await typeAmount(tester, '25');
 
-      await tester.fling(
-        find.text('Add expense').first,
-        const Offset(0, 400),
-        2000,
-      );
+      await tester.fling(find.text('New expense'), const Offset(0, 400), 2000);
       await tester.pumpAndSettle();
       expect(find.text('Discard this expense?'), findsOneWidget);
       expect(find.byType(QuickAddSheet), findsOneWidget);
@@ -416,6 +782,7 @@ void main() {
       final results = await open(tester);
       expect(find.text('Your Personal budget ended on 30 Sep'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Start next budget'));
       await tester.tap(find.text('Start next budget'));
       await tester.pumpAndSettle();
       expect(find.byType(QuickAddSheet), findsNothing);
@@ -431,7 +798,8 @@ void main() {
       );
       await open(tester);
       await typeAmount(tester, '12');
-      await tester.tap(find.byKey(const Key('quickCategory_food')));
+      await tapCategory(tester, 'food');
+      await tester.ensureVisible(find.text('Add to Personal'));
       await tester.tap(find.text('Add to Personal'));
       await tester.pumpAndSettle();
 
@@ -497,17 +865,13 @@ void main() {
     }
     await open(tester);
 
-    final chips = tester
-        .widgetList<ChoiceChip>(find.byType(ChoiceChip))
-        .map((c) => (c.key! as ValueKey<String>).value)
-        .where((k) => k.startsWith('quickCategory_'))
-        .toList();
-    expect(chips, [
-      'quickCategory_fuel',
-      'quickCategory_travel',
-      'quickCategory_food',
-      'quickCategory_grocery',
-      'quickCategory_shopping',
+    expect(chipOrder(tester), [
+      'fuel',
+      'travel',
+      'food',
+      'grocery',
+      'shopping',
+      'all',
     ]);
   });
 
@@ -515,38 +879,32 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    // Blueprint: the chips scroll sideways; More comes last.
-    await tester.ensureVisible(find.byKey(const Key('quickCategory_all')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('quickCategory_all')));
+    // The chips scroll sideways; More comes last.
+    await tapCategory(tester, 'all');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('allCategory_health')));
     await tester.pumpAndSettle();
 
-    final chip = tester.widget<ChoiceChip>(
+    final chip = tester.getSemantics(
       find.byKey(const Key('quickCategory_health')),
     );
-    expect(chip.selected, isTrue);
+    expect(chip.getSemanticsData().hasFlag(SemanticsFlag.isSelected), isTrue);
   });
 
-  testWidgets('yesterday outside the budget period is refused with the '
-      'period named', (tester) async {
+  testWidgets('the date picker keeps to the budget period', (tester) async {
     budgets.budgets['personal'] = testBudget(
       start: DateTime(2026, 10, 8),
       end: DateTime(2026, 11, 7),
     );
     await open(tester);
     await typeAmount(tester, '90');
-    await tester.tap(find.byKey(const Key('quickCategory_food')));
-    await tester.tap(find.byKey(const Key('quickDate_yesterday')));
-    await tester.pump();
+    await tapCategory(tester, 'food');
+    // 7 Oct is before the budget starts: it can't be picked.
+    await pickDate(tester, 7);
+    expect(find.text('Today'), findsOneWidget);
     await tapAdd(tester);
 
-    expect(
-      find.text('Outside the Personal budget period (8 Oct – 7 Nov).'),
-      findsOneWidget,
-    );
-    expect(expenses.store, isEmpty);
+    expect(expenses.store.values.single.date, DateTime(2026, 10, 8));
   });
 
   testWidgets('without a budget it says so and cannot add', (tester) async {
@@ -568,9 +926,9 @@ void main() {
   ) async {
     final results = await open(tester);
     await typeAmount(tester, '42');
-    await tester.tap(find.byKey(const Key('quickCategory_fuel')));
-    await tester.tap(find.byKey(const Key('quickDate_yesterday')));
-    await tester.pump();
+    await tester.enterText(find.byKey(const Key('quickAddNote')), 'Petrol');
+    await tapCategory(tester, 'fuel');
+    await pickDate(tester, 7);
     await tester.ensureVisible(find.byKey(const Key('quickAddMoreDetails')));
     await tester.tap(find.byKey(const Key('quickAddMoreDetails')));
     await tester.pumpAndSettle();
@@ -580,6 +938,7 @@ void main() {
     expect(uri.path, '/app/expenses/add');
     expect(uri.queryParameters, {
       'amount': '42',
+      'note': 'Petrol',
       'category': 'fuel',
       'date': '2026-10-07',
       'budget': 'personal',
@@ -594,7 +953,7 @@ void main() {
     );
     await open(tester);
     await typeAmount(tester, '7.1259');
-    await tester.tap(find.byKey(const Key('quickCategory_food')));
+    await tapCategory(tester, 'food');
     await tapAdd(tester);
 
     expect(expenses.store.values.single.amount, 7.125);
@@ -617,7 +976,7 @@ void main() {
     expenses.failWrites = 'disk full';
     await open(tester);
     await typeAmount(tester, '10');
-    await tester.tap(find.byKey(const Key('quickCategory_food')));
+    await tapCategory(tester, 'food');
     await tapAdd(tester);
 
     expect(find.byType(QuickAddSheet), findsOneWidget);
@@ -625,12 +984,40 @@ void main() {
     expect(find.textContaining('disk full'), findsNothing);
   });
 
+  testWidgets('the pad and Add stay docked while the form scrolls', (
+    tester,
+  ) async {
+    await open(tester, size: const Size(360, 640));
+    final save = tester.getRect(find.byKey(const Key('quickAddSave')));
+    final pad = tester.getRect(find.byKey(const Key('amountPad_1')));
+    // Both on screen, the save under the pad, at the sheet's foot.
+    expect(save.bottom, lessThanOrEqualTo(640));
+    expect(pad.top, greaterThan(0));
+    expect(save.top, greaterThan(pad.bottom));
+    expect(save.height, greaterThanOrEqualTo(52));
+    expect(pad.height, greaterThanOrEqualTo(48));
+
+    await tester.drag(find.text('New expense'), const Offset(0, -300));
+    await tester.pump();
+    expect(tester.getRect(find.byKey(const Key('quickAddSave'))), save);
+  });
+
   for (final width in [320.0, 360.0]) {
     testWidgets('fits at ${width.toInt()}dp with 200% text', (tester) async {
-      await open(tester, size: Size(width, 700), textScale: 2);
+      final safe = specDay(over: width == 320);
+      await open(
+        tester,
+        size: Size(width, 700),
+        textScale: 2,
+        safeToSpend: safe,
+      );
       expect(tester.takeException(), isNull);
       await typeAmount(tester, '1234567');
       expect(tester.takeException(), isNull);
+      // Now and Pay later stay on one line.
+      final now = tester.getRect(find.byKey(const Key('quickPaid_now')));
+      final later = tester.getRect(find.byKey(const Key('quickPaid_later')));
+      expect(now.center.dy, later.center.dy);
     });
   }
 
@@ -716,7 +1103,42 @@ void main() {
       expect(announced, isEmpty);
       await tester.pump(const Duration(seconds: 1));
 
-      expect(announced, ['Amount, ${AppMoney.spoken(250, currency: 'INR')}']);
+      expect(announced, ['Amount ${AppMoney.spoken(250, currency: 'INR')}']);
+    });
+
+    testWidgets('the keys are named', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      expect(find.bySemanticsLabel('Decimal point'), findsOneWidget);
+      expect(find.bySemanticsLabel('Delete digit'), findsOneWidget);
+      expect(find.bySemanticsLabel('What was it?'), findsOneWidget);
+      handle.dispose();
     });
   });
+}
+
+/// The category chips' ids, left to right.
+List<String> chipOrder(WidgetTester tester) {
+  final chips =
+      find
+          .byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('quickCategory_'),
+            skipOffstage: false,
+          )
+          .evaluate()
+          .map(
+            (e) => (
+              (e.widget.key! as ValueKey<String>).value.substring(
+                'quickCategory_'.length,
+              ),
+              tester
+                  .getTopLeft(find.byWidget(e.widget, skipOffstage: false))
+                  .dx,
+            ),
+          )
+          .toList()
+        ..sort((a, b) => a.$2.compareTo(b.$2));
+  return [for (final c in chips) c.$1];
 }

@@ -276,11 +276,13 @@ class BreakdownRow extends StatelessWidget {
                   : colorScheme.onSurfaceVariant,
             );
     final valueStyle =
-        (emphasized ? typography.moneyTitle : typography.moneyBody).copyWith(
+        AppTypography.figureAt(
+          emphasized ? typography.moneyTitle : typography.moneyBody,
+          weight: muted ? FontWeight.w500 : null,
+        ).copyWith(
           color:
               valueColor ??
               (muted ? colorScheme.onSurfaceVariant : colorScheme.onSurface),
-          fontWeight: muted ? FontWeight.w500 : null,
         );
     final operatorBox = SizedBox(
       width: AppSpacing.lg,

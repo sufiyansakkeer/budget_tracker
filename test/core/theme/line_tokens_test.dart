@@ -1,0 +1,261 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/core/theme/contrast.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
+import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
+
+/// The line tokens (docs/design/design-spec.md §1.1 and §1.2).
+void main() {
+  ThemeData themeOf(ColorPalette palette, Brightness brightness) =>
+      brightness == Brightness.light
+      ? AppTheme.buildLightTheme(palette)
+      : AppTheme.buildDarkTheme(palette);
+
+  LineTokens lineOf(ThemeData theme) => theme.extension<LineTokens>()!;
+
+  String hex(Color c) =>
+      '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+
+  Map<String, String> fields(LineTokens t) => {
+    'brand': hex(t.brand),
+    'action': hex(t.action),
+    'onBrand': hex(t.onBrand),
+    'brandInk': hex(t.brandInk),
+    'bills': hex(t.bills),
+    'kept': hex(t.kept),
+    'keptInk': hex(t.keptInk),
+    'savings': hex(t.savings),
+    'over': hex(t.over),
+    'spent': hex(t.spent),
+    'raised': hex(t.raised),
+    'hair': hex(t.hair),
+    'track': hex(t.track),
+    'focus': hex(t.focus),
+    'navBg': hex(t.navBg),
+    'scrim': hex(t.scrim),
+  };
+
+  test('default_light_matches_spec', () {
+    final theme = themeOf(ColorPalette.defaultPalette, Brightness.light);
+    final t = lineOf(theme);
+    expect(t.brand, const Color(0xFFF5501A));
+    expect(t.brandInk, const Color(0xFFB83A0B));
+    expect(fields(t), {
+      'brand': '#F5501A',
+      'action': '#F5501A',
+      'onBrand': '#0E1530',
+      'brandInk': '#B83A0B',
+      'bills': '#2E5BFF',
+      'kept': '#F2B700',
+      'keptInk': '#7A5A00',
+      'savings': '#009670',
+      'over': '#7A0A28',
+      'spent': '#0E1530',
+      'raised': '#E9EBF2',
+      'hair': '#DADDE8',
+      'track': '#7E87A5',
+      'focus': '#2348D9',
+      'navBg': '#FFFFFF',
+      'scrim': '#0E1530',
+    });
+    expect(t.scrimOpacity, 0.5);
+    // The neutrals the tokens sit on: bg, surface, fg and muted.
+    expect(hex(theme.scaffoldBackgroundColor), '#F4F5F9');
+    expect(hex(theme.cardTheme.color!), '#FFFFFF');
+    expect(hex(theme.colorScheme.onSurface), '#0E1530');
+    expect(hex(theme.colorScheme.onSurfaceVariant), '#4A5372');
+    expect(LineTokens.light, t);
+  });
+
+  test('default_dark_matches_spec', () {
+    final theme = themeOf(ColorPalette.defaultPalette, Brightness.dark);
+    final t = lineOf(theme);
+    expect(t.brand, const Color(0xFFC94716));
+    expect(t.action, const Color(0xFFE0531B));
+    expect(t.over, const Color(0xFFFFC4D9));
+    expect(t.spent, const Color(0xFFAFBDF0));
+    expect(fields(t), {
+      'brand': '#C94716',
+      'action': '#E0531B',
+      'onBrand': '#0A1230',
+      'brandInk': '#FF915F',
+      'bills': '#7E9BFF',
+      'kept': '#FFD042',
+      'keptInk': '#FFD042',
+      'savings': '#2BB88C',
+      'over': '#FFC4D9',
+      'spent': '#AFBDF0',
+      'raised': '#18244F',
+      'hair': '#2A3766',
+      'track': '#5E6CA3',
+      'focus': '#9DB2FF',
+      'navBg': '#0E1738',
+      'scrim': '#000000',
+    });
+    expect(t.scrimOpacity, 0.6);
+    expect(hex(theme.scaffoldBackgroundColor), '#0A1230');
+    expect(hex(theme.cardTheme.color!), '#111B40');
+    expect(hex(theme.colorScheme.onSurface), '#F2F4FF');
+    expect(hex(theme.colorScheme.onSurfaceVariant), '#B3BBDD');
+    expect(LineTokens.dark, t);
+  });
+
+  /// Spec §1.2, `[fg, bg, kind, label]`: body pairs are text (4.5:1), ui
+  /// pairs are graphics (3:1). [floors] raises a pair's floor to what the
+  /// reviewer measured on the Default palette.
+  void expectPairs(
+    ThemeData theme,
+    String where, {
+    Map<String, double> floors = const {},
+  }) {
+    final t = lineOf(theme);
+    final bg = theme.scaffoldBackgroundColor;
+    final surface = theme.cardTheme.color!;
+    final fg = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final pairs = <String, (Color, Color, double)>{
+      // body
+      'fg/bg': (fg, bg, Contrast.text),
+      'fg/surface': (fg, surface, Contrast.text),
+      'muted/bg': (muted, bg, Contrast.text),
+      'muted/surface': (muted, surface, Contrast.text),
+      'bg/fg': (bg, fg, Contrast.text),
+      'onBrand/action': (t.onBrand, t.action, Contrast.text),
+      'brandInk/bg': (t.brandInk, bg, Contrast.text),
+      'brandInk/surface': (t.brandInk, surface, Contrast.text),
+      'brandInk/raised': (t.brandInk, t.raised, Contrast.text),
+      'over/bg (text)': (t.over, bg, Contrast.text),
+      'over/surface': (t.over, surface, Contrast.text),
+      'fg/raised': (fg, t.raised, Contrast.text),
+      // ui
+      'brand/bg': (t.brand, bg, Contrast.large),
+      'spent/bg': (t.spent, bg, Contrast.large),
+      'track/surface': (t.track, surface, Contrast.large),
+      'keptInk/bg': (t.keptInk, bg, Contrast.large),
+      'savings/bg': (t.savings, bg, Contrast.large),
+      'bills/bg': (t.bills, bg, Contrast.large),
+      'over/bg (overrun)': (t.over, bg, Contrast.large),
+      'over/brand': (t.over, t.brand, Contrast.large),
+      'onBrand/brand': (t.onBrand, t.brand, Contrast.large),
+      'focus/bg': (t.focus, bg, Contrast.large),
+    };
+    for (final MapEntry(key: label, value: (a, b, min)) in pairs.entries) {
+      final floor = floors[label] ?? min;
+      expect(
+        Contrast.ratio(a, b),
+        greaterThanOrEqualTo(floor - 0.005),
+        reason: '$where $label: ${hex(a)} on ${hex(b)} under $floor:1',
+      );
+    }
+  }
+
+  test('contrast_pairs_hold', () {
+    expectPairs(
+      themeOf(ColorPalette.defaultPalette, Brightness.light),
+      'default/light',
+      floors: {'over/brand': 3.18, 'brandInk/bg': 5.28},
+    );
+    expectPairs(
+      themeOf(ColorPalette.defaultPalette, Brightness.dark),
+      'default/dark',
+      floors: {'onBrand/action': 4.75, 'over/brand': 3.22, 'brandInk/bg': 8.29},
+    );
+  });
+
+  test('every_palette_line_tokens_pass_contrast', () {
+    for (final palette in ColorPalette.values) {
+      for (final brightness in Brightness.values) {
+        expectPairs(
+          themeOf(palette, brightness),
+          '${palette.name}/${brightness.name}',
+        );
+      }
+    }
+  });
+
+  test('derived palettes share the Default money and status colours', () {
+    for (final brightness in Brightness.values) {
+      final reference = lineOf(
+        themeOf(ColorPalette.defaultPalette, brightness),
+      );
+      for (final palette in ColorPalette.values) {
+        final t = lineOf(themeOf(palette, brightness));
+        final where = '${palette.name}/${brightness.name}';
+        expect(t.over, reference.over, reason: where);
+        expect(t.bills, reference.bills, reason: where);
+        expect(t.kept, reference.kept, reason: where);
+        expect(t.keptInk, reference.keptInk, reason: where);
+        expect(t.savings, reference.savings, reason: where);
+        expect(t.spent, reference.spent, reason: where);
+      }
+    }
+  });
+
+  test('derived palettes take their brand from their own primary', () {
+    for (final palette in ColorPalette.values) {
+      if (palette == ColorPalette.defaultPalette) continue;
+      for (final brightness in Brightness.values) {
+        final theme = themeOf(palette, brightness);
+        final t = lineOf(theme);
+        final where = '${palette.name}/${brightness.name}';
+        final primaryHue = HSLColor.fromColor(theme.colorScheme.primary).hue;
+        for (final (name, c) in [
+          ('brand', t.brand),
+          ('action', t.action),
+          ('brandInk', t.brandInk),
+        ]) {
+          final gap = (HSLColor.fromColor(c).hue - primaryHue).abs();
+          expect(
+            gap > 180 ? 360 - gap : gap,
+            lessThanOrEqualTo(2),
+            reason: '$where $name left the primary hue',
+          );
+        }
+      }
+    }
+  });
+
+  test('lerp_is_complete', () {
+    const a = LineTokens.light;
+    const b = LineTokens.dark;
+    final mid = a.lerp(b, 0.5);
+    final fa = fields(a), fm = fields(mid);
+    for (final key in fa.keys) {
+      expect(fm[key], isNot(fa[key]), reason: '$key is not lerped');
+    }
+    expect(mid.scrimOpacity, isNot(a.scrimOpacity));
+    expect(a.lerp(null, 0.5), a);
+    expect(a.copyWith(brand: const Color(0xFF000000)).brand, Colors.black);
+    expect(a.copyWith().hair, a.hair);
+  });
+
+  testWidgets('of and context.line read the theme, with a Default fallback', (
+    tester,
+  ) async {
+    late LineTokens viaOf, viaGetter, fallback;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: Builder(
+          builder: (context) {
+            viaOf = LineTokens.of(context);
+            viaGetter = context.line;
+            return Theme(
+              data: ThemeData(brightness: Brightness.light),
+              child: Builder(
+                builder: (inner) {
+                  fallback = inner.line;
+                  return const SizedBox();
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    expect(viaOf, LineTokens.dark);
+    expect(viaGetter, LineTokens.dark);
+    expect(fallback, LineTokens.light);
+  });
+}

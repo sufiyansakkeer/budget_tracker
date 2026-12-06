@@ -119,6 +119,21 @@ class ExactDecimal extends Equatable implements Comparable<ExactDecimal> {
     return ExactDecimal._(isNegative ? -rounded : rounded, digits);
   }
 
+  /// Rounds toward positive infinity to [digits] decimal places
+  /// (265.281 → 265.29). A converted expense uses it, so spending is never
+  /// understated.
+  ExactDecimal ceilToScale(int digits) {
+    RangeError.checkNotNegative(digits, 'digits');
+    if (digits >= scale) return this;
+    final divisor = _pow10(scale - digits);
+    // `~/` truncates toward zero, which is already up for a negative value.
+    var quotient = _unscaled ~/ divisor;
+    if (!isNegative && quotient * divisor != _unscaled) {
+      quotient += BigInt.one;
+    }
+    return ExactDecimal._(quotient, digits);
+  }
+
   /// Rounds the *fractional* part so that at most [digits] significant digits
   /// remain. Integer digits are never rounded away (58108 stays 58108).
   ExactDecimal toSignificantDigits(int digits) {

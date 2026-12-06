@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/constants/app_spacing.dart';
 import 'package:monivo/core/widgets/app_track.dart';
 
 /// UX-113: AppTrack fills, and places its markers, from the start edge, so
@@ -54,6 +55,8 @@ void main() {
     final r = await pump(tester, TextDirection.ltr);
     expect(r.fill.left, r.track.left);
     expect(r.fill.width, width * 0.25);
+    // Full track height, not collapsed.
+    expect(r.fill.height, AppSizes.progressSm);
     // The marker's centre sits at 60% from the left (2 px wide).
     expect(r.marker.left - r.track.left, width * 0.6 - 1);
   });

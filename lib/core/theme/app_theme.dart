@@ -7,6 +7,7 @@ import 'app_colors_extension.dart';
 import 'app_typography.dart';
 import 'color_palettes.dart';
 import 'contrast.dart';
+import 'line_tokens.dart';
 
 /// Central Material 3 theme for Monivo.
 ///
@@ -14,11 +15,16 @@ import 'contrast.dart';
 /// shapes so the whole app feels consistent, while the dark theme uses an
 /// intentional surface hierarchy (not a simple inversion of light).
 ///
-/// Component themes follow one shape language:
-/// * Cards, sheets & dialogs → [AppSpacing.radiusLg]
+/// Component themes follow one shape language (spec §1.4):
+/// * Buttons, chips and segments → fully round ([LineShapes.round])
+/// * Sheet tops → [LineShapes.sheetTop]; snackbars → [LineShapes.notice]
+/// * Cards & dialogs → [AppSpacing.radiusLg] / [AppSpacing.radiusXl]
 /// * FAB, status cards, object cards → [AppSpacing.radiusMd]
-/// * Buttons, inputs, menus, snackbars, list-row ink → [AppSpacing.radiusSm]
-/// * Chips & indicators → pill
+/// * Inputs, menus, list-row ink → [AppSpacing.radiusSm]
+/// * Keyboard focus → a 3 dp [LineTokens.focus] ring on buttons and chips
+///
+/// Dark draws no shadows: raised surfaces (cards, sheets, dialogs, menus)
+/// get a 1 dp hairline instead.
 class AppTheme {
   AppTheme._();
 
@@ -26,8 +32,9 @@ class AppTheme {
   // Typography scale
   // ---------------------------------------------------------------------------
   //
-  // One bundled family, Manrope, for every role. Each style names the family
-  // itself because component themes (buttons, chips, navigation labels) copy
+  // One bundled typeface, Bricolage Grotesque (static cuts), for every
+  // role. Each style names the family itself because component themes
+  // (buttons, chips, navigation labels) copy
   // these styles directly into a DefaultTextStyle, which would otherwise fall
   // back to the platform font.
   //
@@ -46,6 +53,11 @@ class AppTheme {
   //   labelLarge     → buttons
   //   labelMedium    → chips, eyebrows
   //   labelSmall     → tiny status text, navigation labels
+  //
+  // Body text is 400 (spec §1.3: 800 figures, 700 titles, 600 labels, 400
+  // text). Dark compensates for light-on-dark (spec §1.3): body line height
+  // 1.5 and +0.006 em tracking, supporting text (bodySmall) +0.012 em. The
+  // spec's 420 dark body weight rounds to the nearest static cut, 400.
   static const String _family = AppTypography.fontFamily;
   static const List<String> _fallback = AppTypography.fontFamilyFallback;
 
@@ -101,21 +113,21 @@ class AppTheme {
       fontFamily: _family,
       fontFamilyFallback: _fallback,
       fontSize: 16,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w400,
       height: 1.5,
     ),
     bodyMedium: TextStyle(
       fontFamily: _family,
       fontFamilyFallback: _fallback,
       fontSize: 14,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w400,
       height: 1.5,
     ),
     bodySmall: TextStyle(
       fontFamily: _family,
       fontFamilyFallback: _fallback,
       fontSize: 12,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w400,
       height: 1.45,
       letterSpacing: 0.1,
     ),
@@ -144,6 +156,22 @@ class AppTheme {
       letterSpacing: 0.3,
     ),
   );
+
+  /// The text theme for [brightness]: [_textTheme], with the dark
+  /// compensation applied in dark.
+  static TextTheme textThemeFor(Brightness brightness) {
+    if (brightness == Brightness.light) return _textTheme;
+    TextStyle? loosen(TextStyle? style, double em, {double? height}) =>
+        style?.copyWith(
+          height: height ?? style.height,
+          letterSpacing: (style.letterSpacing ?? 0) + em * style.fontSize!,
+        );
+    return _textTheme.copyWith(
+      bodyLarge: loosen(_textTheme.bodyLarge, 0.006, height: 1.5),
+      bodyMedium: loosen(_textTheme.bodyMedium, 0.006, height: 1.5),
+      bodySmall: loosen(_textTheme.bodySmall, 0.012, height: 1.5),
+    );
+  }
 
   /// Convenience getters that use the Default palette.
   static ThemeData get lightTheme =>
@@ -204,6 +232,8 @@ class AppTheme {
     // a token, and the tokens already guarantee legibility (see
     // [AppColorTokens.fromPalette]).
     final tokens = AppColorTokens.fromPalette(palette, brightness);
+    final line = LineTokens.derive(palette, brightness, tokens);
+    final textTheme = textThemeFor(brightness);
     final bg = tokens.background;
     final surface = tokens.surface;
     final surfaceContainer = tokens.surfaceContainer;
@@ -291,8 +321,8 @@ class AppTheme {
       canvasColor: bg,
       fontFamily: _family,
       fontFamilyFallback: _fallback,
-      textTheme: _textTheme,
-      extensions: [tokens, AppTypography.standard],
+      textTheme: textTheme,
+      extensions: [tokens, AppTypography.of(brightness), line],
       visualDensity: VisualDensity.standard,
     );
 
@@ -304,10 +334,21 @@ class AppTheme {
     final lgShape = RoundedRectangleBorder(
       borderRadius: AppSpacing.borderRadiusLg,
     );
-    // Blueprint: buttons 14, fields 12, sheets and dialogs 28.
-    final buttonShape = RoundedRectangleBorder(
-      borderRadius: AppSpacing.borderRadiusMd,
+    // Buttons, chips and segments are fully round (24 at the 48 dp
+    // target); fields 12, dialogs 28.
+    const roundRadius = BorderRadius.all(Radius.circular(LineShapes.round));
+    const buttonShape = RoundedRectangleBorder(borderRadius: roundRadius);
+    // Keyboard focus: a 3 dp ring in the focus colour on the control's own
+    // shape (spec §1.4). Flutter has no outline offset, so the ring sits on
+    // the edge rather than 2 dp outside it.
+    final focusSide = BorderSide(
+      color: line.focus,
+      width: LineShapes.focusWidth,
     );
+    BorderSide? focusOr(Set<WidgetState> states, BorderSide? otherwise) =>
+        states.contains(WidgetState.focused) ? focusSide : otherwise;
+    // Dark draws no shadows: raised surfaces get a hairline instead.
+    final darkEdge = isDark ? BorderSide(color: dividerColor) : BorderSide.none;
     final fieldRadius = AppSpacing.borderRadiusSmd;
     final xlShape = RoundedRectangleBorder(
       borderRadius: AppSpacing.borderRadiusXl,
@@ -324,7 +365,7 @@ class AppTheme {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: _textTheme.titleLarge?.copyWith(
+      titleTextStyle: textTheme.titleLarge?.copyWith(
         color: colorScheme.onSurface,
       ),
       iconTheme: IconThemeData(color: colorScheme.onSurface),
@@ -382,8 +423,8 @@ class AppTheme {
       labelStyle: TextStyle(color: textSecondary),
       floatingLabelStyle: TextStyle(color: colorScheme.primary),
       hintStyle: TextStyle(color: textSecondary),
-      helperStyle: _textTheme.bodySmall?.copyWith(color: textSecondary),
-      errorStyle: _textTheme.bodySmall?.copyWith(color: colorScheme.error),
+      helperStyle: textTheme.bodySmall?.copyWith(color: textSecondary),
+      errorStyle: textTheme.bodySmall?.copyWith(color: colorScheme.error),
       prefixIconColor: textSecondary,
       suffixIconColor: textSecondary,
     );
@@ -393,7 +434,9 @@ class AppTheme {
         if (states.contains(WidgetState.disabled)) {
           return colorScheme.onSurface.withValues(alpha: 0.12);
         }
-        return colorScheme.primary;
+        // The main action is the action fill with its on-brand ink
+        // (for derived palettes, their primary and onPrimary).
+        return line.action;
       }),
       foregroundColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled)) {
@@ -401,11 +444,10 @@ class AppTheme {
           // the label understandable while still clearly not actionable.
           return colorScheme.onSurface.withValues(alpha: 0.5);
         }
-        return colorScheme.onPrimary;
+        return line.onBrand;
       }),
-      overlayColor: WidgetStatePropertyAll(
-        colorScheme.onPrimary.withValues(alpha: 0.1),
-      ),
+      overlayColor: WidgetStatePropertyAll(line.onBrand.withValues(alpha: 0.1)),
+      side: WidgetStateProperty.resolveWith((s) => focusOr(s, null)),
       elevation: const WidgetStatePropertyAll(0),
       shadowColor: const WidgetStatePropertyAll(Colors.transparent),
       minimumSize: const WidgetStatePropertyAll(Size(64, AppSizes.touchTarget)),
@@ -415,7 +457,7 @@ class AppTheme {
           vertical: AppSpacing.smd,
         ),
       ),
-      shape: WidgetStatePropertyAll(buttonShape),
+      shape: const WidgetStatePropertyAll(buttonShape),
       textStyle: WidgetStatePropertyAll(buttonText),
     );
 
@@ -428,39 +470,49 @@ class AppTheme {
     );
 
     final textButtonTheme = TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: colorScheme.primary,
-        minimumSize: const Size(AppSizes.touchTarget, 40),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.smd,
-          vertical: AppSpacing.sm,
-        ),
-        shape: buttonShape,
-        textStyle: buttonText,
-      ),
+      style:
+          TextButton.styleFrom(
+            foregroundColor: colorScheme.primary,
+            minimumSize: const Size(AppSizes.touchTarget, 40),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.smd,
+              vertical: AppSpacing.sm,
+            ),
+            shape: buttonShape,
+            textStyle: buttonText,
+          ).copyWith(
+            side: WidgetStateProperty.resolveWith((s) => focusOr(s, null)),
+          ),
     );
 
     final outlinedButtonTheme = OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: colorScheme.primary,
-        minimumSize: const Size(64, AppSizes.touchTarget),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.smd,
-        ),
-        // Blueprint .btn.out: a hairline, not the 3:1 outline.
-        side: BorderSide(color: dividerColor),
-        shape: buttonShape,
-        textStyle: buttonText,
-      ),
+      style:
+          OutlinedButton.styleFrom(
+            foregroundColor: colorScheme.primary,
+            minimumSize: const Size(64, AppSizes.touchTarget),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.smd,
+            ),
+            shape: buttonShape,
+            textStyle: buttonText,
+          ).copyWith(
+            // Blueprint .btn.out: a hairline, not the 3:1 outline.
+            side: WidgetStateProperty.resolveWith(
+              (s) => focusOr(s, BorderSide(color: dividerColor)),
+            ),
+          ),
     );
 
     final iconButtonTheme = IconButtonThemeData(
-      style: IconButton.styleFrom(
-        foregroundColor: colorScheme.onSurface,
-        minimumSize: const Size(AppSizes.touchTarget, AppSizes.touchTarget),
-        shape: const CircleBorder(),
-      ),
+      style:
+          IconButton.styleFrom(
+            foregroundColor: colorScheme.onSurface,
+            minimumSize: const Size(AppSizes.touchTarget, AppSizes.touchTarget),
+            shape: const CircleBorder(),
+          ).copyWith(
+            side: WidgetStateProperty.resolveWith((s) => focusOr(s, null)),
+          ),
     );
 
     // Blueprint .sg: the segments sit on the inset tone; the chosen one is
@@ -479,13 +531,11 @@ class AppTheme {
           }
           return textSecondary;
         }),
-        side: WidgetStatePropertyAll(
-          BorderSide(color: surfaceContainer, width: 3),
+        side: WidgetStateProperty.resolveWith(
+          (s) => focusOr(s, BorderSide(color: surfaceContainer, width: 3)),
         ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: AppSpacing.borderRadiusSmd),
-        ),
-        textStyle: WidgetStatePropertyAll(_textTheme.labelLarge),
+        shape: const WidgetStatePropertyAll(buttonShape),
+        textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
         minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: AppSpacing.smd),
@@ -510,18 +560,20 @@ class AppTheme {
       navIndicator,
     );
 
+    // No Material NavigationBar is built (the dock is
+    // AnimatedBottomNavigation), but the palette picker's preview and the
+    // contrast tests read these colours, so the theme keeps them.
     final navigationBarTheme = NavigationBarThemeData(
       backgroundColor: navBackground,
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       elevation: 0,
-      height: AppSizes.navBarHeight,
       indicatorColor: navIndicator,
       indicatorShape: const StadiumBorder(),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
-        return _textTheme.labelSmall?.copyWith(
+        return textTheme.labelSmall?.copyWith(
           color: selected ? colorScheme.onSurface : textSecondary,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
         );
@@ -554,11 +606,14 @@ class AppTheme {
       ),
       checkmarkColor: colorScheme.onPrimaryContainer,
       showCheckmark: false,
-      shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadiusSm),
+      shape: const RoundedRectangleBorder(borderRadius: roundRadius),
       side: WidgetStateBorderSide.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? BorderSide.none
-            : BorderSide(color: dividerColor),
+        (states) => focusOr(
+          states,
+          states.contains(WidgetState.selected)
+              ? BorderSide.none
+              : BorderSide(color: dividerColor),
+        ),
       ),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.smd,
@@ -578,20 +633,18 @@ class AppTheme {
       surfaceTintColor: Colors.transparent,
       modalBackgroundColor: raisedSurface,
       showDragHandle: true,
-      // Blueprint .hdl: the track tone (Default); derived palettes keep
-      // their 3:1 handle.
-      dragHandleColor: palette == ColorPalette.defaultPalette
-          ? surfaceContainerHighest
-          : outline,
+      // The 3:1 outline (Default: the track slate).
+      dragHandleColor: outline,
       dragHandleSize: const Size(
         AppSizes.dragHandleWidth,
         AppSizes.dragHandleHeight,
       ),
       clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSpacing.radiusXl),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(LineShapes.sheetTop),
         ),
+        side: darkEdge,
       ),
     );
 
@@ -599,11 +652,11 @@ class AppTheme {
       backgroundColor: raisedSurface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      shape: xlShape,
-      titleTextStyle: _textTheme.titleLarge?.copyWith(
+      shape: xlShape.copyWith(side: darkEdge),
+      titleTextStyle: textTheme.titleLarge?.copyWith(
         color: colorScheme.onSurface,
       ),
-      contentTextStyle: _textTheme.bodyMedium?.copyWith(
+      contentTextStyle: textTheme.bodyMedium?.copyWith(
         color: textSecondary,
         height: 1.5,
       ),
@@ -618,10 +671,12 @@ class AppTheme {
     final popupMenuTheme = PopupMenuThemeData(
       color: isDark ? surfaceContainerHigh : surface,
       surfaceTintColor: Colors.transparent,
-      elevation: 3,
-      shadowColor: Colors.black.withValues(alpha: isDark ? 0.4 : 0.12),
-      shape: controlShape,
-      textStyle: _textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface),
+      elevation: isDark ? 0 : 3,
+      shadowColor: isDark
+          ? Colors.transparent
+          : Colors.black.withValues(alpha: 0.12),
+      shape: controlShape.copyWith(side: darkEdge),
+      textStyle: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface),
     );
 
     final snackBarTheme = SnackBarThemeData(
@@ -629,12 +684,14 @@ class AppTheme {
       // Blueprint .snack: ink with page-tone text in both themes; the
       // action is the accent mixed 55% into the page tone.
       backgroundColor: colorScheme.onSurface,
-      contentTextStyle: _textTheme.bodyMedium?.copyWith(
+      contentTextStyle: textTheme.bodyMedium?.copyWith(
         color: bg,
         fontWeight: FontWeight.w600,
       ),
       actionTextColor: Color.lerp(colorScheme.primary, bg, 0.45),
-      shape: RoundedRectangleBorder(borderRadius: fieldRadius),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(LineShapes.notice)),
+      ),
       insetPadding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.sm,
@@ -655,8 +712,8 @@ class AppTheme {
       textColor: colorScheme.onSurface,
       // The same title role as AppListRow, so a plain ListTile (settings,
       // pickers, sheets) and an app row read as one kind of row.
-      titleTextStyle: _textTheme.titleSmall,
-      subtitleTextStyle: _textTheme.bodySmall?.copyWith(color: textSecondary),
+      titleTextStyle: textTheme.titleSmall,
+      subtitleTextStyle: textTheme.bodySmall?.copyWith(color: textSecondary),
       minVerticalPadding: AppSpacing.sm,
     );
 
@@ -666,15 +723,16 @@ class AppTheme {
       space: 1,
     );
 
+    // The Add button is the action fill; dark has no shadows.
     final floatingActionButtonTheme = FloatingActionButtonThemeData(
-      backgroundColor: colorScheme.primary,
-      foregroundColor: colorScheme.onPrimary,
-      elevation: 2,
-      focusElevation: 2,
-      hoverElevation: 3,
-      highlightElevation: 2,
+      backgroundColor: line.action,
+      foregroundColor: line.onBrand,
+      elevation: isDark ? 0 : 2,
+      focusElevation: isDark ? 0 : 2,
+      hoverElevation: isDark ? 0 : 3,
+      highlightElevation: isDark ? 0 : 2,
       shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadiusMd),
-      extendedTextStyle: _textTheme.labelLarge,
+      extendedTextStyle: textTheme.labelLarge,
       extendedPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.mlg),
     );
 
@@ -687,7 +745,11 @@ class AppTheme {
       }),
       trackColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) return colorScheme.primary;
-        return surfaceContainerHighest;
+        // Default: the track slate, so the card-tone thumb stands 3:1
+        // apart from it; derived palettes keep the trough.
+        return palette == ColorPalette.defaultPalette
+            ? outline
+            : surfaceContainerHighest;
       }),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     );
@@ -712,8 +774,8 @@ class AppTheme {
     final tabBarTheme = TabBarThemeData(
       labelColor: colorScheme.onSurface,
       unselectedLabelColor: textSecondary,
-      labelStyle: _textTheme.labelLarge,
-      unselectedLabelStyle: _textTheme.labelLarge,
+      labelStyle: textTheme.labelLarge,
+      unselectedLabelStyle: textTheme.labelLarge,
       indicatorColor: colorScheme.primary,
       dividerColor: dividerColor,
     );
@@ -730,7 +792,7 @@ class AppTheme {
         color: isDark ? surfaceContainerHigh : colorScheme.inverseSurface,
         borderRadius: AppSpacing.borderRadiusSm,
       ),
-      textStyle: _textTheme.bodySmall?.copyWith(
+      textStyle: textTheme.bodySmall?.copyWith(
         color: isDark ? colorScheme.onSurface : colorScheme.onInverseSurface,
       ),
     );
@@ -784,7 +846,7 @@ class AppTheme {
     final badgeTheme = BadgeThemeData(
       backgroundColor: colorScheme.primary,
       textColor: colorScheme.onPrimary,
-      textStyle: _textTheme.labelSmall,
+      textStyle: textTheme.labelSmall,
     );
 
     final timePickerTheme = TimePickerThemeData(

@@ -11,14 +11,11 @@ import 'package:monivo/features/settings/domain/entities/color_palette_entity.da
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
 import 'package:monivo/features/dashboard/presentation/widgets/budget_chips.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/safe_spending_hero.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/tomorrow_card.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_group.dart';
-import 'package:monivo/features/expenses/presentation/add/add_sheet.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
 import 'package:monivo/features/expenses/presentation/widgets/today_impact.dart';
-import 'package:monivo/features/settings/presentation/widgets/more_tiles.dart';
+import 'package:monivo/features/settings/presentation/widgets/data_choice_sheet.dart';
 
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 
@@ -43,13 +40,9 @@ void main() {
           onSelect: (_) {},
           onOpenActive: () {},
         ),
-        SafeSpendingHero(limit: limitFor(under), onShowWorking: () {}),
-        SafeSpendingHero(limit: limitFor(over)),
-        TomorrowCard(safeToSpend: under),
-        TomorrowCard(safeToSpend: over),
         TodayImpact(before: safeToSpend(), after: under),
         TodayImpact(before: under, after: over),
-        // The Budget tab, its sheet and the add sheet.
+        // The Budget tab and its sheet.
         BudgetPeriodView(
           budget: _budgetOf(under),
           e: under,
@@ -88,8 +81,14 @@ void main() {
             result: -200,
           ),
         ),
-        MoreTiles(load: () async => MoreTileValues.fallback, onData: () {}),
-        const AddSheet(),
+        const DataChoiceSheet(
+          title: 'Back up or export',
+          options: DataChoiceSheet.outOptions,
+        ),
+        const DataChoiceSheet(
+          title: 'Import or restore',
+          options: DataChoiceSheet.inOptions,
+        ),
       ],
     ),
   );
@@ -115,7 +114,7 @@ void main() {
                 destinations: appNavDestinations,
                 selectedIndex: 0,
                 onDestinationSelected: (_) {},
-                center: NavAddButton(onPressed: () {}, onLongPress: () {}),
+                center: NavAddButton(onPressed: () {}),
               ),
             ),
           ),

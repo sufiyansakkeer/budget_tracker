@@ -9,13 +9,13 @@ import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/feedback/app_haptics.dart';
-import '../../../../core/theme/app_tone.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/fact_rows.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
-import '../../../../core/widgets/app_surface.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/router/app_router.dart';
@@ -27,11 +27,10 @@ import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../dashboard/domain/usecases/get_day_targets_usecase.dart';
-import '../../../dashboard/presentation/widgets/target_ring.dart';
+import '../../../dashboard/presentation/line/the_sum.dart';
 import '../bloc/expense_bloc.dart';
 import '../bloc/expense_event.dart';
 import '../bloc/expense_state.dart';
-import '../widgets/category_visuals.dart';
 import '../widgets/expense_undo.dart';
 import '../widgets/move_expense_sheet.dart';
 import '../widgets/paid_bill.dart';
@@ -39,9 +38,9 @@ import '../widgets/receipt_photo.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/dates/date_range_format.dart';
 
-/// One expense on one surface: what it was and the amount, then its facts
-/// (budget, date, time, category, note, tags) and the receipt. Below it,
-/// duplicate, move and delete.
+/// One expense: the amount, what it was and its budget,
+/// then its facts (date, time, tags, receipt, bill, tab) as rows, and
+/// duplicate, move and delete as rows below.
 ///
 /// Delete asks nothing: the screen closes and "Undo" is offered for a few
 /// seconds, the same as swiping a row away in the list. A purchase on a Pay
@@ -382,6 +381,8 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
 /// Notes up to this long show whole as the title.
 const int _titleNoteLength = 80;
 
+/// The amount as the big figure, what it was and where
+/// it came from, its facts as rows, then Duplicate, Move and Delete as rows.
 class _Details extends StatelessWidget {
   final ExpenseEntity expense;
   final ExpenseCategory? category;
@@ -417,195 +418,131 @@ class _Details extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = category != null
-        ? CategoryVisuals.adaptiveColor(context, category!.colorHex)
-        : theme.colorScheme.onSurfaceVariant;
-    final icon = category != null
-        ? CategoryVisuals.iconFor(category!.icon)
-        : Icons.category_rounded;
+    final type = context.appTypography;
+    final line = context.line;
+    final muted = theme.colorScheme.onSurfaceVariant;
     final categoryName = category?.name ?? 'Uncategorised';
     final note = expense.note?.trim();
     final hasNote = note != null && note.isNotEmpty;
+    final budgetName = budget?.name ?? 'Unknown budget';
     final receiptPath = expense.receiptImagePath;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final critical = context.tone(AppTone.critical).accent;
+    final currency = budget?.currency;
+    final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
 
     return AppPageBody(
       builder: (context, padding) => ListView(
         padding: padding,
         children: [
-          AppSurface(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.mlg,
-              AppSpacing.mlg,
-              AppSpacing.mlg,
-              AppSpacing.sm,
+          const SizedBox(height: AppSpacing.sm),
+          AppMoney(
+            amount: expense.amount,
+            currency: currency,
+            split: true,
+            style: type.figure.copyWith(color: theme.colorScheme.onSurface),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            hasNote ? note : categoryName,
+            style: const TextStyle(
+              fontSize: 20,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    IconTile(icon: icon, color: color),
-                    const SizedBox(width: AppSpacing.smd),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            hasNote ? note : categoryName,
-                            style: theme.textTheme.titleMedium,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          // The category sits under a note; without one the title is
-                          // the category. The date is a fact below.
-                          if (hasNote) ...[
-                            const SizedBox(height: AppSpacing.xxs),
-                            Text(categoryName, style: muted),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppMoney(
-                  amount: expense.amount,
-                  currency: budget?.currency,
-                  role: MoneyRole.display,
-                  split: true,
-                ),
-                if (dayTarget case final target? when target.target > 0) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: [
-                      MiniTargetRing(
-                        spent: expense.amount,
-                        target: target.target,
-                        size: 30,
-                      ),
-                      const SizedBox(width: AppSpacing.smd),
-                      Expanded(
-                        child: Text(
-                          '${(expense.amount / target.target * 100).round()}% '
-                          "of that day's "
-                          '${AppMoney.format(target.target, currency: budget?.currency, floored: true)} '
-                          'target',
-                          style: muted?.copyWith(fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.sm),
-                _Fact(label: 'Budget', value: budget?.name ?? 'Unknown budget'),
-                if (billTitle != null)
-                  _Fact(label: 'Paid bill', value: billTitle),
-                if (tabInfo case final info?)
-                  _TabFact(
-                    tab: info.tab,
-                    paid: info.paid,
-                    amount: expense.amount,
-                    onTap: () => onOpenTab(info.tab.id),
-                  ),
-                _Fact(label: 'Date', value: AppDates.fullDay(expense.date)),
-                _Fact(
-                  label: 'Time',
-                  value: AppDates.time(context, expense.time),
-                ),
-                // A short note is already the title; only a long one, which
-                // the title may cut short, is repeated here in full.
-                if (hasNote && note.length > _titleNoteLength)
-                  _Fact(label: 'Note', value: note),
-                if (expense.tags.isNotEmpty)
-                  _Fact(
-                    label: 'Tags',
-                    child: Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        for (final tag in expense.tags)
-                          // Blueprint .chip.neu.
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surfaceContainer,
-                              borderRadius: AppSpacing.borderRadiusFull,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                '#$tag',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                if (receiptPath != null) ...[
-                  Divider(color: theme.colorScheme.outlineVariant),
-                  const SizedBox(height: AppSpacing.sm),
-                  Semantics(
-                    header: true,
-                    child: Text('Receipt', style: theme.textTheme.titleSmall),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  _Receipt(path: receiptPath),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-              ],
-            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          // Under a note: its category and budget. Without one the title
+          // is the category, so only the budget.
+          Text(
+            hasNote ? '$categoryName, from $budgetName' : 'From $budgetName',
+            style: mutedBody,
           ),
           const SizedBox(height: AppSpacing.md),
-
-          // Blueprint: Duplicate and Move side by side, outlined; Delete on
-          // its own line in the error colour.
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('duplicateExpenseButton'),
-                  onPressed: busy ? null : onDuplicate,
-                  icon: const Icon(Icons.copy_rounded),
-                  label: const Text('Duplicate'),
-                ),
+          FactRows(
+            rows: [
+              FactRow(label: 'Date', value: AppDates.fullDay(expense.date)),
+              FactRow(
+                label: 'Time',
+                value: AppDates.time(context, expense.time),
               ),
-              if (canMove) ...[
-                const SizedBox(width: AppSpacing.smd),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('moveExpenseBudgetButton'),
-                    onPressed: busy ? null : onMove,
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: const Text('Move'),
+              if (dayTarget case final target? when target.target > 0)
+                FactRow(
+                  label: 'Share of the day',
+                  value:
+                      '${(expense.amount / target.target * 100).round()}% of '
+                      '${AppMoney.format(target.target, currency: currency, floored: true)}',
+                ),
+              // A short note is already the title; only a long one, which
+              // the title may cut short, is repeated here in full.
+              if (hasNote && note.length > _titleNoteLength)
+                FactRow(label: 'Note', value: note),
+              if (expense.tags.isNotEmpty)
+                FactRow(
+                  label: 'Tags',
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [for (final tag in expense.tags) _Tag(tag: tag)],
                   ),
                 ),
-              ],
+              if (receiptPath != null)
+                FactRow(
+                  label: 'Receipt',
+                  child: _Receipt(path: receiptPath),
+                ),
+              if (billTitle != null)
+                FactRow(label: 'Paid bill', value: billTitle),
+              if (tabInfo case final info?)
+                FactRow(
+                  key: const Key('expenseTabRow'),
+                  label: 'Pay later',
+                  value: 'On ${info.tab.name}',
+                  sub:
+                      'paid ${CurrencyFormatter.format(info.paid, code: info.tab.currency)} '
+                      'of ${CurrencyFormatter.format(expense.amount, code: info.tab.currency)}',
+                  onTap: () => onOpenTab(info.tab.id),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 22,
+                    color: muted,
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: AppSpacing.smd),
-          OutlinedButton.icon(
+          const SizedBox(height: AppSpacing.md),
+          _ActionRow(
+            key: const Key('duplicateExpenseButton'),
+            icon: Icons.copy_rounded,
+            label: 'Duplicate',
+            onTap: busy ? null : onDuplicate,
+          ),
+          if (canMove)
+            _ActionRow(
+              key: const Key('moveExpenseBudgetButton'),
+              icon: Icons.arrow_forward_rounded,
+              label: 'Move to another budget',
+              onTap: busy ? null : onMove,
+            ),
+          _ActionRow(
             key: const Key('deleteExpenseButton'),
-            onPressed: busy ? null : onDelete,
-            style: OutlinedButton.styleFrom(foregroundColor: critical),
-            icon: const Icon(Icons.delete_outline_rounded),
-            label: const Text('Delete expense'),
+            icon: Icons.delete_outline_rounded,
+            label: 'Delete expense',
+            color: line.over,
+            onTap: busy ? null : onDelete,
+          ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: line.hair)),
+            ),
+            child: const SizedBox(width: double.infinity),
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
             'Added ${AppDates.dateTime(context, expense.createdAt)}'
-            '${expense.updatedAt.difference(expense.createdAt).inMinutes > 0 ? ' · Edited ${AppDates.dateTime(context, expense.updatedAt)}' : ''}',
-            style: muted,
+            '${expense.updatedAt.difference(expense.createdAt).inMinutes > 0 ? ', edited ${AppDates.dateTime(context, expense.updatedAt)}' : ''}',
+            style: TextStyle(fontSize: 13, height: 1.35, color: muted),
           ),
           const SizedBox(height: AppSpacing.md),
         ],
@@ -614,8 +551,111 @@ class _Details extends StatelessWidget {
   }
 }
 
-/// The receipt, once its file is known to exist. Checked once per path off
-/// the build: a sync check ran on every rebuild.
+/// A tag: a 1.5 dp `track` outline, no fill.
+class _Tag extends StatelessWidget {
+  final String tag;
+
+  const _Tag({required this.tag});
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: context.line.track, width: 1.5),
+        borderRadius: AppSpacing.borderRadiusFull,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        child: Text(
+          '#$tag',
+          style: const TextStyle(
+            fontSize: 13,
+            height: 1.35,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One action as a row: a hairline above, the icon at the start, the words,
+/// and a chevron at the end unless the row is destructive ([color]).
+class _ActionRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  /// The ink of a destructive action; it then has no chevron.
+  final Color? color;
+
+  const _ActionRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    final enabled = onTap != null;
+    final ink = (color ?? theme.colorScheme.onSurface).withValues(
+      alpha: enabled ? 1 : 0.38,
+    );
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: InkWell(
+        onTap: onTap,
+        highlightColor: line.raised,
+        splashFactory: NoSplash.splashFactory,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: line.hair)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  Icon(icon, size: 20, color: ink),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.45,
+                        fontWeight: FontWeight.w600,
+                        color: ink,
+                      ),
+                    ),
+                  ),
+                  if (color == null)
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 22,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The receipt fact, once its file is known to exist: "Open photo", or
+/// "Receipt file is missing". Checked once per path off the build: a sync
+/// check ran on every rebuild.
 class _Receipt extends StatefulWidget {
   final String path;
 
@@ -652,31 +692,36 @@ class _ReceiptState extends State<_Receipt> {
     if (mounted && path == widget.path) setState(() => _exists = exists);
   }
 
+  void _open() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => _ReceiptViewer(path: widget.path),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final critical = context.tone(AppTone.critical).accent;
+    final over = context.line.over;
     return switch (_exists) {
-      null => const SizedBox.shrink(),
-      true => ClipRRect(
-        borderRadius: AppSpacing.borderRadiusMd,
-        child: ReceiptPhoto(
-          path: widget.path,
-          errorBuilder: (_, _, _) => const Text('Receipt unavailable'),
-        ),
-      ),
+      null => const SizedBox(height: 22),
+      true => LineTextLink(label: 'Open photo', onTap: _open, offset: 3),
       false => Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.error_outline_rounded,
-            size: AppSizes.iconSm,
-            color: critical,
-          ),
+          Icon(Icons.error_outline_rounded, size: AppSizes.iconSm, color: over),
           const SizedBox(width: AppSpacing.xs),
-          Expanded(
+          Flexible(
             child: Text(
               'Receipt file is missing',
-              style: theme.textTheme.bodyMedium?.copyWith(color: critical),
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+                color: over,
+              ),
             ),
           ),
         ],
@@ -685,114 +730,26 @@ class _ReceiptState extends State<_Receipt> {
   }
 }
 
-/// The Pay later fact: "On Campus cafeteria · paid 2.000 of 3.500",
-/// opening the tab.
-class _TabFact extends StatelessWidget {
-  final PayLaterTab tab;
-  final double paid;
-  final double amount;
-  final VoidCallback onTap;
+/// The receipt photo on its own screen, to pinch and pan.
+class _ReceiptViewer extends StatelessWidget {
+  final String path;
 
-  const _TabFact({
-    required this.tab,
-    required this.paid,
-    required this.amount,
-    required this.onTap,
-  });
+  const _ReceiptViewer({required this.path});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final paidText = CurrencyFormatter.format(paid, code: tab.currency);
-    final total = CurrencyFormatter.format(amount, code: tab.currency);
-    return InkWell(
-      key: const Key('expenseTabRow'),
-      onTap: onTap,
-      borderRadius: AppSpacing.borderRadiusSm,
-      child: _Fact(
-        label: 'Pay later',
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'On ${tab.name} · paid $paidText of $total',
-                textAlign: TextAlign.end,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+    return Scaffold(
+      appBar: AppBar(title: const Text('Receipt')),
+      body: SafeArea(
+        child: InteractiveViewer(
+          maxScale: 5,
+          child: Center(
+            child: ReceiptPhoto(
+              path: path,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const Text('Receipt unavailable'),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: AppSizes.iconSm + 4,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One fact (blueprint .kv): the label in secondary ink, the value bold at
-/// the right, a hairline above.
-class _Fact extends StatelessWidget {
-  final String label;
-  final String? value;
-  final Widget? child;
-
-  const _Fact({required this.label, this.value, this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final labelText = Text(
-      label,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    );
-    final stacked = AppSizes.isLargeText(context);
-    final valueWidget =
-        child ??
-        Text(
-          value ?? '',
-          textAlign: stacked ? TextAlign.start : TextAlign.end,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w700,
           ),
-        );
-    return MergeSemantics(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: theme.colorScheme.outlineVariant),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.smd),
-          child: stacked
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    labelText,
-                    const SizedBox(height: AppSpacing.xxs),
-                    valueWidget,
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    labelText,
-                    const SizedBox(width: AppSpacing.smd),
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: valueWidget,
-                      ),
-                    ),
-                  ],
-                ),
         ),
       ),
     );

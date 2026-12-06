@@ -17,13 +17,3 @@ class PayLaterOverviewStarted extends PayLaterOverviewEvent {
 class PayLaterOverviewRefreshed extends PayLaterOverviewEvent {
   const PayLaterOverviewRefreshed();
 }
-
-/// The charts switch to [currency].
-class PayLaterOverviewCurrencySelected extends PayLaterOverviewEvent {
-  final String currency;
-
-  const PayLaterOverviewCurrencySelected(this.currency);
-
-  @override
-  List<Object?> get props => [currency];
-}

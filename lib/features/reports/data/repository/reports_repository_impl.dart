@@ -85,11 +85,12 @@ class ReportsRepositoryImpl implements ReportsRepository {
 
   @override
   Future<List<ExpenseEntity>> getFilteredExpenses(
-    ExpenseHistoryFilter filter,
-  ) async {
-    final activeId = await budgetRepository.getActiveBudgetId();
+    ExpenseHistoryFilter filter, {
+    String? budgetId,
+  }) async {
+    final id = budgetId ?? await budgetRepository.getActiveBudgetId();
     final result = await getExpensesUseCase(
-      budgetId: activeId,
+      budgetId: id,
       from: filter.dateFrom,
       to: filter.dateTo,
     );
@@ -112,6 +113,11 @@ class ReportsRepositoryImpl implements ReportsRepository {
   @override
   Future<BudgetEntity?> getCurrentBudget() {
     return budgetRepository.getActiveBudget();
+  }
+
+  @override
+  Future<List<BudgetEntity>> getAllBudgets() {
+    return budgetRepository.getAllBudgets();
   }
 
   @override

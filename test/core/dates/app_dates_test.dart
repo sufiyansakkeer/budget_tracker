@@ -58,6 +58,27 @@ void main() {
       );
     });
 
+    test('span withYear states the year even in the current year', () {
+      expect(
+        AppDates.span(
+          DateTime(2026, 9, 22),
+          DateTime(2026, 9, 30),
+          now: now,
+          withYear: true,
+        ),
+        '22 – 30 Sep 2026',
+      );
+      expect(
+        AppDates.span(
+          DateTime(2026, 9, 28),
+          DateTime(2026, 10, 4),
+          now: now,
+          withYear: true,
+        ),
+        '28 Sep – 4 Oct 2026',
+      );
+    });
+
     test('range always carries the year', () {
       expect(
         AppDates.range(DateTime(2026, 10, 1), DateTime(2026, 10, 31)),

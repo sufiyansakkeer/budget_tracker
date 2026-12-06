@@ -1,160 +1,204 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_tokens.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
-import 'safe_to_spend_breakdown_card.dart';
-import 'safe_to_spend_copy.dart';
-import 'target_trend.dart';
-import '../../domain/usecases/get_day_targets_usecase.dart';
-import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
-import '../../../../core/di/injection.dart';
+import '../line/home_copy.dart';
+import '../line/home_sheets.dart';
+import '../line/line_copy.dart';
+import '../../../../core/theme/line_type.dart';
 
-/// The full working of today's amount, laid out like a receipt: the
-/// breakdown down to "Free to spend", then today's spending added back and
-/// the division by the days left, ending at today's amount; then what
-/// tomorrow looks like and the forecast.
+/// "How it’s worked out" (spec §3.1): the whole working as one list,
+/// with an operator column, from the budget down to today's amount:
+///
+/// ```
+///    December budget                                     ₹30,000
+/// −  Spent so far                                         ₹6,000
+/// =  Left in this budget                                 ₹24,000
+/// −  Electricity, due 15 Dec                              ₹2,200
+/// −  Kept aside                                           ₹1,000
+/// −  Savings goal                                         ₹2,000
+/// =  Free to spend                                       ₹18,800
+/// +  Spent today (added back, so today’s amount stays fixed)  ₹300
+/// ÷  22 days left, today included                        22 days
+/// =  Today’s Safe Spending                               ₹868.18
+/// ```
+///
+/// Then one note: today's amount is fixed until midnight. When bills could
+/// not load, "− Bills · Unavailable" and "Free to spend, bills not
+/// included". A budget that is not running stops at Free to spend.
 abstract final class SafeToSpendWorkingSheet {
-  static Future<void> show(BuildContext context, SafeToSpendEntity e) {
-    return AppBottomSheet.show<void>(
-      context: context,
-      builder: (context) => _WorkingSheet(entity: e),
+  /// [note], when given, closes the sheet (Home: the change since
+  /// yesterday).
+  static Future<void> show(
+    BuildContext context,
+    SafeToSpendEntity e, {
+    String? note,
+  }) {
+    return TitledSheet.show(
+      context,
+      title: HomeCopy.howWorkedOut,
+      builder: (context) => note == null
+          ? SafeToSpendWorkingList(entity: e)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SafeToSpendWorkingList(entity: e),
+                Padding(
+                  key: const Key('changeLine'),
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    note,
+                    semanticsLabel: CurrencyFormatter.speechLabel(note),
+                    style: LineType.body.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
 
-class _WorkingSheet extends StatelessWidget {
+/// One line of the working.
+typedef _Line = ({String op, String label, String value, bool strong});
+
+/// The working itself, for the sheet and for Plan → Budget, which shows
+/// it inline in a surface card (spec §3.5 item 6) without the note.
+class SafeToSpendWorkingList extends StatelessWidget {
   final SafeToSpendEntity entity;
 
-  const _WorkingSheet({required this.entity});
+  /// "Today’s amount is fixed until midnight…" under the list.
+  final bool showNote;
+
+  const SafeToSpendWorkingList({
+    super.key,
+    required this.entity,
+    this.showNote = true,
+  });
+
+  List<_Line> _lines() {
+    final e = entity;
+    final c = e.currency;
+    String amt(double v) => LineCopy.amount(v, c);
+    _Line l(String op, String label, String value, {bool strong = false}) =>
+        (op: op, label: label, value: value, strong: strong);
+    return [
+      l('', HomeCopy.budgetLine(e), amt(e.budgetAmount)),
+      l('−', HomeCopy.spentSoFar, amt(e.periodSpent)),
+      l('=', HomeCopy.leftInBudget, amt(e.availableBalance), strong: true),
+      if (!e.commitmentsAvailable)
+        l('−', HomeCopy.bills, HomeCopy.unavailable)
+      else
+        for (final o in e.commitments)
+          l('−', HomeCopy.billLine(o), amt(o.amount)),
+      if ((e.reservedAmount ?? 0) > 0)
+        l('−', HomeCopy.keptAside, amt(e.reservedAmount!)),
+      if ((e.remainingSavingsTarget ?? 0) > 0)
+        l('−', HomeCopy.savingsGoal, amt(e.remainingSavingsTarget!)),
+      l(
+        '=',
+        e.commitmentsAvailable
+            ? HomeCopy.freeToSpend
+            : HomeCopy.freeToSpendNoBills,
+        e.shortfall > 0
+            ? '${amt(e.shortfall)} short'
+            : LineCopy.safeShort(e.freeToSpend, c),
+        strong: true,
+      ),
+      if (e.isRunning) ...[
+        l('+', HomeCopy.spentTodayBack, amt(e.todayDiscretionary)),
+        l('÷', HomeCopy.daysDivisor(e), HomeCopy.daysValue(e)),
+        l(
+          '=',
+          HomeCopy.todaysSafe,
+          LineCopy.safeFull(e.dailySafeToSpend, c),
+          strong: true,
+        ),
+      ],
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final e = entity;
-    final tomorrow = SafeToSpendCopy.tomorrowPreview(e);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSheetHeader(
-          title:
-              'Why ${SafeToSpendCopy.safeAmount(e.dailySafeToSpend, e.currency)}?',
-          subtitle:
-              "Spend less than the target and tomorrow's rises; spend more "
-              'and it falls; spend exactly the target and it stays the same.',
-        ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              0,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SafeToSpendBreakdownCard(
-                  safeToSpend: e,
-                  afterFreeToSpend: e.isRunning ? _TodayRows(entity: e) : null,
-                ),
-                if (e.isRunning &&
-                    getIt.isRegistered<GetDayTargetsUseCase>()) ...[
-                  // Blueprint: how the target has moved, after the sum.
-                  FutureBuilder<Map<DateTime, DayTarget>>(
-                    future: getIt<GetDayTargetsUseCase>()(
-                      e.budgetId,
-                    ).catchError((Object _) => <DateTime, DayTarget>{}),
-                    builder: (context, snapshot) {
-                      final days = snapshot.data?.values.toList() ?? const [];
-                      if (days.length < 2) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.lg),
-                        child: TargetTrend(days: days, currency: e.currency),
-                      );
-                    },
-                  ),
-                ],
-                if (tomorrow != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: AppSpacing.borderRadiusMd,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.wb_twilight_rounded,
-                            size: AppSizes.iconMd,
-                            color: theme.colorScheme.onPrimaryContainer,
-                          ),
-                          const SizedBox(width: AppSpacing.smd),
-                          Expanded(
-                            child: Text(
-                              tomorrow,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onPrimaryContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// "+ Spent today, not counting bills · ÷ Days left · = Today's Safe
-/// Spending": the last three lines of the working, from the engine's
-/// figures.
-class _TodayRows extends StatelessWidget {
-  final SafeToSpendEntity entity;
-
-  const _TodayRows({required this.entity});
-
-  @override
-  Widget build(BuildContext context) {
-    final e = entity;
-    final spent = SafeToSpendCopy.amount(e.todayDiscretionary, e.currency);
-    final daily = SafeToSpendCopy.safeAmount(e.dailySafeToSpend, e.currency);
+    final type = context.appTypography;
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final hair = context.line.hair;
+    final lines = _lines();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        BreakdownRow(
-          operator: '+',
-          label: 'Spent today, not counting bills',
-          value: spent,
-          semanticsLabel: 'Plus spent today, not counting bills, $spent',
-        ),
-        BreakdownRow(
-          operator: '÷',
-          label: 'Days left, including today',
-          value: '${e.remainingDays}',
-          semanticsLabel:
-              'Divided by days left, including today, ${e.remainingDays}',
-        ),
-        Divider(
-          height: AppSpacing.md,
-          color: Theme.of(context).colorScheme.outlineVariant,
-        ),
-        BreakdownRow(
-          operator: '=',
-          label: "Today's Safe Spending",
-          value: daily,
-          emphasized: true,
-          semanticsLabel: "Today's Safe Spending, $daily",
-        ),
+        for (final (i, line) in lines.indexed)
+          DecoratedBox(
+            key: line.label == HomeCopy.todaysSafe
+                ? const Key('workingTodaysSafe')
+                : null,
+            decoration: BoxDecoration(
+              border: i == 0 ? null : Border(top: BorderSide(color: hair)),
+            ),
+            child: MergeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      child: ExcludeSemantics(
+                        excluding: line.op.isEmpty,
+                        child: Text(
+                          line.op,
+                          style: LineType.action.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: line.strong ? ink : muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        line.label,
+                        style: LineType.bodyLarge.copyWith(
+                          fontWeight: line.strong
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      line.value,
+                      semanticsLabel: CurrencyFormatter.speechLabel(line.value),
+                      style: AppTypography.figureAt(
+                        type.moneyBody,
+                        size: i == lines.length - 1 && entity.isRunning
+                            ? 17
+                            : 15,
+                        weight: line.strong ? FontWeight.w800 : FontWeight.w600,
+                      ).copyWith(color: ink),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (showNote)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              HomeCopy.workingNote,
+              style: LineType.body.copyWith(color: muted),
+            ),
+          ),
       ],
     );
   }

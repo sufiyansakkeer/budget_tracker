@@ -183,34 +183,6 @@ abstract final class SafeToSpendCopy {
     return null;
   }
 
-  /// The one sentence under the ring (blueprint): at risk, the forecast in
-  /// short ("At this pace the budget ends about ₹93,870 short.", whole
-  /// units: a forecast, not a record); otherwise [heroExplanation].
-  static String? heroLine(SafeToSpendEntity e) {
-    final explanation = heroExplanation(e);
-    for (final r in e.reasons) {
-      if (r is! AtRiskReason) continue;
-      // Only when at risk is the reason the explanation gives.
-      if (explanation !=
-          atRisk(averageDaily: r.averageDaily, deficit: r.deficit, e: e)) {
-        break;
-      }
-      final endBalance = e.forecast?.projectedEndBalance;
-      String whole(double v) => CurrencyFormatter.format(
-        v.roundToDouble(),
-        code: e.currency,
-        decimalDigits: 0,
-      );
-      if (endBalance == null || endBalance < 0) {
-        final short = endBalance == null ? r.deficit : -endBalance;
-        return 'At this pace the budget ends about ${whole(short)} short.';
-      }
-      return "At this pace you'd use about ${whole(r.deficit)} of what's set "
-          'aside.';
-    }
-    return explanation;
-  }
-
   /// Caption under the hero metrics when set-aside bills were paid today.
   static String billPaymentsToday(SafeToSpendEntity e) =>
       'Bill payments today (${amount(e.committedSpentToday, e.currency)}) are '
@@ -270,28 +242,6 @@ abstract final class SafeToSpendCopy {
     return "$percent% of today's amount used";
   }
 
-  /// Today's amount as one division, after what is set aside: "₹20,823 ÷ 24
-  /// days left, after bills and savings" (Home's ledger caption).
-  static String targetWorking(SafeToSpendEntity e) {
-    if (e.spendableAtStartOfToday <= 0) {
-      return 'Bills and money set aside take everything left';
-    }
-    final after = [
-      if (e.upcomingCommitments > 0) 'bills',
-      if ((e.remainingSavingsTarget ?? 0) > 0) 'savings',
-      if ((e.reservedAmount ?? 0) > 0) 'money kept aside',
-    ];
-    final days = e.remainingDays == 1 ? '1 day' : '${e.remainingDays} days';
-    final base =
-        '${amount(e.spendableAtStartOfToday, e.currency)} ÷ '
-        '$days left';
-    if (after.isEmpty) return base;
-    final joined = after.length == 1
-        ? after.single
-        : '${after.sublist(0, after.length - 1).join(', ')} and ${after.last}';
-    return '$base, after $joined';
-  }
-
   /// "Day 8 of 31".
   static String dayOfPeriod(SafeToSpendEntity e) =>
       'Day ${e.daysPassed} of ${e.totalDays}';
@@ -322,6 +272,12 @@ abstract final class SafeToSpendCopy {
     return "That's about ${amount(perDay, e.currency)} less on each of the "
         'next ${_count(days, 'day')}.';
   }
+
+  /// Over today's amount on the last day of the period: there is no later
+  /// day to share it (Home, in place of the share line and strip).
+  static const String overOnLastDay =
+      'Today is the last day of the period, so no later day shares the '
+      'overspend.';
 
   /// "Spend nothing more today and tomorrow's amount is about ₹880." from
   /// the engine's preview; null on the last day.

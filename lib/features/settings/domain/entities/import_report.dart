@@ -14,7 +14,9 @@ class ImportReport extends Equatable {
   /// id matched), or appeared earlier in the same file.
   final int duplicates;
 
-  /// Rows skipped because their amount or date could not be read.
+  /// Rows skipped because their amount or date could not be read, or is one
+  /// the app's forms refuse (too large, finer than the currency, a future
+  /// date).
   final int unreadable;
 
   /// Rows skipped because their currency differs from the budget they
@@ -22,12 +24,17 @@ class ImportReport extends Equatable {
   /// currency.
   final int otherCurrency;
 
+  /// Of the rows [imported], those dated outside every budget's period in
+  /// their currency: they are kept, but no budget's totals count them.
+  final int outsidePeriod;
+
   const ImportReport({
     this.imported = 0,
     this.updated = 0,
     this.duplicates = 0,
     this.unreadable = 0,
     this.otherCurrency = 0,
+    this.outsidePeriod = 0,
   });
 
   /// Rows that were not written.
@@ -40,5 +47,6 @@ class ImportReport extends Equatable {
     duplicates,
     unreadable,
     otherCurrency,
+    outsidePeriod,
   ];
 }

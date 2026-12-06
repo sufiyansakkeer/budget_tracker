@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
 import 'package:go_router/go_router.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/core/currency/currency_formatter.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/widgets/app_surface.dart';
-import 'package:monivo/core/widgets/app_track.dart';
 import 'package:monivo/core/dates/date_range_format.dart';
 import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import 'package:monivo/features/budget/domain/entities/monthly_statistics_entity.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
-import 'package:monivo/features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_tab_screen.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_list_items.dart';
 
@@ -165,10 +165,7 @@ void main() {
           reconcileTabs: reconcileTabs,
         ),
       )
-      ..registerSingleton<BudgetRepository>(repository)
-      ..registerSingleton<GetBudgetListSummaryUseCase>(
-        GetBudgetListSummaryUseCase(repository: repository),
-      );
+      ..registerSingleton<BudgetRepository>(repository);
     if (bills != null) {
       getIt.registerSingleton<GetSafeToSpendUseCase>(
         fakeSafeToSpendUseCase(
@@ -271,18 +268,25 @@ void main() {
       await pump(tester, const BudgetListScreen());
 
       expect(find.byType(AppSurface), findsNothing);
-      expect(find.byType(BudgetRow), findsNWidgets(5));
+      // The archived one waits behind its link.
+      expect(find.byType(BudgetRow), findsNWidgets(4));
       expect(find.byKey(const ValueKey('activeBudgetChip')), findsOneWidget);
       expect(find.text('Running today'), findsOneWidget);
       expect(find.text('Also running today'), findsNothing);
       expect(find.text('Starting later'), findsOneWidget);
-      expect(find.text('Archived'), findsWidgets);
+      expect(find.text('Archived budgets (1)'), findsOneWidget);
+      await tester.ensureVisible(find.text('Archived budgets (1)'));
+      await tester.tap(find.text('Archived budgets (1)'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BudgetRow), findsNWidgets(5));
+      expect(find.text('Archived'), findsOneWidget);
 
-      // Blueprint: total remaining is the list's one display figure, at
-      // the top; then the rows, the active budget first.
-      final total = tester.getTopLeft(find.text('Total remaining')).dy;
+      // "New budget" leads, then the rows, the active budget first.
+      final create = tester
+          .getTopLeft(find.byKey(const Key('budgetsNewBudget')))
+          .dy;
       final rows = tester.getTopLeft(find.text('Running today')).dy;
-      expect(total, lessThan(rows));
+      expect(create, lessThan(rows));
       final active = tester
           .getTopLeft(find.byKey(const ValueKey('budget_household')))
           .dy;
@@ -292,32 +296,33 @@ void main() {
       }
     });
 
-    testWidgets('the total gives one figure per currency, never pooled', (
+    testWidgets('budgets are never added together: no total, and no FAB', (
       tester,
     ) async {
       await register([household, personal, muscat], 'household');
       await pump(tester, const BudgetListScreen());
 
+      expect(find.text('Total remaining'), findsNothing);
       expect(
         find.text(AppMoney.format(25103 + 7380, currency: 'INR')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.text(AppMoney.format(120.5, currency: 'OMR')), findsWidgets);
-      expect(find.text('Across 3 budgets running today'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
     });
 
-    testWidgets('a running budget\'s row says its daily target, with its '
-        'ring (blueprint)', (tester) async {
+    testWidgets('a running budget\'s row says its dates, the days left and '
+        'what is left', (tester) async {
       await register([household, personal], 'household', bills: const []);
       await pump(tester, const BudgetListScreen());
 
       final row = find.byKey(const ValueKey('budget_personal'));
       expect(
-        find.descendant(of: row, matching: find.byType(MiniTargetRing)),
+        find.descendant(of: row, matching: find.textContaining('days left')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: row, matching: find.textContaining(' a day · ')),
+        find.descendant(of: row, matching: find.text('left')),
         findsOneWidget,
       );
     });
@@ -603,14 +608,16 @@ void main() {
       await register([september, personal], 'sep');
       await pump(tester, const BudgetListScreen());
 
-      expect(find.text('Active · Ended'), findsOneWidget);
+      expect(find.text('Active, ended'), findsOneWidget);
       expect(find.text('Active'), findsNothing);
       expect(find.text('Running today'), findsOneWidget);
       expect(find.text('Also running today'), findsNothing);
+      // The notice for the active budget, and the Ended group's button.
       expect(
         find.widgetWithText(TextButton, 'Start next period'),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('budgetsStartNext')), findsOneWidget);
     });
 
     testWidgets('details show the phase beside "Active"', (tester) async {
@@ -686,8 +693,8 @@ void main() {
       await register([household, september], 'household');
       await pumpRouted(tester, '/app/budgets');
 
-      // Blueprint: a small tonal button under the Ended rows.
-      await tester.tap(find.widgetWithText(FilledButton, 'Start next period'));
+      // An outline "Start <next> from <name>" under the Ended rows.
+      await tester.tap(find.byKey(const Key('budgetsStartNext')));
       await tester.pumpAndSettle();
       expect(find.text('Form sep'), findsOneWidget);
     });
@@ -780,8 +787,8 @@ void main() {
       updatedAt: today,
     );
 
-    testWidgets('details list kept aside, the savings goal and bills due, '
-        'read-only, with a link to Home', (tester) async {
+    testWidgets('a running budget shows the Plan view: kept aside, the '
+        'savings goal and bills due in its key', (tester) async {
       await register(
         [household.copyWith(reservedAmount: 2000)],
         'household',
@@ -789,28 +796,45 @@ void main() {
       );
       await pumpRouted(tester, '/app/budgets/household');
 
-      // Blueprint: the money map, whole amount first.
-      expect(find.text('Where the ₹60,000 is'), findsOneWidget);
-      expect(find.text('Kept aside'), findsOneWidget);
-      expect(find.text(AppMoney.format(2000, currency: 'INR')), findsOneWidget);
-      expect(find.text('Savings goal'), findsOneWidget);
-      expect(find.text('Not set'), findsOneWidget);
-      expect(find.text('Bills due'), findsOneWidget);
-      expect(find.text(AppMoney.format(1500, currency: 'INR')), findsOneWidget);
-      // Still one raised surface.
-      expect(find.byType(AppSurface), findsOneWidget);
-
-      await tester.tap(find.text("See Today's Safe Spending on Home"));
-      await tester.pumpAndSettle();
-      expect(find.text('Home screen'), findsOneWidget);
+      // One look for a budget, the Plan → Budget view.
+      expect(find.byType(BudgetPeriodView), findsOneWidget);
+      expect(find.byType(AppSurface), findsNothing);
+      String keyValue(String label) => tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(Key('budgetKey_$label')),
+              matching: find.byType(Text),
+            ),
+          )
+          .last
+          .data!;
+      expect(keyValue('Kept aside'), contains('2,000'));
+      expect(keyValue('Savings goal'), 'Not set');
+      expect(keyValue('Bills due'), contains('1,500'));
+      // The active budget is Home's: no notice, no daily row.
+      expect(find.byKey(const Key('budgetNotActive')), findsNothing);
+      expect(find.byKey(const Key('budgetKey_perDay')), findsNothing);
     });
 
-    testWidgets('another budget has no link to Home', (tester) async {
+    testWidgets('another budget says it isn\'t the active one, offers '
+        '"Make active" and shows its own daily amount', (tester) async {
       await register([household, personal], 'household', bills: const []);
       await pump(tester, const BudgetDetailsScreen(budgetId: 'personal'));
 
-      expect(find.text('Where the ₹9,000 is'), findsOneWidget);
-      expect(find.text("See Today's Safe Spending on Home"), findsNothing);
+      expect(find.text('Not your active budget'), findsOneWidget);
+      expect(
+        find.textContaining('Today, Activity and Reports follow Household.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('budgetKey_perDay')), findsOneWidget);
+      expect(find.text('Free to spend a day'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+
+      await tester.ensureVisible(find.byKey(const Key('budgetMakeActive')));
+      await tester.tap(find.byKey(const Key('budgetMakeActive')));
+      await tester.pumpAndSettle();
+      expect(repository.activeId, 'personal');
+      expect(find.text('Not your active budget'), findsNothing);
     });
   });
 
@@ -925,6 +949,12 @@ void main() {
           ...pastBudgets(archived: archived).reversed,
         ], 'household');
         await pump(tester, const BudgetListScreen());
+        if (archived) {
+          final link = find.text('Archived budgets (7)');
+          await tester.ensureVisible(link);
+          await tester.tap(link);
+          await tester.pumpAndSettle();
+        }
 
         final prefix = archived ? 'a' : 'e';
         double top(int i) =>
@@ -959,16 +989,27 @@ void main() {
   });
 
   group('UX-098 · list accessibility', () {
-    testWidgets('an overspent track reports its real share', (tester) async {
+    testWidgets('an overspent row says "over" with the amount', (tester) async {
+      final handle = tester.ensureSemantics();
       await register([
         household.copyWith(remainingAmount: -15000),
       ], 'household');
       await pump(tester, const BudgetListScreen());
 
-      // 75,000 spent of 60,000.
-      final track = tester.widget<AppTrack>(find.byType(AppTrack));
-      expect(track.value, 1, reason: 'drawn full');
-      expect(track.semanticValue, '125%');
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey('budget_household'))),
+        matchesSemantics(
+          label: CurrencyFormatter.forSpeech(
+            'Household, Active, '
+            '${BudgetPeriodCopy.range(household, now: DateTime.now())}, '
+            '${BudgetPeriodCopy.when(household, DateTime.now()).toLowerCase()}, '
+            '${AppMoney.format(15000, currency: 'INR')} over',
+          ),
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      handle.dispose();
     });
 
     testWidgets('an archived row is muted by colour, not faded', (
@@ -976,6 +1017,8 @@ void main() {
     ) async {
       await register([household, oldTrip], 'household');
       await pump(tester, const BudgetListScreen());
+      await tester.tap(find.text('Archived budgets (1)'));
+      await tester.pumpAndSettle();
 
       final row = find.byKey(const ValueKey('budget_old'));
       expect(
@@ -1012,18 +1055,17 @@ void main() {
       matching: find.text(name),
     );
 
-    testWidgets('the period: what is left, how much is used against time', (
-      tester,
-    ) async {
+    testWidgets('the period (spec §3.5): name and status, the total, the '
+        'track and its bracket', (tester) async {
       await tab(tester);
 
       expect(title('Household'), findsOneWidget);
-      expect(find.text('Left in this budget'), findsOneWidget);
-      // Left in the budget; with nothing set aside the Free pot is the same.
-      expect(find.text('₹25,103'), findsNWidgets(2));
-      // 34,897 of 60,000 used; 22 of 31 days still to go.
+      expect(find.byKey(const Key('budgetTabStatus')), findsOneWidget);
+      expect(find.text('₹60,000 budget', findRichText: true), findsOneWidget);
+      expect(find.byType(BudgetTrack), findsOneWidget);
+      // Left in the budget, said by the bracket.
       expect(
-        find.text('of ₹60,000 · 58% used with 71% of the period to go'),
+        find.text('₹25,103 left in this budget', findRichText: true),
         findsOneWidget,
       );
       // No app bar title, no back, no add button: it is a tab.
@@ -1032,30 +1074,38 @@ void main() {
       expect(find.byType(FloatingActionButton), findsNothing);
     });
 
-    testWidgets('where the money is: the map, then the pots in its order', (
-      tester,
-    ) async {
+    testWidgets('the key in the track\'s order, then the working, the days '
+        'and the actions', (tester) async {
       await tab(tester);
 
-      expect(find.text('Where the ₹60,000 is'), findsOneWidget);
-      expect(
-        find.text("Each square is one day of free money. Today's is filled."),
-        findsOneWidget,
-      );
-      expect(find.text('Pots'), findsOneWidget);
-      double y(String t) => tester.getTopLeft(find.text(t).last).dy;
+      double y(Finder f) => tester.getTopLeft(f.first).dy;
       final order = [
-        'Free to spend',
-        'Bills set aside',
-        'Savings goal',
-        'Kept aside',
         'Spent',
+        'Bills due',
+        'Kept aside',
+        'Savings goal',
+        'Free to spend',
       ];
       for (var i = 1; i < order.length; i++) {
-        expect(y(order[i - 1]), lessThan(y(order[i])), reason: order[i]);
+        expect(
+          y(find.byKey(Key('budgetKey_${order[i - 1]}'))),
+          lessThan(y(find.byKey(Key('budgetKey_${order[i]}')))),
+          reason: order[i],
+        );
       }
-      expect(find.text('13 expenses'), findsOneWidget);
-      expect(find.text('Change your daily target'), findsOneWidget);
+      expect(find.text('₹34,897'), findsWidgets);
+      expect(find.text('How it’s worked out'), findsOneWidget);
+      expect(find.byKey(const Key('budgetDay_0')), findsOneWidget);
+      expect(
+        find.text('One mark for each day of the period. Today is outlined.'),
+        findsOneWidget,
+      );
+      expect(find.text('Edit budget'), findsOneWidget);
+      expect(find.text('Start new budget period'), findsOneWidget);
+      expect(
+        y(find.text('How it’s worked out')),
+        lessThan(y(find.text('Edit budget'))),
+      );
     });
 
     testWidgets('other budgets, with all budgets one tap away', (tester) async {
@@ -1066,14 +1116,15 @@ void main() {
       expect(find.text('Personal'), findsOneWidget);
     });
 
-    testWidgets('"Change your daily target" previews, then applies', (
-      tester,
-    ) async {
+    testWidgets('the Savings goal key row opens "Change your daily '
+        'target", which previews, then applies', (tester) async {
       await tab(tester);
-      await tester.ensureVisible(find.text('Change your daily target'));
-      await tester.tap(find.text('Change your daily target'));
+      final savings = find.byKey(const Key('budgetKey_Savings goal'));
+      await tester.ensureVisible(savings);
+      await tester.tap(savings);
       await tester.pumpAndSettle();
 
+      expect(find.text('Change your daily target'), findsOneWidget);
       expect(find.text('Target from tomorrow'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Savings goal'),

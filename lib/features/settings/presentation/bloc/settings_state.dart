@@ -26,6 +26,9 @@ class SettingsState extends Equatable {
   /// Outcome of the latest "Check database" run, shown once then cleared.
   final IntegrityCheckResult? integrityResult;
 
+  /// When a backup last reached the user; null if never.
+  final DateTime? lastBackupAt;
+
   const SettingsState({
     this.status = SettingsStatus.initial,
     this.settings = const AppSettings(),
@@ -35,6 +38,7 @@ class SettingsState extends Equatable {
     this.isBiometricBusy = false,
     this.biometricMessage,
     this.integrityResult,
+    this.lastBackupAt,
   });
 
   SettingsState copyWith({
@@ -50,6 +54,7 @@ class SettingsState extends Equatable {
     bool clearBiometricMessage = false,
     IntegrityCheckResult? integrityResult,
     bool clearIntegrityResult = false,
+    DateTime? lastBackupAt,
   }) {
     return SettingsState(
       status: status ?? this.status,
@@ -64,6 +69,7 @@ class SettingsState extends Equatable {
       integrityResult: clearIntegrityResult
           ? null
           : (integrityResult ?? this.integrityResult),
+      lastBackupAt: lastBackupAt ?? this.lastBackupAt,
     );
   }
 
@@ -77,5 +83,6 @@ class SettingsState extends Equatable {
     isBiometricBusy,
     biometricMessage,
     integrityResult,
+    lastBackupAt,
   ];
 }

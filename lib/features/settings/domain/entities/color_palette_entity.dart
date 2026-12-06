@@ -7,13 +7,11 @@ import 'package:equatable/equatable.dart';
 /// is displayed.
 enum ColorPalette {
   defaultPalette,
-  ocean,
-  blossomVapor,
-  mahoganyBlaze,
-  forest,
-  sunset,
-  violet,
-  rose;
+  auroraVioletPalette,
+  midnightIndigo,
+  lagoon,
+  oliveGrove,
+  graphiteCopper;
 
   /// Parses a persisted string back to a [ColorPalette].
   static ColorPalette fromString(String? value) {
@@ -45,41 +43,31 @@ const List<PaletteOption> paletteOptions = [
   PaletteOption(
     palette: ColorPalette.defaultPalette,
     label: 'Default',
-    description: 'Indigo & teal',
+    description: 'Tangerine & navy',
   ),
   PaletteOption(
-    palette: ColorPalette.blossomVapor,
-    label: 'Blossom Vapor',
-    description: 'Orchid & lavender',
+    palette: ColorPalette.auroraVioletPalette,
+    label: 'Aurora Violet',
+    description: 'Violet, cyan & mint', // Fixed the "Voilet" typo
   ),
   PaletteOption(
-    palette: ColorPalette.mahoganyBlaze,
-    label: 'Mahogany Blaze',
-    description: 'Sienna & slate blue',
+    palette: ColorPalette.midnightIndigo,
+    label: 'Midnight Indigo',
+    description: 'Indigo & saffron',
   ),
   PaletteOption(
-    palette: ColorPalette.ocean,
-    label: 'Ocean',
-    description: 'Deep blue & coral',
+    palette: ColorPalette.lagoon,
+    label: 'Lagoon',
+    description: 'Teal & apricot',
   ),
   PaletteOption(
-    palette: ColorPalette.forest,
-    label: 'Forest',
-    description: 'Evergreen & clay',
+    palette: ColorPalette.oliveGrove,
+    label: 'Olive Grove',
+    description: 'Olive & plum',
   ),
   PaletteOption(
-    palette: ColorPalette.sunset,
-    label: 'Sunset',
-    description: 'Orange & amber',
-  ),
-  PaletteOption(
-    palette: ColorPalette.violet,
-    label: 'Violet',
-    description: 'Violet & champagne',
-  ),
-  PaletteOption(
-    palette: ColorPalette.rose,
-    label: 'Rose',
-    description: 'Deep rose & teal',
+    palette: ColorPalette.graphiteCopper,
+    label: 'Graphite Copper',
+    description: 'Graphite & copper',
   ),
 ];

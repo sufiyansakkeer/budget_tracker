@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_card.dart';
 
-/// One settings row: a leading icon tile, a title, optional supporting
-/// text, an optional current [value] and a trailing widget (a chevron for
-/// rows that open a screen or a sheet).
+/// One settings row: a leading icon tile, a title, an optional [state]
+/// line, optional supporting text, an optional current [value] and a
+/// trailing widget (a chevron for rows that open a screen or a sheet).
+///
+/// Above 1.3× text the [value] moves under the words, so a long title
+/// never has to share its line with it.
 ///
 /// Every row in Settings has this anatomy. A destructive row (Restore)
 /// takes the error colour for its icon and title.
@@ -15,6 +18,10 @@ class SettingsTile extends StatelessWidget {
   /// Replaces the icon tile, at the same size (the palette swatch).
   final Widget? leading;
   final String title;
+
+  /// A line about where things stand ("Last backed up Thu 3 Dec"), in the
+  /// text colour, above [subtitle].
+  final String? state;
   final String? subtitle;
 
   /// The current choice, muted, before [trailing]: "₹ INR", "8:00 AM".
@@ -33,6 +40,7 @@ class SettingsTile extends StatelessWidget {
     this.icon,
     this.leading,
     required this.title,
+    this.state,
     this.subtitle,
     this.value,
     this.trailing,
@@ -52,7 +60,9 @@ class SettingsTile extends StatelessWidget {
         // Blueprint: settings tiles are neutral (secondary ink at 15%).
         : scheme.onSurfaceVariant;
     final value = this.value;
-    final trailing = value == null
+    final valueUnder =
+        value != null && MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final trailing = value == null || valueUnder
         ? this.trailing
         : Row(
             mainAxisSize: MainAxisSize.min,
@@ -90,7 +100,20 @@ class SettingsTile extends StatelessWidget {
           color: destructive && enabled ? scheme.error : null,
         ),
       ),
-      subtitle: subtitle != null ? Text(subtitle!) : null,
+      subtitle: state == null && subtitle == null && !valueUnder
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (state != null)
+                  Text(
+                    state!,
+                    style: TextStyle(color: enabled ? scheme.onSurface : null),
+                  ),
+                if (subtitle != null) Text(subtitle!),
+                if (valueUnder) Text(value),
+              ],
+            ),
       trailing: trailing,
       contentPadding: EdgeInsets.zero,
       minVerticalPadding: AppSpacing.sm,

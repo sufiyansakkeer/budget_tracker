@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/services/database_integrity_service.dart';
+import '../../features/settings/data/datasource/backup_record.dart';
 import '../../features/settings/data/datasource/settings_local_datasource.dart';
 import '../../features/settings/data/datasource/settings_local_datasource_impl.dart';
 import '../../features/settings/data/repository/settings_repository_impl.dart';
@@ -40,7 +41,6 @@ import '../../features/budget/data/repository/budget_repository_impl.dart';
 import '../../features/budget/domain/repository/budget_repository.dart';
 import '../../features/budget/domain/services/budget_calculation_service.dart';
 import '../../features/budget/domain/services/safe_to_spend_calculator.dart';
-import '../../features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import '../../features/budget/domain/usecases/recalculate_remaining_amounts_usecase.dart';
 import '../../features/budget/domain/usecases/get_budget_summary_usecase.dart';
 import '../../features/budget/domain/usecases/manage_budget_usecase.dart';
@@ -59,6 +59,7 @@ import '../../features/categories/domain/usecases/load_categories_usecase.dart';
 import '../../features/categories/domain/usecases/save_category_usecase.dart';
 import '../../features/categories/presentation/bloc/category_bloc.dart';
 import '../../features/dashboard/domain/usecases/get_recent_expenses_usecase.dart';
+import '../../features/dashboard/domain/usecases/get_today_expenses_usecase.dart';
 import '../../features/dashboard/domain/usecases/get_linkable_bills_usecase.dart';
 import '../../features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import '../../features/dashboard/domain/usecases/get_day_targets_usecase.dart';
@@ -96,6 +97,7 @@ import '../../features/reports/domain/repository/reports_repository.dart';
 import '../../features/reports/domain/services/analytics_service.dart';
 import '../../features/reports/domain/services/report_insight_generator.dart';
 import '../../features/reports/domain/usecases/get_report_data_usecase.dart';
+import '../../features/reports/domain/usecases/get_report_budget_days_usecase.dart';
 import '../../features/reports/presentation/bloc/reports_bloc.dart';
 import '../../features/bills/data/datasource/bill_local_datasource.dart';
 import '../../features/bills/data/datasource/bill_local_datasource_impl.dart';
@@ -252,10 +254,6 @@ Future<void> initDependencyInjection({
     ),
   );
 
-  getIt.registerLazySingleton<GetBudgetListSummaryUseCase>(
-    () => GetBudgetListSummaryUseCase(repository: getIt<BudgetRepository>()),
-  );
-
   getIt.registerLazySingleton<RecalculateRemainingAmountsUseCase>(
     () => RecalculateRemainingAmountsUseCase(
       repository: getIt<BudgetRepository>(),
@@ -288,6 +286,10 @@ Future<void> initDependencyInjection({
   // Dashboard Feature - Use Cases
   getIt.registerLazySingleton<GetRecentExpensesUseCase>(
     () => GetRecentExpensesUseCase(repository: getIt<DashboardRepository>()),
+  );
+
+  getIt.registerLazySingleton<GetTodayExpensesUseCase>(
+    () => GetTodayExpensesUseCase(repository: getIt<DashboardRepository>()),
   );
 
   getIt.registerLazySingleton<GetSmartInsightsUseCase>(
@@ -346,6 +348,10 @@ Future<void> initDependencyInjection({
       budgetRepository: getIt<BudgetRepository>(),
       billRepository: getIt<BillRepository>(),
       getSpendingPaceUseCase: getIt<GetSpendingPaceUseCase>(),
+      getTodayExpensesUseCase: getIt<GetTodayExpensesUseCase>(),
+      getDayTargetsUseCase: getIt<GetDayTargetsUseCase>(),
+      getPayLaterOverviewUseCase: getIt<GetPayLaterOverviewUseCase>(),
+      billOccurrenceEnumerator: getIt<BillOccurrenceEnumerator>(),
     ),
   );
 
@@ -491,11 +497,25 @@ Future<void> initDependencyInjection({
   );
 
   // Reports Feature - BLoC
+  // Reports Feature - the budget's days for Day by day (read only).
+  getIt.registerLazySingleton<GetReportBudgetDaysUseCase>(
+    () => GetReportBudgetDaysUseCase(
+      safeToSpend: (budgetId, now) => getIt<GetSafeToSpendUseCase>()(
+        budgetId: budgetId,
+        referenceDate: now,
+      ),
+      dayTargets: (budgetId, now) =>
+          getIt<GetDayTargetsUseCase>()(budgetId, referenceDate: now),
+    ),
+  );
+
   getIt.registerFactory<ReportsBloc>(
     () => ReportsBloc(
       getReportDataUseCase: getIt<GetReportDataUseCase>(),
       insightGenerator: getIt<ReportInsightGenerator>(),
       budgetRepository: getIt<BudgetRepository>(),
+      budgetDays: (budgetId, now) =>
+          getIt<GetReportBudgetDaysUseCase>()(budgetId, now),
     ),
   );
 
@@ -546,6 +566,7 @@ Future<void> initDependencyInjection({
   getIt.registerLazySingleton<ImportService>(
     () => ImportService(
       database: getIt<AppDatabase>(),
+      reconcileTabs: getIt<ReconcileTabUseCase>(),
       recalculateRemaining: getIt<RecalculateRemainingAmountsUseCase>(),
     ),
   );
@@ -573,6 +594,9 @@ Future<void> initDependencyInjection({
   );
   getIt.registerLazySingleton<BackupDataUseCase>(
     () => BackupDataUseCase(backupService: getIt<BackupService>()),
+  );
+  getIt.registerLazySingleton<BackupRecord>(
+    () => BackupRecord(getIt<SharedPreferences>()),
   );
   getIt.registerLazySingleton<RestoreDataUseCase>(
     () => RestoreDataUseCase(backupService: getIt<BackupService>()),
@@ -626,6 +650,7 @@ Future<void> initDependencyInjection({
       resetBudgetUseCase: getIt<ResetBudgetUseCase>(),
       scheduleNotificationsUseCase: getIt<ScheduleNotificationsUseCase>(),
       integrityService: getIt<DatabaseIntegrityService>(),
+      backupRecord: getIt<BackupRecord>(),
       // The lock bloc is a singleton above the router; telling it here makes
       // the toggle take effect without a restart.
       onLockPreferenceChanged: (enabled) =>
@@ -715,10 +740,8 @@ Future<void> initDependencyInjection({
 
   // Pay Later Feature – Blocs and Cubits
   getIt.registerFactory<PayLaterOverviewBloc>(
-    () => PayLaterOverviewBloc(
-      getOverview: getIt<GetPayLaterOverviewUseCase>(),
-      getAnalytics: getIt<GetPayLaterAnalyticsUseCase>(),
-    ),
+    () =>
+        PayLaterOverviewBloc(getOverview: getIt<GetPayLaterOverviewUseCase>()),
   );
   getIt.registerFactory<PayLaterSummaryCubit>(
     () =>

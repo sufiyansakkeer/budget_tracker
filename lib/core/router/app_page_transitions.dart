@@ -20,7 +20,8 @@ enum AppTransition {
 
 /// Builds go_router pages and imperative routes with the app's transitions.
 ///
-/// Durations are short ([AppMotion.page] in, [AppMotion.standard] out) and
+/// Durations are short ([AppMotion.page] in, [AppMotion.standard] out),
+/// pages shift [AppMotion.navShift] dp on the spec's curves, and
 /// every transition collapses to an instant switch when the platform asks
 /// for reduced motion.
 class AppPageTransitions {
@@ -93,24 +94,22 @@ class AppPageTransitions {
           animation,
           secondaryAnimation,
           child,
-          enterFrom: const Offset(0.08, 0),
-          exitTo: const Offset(-0.08, 0),
+          enterFrom: const Offset(AppMotion.navShift, 0),
+          exitTo: const Offset(-AppMotion.navShift, 0),
         );
       case AppTransition.sharedAxisVertical:
         return _sharedAxis(
           animation,
           secondaryAnimation,
           child,
-          enterFrom: const Offset(0, 0.08),
-          exitTo: const Offset(0, -0.04),
+          enterFrom: const Offset(0, AppMotion.navShift),
+          exitTo: const Offset(0, -AppMotion.navShift / 2),
         );
       case AppTransition.fadeScale:
-        final eased = animation.drive(
-          CurveTween(curve: AppMotion.emphasizedDecelerate),
-        );
+        final eased = animation.drive(CurveTween(curve: AppMotion.lineOut));
         return FadeTransition(
           opacity: animation.drive(
-            CurveTween(curve: const Interval(0, 0.7, curve: Curves.easeOut)),
+            CurveTween(curve: const Interval(0, 0.7, curve: AppMotion.lineOut)),
           ),
           child: ScaleTransition(
             scale: eased.drive(Tween<double>(begin: 0.94, end: 1)),
@@ -120,11 +119,11 @@ class AppPageTransitions {
       case AppTransition.fadeThrough:
         // Outgoing fades first, incoming fades and settles in after it.
         final incoming = animation.drive(
-          CurveTween(curve: const Interval(0.3, 1, curve: Curves.easeOut)),
+          CurveTween(curve: const Interval(0.3, 1, curve: AppMotion.lineOut)),
         );
         final outgoing = ReverseAnimation(
           secondaryAnimation.drive(
-            CurveTween(curve: const Interval(0, 0.3, curve: Curves.easeIn)),
+            CurveTween(curve: const Interval(0, 0.3, curve: AppMotion.lineIn)),
           ),
         );
         return FadeTransition(
@@ -147,27 +146,23 @@ class AppPageTransitions {
     required Offset enterFrom,
     required Offset exitTo,
   }) {
-    final enter = animation.drive(
-      CurveTween(curve: AppMotion.emphasizedDecelerate),
-    );
+    final enter = animation.drive(CurveTween(curve: AppMotion.lineOut));
     final enterFade = animation.drive(
-      CurveTween(curve: const Interval(0, 0.6, curve: Curves.easeOut)),
+      CurveTween(curve: const Interval(0, 0.6, curve: AppMotion.lineOut)),
     );
-    final cover = secondaryAnimation.drive(
-      CurveTween(curve: AppMotion.emphasizedAccelerate),
-    );
+    final cover = secondaryAnimation.drive(CurveTween(curve: AppMotion.lineIn));
     final coverFade = ReverseAnimation(
       secondaryAnimation.drive(
-        CurveTween(curve: const Interval(0, 0.6, curve: Curves.easeIn)),
+        CurveTween(curve: const Interval(0, 0.6, curve: AppMotion.lineIn)),
       ),
     );
 
-    return SlideTransition(
-      position: cover.drive(Tween<Offset>(begin: Offset.zero, end: exitTo)),
+    return _Shift(
+      animation: cover.drive(Tween<Offset>(begin: Offset.zero, end: exitTo)),
       child: FadeTransition(
         opacity: coverFade,
-        child: SlideTransition(
-          position: enter.drive(
+        child: _Shift(
+          animation: enter.drive(
             Tween<Offset>(begin: enterFrom, end: Offset.zero),
           ),
           child: FadeTransition(opacity: enterFade, child: child),
@@ -177,24 +172,52 @@ class AppPageTransitions {
   }
 }
 
-/// Container for [StatefulShellRoute] branches that plays a Material
-/// "fade through" between tabs instead of snapping like an [IndexedStack].
+/// Moves [child] by a fixed distance in logical pixels (spec §5: pages
+/// shift 16 dp whatever the screen width), mirrored in right-to-left
+/// layouts. Transform only.
+class _Shift extends AnimatedWidget {
+  final Widget child;
+
+  const _Shift({required Animation<Offset> animation, required this.child})
+    : super(listenable: animation);
+
+  @override
+  Widget build(BuildContext context) {
+    final o = (listenable as Animation<Offset>).value;
+    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    return Transform.translate(
+      offset: Offset(rtl ? -o.dx : o.dx, o.dy),
+      child: child,
+    );
+  }
+}
+
+/// Container for [StatefulShellRoute] branches that plays the shared-axis
+/// tab change (spec §5 demo 6) instead of snapping like an [IndexedStack].
+///
+/// The leaving page moves 16 dp toward the start and fades out over 80 ms
+/// on the ease-in curve ([AppMotion.lineIn]); then the arriving page moves
+/// in from 16 dp toward the end and fades in over 120 ms on the ease-out
+/// curve ([AppMotion.lineOut]). Only transform and opacity change. The
+/// dock's tab mark switches between the two moves.
 ///
 /// Every branch stays mounted in its own slot of a [Stack], so each tab keeps
 /// its scroll position, navigation stack and BLoCs. Only two branches are
-/// ever painted: the one leaving and the one arriving. The outgoing tab fades
-/// out during the first third of the transition, then the incoming tab fades
-/// in and settles from 96 % to full size. They never overlap at high opacity,
-/// so the shell background never shows through as a flash. Every other
-/// branch is [Offstage] (kept alive, not painted, not hit-testable).
+/// ever painted: the one leaving and the one arriving; every other branch is
+/// [Offstage] (kept alive, not painted, not hit-testable).
 ///
-/// Rapid re-targeting (tapping several tabs quickly) starts each new
-/// transition from the opacity and scale the tabs currently have, so nothing
-/// ever jumps back to fully opaque or fully transparent mid-flight.
+/// The leaving page is hidden from screen readers ([ExcludeSemantics]) from
+/// the first frame of the change, and ignores pointers and focus at once;
+/// the arriving page gets all three back at once.
 ///
-/// Inactive branches ignore pointers, are excluded from focus and have their
-/// tickers paused, so the steady-state cost matches the default indexed
-/// stack. Reduced-motion settings switch tabs instantly.
+/// Rapid re-targeting (tapping several tabs quickly) starts each new change
+/// from where the pages are, so nothing ever jumps back to fully opaque or
+/// fully transparent mid-flight. Reduced motion swaps tabs instantly.
+///
+/// Every slot keeps the same wrapper chain in every state (Offstage,
+/// IgnorePointer, ExcludeFocus, ExcludeSemantics, AnimatedBuilder, Opacity,
+/// Transform, RepaintBoundary, TickerMode): swapping a wrapper in or out
+/// would remount the branch's Navigator and lose the tab's state.
 class FadeThroughBranchContainer extends StatefulWidget {
   final int currentIndex;
   final List<Widget> children;
@@ -205,8 +228,10 @@ class FadeThroughBranchContainer extends StatefulWidget {
     required this.children,
   });
 
-  /// Fraction of the transition spent fading the outgoing tab out.
-  static const double outgoingFraction = 0.35;
+  /// Fraction of the change spent moving the leaving page out.
+  static final double outgoingFraction =
+      AppMotion.navOut.inMicroseconds /
+      (AppMotion.navOut + AppMotion.navIn).inMicroseconds;
 
   @override
   State<FadeThroughBranchContainer> createState() =>
@@ -217,17 +242,17 @@ class _FadeThroughBranchContainerState extends State<FadeThroughBranchContainer>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: AppMotion.standard,
+    duration: AppMotion.navOut + AppMotion.navIn,
     value: 1,
   );
 
   late int _current = widget.currentIndex;
   int? _previous;
 
-  /// Motion of the arriving tab for the transition in flight.
+  /// Motion of the arriving tab for the change in flight.
   _BranchMotion _incoming = const _BranchMotion.settled();
 
-  /// Motion of the leaving tab for the transition in flight.
+  /// Motion of the leaving tab for the change in flight.
   _BranchMotion _outgoing = const _BranchMotion.hidden();
 
   @override
@@ -260,53 +285,45 @@ class _FadeThroughBranchContainerState extends State<FadeThroughBranchContainer>
       return;
     }
 
+    // Start-to-end in reading order: the leaving page moves toward the
+    // start, the arriving one comes from the end.
+    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    final shift = rtl ? -AppMotion.navShift : AppMotion.navShift;
+
     final t = _controller.value;
     // Where each slot is *right now*, so a retarget mid-flight continues
     // from the visible state instead of snapping.
     final currentOpacity = _incoming.opacityAt(t);
-    final currentScale = _incoming.scaleAt(t);
+    final currentDx = _incoming.dxAt(t);
     final previousOpacity = _outgoing.opacityAt(t);
-    final previousScale = _outgoing.scaleAt(t);
+    final previousDx = _outgoing.dxAt(t);
 
     final leaving = _current;
-    final wasFadingOut = _previous;
+    final wasLeaving = _previous;
 
-    // If the user bounces straight back to the tab that is still fading out,
-    // pick it up from its current opacity rather than from zero.
-    final double fromOpacity;
-    final double fromScale;
-    if (index == wasFadingOut) {
-      fromOpacity = previousOpacity;
-      fromScale = previousScale;
-    } else {
-      fromOpacity = 0;
-      fromScale = 0.96;
-    }
+    // Bouncing straight back to the tab that is still moving out picks it
+    // up from where it is rather than from the far side.
+    final bounce = index == wasLeaving;
+    final fromOpacity = bounce ? previousOpacity : 0.0;
+    final fromDx = bounce ? previousDx : shift;
 
+    final split = FadeThroughBranchContainer.outgoingFraction;
     setState(() {
       _previous = leaving;
       _current = index;
       _outgoing = _BranchMotion(
         opacityFrom: currentOpacity,
         opacityTo: 0,
-        scaleFrom: currentScale,
-        scaleTo: currentScale,
-        curve: const Interval(
-          0,
-          FadeThroughBranchContainer.outgoingFraction,
-          curve: Curves.easeIn,
-        ),
+        dxFrom: currentDx,
+        dxTo: -shift,
+        curve: Interval(0, split, curve: AppMotion.lineIn),
       );
       _incoming = _BranchMotion(
         opacityFrom: fromOpacity,
         opacityTo: 1,
-        scaleFrom: fromScale,
-        scaleTo: 1,
-        curve: const Interval(
-          FadeThroughBranchContainer.outgoingFraction,
-          1,
-          curve: Curves.easeOut,
-        ),
+        dxFrom: fromDx,
+        dxTo: 0,
+        curve: Interval(split, 1, curve: AppMotion.lineOut),
       );
     });
 
@@ -343,19 +360,20 @@ class _FadeThroughBranchContainerState extends State<FadeThroughBranchContainer>
   }
 }
 
-/// Opacity and scale of one branch over a transition, sampled by progress.
+/// Opacity and sideways offset of one branch over a change, sampled by
+/// progress.
 class _BranchMotion {
   final double opacityFrom;
   final double opacityTo;
-  final double scaleFrom;
-  final double scaleTo;
+  final double dxFrom;
+  final double dxTo;
   final Curve curve;
 
   const _BranchMotion({
     required this.opacityFrom,
     required this.opacityTo,
-    required this.scaleFrom,
-    required this.scaleTo,
+    required this.dxFrom,
+    required this.dxTo,
     required this.curve,
   });
 
@@ -364,8 +382,8 @@ class _BranchMotion {
     : this(
         opacityFrom: 1,
         opacityTo: 1,
-        scaleFrom: 1,
-        scaleTo: 1,
+        dxFrom: 0,
+        dxTo: 0,
         curve: Curves.linear,
       );
 
@@ -374,16 +392,16 @@ class _BranchMotion {
     : this(
         opacityFrom: 0,
         opacityTo: 0,
-        scaleFrom: 1,
-        scaleTo: 1,
+        dxFrom: 0,
+        dxTo: 0,
         curve: Curves.linear,
       );
 
-  double opacityAt(double t) =>
-      _lerp(opacityFrom, opacityTo, curve.transform(t.clamp(0.0, 1.0)));
+  double opacityAt(double t) => _lerp(opacityFrom, opacityTo, _eased(t));
 
-  double scaleAt(double t) =>
-      _lerp(scaleFrom, scaleTo, curve.transform(t.clamp(0.0, 1.0)));
+  double dxAt(double t) => _lerp(dxFrom, dxTo, _eased(t));
+
+  double _eased(double t) => curve.transform(t.clamp(0.0, 1.0));
 
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
 }
@@ -405,28 +423,32 @@ class _Branch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The fade/scale sit *outside* TickerMode so the outgoing tab can still
-    // animate away after its own tickers are paused. RepaintBoundary keeps
-    // the two tabs' repaints independent while both are on screen.
+    // The fade and move sit *outside* TickerMode so the outgoing tab can
+    // still animate away after its own tickers are paused. RepaintBoundary
+    // keeps the two tabs' repaints independent while both are on screen.
     return Offstage(
       offstage: !visible,
       child: IgnorePointer(
         ignoring: !active,
         child: ExcludeFocus(
           excluding: !active,
-          child: AnimatedBuilder(
-            animation: animation,
-            child: RepaintBoundary(
-              child: TickerMode(enabled: active, child: child),
-            ),
-            // The wrapper structure is identical on every frame (an Opacity
-            // of 1 and a scale of 1 are free); swapping wrappers in and out
-            // would remount the branch's Navigator.
-            builder: (context, child) => Opacity(
-              opacity: motion.opacityAt(animation.value),
-              child: Transform.scale(
-                scale: motion.scaleAt(animation.value),
-                child: child,
+          // The leaving page is never read out (spec §6, round-6 defect).
+          child: ExcludeSemantics(
+            excluding: !active,
+            child: AnimatedBuilder(
+              animation: animation,
+              child: RepaintBoundary(
+                child: TickerMode(enabled: active, child: child),
+              ),
+              // The wrapper structure is identical on every frame (an
+              // Opacity of 1 and an offset of 0 are free); swapping wrappers
+              // in and out would remount the branch's Navigator.
+              builder: (context, child) => Opacity(
+                opacity: motion.opacityAt(animation.value),
+                child: Transform.translate(
+                  offset: Offset(motion.dxAt(animation.value), 0),
+                  child: child,
+                ),
               ),
             ),
           ),

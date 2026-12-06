@@ -12,6 +12,13 @@ abstract class DashboardRepository {
     String? budgetId,
   });
 
+  /// Every expense of budget [budgetId] on [day]'s calendar day (its time
+  /// of day is ignored), oldest first by time of day, with no limit.
+  Future<List<RecentExpenseEntity>> getExpensesOn({
+    required String budgetId,
+    required DateTime day,
+  });
+
   /// Committed spending (expenses with a `bill_id`) per budget id, for every
   /// budget in [budgets]: the period total uses calendar-day bounds of the
   /// budget's start and end, the today total covers [today]'s calendar day

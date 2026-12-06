@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/widgets/line_outline_button.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
-import 'package:monivo/features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dart';
@@ -42,10 +42,7 @@ void main() {
           reconcileTabs: FakeReconcileTabUseCase(),
         ),
       )
-      ..registerSingleton<BudgetRepository>(repository)
-      ..registerSingleton<GetBudgetListSummaryUseCase>(
-        GetBudgetListSummaryUseCase(repository: repository),
-      );
+      ..registerSingleton<BudgetRepository>(repository);
   }
 
   tearDown(() => getIt.reset());
@@ -70,7 +67,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the Budgets list folds "New budget" while scrolling down', (
+  testWidgets('the Budgets list leads with an outline "New budget", no FAB', (
     tester,
   ) async {
     final budgets = [
@@ -78,13 +75,14 @@ void main() {
     ];
     await register(budgets, 'b0');
     await pump(tester, const BudgetListScreen());
-    expect(fabLabel('New budget'), findsOneWidget);
 
-    await scroll(tester, -300);
-    expect(fabLabel('New budget'), findsNothing);
-
-    await scroll(tester, 100);
-    expect(fabLabel('New budget'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    final create = find.byKey(const Key('budgetsNewBudget'));
+    expect(
+      find.descendant(of: create, matching: find.text('New budget')),
+      findsOneWidget,
+    );
+    expect(tester.widget(create), isA<LineOutlineButton>());
   });
 
   testWidgets('budget details fold "Add expense" while scrolling down', (

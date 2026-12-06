@@ -9,7 +9,6 @@ import 'package:monivo/features/budget/data/repository/budget_repository_impl.da
 import 'package:monivo/features/budget/domain/entities/budget_error.dart';
 import 'package:monivo/features/budget/domain/services/budget_calculation_service.dart';
 import 'package:monivo/features/budget/domain/services/safe_to_spend_calculator.dart';
-import 'package:monivo/features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import 'package:monivo/features/budget/domain/usecases/get_budget_summary_usecase.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/dashboard/data/datasource/dashboard_local_datasource_impl.dart';
@@ -42,7 +41,6 @@ void main() {
   late ManageBudgetUseCase manageBudget;
   late GetBudgetSummaryUseCase getSummary;
   late GetSpendingTargetsUseCase getSpendingTargets;
-  late GetBudgetListSummaryUseCase getListSummary;
 
   late DateTime today;
   late DateTime periodStart;
@@ -91,7 +89,6 @@ void main() {
         calculator: SafeToSpendCalculator(calculationService),
       ),
     );
-    getListSummary = GetBudgetListSummaryUseCase(repository: budgetRepository);
 
     // A period that contains the real "today" so isActive/date rules apply
     // exactly as they do in the running app.
@@ -281,19 +278,6 @@ void main() {
         expect(edited.data.remainingBudget, 3000);
       },
     );
-
-    test('list summary sums each budget\'s own current remaining', () async {
-      await manageBudget.create(budget('a', 10000, name: 'A'));
-      await manageBudget.create(budget('b', 20000, name: 'B'));
-      await addExpense('a', 3000);
-      await addExpense('b', 5000);
-
-      await editAmount('a', 15000);
-
-      final result = await getListSummary() as BudgetSuccess;
-      expect(result.data.activeBudgetCount, 2);
-      expect(result.data.remainingByCurrency, {'INR': 12000 + 15000});
-    });
   });
 
   group('derived values use the updated amount', () {

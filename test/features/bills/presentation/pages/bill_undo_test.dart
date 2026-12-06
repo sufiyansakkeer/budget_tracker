@@ -163,8 +163,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(bills.store['rent']!.dueDate, original.nextDueDate);
     expect(bills.payments, hasLength(2));
+    // The bill's row on the line names its due day.
+    String dueDay(DateTime d) => AppDates.weekday(d, now: DateTime.now());
     expect(
-      onDetails(find.text(AppDates.fullDay(original.nextDueDate))),
+      onDetails(find.textContaining(dueDay(original.nextDueDate))),
       findsOne,
     );
 
@@ -175,9 +177,9 @@ void main() {
     expect(bills.payments, [earlierPayment]);
     expect(find.text('Payment undone'), findsOneWidget);
     // Details show the restored due date again.
-    expect(onDetails(find.text(AppDates.fullDay(original.dueDate))), findsOne);
+    expect(onDetails(find.textContaining(dueDay(original.dueDate))), findsOne);
     expect(
-      onDetails(find.text(AppDates.fullDay(original.nextDueDate))),
+      onDetails(find.textContaining(dueDay(original.nextDueDate))),
       findsNothing,
     );
   });

@@ -1,12 +1,18 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/currency/day_result.dart';
+import '../../../../core/currency/money_math.dart';
+import '../../../../core/dates/calendar_dates.dart';
 import '../../../budget/domain/entities/budget_summary_entity.dart';
+import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/entities/smart_insight_entity.dart';
 import '../../domain/entities/spending_pace.dart';
+import '../../domain/entities/today_expense.dart';
+import '../line/line_stop.dart';
 
 abstract class DashboardState extends Equatable {
   const DashboardState();
@@ -56,6 +62,23 @@ class DashboardLoaded extends DashboardState {
   /// pace. Null when it could not be read or the budget is not running.
   final SpendingPace? spendingPace;
 
+  /// Every expense of the active budget today, oldest first, each with the
+  /// Pay later tab it was bought on. Empty when it could not be read.
+  final List<TodayExpense> todayExpenses;
+
+  /// The active budget's target per day, start to today (time of day
+  /// zero), from `GetDayTargetsUseCase`. Empty when it could not be read
+  /// or the budget is not running.
+  final Map<DateTime, DayTarget> dayTargets;
+
+  /// The stops after today on the active budget's line, end stop included
+  /// (`buildLineStops`). Empty when the active budget has no figures.
+  final List<LineStop> lineStops;
+
+  /// Bills no budget sets aside that are due today: not on the line (it
+  /// starts tomorrow), so Coming up lists them (`unlinkedDueToday`).
+  final List<LineStop> unlinkedToday;
+
   const DashboardLoaded({
     required this.budgetSummary,
     required this.recentExpenses,
@@ -67,6 +90,10 @@ class DashboardLoaded extends DashboardState {
     this.activeBudgetId,
     this.activeBudgetArchived = false,
     this.spendingPace,
+    this.todayExpenses = const [],
+    this.dayTargets = const {},
+    this.lineStops = const [],
+    this.unlinkedToday = const [],
   });
 
   /// The daily limit entry belonging to the active budget, if it is running
@@ -90,6 +117,33 @@ class DashboardLoaded extends DashboardState {
       .where((limit) => limit.budgetId != activeBudgetId)
       .toList();
 
+  /// How today's amount moved since yesterday, from [dayTargets] with both
+  /// targets floored for display by [DayResult.of] (design-spec §8):
+  /// [delta] = today's shown target − yesterday's, and [yesterdayResult] =
+  /// yesterday's shown target − what was spent yesterday (under when ≥ 0,
+  /// over when < 0). Null on the period's first day, or when either day is
+  /// missing.
+  ({double delta, double yesterdayResult})? get changeSinceYesterday {
+    final entity = activeSafeToSpend;
+    if (entity == null) return null;
+    final today = entity.today.dateOnly;
+    if (!today.isAfter(entity.startDate.dateOnly)) return null;
+    final now = dayTargets[today];
+    final before = dayTargets[today.addDays(-1)];
+    if (now == null || before == null) return null;
+
+    final code = entity.currency;
+    DayResult result(DayTarget day) =>
+        DayResult.of(target: day.target, spent: day.spent, currency: code);
+    final yesterday = result(before);
+    return (
+      delta: MoneyMath.forCurrency(
+        code,
+      ).subtract(result(now).shownTarget, yesterday.shownTarget),
+      yesterdayResult: yesterday.difference,
+    );
+  }
+
   @override
   List<Object?> get props => [
     budgetSummary,
@@ -102,6 +156,10 @@ class DashboardLoaded extends DashboardState {
     activeBudgetId,
     activeBudgetArchived,
     spendingPace,
+    todayExpenses,
+    dayTargets,
+    lineStops,
+    unlinkedToday,
   ];
 }
 

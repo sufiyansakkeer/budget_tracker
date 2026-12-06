@@ -51,8 +51,10 @@ class ExpenseSearchBar extends StatelessWidget {
                   context,
                   AppMotion.fast,
                 ),
+                switchInCurve: AppMotion.lineOut,
+                switchOutCurve: AppMotion.lineIn,
                 transitionBuilder: (child, animation) => ScaleTransition(
-                  scale: animation,
+                  scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
                   child: FadeTransition(opacity: animation, child: child),
                 ),
                 child: value.text.isEmpty

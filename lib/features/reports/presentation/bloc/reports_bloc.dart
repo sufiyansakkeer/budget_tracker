@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../domain/entities/report_budget_days.dart';
 import '../../domain/entities/report_failure.dart';
 import '../../domain/services/report_insight_generator.dart';
 import '../../domain/usecases/get_report_data_usecase.dart';
@@ -27,6 +28,12 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
   /// "Now" for the budget period's end; replaced in tests.
   final DateTime Function() clock;
 
+  /// Reads a budget's days from the Safe to Spend engine (each day's
+  /// target and the forecast) as of a moment, for Day by day. Read
+  /// only; null leaves those sections out.
+  final Future<ReportBudgetDays?> Function(String budgetId, DateTime now)?
+  budgetDays;
+
   /// Said when "This Budget" is chosen with no active budget.
   static const String noBudgetMessage =
       'There is no active budget to report on.';
@@ -42,11 +49,13 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
   int _loadToken = 0;
   StreamSubscription<void>? _budgetSwitchSubscription;
   StreamSubscription<void>? _dayChangeSubscription;
+  StreamSubscription<void>? _billsSubscription;
 
   ReportsBloc({
     required this.getReportDataUseCase,
     required this.insightGenerator,
     this.budgetRepository,
+    this.budgetDays,
     this.clock = DateTime.now,
   }) : super(const ReportsState()) {
     on<ReportsLoad>(_onLoad);
@@ -72,6 +81,10 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
 
     // Periods such as "This week" end today, so a new day moves them.
     _dayChangeSubscription = RefreshBuses.day.changes.listen((_) => refresh());
+
+    // Bills set money aside, which moves each day's target and the
+    // forecast (Day by day).
+    _billsSubscription = RefreshBuses.bills.changes.listen((_) => refresh());
   }
 
   @override
@@ -79,6 +92,7 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     _refreshSubscription?.cancel();
     _budgetSwitchSubscription?.cancel();
     _dayChangeSubscription?.cancel();
+    _billsSubscription?.cancel();
     return super.close();
   }
 
@@ -91,7 +105,26 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
         clearError: true,
       ),
     );
+    if (event.followBudget) {
+      final before = _loadToken;
+      final follows = await _hasActiveBudget();
+      // A period chosen meanwhile wins over the opening default.
+      if (_loadToken != before) return;
+      if (follows) emit(state.copyWith(followsBudget: true));
+    }
     await _load(emit, showLoading: false);
+  }
+
+  /// Whether an active budget can be read, for opening on "This budget".
+  Future<bool> _hasActiveBudget() async {
+    final repository = budgetRepository;
+    if (repository == null) return false;
+    try {
+      return await repository.getActiveBudget() != null;
+    } catch (e) {
+      debugPrint('[error] Reading the active budget for reports: $e');
+      return false;
+    }
   }
 
   Future<void> _onRefresh(
@@ -241,8 +274,11 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
       customStart: state.customStart,
       customEnd: state.customEnd,
       referenceDate: clock(),
+      // "This budget" is compared with the start of the previous budget.
+      budget: state.followsBudget ? state.budget : null,
     );
     final active = await activeBudget;
+    final days = await _budgetDays(active);
     if (token != _loadToken) return;
 
     switch (result) {
@@ -273,8 +309,23 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
             clearError: true,
             activeBudget: active,
             clearActiveBudget: active == null,
+            budgetDays: days,
+            clearBudgetDays: days == null,
           ),
         );
+    }
+  }
+
+  /// [budget]'s days from the engine, or null without a reader, a budget,
+  /// or when they can't be read: the report loads without them.
+  Future<ReportBudgetDays?> _budgetDays(BudgetEntity? budget) async {
+    final read = budgetDays;
+    if (read == null || budget == null) return null;
+    try {
+      return await read(budget.id, clock());
+    } catch (e) {
+      debugPrint('[error] Reading the budget days for reports: $e');
+      return null;
     }
   }
 

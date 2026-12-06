@@ -2,52 +2,46 @@ import 'package:flutter/material.dart';
 
 import 'nav_destination.dart';
 
-/// The four Monivo tabs, in bar order. The add button sits between Budget
-/// and Activity; it is an action, not a tab.
+/// The four dock tabs, in bar order (spec §3, decision D3). The add
+/// button sits between Activity and Reports; it is an action, not a tab.
 ///
-/// All four use the rounded Material set so stroke weight and corner style
-/// match: outlined when idle, filled when selected.
+/// The spec names Phosphor icons (path, list-bullets, chart-line-up,
+/// map-trifold), bold when idle and filled when selected. The app has no
+/// Phosphor set, so these are the closest Material glyphs; where Material
+/// has a filled twin (Today, Plan) the selected tab uses it, and the line
+/// glyphs (Activity, Reports) have no fill to switch to.
 const List<AppNavDestination> appNavDestinations = [
   AppNavDestination(
     id: 'today',
     label: 'Today',
-    icon: Icons.wb_sunny_outlined,
-    selectedIcon: Icons.wb_sunny_outlined,
-  ),
-  AppNavDestination(
-    id: 'budget',
-    label: 'Budget',
-    icon: Icons.pie_chart_outline_rounded,
-    selectedIcon: Icons.pie_chart_outline_rounded,
+    icon: Icons.route_outlined,
+    selectedIcon: Icons.route,
   ),
   AppNavDestination(
     id: 'activity',
     label: 'Activity',
-    icon: Icons.receipt_long_outlined,
-    selectedIcon: Icons.receipt_long_outlined,
+    icon: Icons.format_list_bulleted,
+    selectedIcon: Icons.format_list_bulleted,
   ),
   AppNavDestination(
-    id: 'more',
-    label: 'More',
-    icon: Icons.grid_view_outlined,
-    selectedIcon: Icons.grid_view_outlined,
+    id: 'reports',
+    label: 'Reports',
+    icon: Icons.show_chart,
+    selectedIcon: Icons.show_chart,
+  ),
+  AppNavDestination(
+    id: 'plan',
+    label: 'Plan',
+    icon: Icons.map_outlined,
+    selectedIcon: Icons.map,
   ),
 ];
 
-/// The `StatefulShellRoute` branches in `app_router.dart`, in order.
-/// Insights has no tab of its own: it belongs to Activity, so the bar shows
-/// Activity selected while it is open.
+/// The `StatefulShellRoute` branches in `app_router.dart`, in order. Each
+/// tab opens the branch of the same index.
 abstract final class AppShellBranch {
   static const int today = 0;
-  static const int budget = 1;
-  static const int activity = 2;
-  static const int insights = 3;
-  static const int more = 4;
-
-  /// The branch each tab in [appNavDestinations] opens.
-  static const List<int> ofTab = [today, budget, activity, more];
-
-  /// The tab shown selected while [branch] is open.
-  static int tabOf(int branch) =>
-      branch == insights ? ofTab.indexOf(activity) : ofTab.indexOf(branch);
+  static const int activity = 1;
+  static const int reports = 2;
+  static const int plan = 3;
 }

@@ -13,7 +13,7 @@ import 'package:monivo/features/reports/domain/usecases/export_pdf_usecase.dart'
 
 /// UX-010: the PDF printed ₹ for any period outside the current month
 /// (currency came from a budget attached only then) and drew ₹, €, the
-/// Omani Rial sign, "—" and "•" as crossed boxes (built-in Helvetica has
+/// Omani Rial sign, "—", "–" and "•" as crossed boxes (built-in Helvetica has
 /// Latin-1 glyphs only).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -29,7 +29,20 @@ void main() {
       ExportPdfUseCase.pdfMoney(amount, currency, drawable: drawable);
 
   test('the bundled fonts draw the symbols the PDF needs', () {
-    for (final text in ['₹', '€', r'$', '£', '¥', '—', '•', '⃄', '⃃', '⃁', '₳']) {
+    for (final text in [
+      '₹',
+      '€',
+      r'$',
+      '£',
+      '¥',
+      '—',
+      '–',
+      '•',
+      '⃄',
+      '⃃',
+      '⃁',
+      '₳',
+    ]) {
       expect(drawable(text), isTrue, reason: text);
     }
   });
@@ -142,7 +155,76 @@ void main() {
 
       final lines = ExportPdfUseCase.trendLines(data, (v) => money(v, 'OMR'));
 
-      expect(lines, contains('Growth vs previous period: 50.0%'));
+      // The 30 days before 1 – 30 Sep.
+      expect(lines, contains('Growth vs previous period (2 – 31 Aug): 50.0%'));
+    });
+
+    test('"This budget": growth names the start of the previous budget it '
+        'compared with', () {
+      ExpenseEntity spent(String id, double amount, DateTime day) =>
+          ExpenseEntity(
+            id: id,
+            budgetId: 'b1',
+            amount: amount,
+            categoryId: 'food',
+            date: day,
+            time: day,
+            createdAt: day,
+            updatedAt: day,
+          );
+      final data = const AnalyticsService().buildReportData(
+        range: ReportRange(
+          start: DateTime(2026, 3, 1),
+          end: DateTime(2026, 3, 31),
+          period: ReportPeriod.custom,
+        ),
+        filteredExpenses: [spent('e1', 15, DateTime(2026, 3, 10))],
+        comparisonExpenses: [spent('e0', 10, DateTime(2026, 2, 10))],
+        comparisonStart: DateTime(2026, 2, 1),
+        comparisonEnd: DateTime(2026, 2, 28),
+        categories: defaultCategories,
+        filter: const ExpenseHistoryFilter(),
+        currency: 'OMR',
+      );
+
+      final lines = ExportPdfUseCase.trendLines(data, (v) => money(v, 'OMR'));
+
+      expect(lines, contains('Growth vs previous period (1 – 28 Feb): 50.0%'));
+    });
+
+    test('a previous stretch in another year keeps its year', () {
+      ExpenseEntity spent(String id, double amount, DateTime day) =>
+          ExpenseEntity(
+            id: id,
+            budgetId: 'b1',
+            amount: amount,
+            categoryId: 'food',
+            date: day,
+            time: day,
+            createdAt: day,
+            updatedAt: day,
+          );
+      final data = const AnalyticsService().buildReportData(
+        range: ReportRange(
+          start: DateTime(2027, 1, 1),
+          end: DateTime(2027, 1, 31),
+          period: ReportPeriod.custom,
+        ),
+        filteredExpenses: [spent('e1', 15, DateTime(2027, 1, 10))],
+        comparisonExpenses: [spent('e0', 10, DateTime(2026, 12, 10))],
+        categories: defaultCategories,
+        filter: const ExpenseHistoryFilter(),
+        currency: 'OMR',
+      );
+
+      expect(
+        ExportPdfUseCase.subtitle(data, budgetName: 'January'),
+        'January · 1 – 31 Jan 2027',
+      );
+      expect(
+        ExportPdfUseCase.trendLines(data, (v) => money(v, 'OMR')),
+        contains('Growth vs previous period (1 – 31 Dec 2026): 50.0%'),
+      );
     });
 
     test('the PDF lists the same insights as the report, in its own money', () {

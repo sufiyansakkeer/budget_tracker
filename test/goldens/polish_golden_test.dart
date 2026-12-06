@@ -15,8 +15,6 @@ import 'package:monivo/features/currency_converter/domain/usecases/get_exchange_
 import 'package:monivo/features/currency_converter/domain/usecases/get_supported_currencies_usecase.dart';
 import 'package:monivo/features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
 import 'package:monivo/features/currency_converter/presentation/pages/currency_converter_screen.dart';
-import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
-import 'package:monivo/features/onboarding/presentation/widgets/confirmation_step_widget.dart';
 
 import '../features/currency_converter/helpers/converter_fakes.dart';
 import 'golden_harness.dart';
@@ -34,32 +32,6 @@ class _DismissedPrompt implements BiometricInitializer {
 }
 
 void main() {
-  testWidgets('onboarding confirmation', (tester) async {
-    // ₹2,400 from 8 to 31 Oct: 24 days, ₹100 a day, seen on 8 Oct.
-    ConfirmationStepWidget.clock = () => DateTime(2026, 10, 8, 9);
-    addTearDown(() => ConfirmationStepWidget.clock = DateTime.now);
-    final draft = OnboardingState(
-      budgetNameInput: 'Personal',
-      monthlyBudgetInput: '2400',
-      parsedBudget: 2400,
-      startDate: DateTime(2026, 10, 8),
-      endDate: DateTime(2026, 10, 31),
-    );
-    await expectGoldenMatrix(
-      tester,
-      'onboarding_confirmation',
-      Scaffold(
-        body: SafeArea(
-          child: ConfirmationStepWidget(
-            state: draft,
-            onCreateBudget: () {},
-            onBack: () {},
-          ),
-        ),
-      ),
-    );
-  }, skip: goldenSkip);
-
   testWidgets('currency converter', (tester) async {
     // Local times, so "Fetched today, 12:00 PM" is the same in every zone.
     final noon = DateTime(2026, 9, 26, 12);

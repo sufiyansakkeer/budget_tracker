@@ -10,31 +10,27 @@ import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
 import 'package:monivo/features/bills/presentation/bloc/bill_bloc.dart';
 import 'package:monivo/features/bills/presentation/pages/bills_list_screen.dart';
-import 'package:monivo/features/budget/domain/entities/budget_error.dart';
-import 'package:monivo/features/budget/domain/entities/budget_list_summary_entity.dart';
 import 'package:monivo/features/budget/domain/entities/monthly_statistics_entity.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
-import 'package:monivo/features/budget/domain/usecases/get_budget_list_summary_usecase.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dart';
 
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
+import 'package:monivo/features/budget/presentation/widgets/budget_tab_title.dart';
+import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
+import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
+import 'package:monivo/features/plan/presentation/pages/tools_tab_screen.dart';
+import 'package:monivo/features/plan/presentation/plan_tab.dart';
+
+import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
+import '../features/pay_later/presentation/pay_later_fixture.dart';
+import '../features/plan/helpers/tools_tab_fakes.dart';
 import '../helpers/bill_ui_fakes.dart';
 import '../helpers/pay_later_fakes.dart';
 import '../helpers/safe_to_spend_fakes.dart';
 import 'golden_harness.dart';
-
-/// A fixed summary, so the footer never depends on the real date.
-class _FixedSummary extends GetBudgetListSummaryUseCase {
-  final BudgetListSummaryEntity summary;
-
-  _FixedSummary(this.summary, BudgetRepository repository)
-    : super(repository: repository);
-
-  @override
-  Future<BudgetResult<BudgetListSummaryEntity>> call() async =>
-      BudgetSuccess(summary);
-}
 
 class _StatsRepository extends ListBudgetRepository {
   _StatsRepository(super.budgets, super.activeId);
@@ -153,16 +149,7 @@ void main() {
           reconcileTabs: FakeReconcileTabUseCase(),
         ),
       )
-      ..registerSingleton<BudgetRepository>(repository)
-      ..registerSingleton<GetBudgetListSummaryUseCase>(
-        _FixedSummary(
-          const BudgetListSummaryEntity(
-            remainingByCurrency: {'INR': 28870, 'USD': 120.5},
-            activeBudgetCount: 3,
-          ),
-          repository,
-        ),
-      );
+      ..registerSingleton<BudgetRepository>(repository);
   });
   tearDown(() async {
     BudgetListScreen.clock = DateTime.now;
@@ -277,9 +264,105 @@ void main() {
       'bills_list',
       BlocProvider<BillBloc>(
         create: (_) => buildTestBillBloc(bills),
-        child: const BillsListScreen(),
+        // As Plan embeds it: "Add bill" at the top, no floating button.
+        child: const BillsListScreen(embedded: true),
       ),
       size: const Size(360, 1300),
+    );
+  }, skip: goldenSkip);
+
+  // Spec §3.5 with the spec's December figures.
+  testWidgets('plan budget', (tester) async {
+    final e = homeEntity(HomeScenario.home);
+    BudgetEntity of(SafeToSpendEntity f) => _budget(
+      f.budgetId,
+      f.budgetName,
+      start: f.startDate,
+      end: f.endDate,
+      amount: f.budgetAmount,
+    );
+    await expectGoldenMatrix(
+      tester,
+      'plan_budget',
+      PlanScreen(
+        bodyBuilder: (context, tab) => tab != PlanTab.budget
+            ? const SizedBox.shrink()
+            : Scaffold(
+                body: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                  children: [
+                    BudgetPeriodView(
+                      budget: of(e),
+                      e: e,
+                      expenseCount: 21,
+                      others: [(of(homePersonal()), homePersonal())],
+                      // The real title row; the menu stands in for the
+                      // screen's overflow menu (one 48 dp icon button).
+                      title: BudgetTabTitle(
+                        name: e.budgetName,
+                        figures: e,
+                        onSwitch: () {},
+                        actions: [
+                          IconButton(
+                            tooltip: 'More actions',
+                            onPressed: () {},
+                            icon: const Icon(Icons.more_vert_rounded),
+                          ),
+                        ],
+                      ),
+                      onShowWorking: () {},
+                      onChangeTarget: () {},
+                      onOpenBills: () {},
+                      onOpenSpent: () {},
+                      onAllBudgets: () {},
+                      onOpenOther: (_) {},
+                      onEdit: () {},
+                      onStartNewPeriod: () {},
+                    ),
+                  ],
+                ),
+              ),
+      ),
+      size: const Size(360, 1700),
+    );
+  }, skip: goldenSkip);
+
+  // The Tools tab: the converter at $25 → ₹2,210.50 (88.42, today 12:00
+  // PM), then the widget, app lock, backup and export, none set up yet.
+  testWidgets('plan tools', (tester) async {
+    ToolsTabScreen.clock = () => toolsNoon;
+    addTearDown(() => ToolsTabScreen.clock = DateTime.now);
+    final converter = toolsConverterBloc();
+    addTearDown(converter.close);
+    final settings = toolsSettingsBloc();
+    await expectGoldenMatrix(
+      tester,
+      'plan_tools',
+      PlanScreen(
+        initialTab: PlanTab.tools,
+        bodyBuilder: (context, tab) => tab != PlanTab.tools
+            ? const SizedBox.shrink()
+            : toolsTab(converter: converter, settings: settings),
+      ),
+      size: const Size(360, 1300),
+    );
+  }, skip: goldenSkip);
+
+  // Spec §3.6 with the spec's tabs.
+  testWidgets('plan pay later', (tester) async {
+    await expectGoldenMatrix(
+      tester,
+      'plan_pay_later',
+      PlanScreen(
+        initialTab: PlanTab.payLater,
+        bodyBuilder: (context, tab) => tab != PlanTab.payLater
+            ? const SizedBox.shrink()
+            : BlocProvider(
+                create: (_) => fixturePayLaterBloc(),
+                child: const PayLaterOverviewScreen(embedded: true),
+              ),
+      ),
+      size: const Size(360, 1700),
     );
   }, skip: goldenSkip);
 }

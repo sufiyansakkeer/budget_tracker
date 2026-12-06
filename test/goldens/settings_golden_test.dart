@@ -16,6 +16,7 @@ import 'package:monivo/features/settings/domain/entities/color_palette_entity.da
 import 'package:monivo/features/settings/presentation/bloc/theme/theme_bloc.dart';
 import 'package:monivo/features/settings/presentation/bloc/theme/theme_state.dart';
 import 'package:monivo/features/settings/presentation/pages/palette_selection_screen.dart';
+import 'package:monivo/features/settings/presentation/widgets/data_choice_sheet.dart';
 
 import '../features/categories/domain/usecases/category_usecases_test.dart'
     show FakeCategoryRepository;
@@ -41,6 +42,24 @@ void main() {
       size: const Size(360, 2500),
     );
   }, skip: goldenSkip);
+
+  for (final (name, title, options) in const [
+    ('settings_sheet_out', 'Back up or export', DataChoiceSheet.outOptions),
+    ('settings_sheet_in', 'Import or restore', DataChoiceSheet.inOptions),
+  ]) {
+    testWidgets(name, (tester) async {
+      await expectGoldenMatrix(
+        tester,
+        name,
+        Scaffold(
+          body: SafeArea(
+            child: DataChoiceSheet(title: title, options: options),
+          ),
+        ),
+        size: const Size(360, 700),
+      );
+    }, skip: goldenSkip);
+  }
 
   testWidgets('palettes', (tester) async {
     final theme = StaticThemeBloc(

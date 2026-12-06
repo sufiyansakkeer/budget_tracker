@@ -143,6 +143,7 @@ void main() {
 
     await ImportService(
       database: app.database,
+      reconcileTabs: reconcileTabsOn(app.database),
       recalculateRemaining: recalculate,
     ).importJson(file.path);
 
@@ -159,6 +160,7 @@ void main() {
 
     await ImportService(
       database: app.database,
+      reconcileTabs: reconcileTabsOn(app.database),
       recalculateRemaining: recalculate,
     ).importCsv(file.path);
 

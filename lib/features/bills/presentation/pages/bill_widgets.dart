@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
 import 'package:flutter/semantics.dart';
 
-import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/theme/app_colors_extension.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/line_outline_button.dart';
+import '../../../../core/widgets/money_shape.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../domain/entities/bill_entity.dart';
@@ -166,12 +166,14 @@ class BillVisuals {
   }
 }
 
-/// One bill as a compact list row: category tile in its status colour, the
-/// title, when it is due, who pays it, the amount and a quick pay action.
+/// One bill as a list row (Plan → Bills, gap G6: the spec draws no Bills
+/// screen, so the list keeps its structure in the spec's type and tokens): the
+/// category icon, the title, the bill's money shape ([shapeKind]) with when
+/// it is due and who pays it, the amount and a quick pay action (an outline
+/// button: the screen's one filled action is the dock's +).
 ///
-/// Paid/unpaid and due/overdue changes animate in place: the icon tint,
-/// strike-through title, status icon and amount all ease to the new state,
-/// while the due text itself stays fully readable throughout.
+/// Paid/unpaid changes ease the strike-through title in place, while the
+/// due text itself stays fully readable throughout.
 ///
 /// With [showBudgetLink], a third line says which budget the bill is paid
 /// from ("Paid from October 2026") or "Not linked"; [budgetName] is that
@@ -205,11 +207,22 @@ class BillCard extends StatelessWidget {
     return budgetName == null ? null : 'Paid from $budgetName';
   }
 
+  /// The bill's money shape (spec §1.5): paid is spent, overdue is
+  /// over, a linked bill is set aside (the bill square), an unlinked one
+  /// is not (the dashed branch square).
+  MoneyShapeKind get shapeKind => bill.isPaid
+      ? MoneyShapeKind.spent
+      : bill.status == BillStatus.overdue
+      ? MoneyShapeKind.over
+      : bill.budgetId != null
+      ? MoneyShapeKind.bill
+      : MoneyShapeKind.branch;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final status = bill.status;
-    final color = BillVisuals.colorFor(context, status);
+    final line = context.line;
     final amount = AppMoney.format(bill.amount, currency: bill.currency);
     final dueText = BillVisuals.dueText(bill);
     final link = linkText;
@@ -225,26 +238,21 @@ class BillCard extends StatelessWidget {
         : bill.repeats
         ? bill.recurrenceType.label.toLowerCase()
         : null;
-    final duration = AppMotion.respectReducedMotion(
-      context,
-      AppMotion.standard,
-    );
+    final ink = theme.colorScheme.onSurface;
     final mutedColor = theme.colorScheme.onSurfaceVariant;
     final large = AppSizes.isLargeText(context);
+    // AnimatedDefaultTextStyle replaces the ambient style rather than
+    // merging into it, so the title starts from the theme's (its family).
     final titleStyle = (theme.textTheme.titleSmall ?? const TextStyle())
         .copyWith(
           fontSize: 15,
+          fontWeight: FontWeight.w600,
           decoration: muted ? TextDecoration.lineThrough : TextDecoration.none,
-          color: muted ? mutedColor : theme.colorScheme.onSurface,
+          color: muted ? mutedColor : ink,
         );
-    final amountStyle = (theme.textTheme.titleSmall ?? const TextStyle())
-        .copyWith(
-          color: muted ? mutedColor : theme.colorScheme.onSurface,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        );
-    final dueStyle = (theme.textTheme.bodySmall ?? const TextStyle()).copyWith(
-      color: color,
-    );
+    final amountColor = muted ? mutedColor : ink;
+    // Overdue says so in `over`; every other state reads in muted words.
+    final dueColor = status == BillStatus.overdue ? line.over : mutedColor;
 
     return Semantics(
       button: onTap != null,
@@ -263,27 +271,30 @@ class BillCard extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: AppSpacing.borderRadiusSm,
+        highlightColor: line.raised,
+        splashFactory: NoSplash.splashFactory,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppSizes.listRowHeight),
+          // Rows (spec §1.4): 60 dp at least.
+          constraints: const BoxConstraints(minHeight: 60),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
             child: Row(
               children: [
-                IconTile(
-                  icon: BillVisuals.iconFor(bill.category),
-                  color: color,
-                  size: AppSizes.avatarSm,
-                  animate: true,
+                SizedBox(
+                  width: 24,
+                  child: Icon(
+                    BillVisuals.iconFor(bill.category),
+                    size: 22,
+                    color: amountColor,
+                  ),
                 ),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      AnimatedDefaultTextStyle(
-                        duration: duration,
-                        curve: AppMotion.standardCurve,
+                      // Colours change at once (spec §5).
+                      DefaultTextStyle(
                         style: titleStyle,
                         child: Text(
                           bill.title,
@@ -292,49 +303,51 @@ class BillCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xxs),
-                      // Blueprint: one line, the status in its colour, then
-                      // the budget (or "not linked", or how it repeats).
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: dueText,
-                              style: dueStyle.copyWith(
-                                fontWeight: FontWeight.w600,
+                      // One line: the bill's shape, its status words (over
+                      // when overdue), then the budget (or "not linked",
+                      // or how it repeats).
+                      Row(
+                        children: [
+                          MoneyShape(
+                            key: const ValueKey('billShape'),
+                            kind: shapeKind,
+                            size: 12,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: dueText,
+                                    style: TextStyle(
+                                      color: dueColor,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (meta != null) TextSpan(text: ' · $meta'),
+                                ],
+                              ),
+                              maxLines: large ? 2 : 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.35,
+                                color: mutedColor,
                               ),
                             ),
-                            if (meta != null) TextSpan(text: ' · $meta'),
-                          ],
-                        ),
-                        maxLines: large ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: context.appColors.textTertiary,
-                        ),
+                          ),
+                        ],
                       ),
                       if (onMarkPaid != null && !bill.isPaid) ...[
                         const SizedBox(height: AppSpacing.sm),
                         Tooltip(
                           message: markPaidLabel,
                           excludeFromSemantics: true,
-                          child: FilledButton(
+                          child: LineOutlineButton(
                             key: const ValueKey('markPaid'),
+                            label: markPaidLabel,
                             onPressed: onMarkPaid,
-                            style: AppTheme.tonal(context).merge(
-                              FilledButton.styleFrom(
-                                minimumSize: const Size(0, 36),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: AppSpacing.borderRadiusSm,
-                                ),
-                                textStyle: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            child: Text(markPaidLabel),
                           ),
                         ),
                       ],
@@ -343,7 +356,7 @@ class BillCard extends StatelessWidget {
                         AppMoney(
                           amount: bill.amount,
                           currency: bill.currency,
-                          color: amountStyle.color,
+                          color: amountColor,
                         ),
                       ],
                     ],
@@ -352,7 +365,7 @@ class BillCard extends StatelessWidget {
                 // With large text the amount moves under the text above,
                 // so the bill keeps room for its name and due date.
                 if (!large) ...[
-                  const SizedBox(width: AppSpacing.sm),
+                  const SizedBox(width: 12),
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxWidth: MediaQuery.sizeOf(context).width * 0.38,
@@ -361,7 +374,7 @@ class BillCard extends StatelessWidget {
                       amount: bill.amount,
                       currency: bill.currency,
                       textAlign: TextAlign.end,
-                      color: amountStyle.color,
+                      color: amountColor,
                     ),
                   ),
                 ],

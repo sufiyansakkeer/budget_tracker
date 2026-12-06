@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/info_content.dart';
 import '../../../../core/widgets/info_icon.dart';
+import 'report_section.dart';
 
 /// Shared frame for every chart on the reports screen: a section title,
 /// an optional one-line answer ("what does this chart tell me"), an
 /// optional info icon and the chart itself. Flat, like every other section
 /// in the redesign: the report reads as one page, not a stack of cards.
+/// Its title and caption are the spec's section h2 and description
+/// ([ReportSection]), so the kept charts (decision D5) match the rest.
 class ChartCard extends StatelessWidget {
   final String title;
   final String? caption;
@@ -26,7 +29,6 @@ class ChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -40,7 +42,7 @@ class ChartCard extends StatelessWidget {
                       header: true,
                       child: Text(
                         title,
-                        style: theme.textTheme.titleMedium,
+                        style: ReportSection.titleStyle(context),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -53,14 +55,14 @@ class ChartCard extends StatelessWidget {
             ?trailing,
           ],
         ),
-        if (caption != null)
-          Text(
-            caption!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+        if (caption != null) ...[
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: ReportSection.measure),
+            child: Text(caption!, style: ReportSection.subtitleStyle(context)),
           ),
-        const SizedBox(height: AppSpacing.md),
+        ],
+        const SizedBox(height: 12),
         child,
       ],
     );

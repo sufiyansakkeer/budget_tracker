@@ -1,0 +1,353 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
+import 'package:monivo/features/expenses/domain/entities/activity_extra.dart';
+import 'package:monivo/features/expenses/domain/usecases/calculate_expense_summary_usecase.dart';
+import 'package:monivo/features/expenses/domain/usecases/filter_expenses_usecase.dart';
+import 'package:monivo/features/expenses/domain/usecases/get_categories_usecase.dart';
+import 'package:monivo/features/expenses/domain/usecases/get_expenses_for_budgets_usecase.dart';
+import 'package:monivo/features/expenses/domain/usecases/get_expenses_usecase.dart';
+import 'package:monivo/features/expenses/domain/usecases/page_expenses_usecase.dart';
+import 'package:monivo/features/expenses/domain/usecases/search_expenses_usecase.dart';
+import 'package:monivo/features/expenses/domain/usecases/sort_expenses_usecase.dart';
+import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_bloc.dart';
+import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_event.dart';
+import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_state.dart';
+import 'package:monivo/features/expenses/presentation/history/pages/expense_history_screen.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/day_marker.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/expense_history_item.dart';
+import 'package:monivo/features/expenses/presentation/history/widgets/quick_filter_chips.dart';
+
+import '../expense_test_fakes.dart';
+import 'activity_fixture.dart';
+
+/// Activity (docs/design/design-spec.md §3.3, §8): the days on a vertical
+/// `spent` line, each with its marker and its result.
+void main() {
+  late MemoryExpenseRepository expenses;
+  late StubBudgetRepository budgets;
+  Map<DateTime, DayTarget> targets = const {};
+  ActivityExtras extras = ActivityExtras.empty;
+
+  setUp(() {
+    expenses = MemoryExpenseRepository();
+    budgets = StubBudgetRepository([ActivityFixture.budget]);
+  });
+
+  Future<ExpenseHistoryBloc> pump(
+    WidgetTester tester, {
+    bool over = false,
+    Size size = const Size(360, 3000),
+    Future<void> Function(ExpenseHistoryBloc bloc)? prepare,
+  }) async {
+    for (final e in ActivityFixture.expenses(over: over)) {
+      expenses.store[e.id] = e;
+    }
+    targets = ActivityFixture.dayTargets(over: over);
+    extras = ActivityFixture.extras;
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final history = ExpenseHistoryBloc(
+      dayTargets: (_) async => targets,
+      activityExtras: (_) async => extras,
+      getExpensesUseCase: GetExpensesUseCase(repository: expenses),
+      getExpensesForBudgetsUseCase: GetExpensesForBudgetsUseCase(
+        repository: expenses,
+      ),
+      getCategoriesUseCase: GetCategoriesUseCase(repository: expenses),
+      searchExpensesUseCase: const SearchExpensesUseCase(),
+      filterExpensesUseCase: const FilterExpensesUseCase(),
+      sortExpensesUseCase: const SortExpensesUseCase(),
+      calculateExpenseSummaryUseCase: const CalculateExpenseSummaryUseCase(),
+      pageExpensesUseCase: const PageExpensesUseCase(pageSize: 40),
+      budgetRepository: budgets,
+    );
+    addTearDown(history.close);
+    history.add(const ExpenseHistoryLoad());
+    await history.stream.firstWhere(
+      (s) => s.status == ExpenseHistoryStatus.loaded,
+    );
+    if (prepare != null) await prepare(history);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: BlocProvider<ExpenseHistoryBloc>.value(
+          value: history,
+          child: const ExpenseHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return history;
+  }
+
+  testWidgets('lead_line', (tester) async {
+    await pump(tester);
+    expect(find.text('December, ₹6,000 spent in 9 days'), findsOneWidget);
+  });
+
+  testWidgets('app bar: Search expenses and Sort and filter (spec §3.3)', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.byTooltip('Search expenses'), findsOneWidget);
+    expect(find.byTooltip('Sort and filter'), findsOneWidget);
+    expect(find.byTooltip('More options'), findsOneWidget);
+  });
+
+  testWidgets('Sort and filter holds Filter and Sort only; More options the '
+      'budget and the info (fix round 1)', (tester) async {
+    await pump(tester);
+    final sortFilter = find.byKey(const Key('sortFilterMenu'));
+    final more = find.byKey(const Key('activityMenu'));
+    // Sort and filter comes first, More options after it, both ≥ 48 dp.
+    expect(
+      tester.getTopLeft(more).dx,
+      greaterThan(tester.getTopLeft(sortFilter).dx),
+    );
+    for (final button in [sortFilter, more]) {
+      final size = tester.getSize(button);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
+
+    await tester.tap(sortFilter);
+    await tester.pumpAndSettle();
+    expect(find.text('Filter'), findsOneWidget);
+    expect(find.text('Sort'), findsOneWidget);
+    expect(find.text('Switch budget'), findsNothing);
+    expect(find.text('View budgets together'), findsNothing);
+    expect(find.text('About this list'), findsNothing);
+    await tester.tapAt(const Offset(5, 2000));
+    await tester.pumpAndSettle();
+
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('Switch budget'), findsOneWidget);
+    expect(find.text('View budgets together'), findsOneWidget);
+    expect(find.text('About this list'), findsOneWidget);
+    expect(find.text('Filter'), findsNothing);
+    expect(find.text('Sort'), findsNothing);
+  });
+
+  testWidgets('filter chips: All, then the top five categories by spend', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester);
+    expect(find.bySemanticsLabel('Filter by category'), findsOneWidget);
+    final xs = [
+      for (final label in [
+        'All',
+        'Grocery',
+        'Food',
+        'Fuel',
+        'Travel',
+        'Shopping',
+      ])
+        tester.getTopLeft(find.byKey(Key(_chipKey(label)))).dx,
+    ];
+    for (var i = 1; i < xs.length; i++) {
+      expect(xs[i], greaterThan(xs[i - 1]), reason: 'chip $i in order');
+    }
+    // Health (₹340) is sixth by spend: not a shortcut.
+    expect(find.byKey(const Key('quickFilter_Health')), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('day_headers', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester);
+
+    expect(find.text('Today, Wed 9 Dec'), findsOneWidget);
+    expect(find.text('₹300 of ₹868.18'), findsOneWidget);
+    expect(find.text('₹568.18 left'), findsOneWidget);
+
+    expect(find.text('Tue 8 Dec'), findsOneWidget);
+    expect(find.text('₹570 of ₹855.21'), findsOneWidget);
+    expect(find.text('₹285.21 under'), findsOneWidget);
+
+    // Over by the shown target: 920 − 826.66, not the unrounded 93.33.
+    expect(find.text('Tue 1 Dec'), findsOneWidget);
+    expect(find.text('₹920 of ₹826.66'), findsOneWidget);
+    expect(find.text('₹93.34 over'), findsOneWidget);
+    expect(find.text('₹346.43 over'), findsOneWidget);
+
+    // Markers: today a disc in a brand ring, under a filled disc, over a
+    // crossed ring, said with the word "over".
+    List<DayMarkerKind> kinds() => [
+      for (final m in tester.widgetList<DayMarker>(find.byType(DayMarker)))
+        m.kind,
+    ];
+    expect(kinds(), [
+      DayMarkerKind.today,
+      DayMarkerKind.under,
+      DayMarkerKind.under,
+      DayMarkerKind.under,
+      DayMarkerKind.under,
+      DayMarkerKind.under,
+      DayMarkerKind.over,
+      DayMarkerKind.under,
+      DayMarkerKind.over,
+    ]);
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^Tue 1 Dec, ₹920 of ₹826\.66, ₹93\.34 over, 3 items$'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^Today, Wed 9 Dec, ₹300 of ₹868\.18, ₹568\.18 left'),
+      ),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
+  testWidgets('the result sits at the right edge, 20 dp in', (tester) async {
+    // Wide enough for the test font's em-square glyphs to keep the day and
+    // its result on one line (at 360 dp the real font does; see goldens).
+    await pump(tester, size: const Size(600, 3000));
+    expect(tester.getRect(find.text('₹568.18 left')).right, closeTo(580, 1));
+    expect(tester.getRect(find.text('₹285.21 under')).right, closeTo(580, 1));
+  });
+
+  testWidgets('over today: ₹1,000 of ₹868.18, ₹131.82 over', (tester) async {
+    await pump(tester, over: true);
+    expect(find.text('₹1,000 of ₹868.18'), findsOneWidget);
+    expect(find.text('₹131.82 over'), findsOneWidget);
+    expect(find.textContaining('left'), findsNothing);
+    // Today keeps its own marker; the word carries the state.
+    expect(
+      tester.widget<DayMarker>(find.byType(DayMarker).first).kind,
+      DayMarkerKind.today,
+    );
+  });
+
+  testWidgets('rows_indented_60_and_60_tall', (tester) async {
+    await pump(tester);
+
+    final lunch = find.byKey(const Key('dismiss_lunch9'));
+    final row = find.descendant(
+      of: lunch,
+      matching: find.byType(ExpenseHistoryItem),
+    );
+    final rect = tester.getRect(row);
+    expect(rect.left, 60);
+    expect(rect.height, greaterThanOrEqualTo(60));
+    // "Food, 1:10 PM" and the tab it went on.
+    expect(find.text('Food, 1:10 PM'), findsWidgets);
+    expect(find.text('Pay later, Ravi’s canteen'), findsNWidgets(3));
+
+    // The 4 dp line's centre and every marker's centre are at x 30
+    // (the line's left edge at x 28).
+    for (final marker in find.byType(DayMarker).evaluate()) {
+      final box = marker.renderObject! as RenderBox;
+      final centre = box.localToGlobal(box.size.center(Offset.zero));
+      expect(centre.dx, 30);
+    }
+    final line = find.byKey(const Key('dayLine_2026-12-8'));
+    expect(line, findsOneWidget);
+    final lineRect = tester.getRect(line);
+    expect(lineRect.left, 28);
+    expect(lineRect.width, 4);
+
+    // Fix round 1 (a): the newest day's line runs from its marker down,
+    // with no gap above the first row.
+    final todayMarker = tester.getRect(find.byType(DayMarker).first);
+    final firstBar = tester.getRect(
+      find.descendant(
+        of: find.byKey(const Key('dayLine_2026-12-9')),
+        matching: find.byType(ColoredBox),
+      ),
+    );
+    expect(firstBar.width, 4);
+    expect(firstBar.left, 28);
+    expect(firstBar.top, closeTo(todayMarker.center.dy, 1));
+    final headerBottom = tester
+        .getRect(
+          find
+              .ancestor(
+                of: find.byKey(const Key('dayLine_2026-12-9')),
+                matching: find.byType(Stack),
+              )
+              .first,
+        )
+        .bottom;
+    expect(firstBar.bottom, closeTo(headerBottom, 1));
+  });
+
+  testWidgets('empty_filters', (tester) async {
+    final handle = tester.ensureSemantics();
+    final history = await pump(
+      tester,
+      prepare: (bloc) async {
+        final week = QuickDatePreset.thisWeek.range();
+        bloc.add(
+          ExpenseHistoryFilterChanged(
+            const ExpenseHistoryFilter()
+                .copyWithCategory('fuel')
+                .copyWithKind(ExpenseKind.payLater)
+                .copyWithDateRange(from: week.$1, to: week.$2),
+          ),
+        );
+        await bloc.stream.firstWhere((s) => s.filter.categoryId == 'fuel');
+      },
+    );
+
+    expect(find.text('Nothing matches these filters'), findsOneWidget);
+    expect(
+      find.text(
+        'No Fuel expense was paid later this week. These filters hide all '
+        '21 expenses in December.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Clear filters'), findsOneWidget);
+    // The active filters replace the shortcuts, each removable.
+    expect(find.bySemanticsLabel('Filter by category'), findsNothing);
+    expect(find.bySemanticsLabel('Remove filter: Fuel'), findsOneWidget);
+    expect(find.bySemanticsLabel('Remove filter: Pay later'), findsOneWidget);
+    expect(find.bySemanticsLabel('Remove filter: This week'), findsOneWidget);
+    expect(
+      tester.widget<DayMarker>(find.byType(DayMarker)).kind,
+      DayMarkerKind.none,
+    );
+    // The ring sits beside the title, not down in the free space.
+    final ring = tester.getCenter(find.byType(DayMarker)).dy;
+    final title = tester.getRect(find.text('Nothing matches these filters'));
+    expect(ring, inInclusiveRange(title.top, title.top + 24));
+
+    await tester.tap(find.bySemanticsLabel('Remove filter: Fuel'));
+    await tester.pump();
+    expect(history.state.filter.categoryId, isNull);
+    expect(history.state.filter.kind, ExpenseKind.payLater);
+    handle.dispose();
+  });
+
+  testWidgets('Clear filters clears every filter', (tester) async {
+    final history = await pump(
+      tester,
+      prepare: (bloc) async {
+        bloc.add(
+          ExpenseHistoryFilterChanged(
+            const ExpenseHistoryFilter()
+                .copyWithCategory('fuel')
+                .copyWithKind(ExpenseKind.payLater),
+          ),
+        );
+        await bloc.stream.firstWhere((s) => s.filter.categoryId == 'fuel');
+      },
+    );
+    await tester.tap(find.text('Clear filters'));
+    await tester.pumpAndSettle();
+    expect(history.state.filter.isActive, isFalse);
+  });
+}
+
+String _chipKey(String label) =>
+    label == 'All' ? 'kindFilter_All' : 'quickFilter_$label';

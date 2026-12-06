@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -6,9 +8,14 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/navigation/push_unique.dart';
-import '../../../../core/theme/app_tone.dart';
-import '../../../../core/widgets/app_list.dart';
+import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/line_outline_button.dart';
+import '../../../../core/widgets/money_shape.dart';
+import '../../../budget/presentation/widgets/budget_track.dart';
+import '../line/the_sum.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/empty_state.dart';
@@ -20,16 +27,14 @@ import '../../../expenses/presentation/quick_add/quick_add_sheet.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/usecases/get_recent_expenses_usecase.dart';
 import '../../domain/usecases/get_safe_to_spend_usecase.dart';
-import '../widgets/recent_expense_tile.dart';
 import '../widgets/safe_to_spend_copy.dart';
-import '../widgets/target_ring.dart';
 
 /// Today's figures and today's expenses (newest first), for the review.
 typedef EveningReview = (SafeToSpendEntity today, List<RecentExpenseEntity>);
 
-/// The evening review (blueprint), opened from the evening summary: the
-/// day's ring, tomorrow's target and how much it moved, a prompt for
-/// anything forgotten, then the day's expenses.
+/// The evening review, opened from the evening summary: today's bar and
+/// tomorrow's at one scale, a prompt for anything forgotten, then the day's
+/// expenses.
 class EveningReviewScreen extends StatefulWidget {
   /// The active budget's day; null when none runs today.
   final Future<EveningReview?> Function() load;
@@ -112,100 +117,402 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
             key: const ValueKey('review'),
             review: review,
             onAddForgotten: _addForgotten,
+            onDone: _done,
           );
         }
         return Scaffold(
-          appBar: AppBar(),
-          body: AppStateSwitcher(child: child),
-          bottomNavigationBar: review == null
-              ? null
-              : SafeArea(
-                  minimum: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _done,
-                          child: const Text('Not now'),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.smd),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _done,
-                          child: const Text('Done for today'),
-                        ),
-                      ),
-                    ],
+          appBar: AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.close_rounded),
+              tooltip: 'Close',
+              onPressed: _done,
+            ),
+            title: review == null
+                ? null
+                : const Text(
+                    'Today, reviewed',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                   ),
-                ),
+          ),
+          body: AppStateSwitcher(child: child),
         );
       },
     );
   }
 }
 
+/// Today's amount as a bar of the day's
+/// expenses and what is left, tomorrow's at the same scale with the change
+/// outlined, a prompt for anything forgotten, then the day's expenses.
 class _Review extends StatelessWidget {
   final EveningReview review;
   final VoidCallback onAddForgotten;
+  final VoidCallback onDone;
 
   const _Review({
     super.key,
     required this.review,
     required this.onAddForgotten,
+    required this.onDone,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final muted = theme.colorScheme.onSurfaceVariant;
     final (e, expenses) = review;
+    final c = e.currency;
     final over = e.overToday > 0;
-    final caution = context.tone(AppTone.caution).accent;
-    final tomorrow = e.tomorrowIfNoMoreSpending ?? e.dailySafeToSpend;
+    final tomorrow = e.tomorrowIfNoMoreSpending;
     // Between the two figures as shown (both floored), so they add up.
     double shown(double v) =>
-        CurrencyFormatter.floorForDisplay(v, code: e.currency).amount;
-    final change = shown(tomorrow) - shown(e.dailySafeToSpend);
-    final changeText = change.abs() < 0.005
-        ? 'No change'
-        : '${change > 0 ? '+' : '−'}${AppMoney.format(change.abs(), currency: e.currency)}';
-    final target = SafeToSpendCopy.safeAmount(e.dailySafeToSpend, e.currency);
-    final spoken =
-        '${over ? 'Over by ${SafeToSpendCopy.amount(e.overToday, e.currency)}' : '${SafeToSpendCopy.safeAmount(e.remainingToday, e.currency)} left'} '
-        'of $target today.';
+        CurrencyFormatter.floorForDisplay(v, code: c).amount;
+    final change = tomorrow == null
+        ? 0.0
+        : shown(tomorrow) - shown(e.dailySafeToSpend);
+    final todayText = SafeToSpendCopy.safeAmount(e.dailySafeToSpend, c);
+    final nextDays = e.remainingDays - 1;
+    final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
 
-    Widget card(String label, String value, {bool lead = false, Color? ink}) =>
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: lead ? scheme.primaryContainer : scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(14),
+    // Today's expenses as pieces, oldest first; bill payments aren't
+    // today's spending. When they don't add up to what today counts, one
+    // piece says the total instead.
+    final pieces = [
+      for (final x in expenses.reversed)
+        if (x.billId == null) x.amount,
+    ];
+    final sum = pieces.fold<double>(0, (a, b) => a + b);
+    final spentPieces = (sum - e.todayDiscretionary).abs() < 0.01
+        ? pieces
+        : [if (e.todayDiscretionary > 0) e.todayDiscretionary];
+
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(top: 28, bottom: 8),
+      child: Semantics(
+        header: true,
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 20,
+            height: 1.25,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.smd),
+        ),
+      ),
+    );
+
+    final String? description = over
+        ? nextDays <= 0
+              ? null
+              : "Today's ${SafeToSpendCopy.amount(e.overToday, c)} over comes "
+                    'out of the next $nextDays '
+                    '${nextDays == 1 ? 'day' : 'days'}, so each gets a '
+                    'little less.'
+        : change > 0.005 && nextDays > 0
+        ? "Today's ${SafeToSpendCopy.safeAmount(e.remainingToday, c)} is "
+              'shared by the next $nextDays '
+              '${nextDays == 1 ? 'day' : 'days'}, so each gets a little more.'
+        : null;
+
+    return AppPageBody(
+      builder: (context, padding) => ListView(
+        padding: padding,
+        children: [
+          Text(
+            '${DateFormat('EEEE d MMMM').format(e.today)}, '
+            '${DateFormat.jm().format(DateTime.now())}',
+            style: mutedBody,
+          ),
+          const SizedBox(height: 20),
+          Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(
+                  text: 'Today ',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(
+                  text: todayText,
+                  style: TextStyle(color: muted),
+                ),
+              ],
+            ),
+            style: const TextStyle(fontSize: 15, height: 1.45),
+            semanticsLabel: CurrencyFormatter.forSpeech('Today $todayText'),
+          ),
+          const SizedBox(height: 8),
+          _TwoBars(
+            today: e.dailySafeToSpend,
+            spentPieces: spentPieces,
+            left: e.remainingToday,
+            over: e.overToday,
+            tomorrow: tomorrow,
+            currency: c,
+          ),
+          if (tomorrow != null) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 12,
+              runSpacing: 6,
+              children: [
+                Text(
+                  'About ${SafeToSpendCopy.safeAmount(tomorrow, c)}',
+                  semanticsLabel: CurrencyFormatter.forSpeech(
+                    'About ${SafeToSpendCopy.safeAmount(tomorrow, c)}',
+                  ),
+                  style: context.appTypography.bracketFigure.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+                if (change.abs() >= 0.005)
+                  MergeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${change > 0 ? '+' : '−'}'
+                          '${AppMoney.format(change.abs(), currency: c)}',
+                          semanticsLabel: CurrencyFormatter.forSpeech(
+                            '${change > 0 ? '+' : '−'}'
+                            '${AppMoney.format(change.abs(), currency: c)}',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            height: 1.45,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (change > 0)
+                          Text(
+                            'the outlined end',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              color: muted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            if (description != null) ...[
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 34 * 15),
+                child: Text(
+                  description,
+                  semanticsLabel: CurrencyFormatter.forSpeech(description),
+                  style: mutedBody,
+                ),
+              ),
+            ],
+          ],
+          heading('Anything you forgot?'),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LineOutlineButton(
+              label: 'Add an expense from today',
+              icon: Icons.add_rounded,
+              onPressed: onAddForgotten,
+            ),
+          ),
+          heading('Spent today'),
+          if (expenses.isEmpty)
+            Text('Nothing spent today.', style: mutedBody)
+          else
+            for (final (i, x) in expenses.indexed)
+              _SpentRow(
+                key: ValueKey('review_${x.id}'),
+                expense: x,
+                currency: c,
+                first: i == 0,
+                onTap: () => context.pushUnique('/app/expenses/${x.id}'),
+              ),
+          const SizedBox(height: 28),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              LineOutlineButton(
+                label: 'Done for today',
+                icon: Icons.check_rounded,
+                onPressed: onDone,
+              ),
+              LineTextLink(
+                label: 'Not now',
+                onTap: onDone,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+      ),
+    );
+  }
+}
+
+/// Today's bar and tomorrow's, on one scale (at most 300 dp for the larger
+/// of the two). Today: a `spent` piece per expense with 2 dp notches, the
+/// `brand` rest, the 5 dp `fg` stop, and a bracket with "₹X left" under the
+/// rest; over, an `over` piece past the stop and "₹X over". Tomorrow: one
+/// `brand` stroke whose change from today is outlined 2 dp in `fg`.
+class _TwoBars extends StatelessWidget {
+  final double today;
+  final List<double> spentPieces;
+  final double left;
+  final double over;
+  final double? tomorrow;
+  final String currency;
+
+  const _TwoBars({
+    required this.today,
+    required this.spentPieces,
+    required this.left,
+    required this.over,
+    required this.tomorrow,
+    required this.currency,
+  });
+
+  static const double _height = 14;
+  static const double _stop = 5;
+  static const double _gap = 2;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final line = context.line;
+    final type = context.appTypography;
+    final c = currency;
+    final t = tomorrow;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Room for the pieces: the stop, its gaps and an over piece's gap.
+        final room = constraints.maxWidth - _stop - 3 * _gap - 4;
+        final largest = math.max(today + over, t ?? 0);
+        final k = largest <= 0 ? 0.0 : math.min(300, room) / largest;
+
+        Widget piece(double w, Color color, {bool outlined = false}) =>
+            Container(
+              width: math.max(0, w),
+              height: _height,
+              margin: const EdgeInsetsDirectional.only(end: _gap),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(3),
+                border: outlined ? Border.all(color: ink, width: 2) : null,
+              ),
+            );
+        final stop = Container(
+          width: _stop,
+          height: _height + 6,
+          margin: const EdgeInsetsDirectional.only(end: _gap),
+          decoration: BoxDecoration(
+            color: ink,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        );
+
+        // Today: the spent pieces fill what was spent of today's amount
+        // (all of it when over), each at least the track's smallest piece.
+        final spentWidth = math.min(today, today - left) * k;
+        final spentSum = spentPieces.fold<double>(0, (a, b) => a + b);
+        var widths = [
+          for (final p in spentPieces)
+            math.max(
+              BudgetTrack.minPiece,
+              spentSum <= 0 ? 0.0 : p / spentSum * spentWidth,
+            ),
+        ];
+        final drawn = widths.fold<double>(0, (a, b) => a + b);
+        if (drawn > spentWidth && drawn > 0 && spentWidth > 0) {
+          widths = [for (final w in widths) w * spentWidth / drawn];
+        }
+        final leftWidth = over > 0 ? 0.0 : left * k;
+        final spentDrawn = widths.fold<double>(0, (a, b) => a + b);
+
+        final todayLabel = over > 0
+            ? 'Today: ${SafeToSpendCopy.amount(today + over, c)} spent, '
+                  '${SafeToSpendCopy.amount(over, c)} over '
+                  '${SafeToSpendCopy.safeAmount(today, c)}'
+            : 'Today: ${SafeToSpendCopy.amount(today - left, c)} spent, '
+                  '${SafeToSpendCopy.safeAmount(left, c)} left of '
+                  '${SafeToSpendCopy.safeAmount(today, c)}';
+        final words = over > 0
+            ? SafeToSpendCopy.amount(over, c)
+            : SafeToSpendCopy.safeAmount(left, c);
+
+        final todayBar = Semantics(
+          image: true,
+          label: CurrencyFormatter.forSpeech(todayLabel),
+          child: ExcludeSemantics(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: lead
-                        ? scheme.onPrimaryContainer
-                        : scheme.onSurfaceVariant,
+                SizedBox(
+                  height: _height + 6,
+                  child: Row(
+                    children: [
+                      for (final w in widths) piece(w - _gap, line.spent),
+                      if (leftWidth > 0) piece(leftWidth - _gap, line.brand),
+                      stop,
+                      if (over > 0)
+                        piece(
+                          math.max(BudgetTrack.minPiece, over * k),
+                          line.over,
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: ink ?? (lead ? scheme.onPrimaryContainer : null),
+                if (leftWidth > 8)
+                  Container(
+                    margin: EdgeInsetsDirectional.only(
+                      start: spentDrawn + 2,
+                      top: 6,
+                    ),
+                    width: leftWidth - 4,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: ink, width: 2.5),
+                        right: BorderSide(color: ink, width: 2.5),
+                        bottom: BorderSide(color: ink, width: 2.5),
+                      ),
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(6),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    top: 4,
+                    start: over > 0
+                        ? 0
+                        : math.min(spentDrawn, constraints.maxWidth / 2),
+                  ),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: words,
+                          style:
+                              (over > 0 ? type.figureMini : type.bracketFigure)
+                                  .copyWith(color: over > 0 ? line.over : ink),
+                        ),
+                        TextSpan(text: over > 0 ? ' over' : ' left'),
+                      ],
+                    ),
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
                     ),
                   ),
                 ),
@@ -214,135 +521,146 @@ class _Review extends StatelessWidget {
           ),
         );
 
-    Widget heading(String text) => Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: AppSpacing.xs),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-
-    return AppPageBody(
-      builder: (context, padding) => ListView(
-        padding: padding,
-        children: [
-          Text(
-            '${DateFormat('EEEE d MMMM').format(e.today)} · '
-            '${DateFormat.jm().format(DateTime.now())}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          Semantics(
-            header: true,
-            child: Text(
-              'Today, reviewed',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.7,
+        if (t == null) return todayBar;
+        final up = t > today;
+        final tomorrowLabel = up
+            ? 'Tomorrow about ${SafeToSpendCopy.safeAmount(t, c)}, '
+                  '${SafeToSpendCopy.amount(t - today, c)} more than today'
+            : 'Tomorrow about ${SafeToSpendCopy.safeAmount(t, c)}, '
+                  '${SafeToSpendCopy.amount(today - t, c)} less than today';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            todayBar,
+            const SizedBox(height: 26),
+            const Text(
+              'Tomorrow, if nothing more is spent today',
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.45,
+                fontWeight: FontWeight.w700,
               ),
             ),
+            const SizedBox(height: 8),
+            Semantics(
+              image: true,
+              label: CurrencyFormatter.forSpeech(tomorrowLabel),
+              child: ExcludeSemantics(
+                child: SizedBox(
+                  height: _height + 6,
+                  child: Row(
+                    children: [
+                      piece((up ? today : t) * k - _gap, line.brand),
+                      if (up)
+                        piece(
+                          math.max(BudgetTrack.minPiece, (t - today) * k) -
+                              _gap,
+                          line.brand,
+                          outlined: true,
+                        ),
+                      stop,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One of today's expenses: a spent dot, what it was, its category and
+/// time, and the amount. Opens the expense.
+class _SpentRow extends StatelessWidget {
+  final RecentExpenseEntity expense;
+  final String currency;
+  final bool first;
+  final VoidCallback onTap;
+
+  const _SpentRow({
+    super.key,
+    required this.expense,
+    required this.currency,
+    required this.first,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final line = context.line;
+    final note = expense.note?.trim();
+    final hasNote = note != null && note.isNotEmpty;
+    final time = AppDates.time(context, expense.createdAt);
+    final amount = AppMoney.format(expense.amount, currency: currency);
+    final title = hasNote ? note : expense.categoryName;
+    final sub = hasNote ? '${expense.categoryName}, $time' : time;
+    return Semantics(
+      container: true,
+      button: true,
+      onTap: onTap,
+      label: CurrencyFormatter.forSpeech('$title, $sub, $amount'),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        highlightColor: line.raised,
+        splashFactory: NoSplash.splashFactory,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: first ? null : Border(top: BorderSide(color: line.hair)),
           ),
-          const SizedBox(height: AppSpacing.md),
-          Center(
-            child: TargetRing(
-              spent: e.todayDiscretionary,
-              target: e.dailySafeToSpend,
-              segments: [for (final x in expenses.reversed) x.amount],
-              diameter: 170,
-              stroke: 15,
-              semanticsLabel: CurrencyFormatter.forSpeech(spoken),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
                 children: [
-                  Text(
-                    over ? 'Over' : 'Left',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: over ? caution : scheme.onSurfaceVariant,
+                  const MoneyShape(kind: MoneyShapeKind.spent),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.45,
+                            fontWeight: FontWeight.w600,
+                            color: ink,
+                          ),
+                        ),
+                        Text(
+                          sub,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.35,
+                            color: muted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  AppMoney(
-                    amount: over ? e.overToday : e.remainingToday,
-                    currency: e.currency,
-                    role: MoneyRole.display,
-                    floored: !over,
-                    split: true,
-                    color: over ? caution : null,
-                  ),
+                  const SizedBox(width: 12),
                   Text(
-                    'of $target',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    amount,
+                    style: AppTypography.figureAt(
+                      context.appTypography.moneyBody,
+                      size: 15,
+                      weight: FontWeight.w700,
+                    ).copyWith(color: ink),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: card(
-                    "Tomorrow's target",
-                    SafeToSpendCopy.safeAmount(tomorrow, e.currency),
-                    lead: true,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.smd),
-                Expanded(
-                  child: card(
-                    'Change',
-                    changeText,
-                    ink: change < -0.005
-                        ? caution
-                        : change > 0.005
-                        ? context.tone(AppTone.positive).accent
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          heading('Anything you forgot?'),
-          AppListRow(
-            leading: Icon(Icons.add_rounded, color: scheme.onSurfaceVariant),
-            title: 'Add an expense from today',
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: onAddForgotten,
-          ),
-          heading('Today'),
-          if (expenses.isEmpty)
-            Text(
-              'Nothing spent today.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            )
-          else
-            AppGroupedList(
-              dividerIndent: AppSizes.avatarSm + AppSpacing.md,
-              children: [
-                for (final x in expenses)
-                  RecentExpenseTile(
-                    key: ValueKey('review_${x.id}'),
-                    expense: x,
-                    currency: e.currency,
-                    today: e.today,
-                    onTap: () => context.pushUnique('/app/expenses/${x.id}'),
-                  ),
-              ],
-            ),
-        ],
+        ),
       ),
     );
   }
