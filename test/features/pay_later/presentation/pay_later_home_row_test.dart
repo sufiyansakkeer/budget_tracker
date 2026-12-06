@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/theme/app_theme.dart';
@@ -13,11 +12,9 @@ import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 import 'package:monivo/features/pay_later/presentation/widgets/pay_later_home_row.dart';
-import 'package:monivo/features/settings/presentation/bloc/theme/theme_state.dart';
 
 import '../../../helpers/pay_later_fakes.dart';
 import '../../../helpers/pay_later_fixtures.dart';
-import '../../settings/presentation/pages/settings_test_harness.dart';
 import 'pay_later_overview_screen_test.dart' show payment, purchase;
 
 void main() {
@@ -270,45 +267,5 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('payLaterHomeRow')), findsOneWidget);
-  });
-
-  testWidgets('settings row opens pay later', (tester) async {
-    await setUpSettingsScreen();
-    addTearDown(() => getIt.reset());
-    tester.view.devicePixelRatio = 2;
-    tester.view.physicalSize = const Size(720, 9000);
-    addTearDown(tester.view.reset);
-    final router = GoRouter(
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (_, _) => settingsScreen(
-            settings: StaticSettingsBloc(loadedSettings),
-            theme: StaticThemeBloc(const ThemeState()),
-          ),
-        ),
-        // Pay later is Plan's tab since decision D3.
-        GoRoute(
-          path: AppRouter.planPath,
-          builder: (_, state) =>
-              Scaffold(body: Text('Plan ${state.uri.queryParameters['tab']}')),
-        ),
-      ],
-    );
-    await tester.pumpWidget(
-      MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
-    );
-    await tester.pumpAndSettle();
-
-    final tile = find.byKey(const Key('more_payLater'));
-    await tester.scrollUntilVisible(
-      tile,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(tile);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Plan payLater'), findsOneWidget);
   });
 }

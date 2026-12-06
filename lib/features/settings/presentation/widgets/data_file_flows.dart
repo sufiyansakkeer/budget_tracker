@@ -29,13 +29,28 @@ abstract final class DataFileFlows {
   static Future<void> export(BuildContext context, SettingsBloc bloc) async {
     final format = await DataFormatSheet.showExport(context);
     if (format == null) return;
-    bloc.add(
-      SettingsExportEvent(
-        csv: format == DataFormat.csv,
-        shareOrigin: context.mounted
-            ? FileDeliveryService.originOf(context)
-            : null,
-      ),
+    _export(
+      bloc,
+      format,
+      context.mounted ? FileDeliveryService.originOf(context) : null,
     );
   }
+
+  /// Exports in a [format] already picked (Settings' Back up or export
+  /// sheet). [context] is the tapped row's: the share sheet points at it
+  /// on iPad.
+  static void exportAs(
+    BuildContext context,
+    SettingsBloc bloc,
+    DataFormat format,
+  ) => _export(
+    bloc,
+    format,
+    context.mounted ? FileDeliveryService.originOf(context) : null,
+  );
+
+  static void _export(SettingsBloc bloc, DataFormat format, Rect? origin) =>
+      bloc.add(
+        SettingsExportEvent(csv: format == DataFormat.csv, shareOrigin: origin),
+      );
 }

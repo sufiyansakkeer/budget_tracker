@@ -4,7 +4,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/constants/app_motion.dart';
 
-/// A settings tile for enabling/disabling the biometric lock.
+/// The App lock switch: the device's fingerprint, face or screen lock.
 ///
 /// This widget is a pure view driven by the BLoC. It does NOT perform
 /// authentication or availability checks itself — it only reflects the state
@@ -32,13 +32,12 @@ class BiometricTile extends StatelessWidget {
 
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text('Biometric lock', style: theme.textTheme.titleSmall),
+      title: Text('App lock', style: theme.textTheme.titleSmall),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            "Unlock the app with your device's fingerprint, face unlock "
-            'or screen lock. Locks again when you leave the app',
+            'Fingerprint, face or screen lock. Locks again when you leave.',
           ),
           if (note != null)
             Padding(

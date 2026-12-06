@@ -71,6 +71,21 @@ class DashboardScreen extends StatefulWidget {
 
   const DashboardScreen({super.key, this.openQuickAdd = false});
 
+  static Completer<void>? _nextLoad;
+
+  /// Completes on the first frame Home draws a settled state (its budget,
+  /// or why there is none; never the skeleton) after this was called. One
+  /// shot, in the pattern of [SplashHost.finished]: onboarding's hand-off
+  /// layer waits for it before it leaves the screen.
+  static Future<void> nextLoad() => (_nextLoad ??= Completer<void>()).future;
+
+  static void _signalLoaded() {
+    final pending = _nextLoad;
+    if (pending == null) return;
+    _nextLoad = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => pending.complete());
+  }
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
@@ -97,6 +112,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // no-op here rather than a full-page rebuild.
           buildWhen: (prev, curr) => prev != curr,
           builder: (context, state) {
+            if (state is! DashboardInitial && state is! DashboardLoading) {
+              DashboardScreen._signalLoaded();
+            }
             final child = switch (state) {
               DashboardInitial() || DashboardLoading() =>
                 const DashboardSkeleton(key: ValueKey('loading')),

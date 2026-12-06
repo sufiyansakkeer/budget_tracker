@@ -17,6 +17,10 @@ class SettingsSection extends StatelessWidget {
   final String? description;
   final List<Widget> children;
 
+  /// Below the rows, outside their hairlines: a link for a rare job
+  /// ("Check for updates").
+  final Widget? footer;
+
   /// Shows a thin progress line above the rows while the group's action
   /// runs (an export, a restore).
   final bool busy;
@@ -32,6 +36,7 @@ class SettingsSection extends StatelessWidget {
     required this.title,
     this.description,
     required this.children,
+    this.footer,
     this.busy = false,
   });
 
@@ -90,6 +95,8 @@ class SettingsSection extends StatelessWidget {
             children: children,
           ),
         ),
+        if (footer != null)
+          Align(alignment: AlignmentDirectional.centerStart, child: footer),
         const SizedBox(height: AppSpacing.xl),
       ],
     );

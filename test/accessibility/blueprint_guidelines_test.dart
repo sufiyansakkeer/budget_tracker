@@ -15,7 +15,7 @@ import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_group.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
 import 'package:monivo/features/expenses/presentation/widgets/today_impact.dart';
-import 'package:monivo/features/settings/presentation/widgets/more_tiles.dart';
+import 'package:monivo/features/settings/presentation/widgets/data_choice_sheet.dart';
 
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 
@@ -81,7 +81,14 @@ void main() {
             result: -200,
           ),
         ),
-        MoreTiles(load: () async => MoreTileValues.fallback, onData: () {}),
+        const DataChoiceSheet(
+          title: 'Back up or export',
+          options: DataChoiceSheet.outOptions,
+        ),
+        const DataChoiceSheet(
+          title: 'Import or restore',
+          options: DataChoiceSheet.inOptions,
+        ),
       ],
     ),
   );

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
@@ -25,17 +26,20 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
   /// One id for every submit, so a retry rewrites the same budget.
   final String _budgetId = const Uuid().v4();
 
+  /// "Now", for today's date in the limits; replaced in tests.
+  final DateTime Function() _clock;
+
   OnboardingBloc({
     required this.createBudgetUseCase,
     required this.budgetRepository,
     required this.updateCurrencyUseCase,
     required this.currencyProvider,
-  }) : super(
+    DateTime Function() clock = DateTime.now,
+  }) : _clock = clock,
+       super(
          OnboardingState(
-           startDate: _today(),
-           endDate: _today().addDays(30),
-           // The first question is how much a day (blueprint).
-           amountByDay: true,
+           startDate: clock().dateOnly,
+           endDate: clock().dateOnly.addDays(30),
          ),
        ) {
     on<OnboardingInitEvent>(_onInit);
@@ -45,6 +49,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     on<OnboardingCurrencySelectedEvent>(_onCurrencySelected);
     on<OnboardingStartDateChangedEvent>(_onStartDateChanged);
     on<OnboardingEndDateChangedEvent>(_onEndDateChanged);
+    on<OnboardingPeriodLengthChangedEvent>(_onPeriodLengthChanged);
     on<OnboardingSubmittedEvent>(_onSubmitted);
     on<OnboardingRestoredEvent>(_onRestored);
     on<OnboardingAmountModeChangedEvent>(
@@ -58,6 +63,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
       state.copyWith(
         startDate: today,
         endDate: today.addDays(30),
+        clearDateValidationError: true,
         selectedCurrency: _detectCurrency(event.localeCountryCode),
       ),
     );
@@ -98,22 +104,12 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     OnboardingBudgetNameChangedEvent event,
     Emitter<OnboardingState> emit,
   ) {
-    final name = event.name.trim();
-    if (name.isEmpty) {
-      emit(
-        state.copyWith(
-          budgetNameInput: event.name,
-          nameValidationError: ValidationCopy.budgetNameEmpty,
-        ),
-      );
-      return;
-    }
-    emit(
-      state.copyWith(
-        budgetNameInput: event.name,
-        clearNameValidationError: true,
-      ),
-    );
+    // An empty name is fine (the suggestion is saved); a long one is cut
+    // at the cap, counted in characters as the field counts them.
+    final name = event.name.characters
+        .take(OnboardingState.nameMaxLength)
+        .toString();
+    emit(state.copyWith(budgetNameInput: name));
   }
 
   void _onBudgetInputChanged(
@@ -179,36 +175,58 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     OnboardingStartDateChangedEvent event,
     Emitter<OnboardingState> emit,
   ) {
+    final today = _today();
     final newStart = event.date.dateOnly;
     // Keep the same number of days when the start moves, as the budget
     // form does: keeping the end shortened the period without saying so.
+    // Then keep the end within the limits: at least a day after the start,
+    // not before today, at most a year on.
     final length = calendarDaysBetween(state.startDate, state.endDate);
-    final newEnd = newStart.addDays(length < 1 ? 1 : length);
-    emit(
-      state.copyWith(
-        startDate: newStart,
-        endDate: newEnd,
-        clearDateValidationError: true,
-      ),
-    );
+    var newEnd = newStart.addDays(length < 1 ? 1 : length);
+    final earliest = _later(newStart.addDays(1), today);
+    final latest = newStart.addDays(OnboardingState.longestDays - 1);
+    if (newEnd.isBefore(earliest)) newEnd = earliest;
+    if (newEnd.isAfter(latest)) newEnd = latest;
+    _emitDates(newStart, newEnd, today, emit);
   }
 
   void _onEndDateChanged(
     OnboardingEndDateChangedEvent event,
     Emitter<OnboardingState> emit,
   ) {
-    final newEnd = event.date.dateOnly;
-    if (!newEnd.isAfter(state.startDate)) {
-      emit(
-        state.copyWith(
-          endDate: newEnd,
-          dateValidationError: ValidationCopy.endBeforeStart,
-        ),
-      );
-      return;
-    }
-    emit(state.copyWith(endDate: newEnd, clearDateValidationError: true));
+    _emitDates(state.startDate, event.date.dateOnly, _today(), emit);
   }
+
+  void _onPeriodLengthChanged(
+    OnboardingPeriodLengthChangedEvent event,
+    Emitter<OnboardingState> emit,
+  ) {
+    final today = _today();
+    final days = event.days.clamp(
+      state.shortestDaysOn(today),
+      OnboardingState.longestDays,
+    );
+    _emitDates(state.startDate, state.startDate.addDays(days - 1), today, emit);
+  }
+
+  void _emitDates(
+    DateTime start,
+    DateTime end,
+    DateTime today,
+    Emitter<OnboardingState> emit,
+  ) {
+    final error = OnboardingState.dateErrorFor(start, end, today);
+    emit(
+      state.copyWith(
+        startDate: start,
+        endDate: end,
+        dateValidationError: error,
+        clearDateValidationError: error == null,
+      ),
+    );
+  }
+
+  static DateTime _later(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
 
   Future<void> _onSubmitted(
     OnboardingSubmittedEvent event,
@@ -220,7 +238,6 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
           status: OnboardingStatus.failure,
           errorMessage:
               state.budgetValidationError ??
-              state.nameValidationError ??
               state.dateValidationError ??
               'Please complete all budget details',
         ),
@@ -236,7 +253,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
       final now = DateTime.now();
       final budgetEntity = BudgetEntity(
         id: _budgetId,
-        name: state.budgetNameInput.trim(),
+        name: state.budgetName,
         monthlyAmount: state.budgetAmount!,
         remainingAmount: state.budgetAmount!,
         currency: state.selectedCurrency.code,
@@ -304,5 +321,5 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
   // Budget periods are calendar dates. Storing the moment onboarding ran
   // gave the first budget a time of day, which day counts done on raw
   // timestamps (week share, "Day X of N", this preview) got wrong by one.
-  static DateTime _today() => DateTime.now().dateOnly;
+  DateTime _today() => _clock().dateOnly;
 }

@@ -5,10 +5,10 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_list.dart';
 
-/// The two file formats Settings can export and import.
+/// The two file formats an export can be made in.
 enum DataFormat { csv, json }
 
-/// A sheet offering the file formats for an export or an import, each
+/// A sheet offering the file formats for an export, each
 /// explained in a sentence or two, that returns the one picked.
 class DataFormatSheet extends StatelessWidget {
   final String title;
@@ -47,34 +47,6 @@ class DataFormatSheet extends StatelessWidget {
                   'structured file, for other apps or to import into '
                   'Monivo later. Not a backup: it leaves out bills, so use '
                   'Back up to keep everything.',
-            ),
-          },
-        ),
-      );
-
-  /// Asks which format to import from.
-  static Future<DataFormat?> showImport(BuildContext context) =>
-      AppBottomSheet.show<DataFormat>(
-        context: context,
-        builder: (_) => const DataFormatSheet(
-          title: 'Import',
-          subtitle:
-              'Records from the file are merged into what you already have.',
-          options: {
-            DataFormat.csv: (
-              title: _csvTitle,
-              detail:
-                  'Needs a header row naming the date, amount and category '
-                  'columns, in any order. A Monivo CSV export works as it '
-                  'is. Rows already on this device, rows that can\'t be '
-                  'read and rows in a currency none of your budgets use '
-                  'are skipped, and counted.',
-            ),
-            DataFormat.json: (
-              title: _jsonTitle,
-              detail:
-                  'A JSON file exported from Monivo. Records it shares with '
-                  'this device are updated; the rest are added.',
             ),
           },
         ),

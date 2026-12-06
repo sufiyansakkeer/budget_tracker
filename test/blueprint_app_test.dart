@@ -145,11 +145,10 @@ void main() {
       '/app/plan?tab=payLater',
     );
 
-    // The gear opens Settings over the dock, with the old More tiles.
+    // The gear opens Settings over the dock.
     await tester.tap(find.byKey(const Key('planSettings')));
     await settle(tester);
-    expect(find.byKey(const Key('moreTiles')), findsOneWidget);
-    expect(find.text('1 running'), findsOneWidget);
+    expect(find.text('Reminders'), findsOneWidget);
     expect(find.byKey(const Key('nav_plan')), findsNothing);
   });
 }

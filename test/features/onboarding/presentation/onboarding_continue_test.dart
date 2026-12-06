@@ -1,299 +1,110 @@
-import 'package:monivo/core/currency/currency_provider.dart';
-import 'package:monivo/core/domain/entities/budget_entity.dart';
-import 'package:monivo/core/theme/app_theme.dart';
-import 'package:monivo/features/budget/domain/entities/budget_error.dart';
-import 'package:monivo/features/budget/domain/entities/budget_filter.dart';
-import 'package:monivo/features/budget/domain/entities/monthly_statistics_entity.dart';
-import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
-import 'package:monivo/core/domain/entities/budget_entity.dart' as onboarding;
-import 'package:monivo/features/onboarding/domain/repository/onboarding_repository.dart';
-import 'package:monivo/features/onboarding/domain/usecases/create_budget_usecase.dart';
-import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
-import 'package:monivo/features/onboarding/presentation/bloc/onboarding_event.dart';
-import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
-import 'package:monivo/features/onboarding/presentation/widgets/budget_step_widget.dart';
-import 'package:monivo/features/settings/domain/repository/settings_repository.dart';
-import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.dart';
-import 'package:monivo/features/settings/domain/usecases/update_currency_usecase.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/core/constants/app_copy.dart';
+import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
+import 'package:monivo/features/onboarding/presentation/widgets/amount_step_widget.dart';
 
-class FakeOnboardingRepository implements OnboardingRepository {
-  bool isFirstLaunch = true;
-  onboarding.BudgetEntity? createdBudget;
+import 'onboarding_fakes.dart';
 
-  @override
-  Future<bool> checkIsFirstLaunch() async => isFirstLaunch;
+/// The Amount screen's Continue against the number pad (the spec,
+/// `design-artifacts/onboarding/HANDOVER.md` §6): usable after typing on
+/// `amountPad_*`, after clear cycles and after hold-to-clear.
+final DateTime _today = DateTime(2026, 12, 5, 9);
 
-  @override
-  Future<void> setFirstLaunchCompleted() async {
-    isFirstLaunch = false;
-  }
-
-  @override
-  Future<void> createInitialBudget(onboarding.BudgetEntity budget) async {
-    createdBudget = budget;
-  }
+Future<(OnboardingBloc, List<int>)> _pump(WidgetTester tester) async {
+  AmountStepWidget.clock = () => _today;
+  addTearDown(() => AmountStepWidget.clock = DateTime.now);
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(360, 724);
+  addTearDown(tester.view.reset);
+  final bloc = buildOnboardingBloc(clock: () => _today);
+  final continued = <int>[0];
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        body: BlocProvider.value(
+          value: bloc,
+          child: AmountStepWidget(onContinue: () => continued[0]++),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  return (bloc, continued);
 }
 
-class FakeBudgetRepository implements BudgetRepository {
-  @override
-  Future<T> transaction<T>(Future<T> Function() action) => action();
-
-  @override
-  Future<BudgetEntity?> getActiveBudget() async => null;
-
-  @override
-  Future<String?> getActiveBudgetId() async => null;
-
-  @override
-  Future<void> setActiveBudgetId(String budgetId) async {}
-
-  @override
-  Future<BudgetEntity?> getBudgetById(String id) async => null;
-
-  @override
-  Future<List<BudgetEntity>> getAllBudgets({
-    BudgetQueryOptions? options,
-  }) async => [];
-
-  @override
-  Future<BudgetEntity> createBudget(BudgetEntity budget) async => budget;
-
-  @override
-  Future<BudgetEntity> updateBudget(BudgetEntity budget) async => budget;
-
-  @override
-  Future<void> deleteBudget(String id) async {}
-
-  @override
-  Future<BudgetEntity> setBudgetArchived(
-    String id, {
-    required bool archived,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<BudgetEntity> duplicateBudget(
-    String id, {
-    required String newName,
-    DateTime? startDate,
-    DateTime? endDate,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<MonthlyStatisticsEntity> getBudgetStatistics(
-    String budgetId, {
-    DateTime? referenceDate,
-  }) async => MonthlyStatisticsEntity.empty;
-
-  @override
-  Future<double> getTodaySpending(
-    String budgetId, {
-    DateTime? referenceDate,
-  }) async => 0;
-
-  @override
-  Future<BudgetResult<BudgetCalculationContext>> getCalculationContext(
-    String budgetId, {
-    DateTime? referenceDate,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<void> updateBudgetRemainingAmount(String budgetId) async {}
-
-  @override
-  Future<double> getExpensesTotalInRange(
-    String budgetId, {
-    required DateTime startDate,
-    required DateTime endDate,
-  }) async => 0.0;
+Future<void> _tap(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(Key('amountPad_$key')));
+  await tester.pump();
 }
 
-/// Mimics the real OnboardingScreen wiring: reads BLoC state and passes the
-/// error message down to BudgetStepWidget.
-class BudgetStepHarness extends StatelessWidget {
-  final VoidCallback onContinue;
-  const BudgetStepHarness({super.key, required this.onContinue});
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<OnboardingBloc, OnboardingState>(
-      builder: (context, state) {
-        return BudgetStepWidget(
-          initialValue: state.monthlyBudgetInput,
-          currencySymbol: state.selectedCurrency.symbol,
-          errorMessage: state.budgetValidationError,
-          onChanged: (val) => context.read<OnboardingBloc>().add(
-            OnboardingBudgetInputChangedEvent(val),
-          ),
-          onContinue: onContinue,
-          onBack: () {},
-        );
-      },
-    );
-  }
+Future<void> _continue(WidgetTester tester) async {
+  await tester.tap(find.byKey(AmountStepWidget.continueKey));
+  await tester.pumpAndSettle();
 }
-
-/// These tests never submit, so settings are never written.
-class _UnusedSettingsRepository extends Fake implements SettingsRepository {}
 
 void main() {
-  late OnboardingBloc bloc;
-  late FakeOnboardingRepository onboardingRepository;
-  late FakeBudgetRepository budgetRepository;
+  testWidgets('Continue is usable after typing on the pad', (tester) async {
+    final (bloc, continued) = await _pump(tester);
+    await _continue(tester);
+    expect(continued.single, 0);
 
-  setUp(() {
-    onboardingRepository = FakeOnboardingRepository();
-    budgetRepository = FakeBudgetRepository();
-    final settings = _UnusedSettingsRepository();
-    bloc = OnboardingBloc(
-      createBudgetUseCase: CreateBudgetUseCase(onboardingRepository),
-      budgetRepository: budgetRepository,
-      updateCurrencyUseCase: UpdateCurrencyUseCase(repository: settings),
-      currencyProvider: CurrencyProvider(
-        loadSettingsUseCase: LoadSettingsUseCase(repository: settings),
-      ),
-    );
+    await _tap(tester, '5');
+    await _tap(tester, '0');
+    await _tap(tester, '0');
+    expect(bloc.state.monthlyBudgetInput, '500');
+    expect(bloc.state.isBudgetValid, isTrue);
+    await _continue(tester);
+    expect(continued.single, 1);
   });
 
-  tearDown(() {
-    bloc.close();
+  testWidgets('Continue is usable again after clear cycles', (tester) async {
+    final (bloc, continued) = await _pump(tester);
+    for (var cycle = 0; cycle < 3; cycle++) {
+      await _tap(tester, '4');
+      await _tap(tester, '2');
+      await _tap(tester, 'backspace');
+      await _tap(tester, 'backspace');
+      expect(bloc.state.monthlyBudgetInput, isEmpty);
+      await _continue(tester);
+      expect(continued.single, 0);
+    }
+    await _tap(tester, '7');
+    await _continue(tester);
+    expect(continued.single, 1);
   });
 
-  Widget createHarness({required VoidCallback onContinue}) {
-    return MaterialApp(
-      theme: AppTheme.lightTheme,
-      home: BlocProvider.value(
-        value: bloc,
-        child: Scaffold(body: BudgetStepHarness(onContinue: onContinue)),
-      ),
+  testWidgets('Continue is usable again after hold-to-clear', (tester) async {
+    final (bloc, continued) = await _pump(tester);
+    await _tap(tester, '1');
+    await _tap(tester, '2');
+    await _tap(tester, '3');
+    // Held past 550 ms: the whole amount goes, and the release deletes
+    // nothing more.
+    await tester.longPress(find.byKey(const Key('amountPad_backspace')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.monthlyBudgetInput, isEmpty);
+    await _continue(tester);
+    expect(continued.single, 0);
+
+    await _tap(tester, '9');
+    expect(bloc.state.monthlyBudgetInput, '9');
+    await _continue(tester);
+    expect(continued.single, 1);
+  });
+
+  testWidgets('a short hold deletes one digit, not the amount', (tester) async {
+    final (bloc, _) = await _pump(tester);
+    await _tap(tester, '1');
+    await _tap(tester, '2');
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('amountPad_backspace'))),
     );
-  }
-
-  FilledButton continueButton(WidgetTester tester) => tester
-      .widget<FilledButton>(find.byKey(const Key('budgetStepContinueButton')));
-
-  testWidgets(
-    'Continue button re-enables after clear -> error -> re-enter valid value',
-    (tester) async {
-      int continuePressed = 0;
-      await tester.pumpWidget(
-        createHarness(onContinue: () => continuePressed++),
-      );
-
-      final field = find.byKey(const Key('monthlyBudgetTextField'));
-
-      // 1. Enter valid value.
-      await tester.enterText(field, '30000');
-      await tester.pumpAndSettle();
-      expect(
-        continueButton(tester).enabled,
-        isTrue,
-        reason: 'Continue should be enabled for valid input',
-      );
-
-      // 2. Clear the field completely.
-      await tester.enterText(field, '');
-      await tester.pumpAndSettle();
-      expect(
-        continueButton(tester).enabled,
-        isFalse,
-        reason: 'Continue should be disabled after clearing',
-      );
-      expect(
-        bloc.state.budgetValidationError,
-        ValidationCopy.amountEmpty,
-        reason: 'Validation error should appear in state after clearing',
-      );
-
-      // 3. Enter the same valid value again.
-      await tester.enterText(field, '30000');
-      await tester.pumpAndSettle();
-      expect(
-        bloc.state.budgetValidationError,
-        isNull,
-        reason: 'Validation error should clear after valid re-entry',
-      );
-      expect(
-        continueButton(tester).enabled,
-        isTrue,
-        reason: 'Continue should re-enable after valid re-entry',
-      );
-
-      // 4. Tapping continue should work.
-      await tester.tap(find.byKey(const Key('budgetStepContinueButton')));
-      await tester.pump();
-      expect(continuePressed, 1, reason: 'Continue should actually fire');
-    },
-  );
-
-  testWidgets('Continue re-enables after re-entering a different valid value', (
-    tester,
-  ) async {
-    int continuePressed = 0;
-    await tester.pumpWidget(createHarness(onContinue: () => continuePressed++));
-
-    final field = find.byKey(const Key('monthlyBudgetTextField'));
-
-    await tester.enterText(field, '30000');
-    await tester.pumpAndSettle();
-    expect(continueButton(tester).enabled, isTrue);
-
-    await tester.enterText(field, '');
-    await tester.pumpAndSettle();
-    expect(continueButton(tester).enabled, isFalse);
-
-    await tester.enterText(field, '50000');
-    await tester.pumpAndSettle();
-    expect(
-      continueButton(tester).enabled,
-      isTrue,
-      reason: 'Continue should re-enable with a different valid value',
-    );
-
-    await tester.tap(find.byKey(const Key('budgetStepContinueButton')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.up();
     await tester.pump();
-    expect(continuePressed, 1);
-  });
-
-  testWidgets('Continue re-enables after multiple clear cycles', (
-    tester,
-  ) async {
-    int continuePressed = 0;
-    await tester.pumpWidget(createHarness(onContinue: () => continuePressed++));
-
-    final field = find.byKey(const Key('monthlyBudgetTextField'));
-
-    await tester.enterText(field, '30000');
-    await tester.pumpAndSettle();
-    expect(continueButton(tester).enabled, isTrue);
-
-    await tester.enterText(field, '');
-    await tester.pumpAndSettle();
-    expect(continueButton(tester).enabled, isFalse);
-
-    await tester.enterText(field, '1000');
-    await tester.pumpAndSettle();
-    expect(continueButton(tester).enabled, isTrue);
-
-    await tester.enterText(field, '');
-    await tester.pumpAndSettle();
-    expect(continueButton(tester).enabled, isFalse);
-
-    await tester.enterText(field, '5000');
-    await tester.pumpAndSettle();
-    expect(continueButton(tester).enabled, isTrue);
-
-    await tester.tap(find.byKey(const Key('budgetStepContinueButton')));
-    await tester.pump();
-    expect(continuePressed, 1);
+    expect(bloc.state.monthlyBudgetInput, '1');
   });
 }

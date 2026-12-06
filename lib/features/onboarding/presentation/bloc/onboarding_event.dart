@@ -16,6 +16,7 @@ class OnboardingInitEvent extends OnboardingEvent {
   List<Object?> get props => [localeCountryCode];
 }
 
+/// The screen moved to step [pageIndex] (0 Welcome … 3 Ready).
 class OnboardingPageChangedEvent extends OnboardingEvent {
   final int pageIndex;
 
@@ -25,6 +26,8 @@ class OnboardingPageChangedEvent extends OnboardingEvent {
   List<Object?> get props => [pageIndex];
 }
 
+/// The name typed on Ready; capped at `OnboardingState.nameMaxLength`
+/// characters. Empty is fine: the suggestion is saved.
 class OnboardingBudgetNameChangedEvent extends OnboardingEvent {
   final String name;
 
@@ -56,6 +59,7 @@ class OnboardingCurrencySelectedEvent extends OnboardingEvent {
   List<Object?> get props => [code, symbol];
 }
 
+/// A new start: the end keeps the period's length, clamped to the limits.
 class OnboardingStartDateChangedEvent extends OnboardingEvent {
   final DateTime date;
 
@@ -74,6 +78,18 @@ class OnboardingEndDateChangedEvent extends OnboardingEvent {
   List<Object?> get props => [date];
 }
 
+/// The period's length in days, both ends counted (the Dates ruler): the
+/// end moves to start + [days] − 1, clamped to the shortest (2 days, or to
+/// today for a start that has passed) and the longest (366).
+class OnboardingPeriodLengthChangedEvent extends OnboardingEvent {
+  final int days;
+
+  const OnboardingPeriodLengthChangedEvent(this.days);
+
+  @override
+  List<Object?> get props => [days];
+}
+
 class OnboardingSubmittedEvent extends OnboardingEvent {
   const OnboardingSubmittedEvent();
 }
@@ -84,7 +100,7 @@ class OnboardingRestoredEvent extends OnboardingEvent {
   const OnboardingRestoredEvent();
 }
 
-/// "A day" or "In total" for the amount (blueprint).
+/// "A day" or "In total" for the amount.
 class OnboardingAmountModeChangedEvent extends OnboardingEvent {
   final bool byDay;
 

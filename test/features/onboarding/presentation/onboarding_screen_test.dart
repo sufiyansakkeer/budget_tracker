@@ -2,21 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/core/currency/currency_provider.dart';
-import 'package:monivo/core/dates/calendar_dates.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
-import 'package:monivo/features/onboarding/domain/usecases/create_budget_usecase.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
+import 'package:monivo/features/onboarding/presentation/bloc/onboarding_event.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
 import 'package:monivo/features/onboarding/presentation/pages/onboarding_screen.dart';
-import 'package:monivo/features/settings/domain/repository/settings_repository.dart';
-import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.dart';
-import 'package:monivo/features/settings/domain/usecases/update_currency_usecase.dart';
+import 'package:monivo/features/onboarding/presentation/widgets/onboarding_chrome.dart';
 
-import 'onboarding_continue_test.dart'
-    show FakeBudgetRepository, FakeOnboardingRepository;
+import 'onboarding_fakes.dart';
 
 /// Creating the budget waits until the test lets it fail.
 class _SlowOnboardingRepository extends FakeOnboardingRepository {
@@ -26,9 +21,9 @@ class _SlowOnboardingRepository extends FakeOnboardingRepository {
   Future<void> createInitialBudget(BudgetEntity budget) => gate.future;
 }
 
-class _UnusedSettingsRepository extends Fake implements SettingsRepository {}
-
-/// UX-094 (onboarding part) and UX-104, through the real screen.
+/// The four-step flow through the real screen: the page move, Back, the
+/// chrome, focus once a move settles, and returning to Ready after an
+/// edit (UX-094, UX-104, UX-111 kept from the seven-step flow).
 void main() {
   late _SlowOnboardingRepository onboardingRepository;
   late OnboardingBloc bloc;
@@ -37,14 +32,9 @@ void main() {
   // fake-async zone and under pump.
   void makeBloc() {
     onboardingRepository = _SlowOnboardingRepository();
-    final settings = _UnusedSettingsRepository();
-    bloc = OnboardingBloc(
-      createBudgetUseCase: CreateBudgetUseCase(onboardingRepository),
-      budgetRepository: FakeBudgetRepository(),
-      updateCurrencyUseCase: UpdateCurrencyUseCase(repository: settings),
-      currencyProvider: CurrencyProvider(
-        loadSettingsUseCase: LoadSettingsUseCase(repository: settings),
-      ),
+    bloc = buildOnboardingBloc(
+      onboardingRepository: onboardingRepository,
+      clock: () => DateTime(2026, 12, 5, 10),
     );
     if (getIt.isRegistered<OnboardingBloc>()) {
       getIt.unregister<OnboardingBloc>();
@@ -77,155 +67,252 @@ void main() {
   }
 
   Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    // Ready's rows scroll under its pinned button on the 800×600 surface.
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
     await tester.tap(finder.hitTestable());
     await tester.pumpAndSettle();
   }
 
-  /// Welcome → name → currency → amount → start → end.
-  Future<void> goToEndStep(WidgetTester tester) async {
-    await tapVisible(tester, find.text('Get started'));
-    await tester.enterText(
-      find.byKey(const Key('budgetNameTextField')),
-      'Personal',
-    );
+  Future<void> tapKey(WidgetTester tester, String key) =>
+      tapVisible(tester, find.byKey(Key(key)));
+
+  /// Welcome → Amount (with an amount) → Dates → Ready.
+  Future<void> goToReady(WidgetTester tester) async {
+    await tapKey(tester, 'welcomeSetUpButton');
+    bloc.add(const OnboardingBudgetInputChangedEvent('30000'));
     await tester.pumpAndSettle();
-    await tapVisible(tester, find.byKey(const Key('budgetNameContinueButton')));
-    await tapVisible(tester, find.text('Continue'));
-    await tester.enterText(
-      find.byKey(const Key('monthlyBudgetTextField')),
-      '3000',
-    );
-    await tester.pumpAndSettle();
-    await tapVisible(tester, find.byKey(const Key('budgetStepContinueButton')));
-    await tapVisible(tester, find.byKey(const Key('dateStepContinueButton')));
-    expect(bloc.state.currentPageIndex, 5);
+    await tapKey(tester, 'amountContinueButton');
+    await tapKey(tester, 'datesContinueButton');
+    expect(bloc.state.currentPageIndex, OnboardingStep.ready);
   }
+
+  String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
 
   testWidgets('UX-104: steps change under reduced motion without asserting', (
     tester,
   ) async {
     await pumpScreen(tester, reducedMotion: true);
 
-    await tapVisible(tester, find.text('Get started'));
+    await tester.tap(find.byKey(const Key('welcomeSetUpButton')));
+    await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(bloc.state.currentPageIndex, 1);
+    expect(bloc.state.currentPageIndex, OnboardingStep.amount);
+    // No move: Amount is alone on screen at once, under the chrome.
+    expect(find.text('See what you can spend today.'), findsNothing);
+    expect(find.text('How much is your budget?'), findsOneWidget);
+    expect(find.byKey(OnboardingChrome.backKey).hitTestable(), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(bloc.state.currentPageIndex, 0);
+    expect(bloc.state.currentPageIndex, OnboardingStep.welcome);
   });
 
-  // UX-111: the field autofocused as its page slid in, so the keyboard
-  // opened and resized the screen mid-transition.
-  bool focused(WidgetTester tester, String key) => tester
-      .widget<EditableText>(
-        find.descendant(
-          of: find.byKey(Key(key)),
-          matching: find.byType(EditableText),
-        ),
-      )
-      .focusNode
-      .hasFocus;
-
-  testWidgets('UX-111: a step\'s field takes focus once its page settles', (
+  testWidgets('the page move: both screens mid-move, the leaving one inert', (
     tester,
   ) async {
     await pumpScreen(tester);
 
-    await tester.tap(find.text('Get started').hitTestable());
+    await tester.tap(find.byKey(const Key('welcomeSetUpButton')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    // Mid-slide: the name step is built but not focused.
-    expect(find.byKey(const Key('budgetNameTextField')), findsOneWidget);
-    expect(focused(tester, 'budgetNameTextField'), isFalse);
-
-    await tester.pumpAndSettle();
-    expect(focused(tester, 'budgetNameTextField'), isTrue);
-
-    // The amount step (after currency) does the same.
-    await tester.enterText(
-      find.byKey(const Key('budgetNameTextField')),
-      'Personal',
+    expect(find.text('See what you can spend today.'), findsOneWidget);
+    expect(find.text('How much is your budget?'), findsOneWidget);
+    // The leaving Welcome takes no taps.
+    expect(
+      find.byKey(const Key('welcomeSetUpButton')).hitTestable(),
+      findsNothing,
     );
+
     await tester.pumpAndSettle();
-    await tapVisible(tester, find.byKey(const Key('budgetNameContinueButton')));
-    await tester.tap(find.text('Continue').hitTestable());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(focused(tester, 'monthlyBudgetTextField'), isFalse);
-    await tester.pumpAndSettle();
-    expect(focused(tester, 'monthlyBudgetTextField'), isTrue);
+    expect(find.text('See what you can spend today.'), findsNothing);
+    expect(find.text('How much is your budget?'), findsOneWidget);
   });
 
-  testWidgets('UX-111: under reduced motion the field focuses at once', (
+  testWidgets('Welcome has no chrome; the other steps do, with one progress '
+      'element', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpScreen(tester);
+    expect(find.byKey(OnboardingChrome.backKey).hitTestable(), findsNothing);
+    expect(find.bySemanticsLabel('Setting up your budget'), findsNothing);
+
+    await tapKey(tester, 'welcomeSetUpButton');
+    expect(find.byKey(OnboardingChrome.backKey).hitTestable(), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byKey(OnboardingChrome.progressKey)),
+      matchesSemantics(label: 'Setting up your budget', value: 'Step 1 of 3'),
+    );
+
+    // The chrome's Back goes back a step.
+    await tapVisible(tester, find.byKey(OnboardingChrome.backKey));
+    expect(bloc.state.currentPageIndex, OnboardingStep.welcome);
+    expect(find.text('See what you can spend today.'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('Continue is blocked on Amount until there is an amount', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    await tapKey(tester, 'welcomeSetUpButton');
+
+    await tapKey(tester, 'amountContinueButton');
+    expect(bloc.state.currentPageIndex, OnboardingStep.amount);
+
+    bloc.add(const OnboardingBudgetInputChangedEvent('30000'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'amountContinueButton');
+    expect(bloc.state.currentPageIndex, OnboardingStep.dates);
+    expect(
+      tester.getSemantics(find.byKey(OnboardingChrome.progressKey)),
+      matchesSemantics(label: 'Setting up your budget', value: 'Step 2 of 3'),
+    );
+  });
+
+  testWidgets('UX-111: the new screen takes focus once the move settles', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+
+    await tester.tap(find.byKey(const Key('welcomeSetUpButton')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // Mid-move: Amount is built but not focused.
+    expect(focusedLabel(), isNot('onboarding step 1'));
+
+    await tester.pumpAndSettle();
+    // Amount itself, so a hardware keyboard types at once.
+    expect(focusedLabel(), 'onboarding step 1');
+
+    bloc.add(const OnboardingBudgetInputChangedEvent('30000'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('amountContinueButton')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(focusedLabel(), isNot('onboarding step 2'));
+    await tester.pumpAndSettle();
+    // Dates: its heading.
+    expect(focusedLabel(), 'onboarding step 2');
+  });
+
+  testWidgets('UX-111: under reduced motion the screen focuses at once', (
     tester,
   ) async {
     await pumpScreen(tester, reducedMotion: true);
-    await tester.tap(find.text('Get started').hitTestable());
+    await tester.tap(find.byKey(const Key('welcomeSetUpButton')));
     await tester.pump();
     await tester.pump();
-    expect(focused(tester, 'budgetNameTextField'), isTrue);
+    expect(focusedLabel(), 'onboarding step 1');
   });
 
-  testWidgets('UX-094: the end picker starts the day after the start', (
+  testWidgets('a Ready row goes back to its screen, and Continue comes '
+      'straight back to Ready', (tester) async {
+    await pumpScreen(tester);
+    await goToReady(tester);
+
+    await tapKey(tester, 'readyRowDays');
+    expect(bloc.state.currentPageIndex, OnboardingStep.dates);
+    await tapKey(tester, 'datesContinueButton');
+    expect(bloc.state.currentPageIndex, OnboardingStep.ready);
+
+    // Amount (and Currency) skip Dates on the way back.
+    await tapKey(tester, 'readyRowAmount');
+    expect(bloc.state.currentPageIndex, OnboardingStep.amount);
+    await tapKey(tester, 'amountContinueButton');
+    expect(bloc.state.currentPageIndex, OnboardingStep.ready);
+
+    await tapKey(tester, 'readyRowCurrency');
+    expect(bloc.state.currentPageIndex, OnboardingStep.amount);
+    await tapKey(tester, 'amountContinueButton');
+    expect(bloc.state.currentPageIndex, OnboardingStep.ready);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Back from an edited screen ends the return to Ready', (
     tester,
   ) async {
     await pumpScreen(tester);
-    await goToEndStep(tester);
+    await goToReady(tester);
 
-    // The card names the date it changes.
-    expect(find.bySemanticsLabel(RegExp(r'^End date ')), findsOneWidget);
-
-    await tapVisible(tester, find.byIcon(Icons.edit_calendar_rounded));
-    final picker = tester.widget<DatePickerDialog>(
-      find.byType(DatePickerDialog),
-    );
-    expect(picker.firstDate, bloc.state.startDate.addDays(1));
+    await tapKey(tester, 'readyRowDays');
+    await tapVisible(tester, find.byKey(OnboardingChrome.backKey));
+    expect(bloc.state.currentPageIndex, OnboardingStep.amount);
+    await tapKey(tester, 'amountContinueButton');
+    expect(bloc.state.currentPageIndex, OnboardingStep.dates);
   });
 
-  testWidgets('UX-098: the start card names the start date', (tester) async {
-    await pumpScreen(tester);
-    await tapVisible(tester, find.text('Get started'));
-    await tester.enterText(
-      find.byKey(const Key('budgetNameTextField')),
-      'Personal',
-    );
-    await tester.pumpAndSettle();
-    await tapVisible(tester, find.byKey(const Key('budgetNameContinueButton')));
-    await tapVisible(tester, find.text('Continue'));
-    await tester.enterText(
-      find.byKey(const Key('monthlyBudgetTextField')),
-      '3000',
-    );
-    await tester.pumpAndSettle();
-    await tapVisible(tester, find.byKey(const Key('budgetStepContinueButton')));
-
-    expect(find.bySemanticsLabel(RegExp(r'^Start date ')), findsOneWidget);
-  });
-
-  testWidgets('UX-094: system Back does nothing while the budget is created', (
+  testWidgets('UX-094: Back is locked while the budget is created', (
     tester,
   ) async {
     await pumpScreen(tester);
-    await goToEndStep(tester);
-    await tapVisible(tester, find.byKey(const Key('dateStepContinueButton')));
-    expect(bloc.state.currentPageIndex, 6);
+    await goToReady(tester);
 
     await tester.tap(find.byKey(const Key('createBudgetButton')));
     await tester.pump();
     expect(bloc.state.status, OnboardingStatus.loading);
 
+    // The chrome's Back rests at .38 and takes no taps.
+    final back = tester.widget<IconButton>(
+      find.byKey(OnboardingChrome.backKey),
+    );
+    expect(back.onPressed, isNull);
+    final dim = tester.widget<Opacity>(
+      find
+          .ancestor(
+            of: find.byKey(OnboardingChrome.backKey),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    );
+    expect(dim.opacity, 0.38);
+
+    // System Back does nothing either.
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(seconds: 1));
-    expect(bloc.state.currentPageIndex, 6);
+    expect(bloc.state.currentPageIndex, OnboardingStep.ready);
 
-    // Once creating fails, Back works again.
+    // Once creating fails, the snack says so and Back works again.
     onboardingRepository.gate.completeError('disk full');
     await tester.pumpAndSettle();
     expect(bloc.state.status, OnboardingStatus.failure);
+    expect(
+      find.text("Couldn't create your budget. Try again."),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<IconButton>(find.byKey(OnboardingChrome.backKey)).onPressed,
+      isNotNull,
+    );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(bloc.state.currentPageIndex, 5);
+    expect(bloc.state.currentPageIndex, OnboardingStep.dates);
+  });
+
+  testWidgets('the chrome leaves when Create starts and comes back on a '
+      'failure', (tester) async {
+    await pumpScreen(tester);
+    await goToReady(tester);
+
+    double chromeOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(OnboardingChrome),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    expect(chromeOpacity(), 1);
+
+    await tester.tap(find.byKey(const Key('createBudgetButton')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 130));
+    expect(chromeOpacity(), 0);
+
+    onboardingRepository.gate.completeError('disk full');
+    await tester.pumpAndSettle();
+    expect(chromeOpacity(), 1);
   });
 }

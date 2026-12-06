@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
-import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/features/budget/domain/entities/budget_error.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
-import 'package:monivo/features/onboarding/presentation/widgets/confirmation_step_widget.dart';
+import 'package:monivo/features/onboarding/presentation/widgets/ready_step_widget.dart';
 
 import '../../../integration/app_harness.dart';
+import 'ready_harness.dart';
 
-/// The confirmation step's "Today's Safe Spending" preview comes from the
-/// dashboard's engine (review: the widget divided by its own day count, one
+/// The draft's "Today's Safe Spending" preview comes from the dashboard's
+/// engine (review: the widget divided by its own day count, one
 /// day short when the start carried a time of day, and rounded up), on the
 /// day the dashboard will first show it: today, or the start if that is
 /// later (UX-030: it used the start even when that had passed).
@@ -25,12 +27,10 @@ void main() {
     endDate: DateTime(2026, 10, 31),
   );
 
-  /// Onboarding runs on the start day, before the start, after it, and
-  /// once the budget has ended.
+  /// Onboarding runs on the start day, before the start and after it.
   final onStartDay = DateTime(2026, 10, 8, 9);
   final beforeStart = DateTime(2026, 10, 1, 9);
   final afterStart = DateTime(2026, 10, 10, 9);
-  final afterEnd = DateTime(2026, 11, 1, 9);
 
   group('safeToSpendPreview', () {
     test('counts calendar days, not 24-hour spans', () {
@@ -94,21 +94,37 @@ void main() {
     });
   });
 
-  group('ConfirmationStepWidget', () {
-    setUp(() => ConfirmationStepWidget.clock = () => onStartDay);
-    tearDown(() => ConfirmationStepWidget.clock = DateTime.now);
+  group('ReadyStepWidget', () {
+    setUp(() => ReadyStepWidget.clock = () => onStartDay);
+    tearDown(() => ReadyStepWidget.clock = DateTime.now);
 
-    Future<void> pump(WidgetTester tester, OnboardingState state) =>
-        tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: ConfirmationStepWidget(
-              state: state,
-              onCreateBudget: () {},
-              onBack: () {},
-            ),
+    Future<void> pump(
+      WidgetTester tester,
+      OnboardingState state, {
+      ThemeData? theme,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        theme: theme ?? AppTheme.lightTheme,
+        home: Scaffold(
+          body: BlocProvider<OnboardingBloc>.value(
+            value: StaticOnboardingBloc(state),
+            child: ReadyStepWidget(onEdit: (_) {}, onCreate: () {}),
           ),
-        );
+        ),
+      ),
+    );
+
+    /// The Days row's value as drawn (dates keep non-breaking spaces).
+    String days(WidgetTester tester) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(const Key('readyRowDays')),
+            matching: find.byType(Text),
+          ),
+        )
+        .last
+        .data!
+        .replaceAll('\u00A0', ' ');
 
     testWidgets('shows the engine\'s day count and daily amount', (
       tester,
@@ -116,11 +132,9 @@ void main() {
       final semantics = tester.ensureSemantics();
       await pump(tester, draft);
 
-      expect(find.textContaining('24 days'), findsWidgets);
-      // The hero: the label over the figure, read as one sentence.
-      expect(find.text("Today's Safe Spending"), findsOneWidget);
+      expect(days(tester), '24 days, Thu 8 Oct to Sat 31 Oct');
       expect(
-        find.bySemanticsLabel(RegExp(r"^Today's Safe Spending: ₹100\. ")),
+        find.bySemanticsLabel('Today’s Safe Spending: ₹100.00 today'),
         findsOneWidget,
       );
       expect(find.textContaining('23 days'), findsNothing);
@@ -130,68 +144,66 @@ void main() {
     testWidgets('a start that has passed shows the days left (UX-030)', (
       tester,
     ) async {
-      ConfirmationStepWidget.clock = () => afterStart;
+      // The spec's case: ₹30,000 from Tue 1 Dec to Thu 31 Dec, seen on
+      // Sat 5 Dec: ₹30,000 ÷ 27 = ₹1,111.11.
+      ReadyStepWidget.clock = () => DateTime(2026, 12, 5, 9);
       final semantics = tester.ensureSemantics();
-      await pump(tester, draft);
-
-      // ₹2,400 ÷ 22 = ₹109.0909…, floored.
-      expect(
-        find.bySemanticsLabel(
-          RegExp(r"^Today's Safe Spending: ₹109\.09\. .*22 days left"),
+      await pump(
+        tester,
+        draft.copyWith(
+          monthlyBudgetInput: '30000',
+          parsedBudget: 30000,
+          startDate: DateTime(2026, 12, 1),
+          endDate: DateTime(2026, 12, 31),
         ),
+      );
+
+      expect(days(tester), '27 of 31 days left, Tue 1 Dec to Thu 31 Dec');
+      expect(
+        find.bySemanticsLabel('Today’s Safe Spending: ₹1,111.11 today'),
         findsOneWidget,
       );
-      expect(find.textContaining('22 days left'), findsOneWidget);
-      // The budget's length is still the whole period.
-      expect(find.text('24 days'), findsOneWidget);
       semantics.dispose();
     });
 
-    testWidgets('a start still to come says when it starts (UX-030)', (
+    testWidgets('a start still to come says "a day from" (UX-030)', (
       tester,
     ) async {
-      ConfirmationStepWidget.clock = () => beforeStart;
+      ReadyStepWidget.clock = () => beforeStart;
       final semantics = tester.ensureSemantics();
       await pump(tester, draft);
 
       expect(
-        find.text("From 8 Oct, Today's Safe Spending starts at"),
+        find.bySemanticsLabel('₹100.00 a day from Thursday 8 October'),
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel(
-          RegExp(r"^From 8 Oct, Today's Safe Spending starts at ₹100\. "),
-        ),
+        find.text('From Thu\u00A08\u00A0Oct, fixed each day until midnight'),
         findsOneWidget,
       );
+      expect(days(tester), '24 days, Thu 8 Oct to Sat 31 Oct');
       semantics.dispose();
     });
 
-    testWidgets('a budget that has ended shows its amount, not a daily '
-        'figure', (tester) async {
-      ConfirmationStepWidget.clock = () => afterEnd;
-      await pump(tester, draft);
+    testWidgets('never rounds the daily amount up', (tester) async {
+      // ₹1,000 ÷ 24 = ₹41.666…: shown as ₹41.66, never ₹42 or ₹41.67.
+      final semantics = tester.ensureSemantics();
+      await pump(tester, draft.copyWith(parsedBudget: 1000));
 
-      expect(find.textContaining("Today's Safe Spending"), findsNothing);
-      expect(find.text('Budget amount'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Today’s Safe Spending: ₹41.66 today'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('41.67'), findsNothing);
+      expect(find.textContaining('₹42'), findsNothing);
+      semantics.dispose();
     });
 
     for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
       testWidgets('meets tap target, label and contrast guidelines '
           '(${theme.brightness.name})', (tester) async {
         final semantics = tester.ensureSemantics();
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              body: ConfirmationStepWidget(
-                state: draft,
-                onCreateBudget: () {},
-                onBack: () {},
-              ),
-            ),
-          ),
-        );
+        await pump(tester, draft, theme: theme);
 
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
@@ -200,24 +212,5 @@ void main() {
         semantics.dispose();
       });
     }
-
-    testWidgets('never rounds the daily amount up', (tester) async {
-      // ₹1,000 ÷ 24 = ₹41.666…: shown as ₹41.66, never ₹42.
-      final semantics = tester.ensureSemantics();
-      await pump(tester, draft.copyWith(parsedBudget: 1000));
-
-      expect(
-        find.bySemanticsLabel(RegExp(r"^Today's Safe Spending: ₹41\.66\. ")),
-        findsOneWidget,
-      );
-      final hero = tester.widget<AppMoney>(
-        find.byWidgetPredicate(
-          (w) => w is AppMoney && w.role == MoneyRole.hero,
-        ),
-      );
-      expect(hero.floored, isTrue);
-      expect(find.textContaining('₹42'), findsNothing);
-      semantics.dispose();
-    });
   });
 }

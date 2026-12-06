@@ -1,17 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
 import 'package:monivo/features/onboarding/presentation/widgets/welcome_step_widget.dart';
+
+import 'onboarding_fakes.dart';
 
 /// UX-042: a returning user had to invent a throwaway budget before they
 /// could restore their backup from Settings.
 void main() {
   Widget host({VoidCallback? onRestore, bool isRestoring = false}) =>
       MaterialApp(
+        theme: AppTheme.lightTheme,
         home: Scaffold(
-          body: WelcomeStepWidget(
-            onContinue: () {},
-            onRestore: onRestore,
-            isRestoring: isRestoring,
+          body: BlocProvider<OnboardingBloc>(
+            create: (_) => buildOnboardingBloc(),
+            child: WelcomeStepWidget(
+              onContinue: () {},
+              onRestore: onRestore,
+              isRestoring: isRestoring,
+            ),
           ),
         ),
       );
@@ -20,7 +29,7 @@ void main() {
     var restores = 0;
     await tester.pumpWidget(host(onRestore: () => restores++));
 
-    expect(find.text('Get started'), findsOneWidget);
+    expect(find.text('Set up my budget'), findsOneWidget);
     await tester.tap(find.text('Restore from backup'));
     expect(restores, 1);
   });

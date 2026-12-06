@@ -1,170 +1,39 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/constants/app_copy.dart';
 import 'package:monivo/core/currency/currency_provider.dart';
-import 'package:monivo/core/domain/entities/budget_entity.dart';
-import 'package:monivo/features/budget/domain/entities/budget_error.dart';
-import 'package:monivo/features/budget/domain/entities/monthly_statistics_entity.dart';
-import 'package:monivo/features/budget/domain/entities/budget_filter.dart';
-import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
-import 'package:monivo/core/domain/entities/budget_entity.dart' as onboarding;
-import 'package:monivo/features/onboarding/domain/repository/onboarding_repository.dart';
-import 'package:monivo/features/onboarding/domain/usecases/create_budget_usecase.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_event.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
-import 'package:monivo/features/settings/domain/entities/app_settings.dart';
-import 'package:monivo/features/settings/domain/repository/settings_repository.dart';
 import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.dart';
-import 'package:monivo/features/settings/domain/usecases/update_currency_usecase.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/core/constants/app_copy.dart';
 
-class FakeOnboardingRepository implements OnboardingRepository {
-  bool isFirstLaunch = true;
-  onboarding.BudgetEntity? createdBudget;
-  final createdIds = <String>{};
+import '../onboarding_fakes.dart';
 
-  @override
-  Future<bool> checkIsFirstLaunch() async => isFirstLaunch;
-
-  @override
-  Future<void> setFirstLaunchCompleted() async {
-    isFirstLaunch = false;
-  }
-
-  @override
-  Future<void> createInitialBudget(onboarding.BudgetEntity budget) async {
-    createdBudget = budget;
-    createdIds.add(budget.id);
-  }
-}
-
-class FakeBudgetRepository implements BudgetRepository {
-  /// How many of the next setActiveBudgetId calls fail.
-  int failActivations = 0;
-  String? activeId;
-
-  @override
-  Future<T> transaction<T>(Future<T> Function() action) => action();
-
-  @override
-  Future<BudgetEntity?> getActiveBudget() async => null;
-
-  @override
-  Future<String?> getActiveBudgetId() async => null;
-
-  @override
-  Future<void> setActiveBudgetId(String budgetId) async {
-    if (failActivations > 0) {
-      failActivations--;
-      throw StateError('preferences unavailable');
-    }
-    activeId = budgetId;
-  }
-
-  @override
-  Future<BudgetEntity?> getBudgetById(String id) async => null;
-
-  @override
-  Future<List<BudgetEntity>> getAllBudgets({
-    BudgetQueryOptions? options,
-  }) async => [];
-
-  @override
-  Future<BudgetEntity> createBudget(BudgetEntity budget) async => budget;
-
-  @override
-  Future<BudgetEntity> updateBudget(BudgetEntity budget) async => budget;
-
-  @override
-  Future<void> deleteBudget(String id) async {}
-
-  @override
-  Future<BudgetEntity> setBudgetArchived(
-    String id, {
-    required bool archived,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<BudgetEntity> duplicateBudget(
-    String id, {
-    required String newName,
-    DateTime? startDate,
-    DateTime? endDate,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<MonthlyStatisticsEntity> getBudgetStatistics(
-    String budgetId, {
-    DateTime? referenceDate,
-  }) async => MonthlyStatisticsEntity.empty;
-
-  @override
-  Future<double> getTodaySpending(
-    String budgetId, {
-    DateTime? referenceDate,
-  }) async => 0;
-
-  @override
-  Future<BudgetResult<BudgetCalculationContext>> getCalculationContext(
-    String budgetId, {
-    DateTime? referenceDate,
-  }) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<void> updateBudgetRemainingAmount(String budgetId) async {}
-
-  @override
-  Future<double> getExpensesTotalInRange(
-    String budgetId, {
-    required DateTime startDate,
-    required DateTime endDate,
-  }) async => 0.0;
-}
-
-class FakeSettingsRepository extends Fake implements SettingsRepository {
-  String? savedCode;
-  String? savedSymbol;
-
-  @override
-  Future<AppSettings> loadSettings() async => const AppSettings();
-
-  @override
-  Future<void> setCurrency(String code, String symbol) async {
-    savedCode = code;
-    savedSymbol = symbol;
-  }
-}
+/// "Today" in these tests: Sat 5 Dec 2026.
+final _today = DateTime(2026, 12, 5);
 
 void main() {
   late FakeOnboardingRepository onboardingRepository;
   late FakeBudgetRepository budgetRepository;
   late FakeSettingsRepository settingsRepository;
-  late CreateBudgetUseCase createBudgetUseCase;
   late CurrencyProvider currencyProvider;
 
   setUp(() {
     onboardingRepository = FakeOnboardingRepository();
     budgetRepository = FakeBudgetRepository();
     settingsRepository = FakeSettingsRepository();
-    createBudgetUseCase = CreateBudgetUseCase(onboardingRepository);
     currencyProvider = CurrencyProvider(
       loadSettingsUseCase: LoadSettingsUseCase(repository: settingsRepository),
     );
   });
 
-  OnboardingBloc buildBloc() => OnboardingBloc(
-    createBudgetUseCase: createBudgetUseCase,
+  OnboardingBloc buildBloc() => buildOnboardingBloc(
+    onboardingRepository: onboardingRepository,
     budgetRepository: budgetRepository,
-    updateCurrencyUseCase: UpdateCurrencyUseCase(
-      repository: settingsRepository,
-    ),
+    settingsRepository: settingsRepository,
     currencyProvider: currencyProvider,
+    // Mid-morning, so dates are taken without their time of day.
+    clock: () => DateTime(2026, 12, 5, 10, 30),
   );
 
   group('Budget input INVALID -> VALID transition', () {
@@ -245,27 +114,217 @@ void main() {
     );
   });
 
-  group('Name input INVALID -> VALID transition', () {
+  group('the name (Ready): never in the way', () {
     blocTest<OnboardingBloc, OnboardingState>(
-      'clearing name sets error and re-entering clears it',
+      'an empty name is valid',
       build: buildBloc,
-      act: (bloc) {
-        bloc.add(const OnboardingBudgetNameChangedEvent('Personal'));
-        bloc.add(const OnboardingBudgetNameChangedEvent(''));
-        bloc.add(const OnboardingBudgetNameChangedEvent('Personal'));
+      seed: () => OnboardingState(
+        startDate: _today,
+        endDate: _today.add(const Duration(days: 30)),
+        monthlyBudgetInput: '30000',
+        parsedBudget: 30000,
+      ),
+      act: (bloc) => bloc.add(const OnboardingBudgetNameChangedEvent(' ')),
+      verify: (bloc) {
+        expect(bloc.state.budgetNameInput, ' ');
+        expect(bloc.state.isAllValid, isTrue);
+        expect(bloc.state.budgetName, 'December');
       },
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'a name is cut at ${OnboardingState.nameMaxLength} characters',
+      build: buildBloc,
+      act: (bloc) => bloc.add(OnboardingBudgetNameChangedEvent('a' * 45)),
+      verify: (bloc) => expect(
+        bloc.state.budgetNameInput,
+        'a' * OnboardingState.nameMaxLength,
+      ),
+    );
+
+    test('budgetName is the typed name, trimmed, or the suggestion', () {
+      final draft = OnboardingState(
+        startDate: _today,
+        endDate: DateTime(2027, 1, 4),
+      );
+      expect(draft.budgetName, 'December');
+      expect(draft.copyWith(budgetNameInput: '   ').budgetName, 'December');
+      expect(
+        draft.copyWith(budgetNameInput: '  Trip to Goa ').budgetName,
+        'Trip to Goa',
+      );
+    });
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'an empty name saves the suggestion',
+      build: buildBloc,
+      seed: () => OnboardingState(
+        startDate: _today,
+        endDate: DateTime(2027, 1, 4),
+        monthlyBudgetInput: '30000',
+        parsedBudget: 30000,
+      ),
+      act: (bloc) => bloc.add(const OnboardingSubmittedEvent()),
+      verify: (bloc) =>
+          expect(onboardingRepository.createdBudget!.name, 'December'),
+    );
+  });
+
+  group('suggestedName (the spec, §4.3)', () {
+    String suggest(DateTime start, DateTime end) =>
+        OnboardingState(startDate: start, endDate: end).suggestedName;
+
+    test('1: start and end in the same month and year: that month', () {
+      expect(
+        suggest(DateTime(2026, 12, 1), DateTime(2026, 12, 31)),
+        'December',
+      );
+      // The same month a year apart is not the same month.
+      expect(suggest(DateTime(2026, 12, 1), DateTime(2027, 12, 1)), 'Personal');
+    });
+
+    test('2: 35 days or less ending by the 7th: the start\'s month', () {
+      // The default, today to today + 30.
+      expect(suggest(_today, DateTime(2027, 1, 4)), 'December');
+      // Exactly 35 days apart, ending on the 7th.
+      expect(suggest(DateTime(2026, 12, 3), DateTime(2027, 1, 7)), 'December');
+    });
+
+    test('3: 35 days or less ending later: both months, short', () {
+      expect(suggest(DateTime(2026, 12, 20), DateTime(2027, 1, 20)), 'Dec–Jan');
+      expect(suggest(DateTime(2026, 12, 4), DateTime(2027, 1, 8)), 'Dec–Jan');
+    });
+
+    test('4: longer than 35 days: "Personal"', () {
+      expect(suggest(DateTime(2026, 12, 2), DateTime(2027, 1, 7)), 'Personal');
+      expect(suggest(_today, DateTime(2027, 3, 5)), 'Personal');
+    });
+  });
+
+  group('date limits (the spec, §2.3 and §4.3)', () {
+    String? error(DateTime start, DateTime end) =>
+        OnboardingState.dateErrorFor(start, end, _today);
+    DateTime day(int offset) => DateTime(2026, 12, 5 + offset);
+
+    test('2 to 366 days, both ends counted', () {
+      expect(error(day(0), day(1)), isNull);
+      expect(error(day(0), day(0)), OnboardingDateCopy.endTooSoon);
+      expect(error(day(0), day(-3)), OnboardingDateCopy.endTooSoon);
+      expect(error(day(0), day(365)), isNull);
+      expect(error(day(0), day(366)), OnboardingDateCopy.tooLong);
+    });
+
+    test('the start runs from today − 31 to today + 365', () {
+      expect(error(day(-31), day(5)), isNull);
+      expect(error(day(-32), day(5)), OnboardingDateCopy.startOutOfRange);
+      expect(error(day(365), day(400)), isNull);
+      expect(error(day(366), day(400)), OnboardingDateCopy.startOutOfRange);
+    });
+
+    test('the end can\'t be before today', () {
+      expect(error(day(-10), day(0)), isNull);
+      expect(error(day(-10), day(-1)), OnboardingDateCopy.alreadyOver);
+    });
+
+    test('the shortest period reaches today from a start that has passed', () {
+      OnboardingState from(int offset) =>
+          OnboardingState(startDate: day(offset), endDate: day(offset + 30));
+      expect(from(0).shortestDaysOn(_today), 2);
+      expect(from(-1).shortestDaysOn(_today), 2);
+      expect(from(-4).shortestDaysOn(_today), 5);
+      expect(from(3).shortestDaysOn(_today), 2);
+    });
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'an end set past a limit is refused with the limit\'s words',
+      build: buildBloc,
+      act: (bloc) => bloc
+        ..add(OnboardingEndDateChangedEvent(day(366)))
+        ..add(OnboardingEndDateChangedEvent(day(365))),
+      expect: () => [
+        isA<OnboardingState>()
+            .having(
+              (s) => s.dateValidationError,
+              'error',
+              OnboardingDateCopy.tooLong,
+            )
+            .having((s) => s.isDateRangeValid, 'valid', isFalse),
+        isA<OnboardingState>()
+            .having((s) => s.dateValidationError, 'error', isNull)
+            .having((s) => s.periodDays, 'days', 366),
+      ],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'a length is clamped to 2 … 366 days',
+      build: buildBloc,
+      act: (bloc) => bloc
+        ..add(const OnboardingPeriodLengthChangedEvent(1))
+        ..add(const OnboardingPeriodLengthChangedEvent(400))
+        ..add(const OnboardingPeriodLengthChangedEvent(31)),
+      expect: () => [
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', day(1))
+            .having((s) => s.dateValidationError, 'error', isNull),
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', day(365))
+            .having((s) => s.periodDays, 'days', 366),
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', DateTime(2027, 1, 4))
+            .having((s) => s.periodDays, 'days', 31),
+      ],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'with a start that has passed, the shortest length ends today',
+      build: buildBloc,
+      seed: () => OnboardingState(startDate: day(-4), endDate: day(26)),
+      act: (bloc) => bloc.add(const OnboardingPeriodLengthChangedEvent(2)),
+      expect: () => [
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', day(0))
+            .having((s) => s.dateValidationError, 'error', isNull),
+      ],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'moving the start back keeps the length, but never ends before today',
+      build: buildBloc,
+      seed: () => OnboardingState(startDate: day(0), endDate: day(9)),
+      act: (bloc) => bloc.add(OnboardingStartDateChangedEvent(day(-20))),
+      expect: () => [
+        isA<OnboardingState>()
+            .having((s) => s.startDate, 'start', day(-20))
+            // −20 + 9 would end 11 days ago: the end is kept at today.
+            .having((s) => s.endDate, 'end', day(0))
+            .having((s) => s.dateValidationError, 'error', isNull),
+      ],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'moving the start keeps a length over a year at the longest',
+      build: buildBloc,
+      // A longer draft than the limits allow (seeded, as no event makes
+      // one).
+      seed: () => OnboardingState(startDate: day(0), endDate: day(400)),
+      act: (bloc) => bloc.add(OnboardingStartDateChangedEvent(day(1))),
+      expect: () => [
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', day(366))
+            .having((s) => s.periodDays, 'days', 366),
+      ],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'a start out of range is refused',
+      build: buildBloc,
+      act: (bloc) => bloc.add(OnboardingStartDateChangedEvent(day(-40))),
       expect: () => [
         isA<OnboardingState>().having(
-          (s) => s.isNameValid,
-          'isNameValid',
-          isTrue,
+          (s) => s.dateValidationError,
+          'error',
+          OnboardingDateCopy.startOutOfRange,
         ),
-        isA<OnboardingState>()
-            .having((s) => s.isNameValid, 'isNameValid', isFalse)
-            .having((s) => s.nameValidationError, 'error', isNotEmpty),
-        isA<OnboardingState>()
-            .having((s) => s.isNameValid, 'isNameValid', isTrue)
-            .having((s) => s.nameValidationError, 'error', isNull),
       ],
     );
   });
@@ -275,10 +334,9 @@ void main() {
       'invalid end date sets error and a later end date clears it',
       build: buildBloc,
       act: (bloc) {
-        final start = DateTime(2026, 8, 1);
-        bloc.add(OnboardingStartDateChangedEvent(start));
-        bloc.add(OnboardingEndDateChangedEvent(DateTime(2026, 8, 1)));
-        bloc.add(OnboardingEndDateChangedEvent(DateTime(2026, 8, 31)));
+        bloc.add(OnboardingStartDateChangedEvent(_today));
+        bloc.add(OnboardingEndDateChangedEvent(_today));
+        bloc.add(OnboardingEndDateChangedEvent(DateTime(2027, 1, 4)));
       },
       expect: () => [
         isA<OnboardingState>().having(
@@ -288,7 +346,11 @@ void main() {
         ),
         isA<OnboardingState>()
             .having((s) => s.isDateRangeValid, 'isDateRangeValid', isFalse)
-            .having((s) => s.dateValidationError, 'error', isNotEmpty),
+            .having(
+              (s) => s.dateValidationError,
+              'error',
+              OnboardingDateCopy.endTooSoon,
+            ),
         isA<OnboardingState>()
             .having((s) => s.isDateRangeValid, 'isDateRangeValid', isTrue)
             .having((s) => s.dateValidationError, 'error', isNull),
@@ -297,10 +359,10 @@ void main() {
   });
 
   group('Submit', () {
-    test('the first question is a day\'s amount (blueprint)', () {
+    test('Amount opens on "In total"', () {
       final bloc = buildBloc();
       addTearDown(bloc.close);
-      expect(bloc.state.amountByDay, isTrue);
+      expect(bloc.state.amountByDay, isFalse);
     });
 
     blocTest<OnboardingBloc, OnboardingState>(
@@ -321,10 +383,10 @@ void main() {
     );
 
     blocTest<OnboardingBloc, OnboardingState>(
-      '"In total" is one tap away',
+      '"A day" is one tap away',
       build: buildBloc,
-      act: (bloc) => bloc.add(const OnboardingAmountModeChangedEvent(false)),
-      verify: (bloc) => expect(bloc.state.amountByDay, isFalse),
+      act: (bloc) => bloc.add(const OnboardingAmountModeChangedEvent(true)),
+      verify: (bloc) => expect(bloc.state.amountByDay, isTrue),
     );
 
     blocTest<OnboardingBloc, OnboardingState>(
@@ -446,9 +508,9 @@ void main() {
 
         expect(isDateOnly(state.startDate), isTrue);
         expect(isDateOnly(state.endDate), isTrue);
-        final s = state.startDate;
-        expect(state.endDate, DateTime(s.year, s.month, s.day + 30));
-        expect(isDateOnly(bloc.state.startDate), isTrue);
+        expect(state.startDate, _today);
+        expect(state.endDate, DateTime(2027, 1, 4));
+        expect(state.periodDays, 31);
       },
     );
 
@@ -457,15 +519,15 @@ void main() {
       build: buildBloc,
       act: (bloc) {
         bloc.add(
-          OnboardingStartDateChangedEvent(DateTime(2026, 10, 8, 11, 20)),
+          OnboardingStartDateChangedEvent(DateTime(2026, 12, 8, 11, 20)),
         );
-        bloc.add(OnboardingEndDateChangedEvent(DateTime(2026, 10, 31, 18, 5)));
+        bloc.add(OnboardingEndDateChangedEvent(DateTime(2026, 12, 31, 18, 5)));
       },
       skip: 1,
       expect: () => [
         isA<OnboardingState>()
-            .having((s) => s.startDate, 'startDate', DateTime(2026, 10, 8))
-            .having((s) => s.endDate, 'endDate', DateTime(2026, 10, 31)),
+            .having((s) => s.startDate, 'startDate', DateTime(2026, 12, 8))
+            .having((s) => s.endDate, 'endDate', DateTime(2026, 12, 31)),
       ],
     );
 
@@ -473,34 +535,34 @@ void main() {
       'a start after the end keeps the period length (UX-044)',
       build: buildBloc,
       seed: () => OnboardingState(
-        startDate: DateTime(2026, 3, 1),
-        endDate: DateTime(2026, 3, 5),
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 5),
       ),
       act: (bloc) =>
-          bloc.add(OnboardingStartDateChangedEvent(DateTime(2026, 3, 7, 23))),
+          bloc.add(OnboardingStartDateChangedEvent(DateTime(2026, 12, 7, 23))),
       expect: () => [
         isA<OnboardingState>()
-            .having((s) => s.startDate, 'startDate', DateTime(2026, 3, 7))
-            .having((s) => s.endDate, 'endDate', DateTime(2026, 3, 11)),
+            .having((s) => s.startDate, 'startDate', DateTime(2026, 12, 7))
+            .having((s) => s.endDate, 'endDate', DateTime(2026, 12, 11)),
       ],
     );
 
     blocTest<OnboardingBloc, OnboardingState>(
       'moving the start later keeps the period length, not the end '
       '(UX-044)',
-      // The audit's repro: 10 Oct to 9 Nov, start moved to 1 Nov, gave a
-      // 9-day budget.
+      // The audit's repro, moved to this month: 10 Dec to 9 Jan, start
+      // moved to 1 Jan, gave a 9-day budget.
       build: buildBloc,
       seed: () => OnboardingState(
-        startDate: DateTime(2026, 10, 10),
-        endDate: DateTime(2026, 11, 9),
+        startDate: DateTime(2026, 12, 10),
+        endDate: DateTime(2027, 1, 9),
       ),
       act: (bloc) =>
-          bloc.add(OnboardingStartDateChangedEvent(DateTime(2026, 11, 1))),
+          bloc.add(OnboardingStartDateChangedEvent(DateTime(2027, 1, 1))),
       expect: () => [
         isA<OnboardingState>()
-            .having((s) => s.startDate, 'startDate', DateTime(2026, 11, 1))
-            .having((s) => s.endDate, 'endDate', DateTime(2026, 12, 1)),
+            .having((s) => s.startDate, 'startDate', DateTime(2027, 1, 1))
+            .having((s) => s.endDate, 'endDate', DateTime(2027, 1, 31)),
       ],
     );
 
@@ -508,15 +570,15 @@ void main() {
       'a start moved after an invalid end gives a one-day-long period',
       build: buildBloc,
       seed: () => OnboardingState(
-        startDate: DateTime(2026, 3, 5),
-        endDate: DateTime(2026, 3, 2),
+        startDate: DateTime(2026, 12, 15),
+        endDate: DateTime(2026, 12, 12),
         dateValidationError: 'End date must be after start date',
       ),
       act: (bloc) =>
-          bloc.add(OnboardingStartDateChangedEvent(DateTime(2026, 3, 6))),
+          bloc.add(OnboardingStartDateChangedEvent(DateTime(2026, 12, 16))),
       expect: () => [
         isA<OnboardingState>()
-            .having((s) => s.endDate, 'endDate', DateTime(2026, 3, 7))
+            .having((s) => s.endDate, 'endDate', DateTime(2026, 12, 17))
             .having((s) => s.dateValidationError, 'error', isNull),
       ],
     );
@@ -595,19 +657,6 @@ void main() {
           (s) => s.budgetValidationError,
           'error',
           ValidationCopy.amountTooLarge,
-        ),
-      ],
-    );
-
-    blocTest<OnboardingBloc, OnboardingState>(
-      'an empty name',
-      build: buildBloc,
-      act: (bloc) => bloc.add(const OnboardingBudgetNameChangedEvent(' ')),
-      expect: () => [
-        isA<OnboardingState>().having(
-          (s) => s.nameValidationError,
-          'error',
-          ValidationCopy.budgetNameEmpty,
         ),
       ],
     );
