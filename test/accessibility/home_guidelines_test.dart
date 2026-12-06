@@ -10,6 +10,20 @@ import 'package:monivo/features/dashboard/presentation/line/today_block.dart';
 import '../features/dashboard/presentation/line/home_harness.dart';
 import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
+import '../goldens/golden_harness.dart' show goldenSkip;
+
+/// `textContrastGuideline` reads colours off the rendered pixels: it takes
+/// the most common dark and the most common light pixel in each text's box.
+/// [pumpHome] loads the app's real fonts, and glyph antialiasing differs by
+/// platform. On Linux CI the most common "dark" pixel is an antialiased
+/// blend (e.g. the link underline's edge over the ground), a colour the code
+/// never paints, so the check fails there and passes on macOS. It runs where
+/// the goldens run; the span-level check below reads the real style colours
+/// and runs everywhere.
+Future<void> expectPixelContrast(WidgetTester tester) async {
+  if (goldenSkip) return;
+  await expectLater(tester, meetsGuideline(textContrastGuideline));
+}
 
 /// Home in every spec state, light and dark: tap targets (48 dp), every
 /// tap target labelled, and text contrast (spec §6).
@@ -27,7 +41,7 @@ void main() {
         );
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectPixelContrast(tester);
         handle.dispose();
       });
     }
@@ -126,7 +140,7 @@ void main() {
             );
           }
           expectReadableText(tester, find.byType(TodayBlock));
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectPixelContrast(tester);
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
           handle.dispose();
