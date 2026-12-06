@@ -51,14 +51,16 @@ class _StaticExpenseBloc extends Bloc<ExpenseEvent, ExpenseState>
 }
 
 void main() {
-  // Today and yesterday only, relative to the real clock, so the group
-  // labels ("Today", "Yesterday") never change.
+  // Today follows the real clock (the list groups by DateTime.now()) and
+  // is drawn without its date. The earlier day is a fixed day in a past
+  // year, drawn as "Tue 7 Oct 2025", so the image never changes with the
+  // calendar. A day relative to the real clock would be drawn with its
+  // weekday and date, which change every day.
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-  // "Today" without its date, so the image doesn't change every day.
   setUp(() => ExpenseGroupHeader.dateAfterToday = false);
   tearDown(() => ExpenseGroupHeader.dateAfterToday = true);
-  final yesterday = DateTime(now.year, now.month, now.day - 1);
+  final earlier = DateTime(2025, 10, 7);
   final budget = testBudget(
     start: DateTime(today.year, today.month, today.day - 7),
     end: DateTime(today.year, today.month, today.day + 23),
@@ -97,13 +99,13 @@ void main() {
       'gift',
       2200,
       'shopping',
-      yesterday,
+      earlier,
       19,
       30,
       note: 'Birthday gift for Ananya',
       receipt: '/missing/receipt.jpg',
     ),
-    spent('cab', 318, 'travel', yesterday, 18, 2, note: 'Cab home'),
+    spent('cab', 318, 'travel', earlier, 18, 2, note: 'Cab home'),
   ];
 
   testWidgets('expenses list', (tester) async {

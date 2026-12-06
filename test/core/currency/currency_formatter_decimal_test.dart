@@ -27,10 +27,22 @@ void main() {
     });
 
     test('uses the official sign the provider does not list yet', () {
-      expect(CurrencyFormatter.resolveSymbol('AED', providerSymbol: 'د.إ'), '⃃');
-      expect(CurrencyFormatter.resolveSymbol('SAR', providerSymbol: 'ر.س'), '⃁');
-      expect(CurrencyFormatter.resolveSymbol('KGS', providerSymbol: 'som'), '⃀');
-      expect(CurrencyFormatter.resolveSymbol('MVR', providerSymbol: 'MVR'), '⃂');
+      expect(
+        CurrencyFormatter.resolveSymbol('AED', providerSymbol: 'د.إ'),
+        '⃃',
+      );
+      expect(
+        CurrencyFormatter.resolveSymbol('SAR', providerSymbol: 'ر.س'),
+        '⃁',
+      );
+      expect(
+        CurrencyFormatter.resolveSymbol('KGS', providerSymbol: 'som'),
+        '⃀',
+      );
+      expect(
+        CurrencyFormatter.resolveSymbol('MVR', providerSymbol: 'MVR'),
+        '⃂',
+      );
     });
 
     test('uses the sign the country writes where the provider differs', () {

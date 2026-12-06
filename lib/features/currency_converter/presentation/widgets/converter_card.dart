@@ -52,7 +52,9 @@ class ConverterCard extends StatefulWidget {
     ExactDecimal amount,
     ExactDecimal rate,
     String targetCode,
-  ) => (amount * rate).ceilToScale(CurrencyFormatter.decimalDigitsFor(targetCode));
+  ) => (amount * rate).ceilToScale(
+    CurrencyFormatter.decimalDigitsFor(targetCode),
+  );
 
   /// [amount] as typed, in [currency]: "$25", "$25.50".
   static String sourceText(ExactDecimal amount, CurrencyEntity currency) {
@@ -111,7 +113,9 @@ class _ConverterCardState extends State<ConverterCard> {
       selectedCode: state.source.code,
       currencies: currencies,
     );
-    if (currency != null) bloc.add(CurrencyConverterSourceSelected(currency.code));
+    if (currency != null) {
+      bloc.add(CurrencyConverterSourceSelected(currency.code));
+    }
   }
 
   void _swap() {
@@ -305,7 +309,8 @@ class _ConverterCardState extends State<ConverterCard> {
             : Text.rich(
                 key: const Key('toolsConverterResult'),
                 TextSpan(
-                  text: '${ConverterCard.sourceText(amount, state.source)} is about ',
+                  text:
+                      '${ConverterCard.sourceText(amount, state.source)} is about ',
                   children: [
                     TextSpan(
                       text: CurrencyFormatter.formatDecimal(
@@ -440,7 +445,10 @@ class _Pill extends StatelessWidget {
         style:
             OutlinedButton.styleFrom(
               foregroundColor: ink,
-              minimumSize: const Size(AppSizes.touchTarget, AppSizes.touchTarget),
+              minimumSize: const Size(
+                AppSizes.touchTarget,
+                AppSizes.touchTarget,
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 16),
               shape: const StadiumBorder(),
               // From the theme, so the pill keeps the app's font.
@@ -450,7 +458,10 @@ class _Pill extends StatelessWidget {
             ).copyWith(
               side: WidgetStateProperty.resolveWith(
                 (s) => s.contains(WidgetState.focused)
-                    ? BorderSide(color: line.focus, width: LineShapes.focusWidth)
+                    ? BorderSide(
+                        color: line.focus,
+                        width: LineShapes.focusWidth,
+                      )
                     : BorderSide(color: line.track, width: 1.5),
               ),
               backgroundColor: WidgetStateProperty.resolveWith(

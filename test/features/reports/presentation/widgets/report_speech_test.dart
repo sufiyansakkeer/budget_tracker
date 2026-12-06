@@ -33,28 +33,27 @@ void main() {
       );
 
   /// An OMR report for 1 – 9 Dec compared with 1 – 9 Nov.
-  ReportData omr() => AnalyticsService(
-    clock: () => DateTime(2026, 12, 9, 10),
-  ).buildReportData(
-    range: ReportRange(
-      start: DateTime(2026, 12, 1),
-      end: DateTime(2026, 12, 9),
-      period: ReportPeriod.custom,
-    ),
-    filteredExpenses: [
-      spent('d1', 12.5, 'food', DateTime(2026, 12, 2)),
-      spent('d2', 3.25, 'fuel', DateTime(2026, 12, 4)),
-    ],
-    comparisonExpenses: [
-      spent('n1', 20, 'food', DateTime(2026, 11, 2)),
-      spent('n2', 1, 'fuel', DateTime(2026, 11, 3)),
-    ],
-    comparisonStart: DateTime(2026, 11, 1),
-    comparisonEnd: DateTime(2026, 11, 9),
-    categories: defaultCategories,
-    filter: const ExpenseHistoryFilter(),
-    currency: 'OMR',
-  );
+  ReportData omr() =>
+      AnalyticsService(clock: () => DateTime(2026, 12, 9, 10)).buildReportData(
+        range: ReportRange(
+          start: DateTime(2026, 12, 1),
+          end: DateTime(2026, 12, 9),
+          period: ReportPeriod.custom,
+        ),
+        filteredExpenses: [
+          spent('d1', 12.5, 'food', DateTime(2026, 12, 2)),
+          spent('d2', 3.25, 'fuel', DateTime(2026, 12, 4)),
+        ],
+        comparisonExpenses: [
+          spent('n1', 20, 'food', DateTime(2026, 11, 2)),
+          spent('n2', 1, 'fuel', DateTime(2026, 11, 3)),
+        ],
+        comparisonStart: DateTime(2026, 11, 1),
+        comparisonEnd: DateTime(2026, 11, 9),
+        categories: defaultCategories,
+        filter: const ExpenseHistoryFilter(),
+        currency: 'OMR',
+      );
 
   Future<void> pump(WidgetTester tester, Widget child) async {
     tester.view.physicalSize = const Size(400, 1600);

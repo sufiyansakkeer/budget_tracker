@@ -178,7 +178,8 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
               _widgetRow(),
               BlocBuilder<SettingsBloc, SettingsState>(
                 buildWhen: (a, b) =>
-                    a.settings.biometricEnabled != b.settings.biometricEnabled ||
+                    a.settings.biometricEnabled !=
+                        b.settings.biometricEnabled ||
                     a.isBiometricBusy != b.isBiometricBusy ||
                     a.biometricMessage != b.biometricMessage ||
                     a.isBusy != b.isBusy ||
@@ -375,10 +376,7 @@ class ToolRow extends StatelessWidget {
             ? null
             : Icon(Icons.chevron_right_rounded, size: 18, color: muted));
     final iconBox = ExcludeSemantics(
-      child: SizedBox(
-        width: 24,
-        child: Icon(icon, size: 22, color: ink),
-      ),
+      child: SizedBox(width: 24, child: Icon(icon, size: 22, color: ink)),
     );
 
     final Widget content = stacked

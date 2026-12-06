@@ -1529,9 +1529,10 @@ class _BinNudgeState extends State<_BinNudge>
   @override
   Widget build(BuildContext context) => ScaleTransition(
     scale: _c.drive(
-      Tween<double>(begin: 0.85, end: 1).chain(
-        CurveTween(curve: AppMotion.lineOut),
-      ),
+      Tween<double>(
+        begin: 0.85,
+        end: 1,
+      ).chain(CurveTween(curve: AppMotion.lineOut)),
     ),
     child: widget.child,
   );

@@ -111,9 +111,7 @@ void main() {
       expect(find.text('Add as an expense'), findsNothing);
     });
 
-    testWidgets('an older saved rate, offline, shows its date', (
-      tester,
-    ) async {
+    testWidgets('an older saved rate, offline, shows its date', (tester) async {
       await pump(
         tester,
         toolsTab(

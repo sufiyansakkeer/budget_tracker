@@ -49,9 +49,7 @@ void homeWidgetCallbackDispatcher(Uri? uri) {
 /// About → Open source licenses. Read lazily, only when that page opens.
 void _registerFontLicense() {
   LicenseRegistry.addLicense(() async* {
-    final text = await rootBundle.loadString(
-      'assets/fonts/bricolage/OFL.txt',
-    );
+    final text = await rootBundle.loadString('assets/fonts/bricolage/OFL.txt');
     yield LicenseEntryWithLineBreaks(const ['Bricolage Grotesque'], text);
   });
   // The currency-signs fallback font carries glyphs from Noto (also OFL).

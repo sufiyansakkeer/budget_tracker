@@ -196,10 +196,7 @@ class _AppAmountFieldState extends State<AppAmountField> {
           child: IgnorePointer(
             child: AnimatedOpacity(
               opacity: glow ? 1 : 0,
-              duration: AppMotion.respectReducedMotion(
-                context,
-                AppMotion.fast,
-              ),
+              duration: AppMotion.respectReducedMotion(context, AppMotion.fast),
               curve: AppMotion.lineOut,
               child: DecoratedBox(
                 decoration: BoxDecoration(

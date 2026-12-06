@@ -38,10 +38,7 @@ void main() {
   group('SplashPlan.atStart', () {
     test('keeps the plan when nothing stands in the way', () {
       for (final v in SplashVersion.values) {
-        expect(
-          SplashPlan.atStart(v, reducedMotion: false, locked: false),
-          v,
-        );
+        expect(SplashPlan.atStart(v, reducedMotion: false, locked: false), v);
       }
     });
 

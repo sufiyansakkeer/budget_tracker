@@ -64,9 +64,7 @@ void main() {
     expect(find.text('Spent ₹4,577'), findsNothing);
   });
 
-  testWidgets('under it: by how much, of the floored target', (
-    tester,
-  ) async {
+  testWidgets('under it: by how much, of the floored target', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(
       tester,

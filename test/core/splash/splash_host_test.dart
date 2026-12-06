@@ -123,9 +123,7 @@ void main() {
     ('reduced motion', false, true),
     ('the app lock', true, false),
   ]) {
-    testWidgets('$name: a still cross-fade, Today never moves', (
-      tester,
-    ) async {
+    testWidgets('$name: a still cross-fade, Today never moves', (tester) async {
       final starts = await pumpHost(
         tester,
         locked: locked,

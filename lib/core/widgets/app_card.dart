@@ -152,10 +152,7 @@ class IconTile extends StatelessWidget {
       );
     }
 
-    final duration = AppMotion.respectReducedMotion(
-      context,
-      AppMotion.fast,
-    );
+    final duration = AppMotion.respectReducedMotion(context, AppMotion.fast);
     // The colour changes at once (spec §5); only the icon swap moves.
     final c = color;
     return Container(

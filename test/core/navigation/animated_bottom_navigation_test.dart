@@ -152,9 +152,7 @@ void main() {
     }
   });
 
-  testWidgets('uses the line tokens, not hard-coded colours', (
-    tester,
-  ) async {
+  testWidgets('uses the line tokens, not hard-coded colours', (tester) async {
     await tester.pumpWidget(
       harness(selectedIndex: 0, onSelected: (_) {}, theme: AppTheme.darkTheme),
     );

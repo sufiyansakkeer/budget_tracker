@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:monivo/core/currency/currency_provider.dart';
 import 'package:monivo/core/di/injection.dart';
@@ -16,9 +17,10 @@ import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.d
 import 'package:monivo/features/settings/presentation/widgets/currency_selector.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../domain/usecases/get_budget_list_summary_usecase_test.mocks.dart';
 import '../../../../helpers/pay_later_fakes.dart';
+import 'budget_form_screen_test.mocks.dart';
 
+@GenerateMocks([BudgetRepository])
 class FakeSettingsRepository implements SettingsRepository {
   @override
   Future<AppSettings> loadSettings() async => const AppSettings();

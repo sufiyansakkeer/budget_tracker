@@ -49,10 +49,7 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final duration = AppMotion.respectReducedMotion(
-      context,
-      AppMotion.fast,
-    );
+    final duration = AppMotion.respectReducedMotion(context, AppMotion.fast);
     final Color background;
     final Color foreground;
     if (tone != null) {
@@ -83,10 +80,7 @@ class StatusChip extends StatelessWidget {
         TextStyle(color: foreground, fontWeight: FontWeight.w700);
 
     // Colours change at once (spec §5); only the icon swap moves.
-    final text = DefaultTextStyle(
-      style: textStyle,
-      child: Text(label),
-    );
+    final text = DefaultTextStyle(style: textStyle, child: Text(label));
 
     return Container(
       padding: const EdgeInsets.symmetric(
