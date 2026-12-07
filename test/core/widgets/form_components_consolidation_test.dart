@@ -59,6 +59,27 @@ void main() {
       expect(textField(tester).decoration!.prefixText, 'XYZ ');
     });
 
+    testWidgets('the symbol is muted text, never tangerine', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      for (final hero in [false, true]) {
+        await tester.pumpWidget(
+          host(
+            AppAmountField(
+              key: ValueKey(hero),
+              controller: controller,
+              currency: 'USD',
+              hero: hero,
+            ),
+          ),
+        );
+        final scheme = AppTheme.lightTheme.colorScheme;
+        final color = textField(tester).decoration!.prefixStyle!.color;
+        expect(color, scheme.onSurfaceVariant, reason: 'hero: $hero');
+        expect(color, isNot(scheme.primary));
+      }
+    });
+
     testWidgets('types at the currency precision, hinted the same way', (
       tester,
     ) async {

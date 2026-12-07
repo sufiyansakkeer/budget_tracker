@@ -16,7 +16,8 @@ import '../currency/money_input_formatter.dart';
 ///   is null there is no prefix at all, never a stand-in ₹ (UX-082). An
 ///   unknown code shows the code itself.
 /// * The decoration is the theme's [InputDecorationTheme]; the amount uses
-///   tabular figures and the symbol the primary colour.
+///   tabular figures and the symbol the muted text colour (spec: tangerine
+///   is a fill, never text).
 /// * Each screen keeps its own rules through [validator] (checked by the
 ///   enclosing [Form]) or [errorText] (set by the screen after a save).
 ///
@@ -185,7 +186,7 @@ class _AppAmountFieldState extends State<AppAmountField> {
         prefixText: symbol == null || symbol.isEmpty ? null : '$symbol ',
         prefixStyle:
             (hero ? theme.textTheme.headlineSmall : theme.textTheme.titleLarge)
-                ?.copyWith(color: scheme.primary),
+                ?.copyWith(color: scheme.onSurfaceVariant),
         contentPadding: hero
             ? const EdgeInsets.symmetric(
                 horizontal: AppSpacing.md,

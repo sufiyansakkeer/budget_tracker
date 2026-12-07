@@ -879,29 +879,37 @@ class AppTheme {
       ),
       raisedSurface,
     );
-    // Today's number is primary; held to AA on the range tint, which also
-    // holds it on the plain picker surface (the tint sits between the two).
-    final todayText = Contrast.ensureContrast(
-      colorScheme.primary,
-      rangeSelection,
-    );
+    // Spec: tangerine is a fill, never text, and a chosen thing is `fg`
+    // filled with `bg` words, like a selected chip. So the header, today
+    // and every day number are `fg`; the chosen day and year are `fg`
+    // filled. Disabled days keep M3's 38 %.
+    Color pickerInk(Set<WidgetState> states) {
+      if (states.contains(WidgetState.selected)) return bg;
+      if (states.contains(WidgetState.disabled)) {
+        return colorScheme.onSurface.withValues(alpha: 0.38);
+      }
+      return colorScheme.onSurface;
+    }
+
+    Color? pickerFill(Set<WidgetState> states) =>
+        states.contains(WidgetState.selected) ? colorScheme.onSurface : null;
 
     final datePickerTheme = DatePickerThemeData(
       backgroundColor: raisedSurface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: lgShape,
-      headerBackgroundColor: colorScheme.primaryContainer,
-      headerForegroundColor: colorScheme.onPrimaryContainer,
+      headerBackgroundColor: raisedSurface,
+      headerForegroundColor: colorScheme.onSurface,
+      dividerColor: dividerColor,
       dayShape: const WidgetStatePropertyAll(CircleBorder()),
-      todayBorder: BorderSide(color: colorScheme.primary),
-      todayForegroundColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) return colorScheme.onPrimary;
-        if (states.contains(WidgetState.disabled)) {
-          return todayText.withValues(alpha: 0.38);
-        }
-        return todayText;
-      }),
+      dayForegroundColor: WidgetStateProperty.resolveWith(pickerInk),
+      dayBackgroundColor: WidgetStateProperty.resolveWith(pickerFill),
+      todayBorder: BorderSide(color: colorScheme.onSurface, width: 1.5),
+      todayForegroundColor: WidgetStateProperty.resolveWith(pickerInk),
+      todayBackgroundColor: WidgetStateProperty.resolveWith(pickerFill),
+      yearForegroundColor: WidgetStateProperty.resolveWith(pickerInk),
+      yearBackgroundColor: WidgetStateProperty.resolveWith(pickerFill),
       // The full-screen range picker: the same surface and header as the
       // single-date picker, instead of M3's primary (light) / plain
       // surface (dark) header.
@@ -909,8 +917,8 @@ class AppTheme {
       rangePickerSurfaceTintColor: Colors.transparent,
       rangePickerShadowColor: Colors.transparent,
       rangePickerElevation: 0,
-      rangePickerHeaderBackgroundColor: colorScheme.primaryContainer,
-      rangePickerHeaderForegroundColor: colorScheme.onPrimaryContainer,
+      rangePickerHeaderBackgroundColor: raisedSurface,
+      rangePickerHeaderForegroundColor: colorScheme.onSurface,
       rangeSelectionBackgroundColor: rangeSelection,
     );
 

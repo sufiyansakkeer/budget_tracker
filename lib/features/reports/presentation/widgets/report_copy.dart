@@ -234,9 +234,9 @@ abstract final class ReportCopy {
 
   static const String dayByDay = 'Day by day';
   static const String dayByDayIntro =
-      'Each stop is what you spent that day. The thick line is that day’s '
-      'Safe Spending. In the table each day is a small platform: spent up '
-      'to its buffer stop, an overrun past it.';
+      'Each dot is what you spent that day. The thick line is that day’s '
+      'Safe Spending. In the table, each day’s bar fills up to its end mark; '
+      'anything past the mark is over.';
 
   static const String legendTarget = 'That day’s Safe Spending';
   static const String legendUnder = 'Under';

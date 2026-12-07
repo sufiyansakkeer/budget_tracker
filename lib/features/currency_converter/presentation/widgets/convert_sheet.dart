@@ -479,7 +479,11 @@ class _ConvertSheetState extends State<ConvertSheet> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final large = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
     final lookup = state.rate;
-    final failure = state.rateStatus == RateStatus.error
+    // A retry keeps the failure on screen (the button says it is trying)
+    // so the sheet does not collapse and regrow.
+    final retrying = state.rateStatus == RateStatus.loading;
+    final failure =
+        state.rateStatus == RateStatus.error || retrying
         ? state.rateFailure
         : null;
     final toPill = _Pill(
@@ -526,11 +530,13 @@ class _ConvertSheetState extends State<ConvertSheet> {
             if (failure != ExchangeRateFailure.unsupportedCurrency)
               LineOutlineButton(
                 key: const Key('convertGetRate'),
-                label: "Get today's rate",
+                label: retrying ? "Getting today's rate…" : "Get today's rate",
                 icon: Icons.refresh_rounded,
-                onPressed: () => context.read<CurrencyConverterBloc>().add(
-                  const CurrencyConverterRetried(),
-                ),
+                onPressed: retrying
+                    ? null
+                    : () => context.read<CurrencyConverterBloc>().add(
+                        const CurrencyConverterRetried(),
+                      ),
               ),
           ],
         ),

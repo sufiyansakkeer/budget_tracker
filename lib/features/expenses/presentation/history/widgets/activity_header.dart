@@ -50,23 +50,35 @@ class ActivityHeader extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // With very large text the title shrinks to fit beside
-                    // the buttons rather than breaking mid-word.
-                    Semantics(
-                      header: true,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
+                    // As tall as the buttons beside it, so the title sits
+                    // on their centre line instead of above it. With very
+                    // large text the title shrinks to fit beside the
+                    // buttons rather than breaking mid-word.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: AppSizes.touchTarget,
+                      ),
+                      child: Align(
                         alignment: AlignmentDirectional.centerStart,
-                        child: Text(
-                          title,
-                          style:
-                              titleStyle ??
-                              theme.textTheme.headlineMedium?.copyWith(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.7,
-                              ),
-                          maxLines: 1,
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Semantics(
+                          header: true,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              title,
+                              style:
+                                  titleStyle ??
+                                  theme.textTheme.headlineMedium?.copyWith(
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.7,
+                                  ),
+                              maxLines: 1,
+                            ),
+                          ),
                         ),
                       ),
                     ),

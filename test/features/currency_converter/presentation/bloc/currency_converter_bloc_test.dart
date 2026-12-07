@@ -319,6 +319,26 @@ void main() {
       expect(bloc.state.result, d('249.33'));
       expect(bloc.state.currencyListIsPartial, isFalse);
     });
+
+    test('a retry keeps the failure while it loads, so the sheet keeps '
+        'its "no rate" block instead of collapsing', () async {
+      remote.failWith = ExchangeRateFailure.noConnection;
+      await started();
+
+      final seen = <CurrencyConverterState>[];
+      final sub = bloc.stream.listen(seen.add);
+      bloc.add(const CurrencyConverterRetried());
+      await flush();
+      await sub.cancel();
+
+      final loading = seen.where((s) => s.rateStatus == RateStatus.loading);
+      expect(loading, isNotEmpty);
+      expect(
+        loading.map((s) => s.rateFailure),
+        everyElement(ExchangeRateFailure.noConnection),
+      );
+      expect(bloc.state.rateStatus, RateStatus.error);
+    });
   });
 
   group('refresh', () {
