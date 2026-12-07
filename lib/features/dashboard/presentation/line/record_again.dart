@@ -1,0 +1,293 @@
+import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/constants/app_motion.dart';
+import '../../../../core/feedback/app_haptics.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/theme/line_type.dart';
+import '../../../../core/widgets/app_snack.dart';
+import '../../../../core/widgets/money_shape.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../expenses/domain/entities/expense_entity.dart';
+import '../../../expenses/presentation/bloc/expense_event.dart';
+import '../../../expenses/presentation/bloc/expense_state.dart';
+import '../../../expenses/presentation/widgets/expense_undo.dart';
+import '../../domain/entities/repeat_purchase.dart';
+import 'home_copy.dart';
+import 'line_copy.dart';
+
+/// "Record again" (Home, under today's map): up to three things bought on
+/// two or more of the last 14 days, each a button. One tap records it once
+/// more, now, through the same save as + ([record]), and the same
+/// "… added. Left today … · Undo" note follows. Nothing shows when there
+/// is nothing to offer.
+class RecordAgain extends StatelessWidget {
+  final SafeToSpendEntity entity;
+  final List<RepeatPurchase> items;
+  final ValueChanged<RepeatPurchase> onRecord;
+
+  const RecordAgain({
+    super.key,
+    required this.entity,
+    required this.items,
+    required this.onRecord,
+  });
+
+  /// Narrowest a button gets at 100% text before the row wraps.
+  static const double _minWidth = 96;
+  static const double _gap = 8;
+
+  /// When a record happens; replaced in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  /// Records [p] in [e]'s budget, now, on its tab, then says so with Undo.
+  static Future<void> record(
+    BuildContext context,
+    RepeatPurchase p,
+    SafeToSpendEntity e,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final now = clock();
+    final day = DateTime(now.year, now.month, now.day);
+    final expense = ExpenseEntity(
+      id: const Uuid().v4(),
+      budgetId: e.budgetId,
+      amount: p.amount,
+      categoryId: p.categoryId,
+      note: p.note,
+      date: day,
+      time: DateTime(day.year, day.month, day.day, now.hour, now.minute),
+      createdAt: now,
+      updatedAt: now,
+    );
+    final outcome = await ExpenseUndo.run(
+      ExpenseCreate(expense, tabId: p.tabId),
+    );
+    if (!messenger.mounted) return;
+    if (outcome?.status == ExpenseBlocStatus.success) {
+      AppHaptics.confirm();
+      ExpenseUndo.offerAdded(
+        messenger,
+        expense,
+        title: p.title,
+        currency: e.currency,
+        after: outcome!.afterAdd,
+      );
+    } else {
+      AppSnack.showOn(
+        messenger,
+        outcome?.message ?? HomeCopy.recordAgainFailed,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return Column(
+      key: const Key('recordAgain'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 18),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 12,
+            runSpacing: 2,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  HomeCopy.recordAgainTitle,
+                  style: LineType.action.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              ExcludeSemantics(
+                child: Text(
+                  HomeCopy.recordAgainAside,
+                  style: LineType.meta.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // As many to a row as fit at their narrowest; at 200% text
+            // that is one to a row.
+            final fit =
+                ((constraints.maxWidth + _gap) / (_minWidth * scale + _gap))
+                    .floor()
+                    .clamp(1, RepeatPurchase.most);
+            final perRow = fit < items.length ? fit : items.length;
+            final rows = <List<RepeatPurchase>>[
+              for (var i = 0; i < items.length; i += perRow)
+                items.sublist(
+                  i,
+                  i + perRow > items.length ? items.length : i + perRow,
+                ),
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (r, row) in rows.indexed) ...[
+                  if (r > 0) const SizedBox(height: _gap),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < perRow; i++) ...[
+                          if (i > 0) const SizedBox(width: _gap),
+                          Expanded(
+                            child: i < row.length
+                                ? _RecordButton(
+                                    key: Key('recordAgain_${row[i].title}'),
+                                    item: row[i],
+                                    currency: entity.currency,
+                                    onTap: () => onRecord(row[i]),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// One "Record again" button: the name, "+ ₹120" (with a tab ring when it
+/// goes on a Pay later tab) and "1 today" once it was recorded today.
+class _RecordButton extends StatefulWidget {
+  final RepeatPurchase item;
+  final String currency;
+  final VoidCallback onTap;
+
+  const _RecordButton({
+    super.key,
+    required this.item,
+    required this.currency,
+    required this.onTap,
+  });
+
+  @override
+  State<_RecordButton> createState() => _RecordButtonState();
+}
+
+class _RecordButtonState extends State<_RecordButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final type = context.appTypography;
+    final line = context.line;
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final reduced = AppMotion.isReduced(context);
+    final dark = theme.brightness == Brightness.dark;
+    final p = widget.item;
+    final amount = LineCopy.amount(p.amount, widget.currency);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: line.track, width: 1.5),
+    );
+    return Semantics(
+      button: true,
+      label: HomeCopy.recordAgainSemantics(
+        title: p.title,
+        amount: amount,
+        tab: p.tabName,
+        today: p.today,
+      ),
+      excludeSemantics: true,
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed && !reduced ? 0.96 : 1,
+        duration: reduced ? Duration.zero : AppMotion.micro,
+        curve: AppMotion.lineOut,
+        child: Material(
+          color: dark ? Colors.transparent : theme.colorScheme.surface,
+          shape: shape,
+          child: InkWell(
+            onTap: widget.onTap,
+            onHighlightChanged: (v) => setState(() => _pressed = v),
+            customBorder: shape,
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: line.raised,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      p.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: LineType.rowTitle.copyWith(
+                        fontSize: 14,
+                        height: 1.15,
+                        fontWeight: FontWeight.w700,
+                        color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_rounded, size: 14, color: ink),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            amount,
+                            style: AppTypography.figureAt(
+                              type.moneyBody,
+                              size: 13,
+                              weight: FontWeight.w600,
+                            ).copyWith(color: muted),
+                          ),
+                        ),
+                        if (p.tabId != null) ...[
+                          const SizedBox(width: 4),
+                          const MoneyShape(kind: MoneyShapeKind.tab, size: 10),
+                        ],
+                      ],
+                    ),
+                    if (p.today > 0)
+                      Text(
+                        HomeCopy.recordedToday(p.today),
+                        style: LineType.caption.copyWith(color: muted),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

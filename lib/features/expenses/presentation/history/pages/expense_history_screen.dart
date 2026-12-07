@@ -8,7 +8,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/constants/app_motion.dart';
 import '../../../../../core/constants/app_spacing.dart';
-import '../../../../../core/currency/currency_formatter.dart';
 import '../../../../../core/feedback/app_haptics.dart';
 import '../../../../../core/theme/app_colors_extension.dart';
 import '../../../../../core/theme/app_typography.dart';
@@ -42,24 +41,30 @@ import '../widgets/expense_history_empty_state.dart';
 import '../widgets/expense_history_error_widget.dart';
 import '../widgets/expense_history_item.dart';
 import '../widgets/expense_search_bar.dart';
-import '../widgets/filter_bottom_sheet.dart';
 import '../widgets/loading_more_indicator.dart';
 import '../widgets/quick_filter_chips.dart';
-import '../widgets/sort_bottom_sheet.dart';
 import '../../widgets/expense_actions_sheet.dart';
 import '../../widgets/expense_undo.dart';
 import '../../widgets/move_expense_sheet.dart';
 import '../../widgets/paid_bill.dart';
 import '../widgets/summary_card.dart';
+import '../widgets/activity_status.dart';
+import '../widgets/sort_filter_sheet.dart';
+import '../../../../dashboard/presentation/line/home_sheets.dart'
+    show SheetAction, TitledSheet;
 import '../../quick_add/quick_add_sheet.dart';
+import '../../../../currency_converter/presentation/widgets/convert_sheet.dart';
 import '../../../../budget/presentation/widgets/active_budget_selector.dart';
 import '../../../../../core/domain/entities/budget_entity.dart';
 import '../../../../../core/widgets/fade_slide_in.dart';
 import '../../../../../core/navigation/push_unique.dart';
 import '../../../../../core/dates/calendar_dates.dart';
+import '../../../../../core/dates/date_range_format.dart';
 import '../../../../../core/router/app_router.dart';
-import '../../../../../core/widgets/app_animated_size.dart';
 import '../../../../../core/widgets/app_page_body.dart';
+import '../../../../../core/widgets/app_window.dart';
+import '../../../../../core/di/injection.dart';
+import '../../pages/expense_details_screen.dart';
 import '../../../../pay_later/domain/entities/purchase_change_impact.dart';
 import '../../../../pay_later/presentation/widgets/purchase_impact_dialog.dart';
 
@@ -69,8 +74,19 @@ import '../../../../pay_later/presentation/widgets/purchase_impact_dialog.dart';
 /// One scroll view: the title, the budget menu (where the combined view
 /// lives), search and chips scroll away with the list, so the expenses get
 /// the screen. The summary is a line of type, not a card.
+///
+/// On a wide window (the spec's list and details, Material 3's list-detail
+/// layout): from 840 dp at under 1.5× text the list is a 400 dp pane and
+/// the picked expense's details fill the pane beside it; the newest
+/// expense is picked on arrival, and tapping a row picks it instead of
+/// opening a screen. Beside the rail at other widths and text sizes there
+/// is one pane, and a tapped row's details replace the list in it, with
+/// Back. On a phone a row opens the details screen, as before.
 class ExpenseHistoryScreen extends StatefulWidget {
-  const ExpenseHistoryScreen({super.key});
+  /// The details pane's own bloc; the app's by default.
+  final ExpenseBloc Function()? createDetailsBloc;
+
+  const ExpenseHistoryScreen({super.key, this.createDetailsBloc});
 
   @override
   State<ExpenseHistoryScreen> createState() => _ExpenseHistoryScreenState();
@@ -105,6 +121,74 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   bool _searching = false;
 
   void _openSearch() => setState(() => _searching = true);
+
+  // ── Wide windows: the list and the picked expense's details ────────────
+
+  /// The expense the details pane shows; the first row when none is
+  /// picked or the picked one is no longer listed.
+  String? _pickedId;
+
+  /// The row drawn as picked in this build (two panes only).
+  String? _shownPickId;
+
+  /// An expense the pane let go of (deleted) while the list may still show
+  /// it: never picked again until it leaves the list (or Undo brings it
+  /// back after that).
+  String? _goneId;
+
+  /// While a tapped row's details replace the list in a single pane: Back
+  /// (the system's too) takes this entry off the route and the list
+  /// returns.
+  LocalHistoryEntry? _detailsEntry;
+
+  /// The list's subtree keeps its state (scroll, search field) when the
+  /// layout changes around it.
+  final GlobalKey _listKey = GlobalKey(debugLabel: 'activityList');
+
+  /// A row was tapped: a phone opens its screen; a wide window picks it.
+  void _openExpense(String id) {
+    if (AppWindow.widthOf(context) == WindowWidth.compact) {
+      context.pushUnique('/app/expenses/$id');
+      return;
+    }
+    setState(() => _pickedId = id);
+    if (!AppWindow.listAndDetails(context)) _showDetailsAlone();
+  }
+
+  void _showDetailsAlone() {
+    if (_detailsEntry != null) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    final entry = LocalHistoryEntry(
+      onRemove: () {
+        _detailsEntry = null;
+        if (mounted) setState(() {});
+      },
+    );
+    _detailsEntry = entry;
+    route.addLocalHistoryEntry(entry);
+  }
+
+  /// Back from the details to the list.
+  void _closeDetailsAlone() => _detailsEntry?.remove();
+
+  /// The details pane let go of its expense (deleted, or gone).
+  void _onDetailsClosed(String id) {
+    setState(() {
+      _pickedId = null;
+      _goneId = id;
+    });
+    _closeDetailsAlone();
+  }
+
+  /// The expenses in the order the list draws them.
+  List<ExpenseEntity> _shownInOrder(ExpenseHistoryState state) {
+    if (ExpenseHistoryBloc.isRankedSort(state.sort)) {
+      return state.loadedExpenses;
+    }
+    return [for (final g in _groupsFor(state)) ...g.expenses];
+  }
+
   ExpenseSortOption? _builtSort;
   String? _builtQuery;
 
@@ -146,7 +230,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
 
   /// Works out which rows are new since the previous list. A page appended
   /// by "load more" leaves [ExpenseHistoryState.visibleExpenses] untouched,
-  /// so its rows are treated as already known.
+  /// so its rows are treated as already known, and so are the first list's.
   void _trackEntering(ExpenseHistoryState state) {
     if (identical(_enteringSource, state.loadedExpenses)) return;
     final loaded = state.loadedExpenses;
@@ -154,7 +238,10 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     final isPagination =
         _enteringVisible != null &&
         identical(_enteringVisible, state.visibleExpenses);
-    if (isPagination) {
+    // The first list is the page itself arriving, not new rows: it shows
+    // in place. Only rows that join a list already on screen move in.
+    final isFirstList = _enteringSource == null;
+    if (isPagination || isFirstList) {
       _entering = const {};
     } else {
       var i = 0;
@@ -203,15 +290,43 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     return _categoryById[id];
   }
 
-  Future<void> _openFilterSheet() async {
+  /// "Sort and filter" (spec §3.3 item 1): one sheet with live counts;
+  /// Close keeps the old filters.
+  Future<void> _openSortFilter() async {
     final bloc = context.read<ExpenseHistoryBloc>();
-    final result = await showFilterBottomSheet(
+    final state = bloc.state;
+    final now = DateTime.now();
+    final budget = state.isCombinedMode
+        ? null
+        : state.budgetMap[state.budgetId];
+    var first = budget?.startDate;
+    if (first == null) {
+      for (final e in state.allExpenses) {
+        if (first == null || e.date.isBefore(first)) first = e.date;
+      }
+    }
+    final tags = <String>{for (final e in state.allExpenses) ...e.tags}.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final result = await SortFilterSheet.show(
       context,
-      current: bloc.state.filter,
-      categories: bloc.state.categories,
+      filter: state.filter,
+      sort: state.sort,
+      categories: [
+        for (final c in state.categories)
+          if (!c.isArchived) c,
+      ],
+      matching: bloc.matching,
+      first: first ?? now.addDays(-30),
+      today: now,
+      tags: tags,
+      currency: _filterCurrency(state),
     );
-    if (result != null && mounted) {
-      bloc.add(ExpenseHistoryFilterChanged(result));
+    if (result == null || !mounted) return;
+    if (result.filter != state.filter) {
+      bloc.add(ExpenseHistoryFilterChanged(result.filter));
+    }
+    if (result.sort != state.sort) {
+      bloc.add(ExpenseHistorySortChanged(result.sort));
     }
   }
 
@@ -224,14 +339,6 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       for (final id in state.selectedBudgetIds) state.budgetMap[id]?.currency,
     };
     return codes.length == 1 ? codes.single : null;
-  }
-
-  Future<void> _openSortSheet() async {
-    final bloc = context.read<ExpenseHistoryBloc>();
-    final result = await showSortBottomSheet(context, current: bloc.state.sort);
-    if (result != null && mounted) {
-      bloc.add(ExpenseHistorySortChanged(result));
-    }
   }
 
   /// Swipes per expense, part of its row's key: a row that comes back (its
@@ -500,7 +607,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
             );
           }
         },
-        builder: (context, state) => _buildScroll(context, state),
+        builder: (context, state) => _buildPanes(context, state),
       ),
     );
 
@@ -537,16 +644,30 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               ? state.lastDeleted
               : null;
           final link = state.lastDeletedLink;
-          AppSnack.present(
-            ScaffoldMessenger.of(context),
-            deleted != null
-                ? ExpenseUndo.snackBar(
-                    message: _quietMessage(state),
-                    onUndo: () =>
-                        expenseBloc.add(ExpenseRestore(deleted, link: link)),
-                  )
-                : AppSnack.bar(_quietMessage(state)),
-          );
+          final messenger = ScaffoldMessenger.of(context);
+          if (deleted != null) {
+            // "Lunch ₹120 deleted · Undo", like the notice after an add.
+            final history = context.read<ExpenseHistoryBloc>().state;
+            final note = deleted.note?.trim() ?? '';
+            ExpenseUndo.offer(
+              messenger,
+              deleted,
+              title: note.isNotEmpty
+                  ? note
+                  : _findCategory(
+                          history.categories,
+                          deleted.categoryId,
+                        )?.name ??
+                        '',
+              currency:
+                  history.budgetMap[deleted.budgetId]?.currency ??
+                  history.budgetCurrency,
+              onUndo: () =>
+                  expenseBloc.add(ExpenseRestore(deleted, link: link)),
+            );
+          } else {
+            AppSnack.present(messenger, AppSnack.bar(_quietMessage(state)));
+          }
           expenseBloc.add(const ExpenseClearMessage());
         },
         child: body,
@@ -567,7 +688,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         ? 'Each expense keeps its own budget'
         : null;
     final lead = _lead(state);
-    return ActivityHeader(
+    final header = ActivityHeader(
       start: 20,
       // App bar h1: 22/700 (spec §1.3).
       titleStyle: theme.textTheme.titleLarge?.copyWith(
@@ -586,6 +707,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
             onSwitchBudget: () => ActiveBudgetSelector.open(context),
             onCombine: _chooseCombinedBudgets,
             onSingle: _exitCombined,
+            onInfo: () => InfoIcon.showSheet(context, _expenseListInfo(state)),
           ),
         if (caption != null)
           Text(
@@ -594,99 +716,93 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-        ?lead,
       ],
       actions: [
-        // Spec §3.3 item 1: "Search expenses" and "Sort and filter". The
-        // second holds the filter sheet, sort, the budget and the info
-        // sheet.
+        // Spec §3.3 item 1: one row of plain icons, "Convert a price" (the
+        // converter's quick sheet, before paying), "Search expenses" and
+        // "Sort and filter"; the budget menu is the lead's budget name.
+        IconButton(
+          key: const Key('convertPill'),
+          icon: const Icon(Icons.currency_exchange_rounded),
+          tooltip: ConvertSheet.title,
+          onPressed: () => ConvertSheet.show(context),
+        ),
         IconButton(
           key: const Key('searchButton'),
           icon: const Icon(Icons.search_rounded),
           tooltip: ActivityCopy.search,
           onPressed: _openSearch,
         ),
-        PopupMenuButton<_HeaderAction>(
-          key: const Key('sortFilterMenu'),
-          icon: const Icon(Icons.tune_rounded),
-          tooltip: ActivityCopy.sortAndFilter,
-          position: PopupMenuPosition.under,
-          onSelected: _onHeaderAction,
-          itemBuilder: (context) => const [
-            PopupMenuItem(
-              key: Key('filterButton'),
-              value: _HeaderAction.filter,
-              child: ListTile(
-                leading: Icon(Icons.filter_list_rounded),
-                title: Text(ActivityCopy.filter),
+        Builder(
+          builder: (context) {
+            final on = SortFilterSheet.countOn(state.filter);
+            return IconButton(
+              key: const Key('sortFilterButton'),
+              tooltip: on == 0
+                  ? ActivityCopy.sortAndFilter
+                  : '${ActivityCopy.sortAndFilter}, $on on',
+              onPressed: _openSortFilter,
+              icon: Badge(
+                isLabelVisible: on > 0,
+                label: Text('$on'),
+                backgroundColor: theme.colorScheme.onSurface,
+                textColor: theme.scaffoldBackgroundColor,
+                child: const Icon(Icons.tune_rounded),
               ),
-            ),
-            PopupMenuItem(
-              key: Key('sortButton'),
-              value: _HeaderAction.sort,
-              child: ListTile(
-                leading: Icon(Icons.swap_vert_rounded),
-                title: Text('Sort'),
-              ),
-            ),
-          ],
-        ),
-        // The budget shown and the info sheet, under their own name, so
-        // switching budgets never hides behind "Sort and filter".
-        PopupMenuButton<_HeaderAction>(
-          key: const Key('activityMenu'),
-          icon: const Icon(Icons.more_vert_rounded),
-          tooltip: ActivityCopy.moreOptions,
-          position: PopupMenuPosition.under,
-          onSelected: _onHeaderAction,
-          itemBuilder: (context) => [
-            if (!state.isCombinedMode) ...[
-              PopupMenuItem(
-                key: const Key('viewModeToggle'),
-                value: _HeaderAction.switchBudget,
-                child: ListTile(
-                  leading: const Icon(Icons.swap_horiz_rounded),
-                  title: const Text('Switch budget'),
-                  subtitle: state.budgetName == null
-                      ? null
-                      : Text('Showing ${state.budgetName}'),
-                ),
-              ),
-              const PopupMenuItem(
-                value: _HeaderAction.combine,
-                child: ListTile(
-                  leading: Icon(Icons.layers_outlined),
-                  title: Text('View budgets together'),
-                ),
-              ),
-            ],
-            const PopupMenuItem(
-              value: _HeaderAction.info,
-              child: ListTile(
-                leading: Icon(Icons.info_outline_rounded),
-                title: Text('About this list'),
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ],
     );
+    // The lead runs the full width under the title row.
+    if (lead == null) return header;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [header, lead],
+    );
   }
 
-  void _onHeaderAction(_HeaderAction action) {
+  /// The budget menu, from the lead's budget name: switch budget, view
+  /// budgets together, and what this list is.
+  Future<void> _openBudgetMenu() {
     final state = context.read<ExpenseHistoryBloc>().state;
-    switch (action) {
-      case _HeaderAction.filter:
-        _openFilterSheet();
-      case _HeaderAction.sort:
-        _openSortSheet();
-      case _HeaderAction.switchBudget:
-        ActiveBudgetSelector.open(context);
-      case _HeaderAction.combine:
-        _chooseCombinedBudgets();
-      case _HeaderAction.info:
-        InfoIcon.showSheet(context, _expenseListInfo(state));
-    }
+    return TitledSheet.show(
+      context,
+      title: state.budgetName ?? 'Budget shown',
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SheetAction(
+            key: const Key('viewModeToggle'),
+            icon: Icons.swap_horiz_rounded,
+            label: 'Switch budget',
+            onPressed: () {
+              Navigator.of(sheetContext).pop();
+              ActiveBudgetSelector.open(context);
+            },
+          ),
+          SheetAction(
+            key: const Key('combineBudgets'),
+            icon: Icons.layers_outlined,
+            label: 'View budgets together',
+            onPressed: () {
+              Navigator.of(sheetContext).pop();
+              _chooseCombinedBudgets();
+            },
+          ),
+          SheetAction(
+            key: const Key('aboutThisList'),
+            icon: Icons.info_outline_rounded,
+            label: 'About this list',
+            onPressed: () {
+              Navigator.of(sheetContext).pop();
+              InfoIcon.showSheet(context, _expenseListInfo(state));
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   /// Totals of every expense in scope (the budget's Period Spending, and
@@ -728,45 +844,150 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       AppMoney.format(_periodTotal, currency: state.budgetCurrency),
       state.dayTargets.isEmpty ? null : state.dayTargets.length,
     );
+    final base = TextStyle(
+      fontSize: 15,
+      height: 1.45,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    // "December" opens the budget menu (switch budget, view budgets
+    // together, About this list); the rest of the sentence follows it.
+    final link = Semantics(
+      button: true,
+      label: 'Budget shown: $name. Change budget',
+      excludeSemantics: true,
+      onTap: _openBudgetMenu,
+      child: GestureDetector(
+        key: const Key('activityBudgetLink'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _openBudgetMenu,
+        child: Text(
+          name,
+          style: base.copyWith(
+            color: theme.colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+            decoration: TextDecoration.underline,
+            decorationColor: context.line.brand,
+            decorationThickness: 2,
+          ),
+        ),
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xxs),
-      child: Text.rich(
-        key: const Key('activityLead'),
-        TextSpan(
-          children: [
-            TextSpan(text: parts.before),
+      key: const Key('activityLead'),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.xxs),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.end,
+        children: [
+          link,
+          Text.rich(
             TextSpan(
-              text: parts.amount,
-              style: AppTypography.figureAt(
-                context.appTypography.moneyBody,
-                size: 15,
-                weight: FontWeight.w700,
-              ).copyWith(color: theme.colorScheme.onSurface),
+              children: [
+                TextSpan(text: parts.before.substring(name.length)),
+                TextSpan(
+                  text: parts.amount,
+                  style: AppTypography.figureAt(
+                    context.appTypography.moneyBody,
+                    size: 15,
+                    weight: FontWeight.w700,
+                  ).copyWith(color: theme.colorScheme.onSurface),
+                ),
+                TextSpan(text: parts.after),
+              ],
             ),
-            TextSpan(text: parts.after),
-          ],
-        ),
-        semanticsLabel: CurrencyFormatter.speechLabel(
-          '${parts.before}${parts.amount}${parts.after}',
-        ),
-        style: TextStyle(
-          fontSize: 15,
-          height: 1.45,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+            style: base,
+          ),
+        ],
       ),
     );
   }
 
-  /// The filters hide every expense: the active filters replace the
-  /// shortcuts, as the mockup's empty state draws them.
-  bool _emptyByFilters(ExpenseHistoryState state) =>
-      state.filter.isActive &&
-      state.allExpenses.isNotEmpty &&
-      state.isEmpty &&
-      _shownExtras(state).isEmpty;
-
   // ── Scroll view ──────────────────────────────────────────────────────────
+
+  /// The list alone, the list beside the picked expense's details, or
+  /// (in a single pane beside the rail) a tapped expense's details.
+  Widget _buildPanes(BuildContext context, ExpenseHistoryState state) {
+    final window = AppWindow.widthOf(context);
+    final twoPanes = AppWindow.listAndDetails(context);
+    // Details alone make sense only in a single pane beside the rail.
+    final alone = window != WindowWidth.compact && !twoPanes;
+    if (!alone && _detailsEntry != null) {
+      // The list is on screen again (turned, or text made smaller).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _closeDetailsAlone();
+      });
+    }
+
+    if (alone && _detailsEntry != null && _pickedId != null) {
+      _shownPickId = null;
+      return Stack(
+        children: [
+          // Kept, out of sight, so the list comes back where it was.
+          Offstage(child: TickerMode(enabled: false, child: _list(state))),
+          _detailsPane(_pickedId!, onBack: _closeDetailsAlone),
+        ],
+      );
+    }
+    if (!twoPanes) {
+      _shownPickId = null;
+      return _list(state);
+    }
+
+    final shown = _shownInOrder(state);
+    if (_goneId != null && !shown.any((e) => e.id == _goneId)) _goneId = null;
+    String? pick;
+    for (final e in shown) {
+      if (e.id == _goneId) continue;
+      pick ??= e.id;
+      if (e.id == _pickedId) {
+        pick = e.id;
+        break;
+      }
+    }
+    _shownPickId = pick;
+    final width = MediaQuery.sizeOf(context).width;
+    const listWidth = AppWindow.listPaneWidth;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: listWidth,
+          child: AppPaneMedia(
+            width: listWidth,
+            atEnd: false,
+            child: _list(state),
+          ),
+        ),
+        ColoredBox(color: context.line.hair, child: const SizedBox(width: 1)),
+        Expanded(
+          child: AppPaneMedia(
+            width: width - listWidth - 1,
+            atStart: false,
+            // Nothing listed: the list says so, the pane stays empty.
+            child: pick == null ? const SizedBox.expand() : _detailsPane(pick),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _list(ExpenseHistoryState state) =>
+      KeyedSubtree(key: _listKey, child: _buildScroll(context, state));
+
+  /// The details of [id] in a pane, with their own bloc; Back when they
+  /// replace the list.
+  Widget _detailsPane(String id, {VoidCallback? onBack}) {
+    return BlocProvider<ExpenseBloc>(
+      key: ValueKey(onBack == null ? 'detailsBeside' : 'detailsAlone'),
+      create: (_) => (widget.createDetailsBloc ?? getIt.call<ExpenseBloc>)(),
+      child: ExpenseDetailsScreen(
+        expenseId: id,
+        pane: ExpenseDetailsPane(
+          onBack: onBack,
+          onClosed: () => _onDetailsClosed(id),
+        ),
+      ),
+    );
+  }
 
   Widget _buildScroll(BuildContext context, ExpenseHistoryState state) {
     _totalsFor(state);
@@ -782,8 +1003,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             for (final sliver in <Widget>[
-              // Blueprint: the stream and its insights, one switch apart.
-              SliverToBoxAdapter(child: _buildHeader(state)),
+              // Search replaces the title row: Back and an underline field.
               if (_searching || state.query.isNotEmpty)
                 SliverToBoxAdapter(
                   child: ExpenseSearchBar(
@@ -793,15 +1013,21 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                     onChanged: (query) => context
                         .read<ExpenseHistoryBloc>()
                         .add(ExpenseHistorySearchChanged(query)),
-                    onClear: () {
+                    onClear: () => context.read<ExpenseHistoryBloc>().add(
+                      const ExpenseHistorySearchChanged(''),
+                    ),
+                    onBack: () {
+                      _searchController.clear();
                       context.read<ExpenseHistoryBloc>().add(
                         const ExpenseHistorySearchChanged(''),
                       );
                       setState(() => _searching = false);
                     },
                   ),
-                ),
-              if (!_emptyByFilters(state))
+                )
+              else
+                SliverToBoxAdapter(child: _buildHeader(state)),
+              if (state.allExpenses.isNotEmpty) ...[
                 SliverToBoxAdapter(
                   child: QuickFilterChips(
                     current: state.filter,
@@ -812,24 +1038,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                         .add(ExpenseHistoryFilterChanged(filter)),
                   ),
                 ),
-              SliverToBoxAdapter(
-                child: AppAnimatedSize(
-                  duration: AppMotion.respectReducedMotion(
-                    context,
-                    AppMotion.standard,
-                  ),
-                  curve: AppMotion.standardCurve,
-                  alignment: Alignment.topCenter,
-                  child: ActiveFilterChips(
-                    filter: state.filter,
-                    categories: state.categories,
-                    currency: _filterCurrency(state),
-                    onChanged: (filter) => context
-                        .read<ExpenseHistoryBloc>()
-                        .add(ExpenseHistoryFilterChanged(filter)),
-                  ),
-                ),
-              ),
+                SliverToBoxAdapter(child: _buildStatus(state)),
+              ],
               ..._buildResults(context, state),
             ])
               SliverPadding(
@@ -843,6 +1053,95 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         ),
       ),
     );
+  }
+
+  /// The status line: what is shown and in what order, Clear filters,
+  /// and the sheet's filters as removable chips (spec §3.3, A-02, A-09).
+  Widget _buildStatus(ExpenseHistoryState state) {
+    final bloc = context.read<ExpenseHistoryBloc>();
+    final filter = state.filter;
+    final currency = state.mixesCurrencies ? null : state.displayCurrency;
+    final shown = state.visibleExpenses.length;
+    final narrowed = filter.isActive || state.query.isNotEmpty;
+    final count = ActivityCopy.countLine(
+      shown: shown,
+      total: state.allExpenses.length,
+      narrowed: narrowed,
+      query: state.query,
+      amount: currency == null
+          ? null
+          : AppMoney.format(state.summary.totalAmount, currency: currency),
+    );
+    void set(ExpenseHistoryFilter f) =>
+        bloc.add(ExpenseHistoryFilterChanged(f));
+    final money = _filterCurrency(state);
+    final chips = <SheetFilterChip>[
+      if (filter.kind != ExpenseKind.all)
+        (
+          key: 'kind',
+          label: filter.kind.label,
+          onRemove: () => set(filter.copyWithKind(ExpenseKind.all)),
+        ),
+      if (filter.dateFrom != null || filter.dateTo != null)
+        (
+          key: 'dates',
+          label: _datesLabel(filter),
+          onRemove: () => set(filter.copyWithDateRange(from: null, to: null)),
+        ),
+      if (filter.minAmount != null || filter.maxAmount != null)
+        (
+          key: 'amount',
+          label: _amountLabel(filter, money),
+          onRemove: () =>
+              set(filter.copyWithMinAmount(null).copyWithMaxAmount(null)),
+        ),
+      for (final tag in filter.tags)
+        (
+          key: 'tag_$tag',
+          label: '#$tag',
+          onRemove: () => set(filter.copyWithoutTag(tag)),
+        ),
+      if (filter.receiptOnly)
+        (
+          key: 'receipt',
+          label: 'With a receipt',
+          onRemove: () => set(filter.copyWithReceiptOnly(false)),
+        ),
+    ];
+    return ActivityStatus(
+      count: count,
+      sort: ActivityCopy.sortLine(state.sort),
+      sheetFilters: chips,
+      // Clear filters keeps the search.
+      onClear: filter.isActive && shown > 0
+          ? () => set(const ExpenseHistoryFilter())
+          : null,
+    );
+  }
+
+  /// "Today", "This week", or the days ("7 – 9 Dec").
+  static String _datesLabel(ExpenseHistoryFilter f) {
+    final preset = QuickDatePreset.of(f);
+    if (preset != null) return preset.label;
+    final from = f.dateFrom;
+    final to = f.dateTo;
+    if (from != null && to != null) {
+      return from.dateOnly == to.dateOnly
+          ? AppDates.dayMonth(from)
+          : AppDates.span(from, to);
+    }
+    if (from != null) return 'Since ${AppDates.dayMonth(from)}';
+    return 'Up to ${AppDates.dayMonth(to!)}';
+  }
+
+  /// "₹500 or more", "Up to ₹500", or "₹100 – ₹500".
+  static String _amountLabel(ExpenseHistoryFilter f, String? currency) {
+    final min = f.minAmount;
+    final max = f.maxAmount;
+    String a(double v) => ActiveFilterChips.amountLabel(v, currency);
+    if (min != null && max != null) return '${a(min)} – ${a(max)}';
+    if (min != null) return '${a(min)} or more';
+    return 'Up to ${a(max!)}';
   }
 
   /// The controls above stay put; only this part switches between
@@ -876,42 +1175,78 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       final filter = state.filter;
       final currency = _filterCurrency(state);
       final category = filter.categoryId;
+      // A search the filters hide says what matched nothing, and how many
+      // match without the filters; its Clear filters keeps the search.
+      final searchWithFilters = state.query.isNotEmpty && filter.isActive;
       child = ExpenseHistoryEmptyState(
         key: const ValueKey('empty'),
         hasAnyExpenses: state.allExpenses.isNotEmpty,
         hasSearchQuery: state.query.isNotEmpty,
         hasActiveFilters: filter.isActive,
         filterCount: active.length,
-        message: ActivityCopy.emptySentence(
-          filter: filter,
-          categoryName: category == null
-              ? null
-              : ActiveFilterChips.categoryName(category, state.categories),
-          minAmount: filter.minAmount == null
-              ? null
-              : ActiveFilterChips.amountLabel(filter.minAmount!, currency),
-          maxAmount: filter.maxAmount == null
-              ? null
-              : ActiveFilterChips.amountLabel(filter.maxAmount!, currency),
-          query: state.query,
-          filters: active.length,
-          total: state.allExpenses.length,
-          budgetName: state.isCombinedMode ? null : state.budgetName,
-          combined: state.isCombinedMode,
-        ),
+        title: searchWithFilters
+            ? ActivityCopy.searchFiltersEmptyTitle(state.query, active.length)
+            : null,
+        message: searchWithFilters
+            ? ActivityCopy.searchFiltersEmptyBody(
+                query: state.query,
+                withoutFilters: context
+                    .read<ExpenseHistoryBloc>()
+                    .matching(const ExpenseHistoryFilter())
+                    .length,
+                filters: active.length,
+                budgetName: state.isCombinedMode ? null : state.budgetName,
+              )
+            : ActivityCopy.emptySentence(
+                filter: filter,
+                categoryName: category == null
+                    ? null
+                    : ActiveFilterChips.categoryName(
+                        category,
+                        state.categories,
+                      ),
+                minAmount: filter.minAmount == null
+                    ? null
+                    : ActiveFilterChips.amountLabel(
+                        filter.minAmount!,
+                        currency,
+                      ),
+                maxAmount: filter.maxAmount == null
+                    ? null
+                    : ActiveFilterChips.amountLabel(
+                        filter.maxAmount!,
+                        currency,
+                      ),
+                query: state.query,
+                filters: active.length,
+                total: state.allExpenses.length,
+                budgetName: state.isCombinedMode ? null : state.budgetName,
+                combined: state.isCombinedMode,
+              ),
         onAddFirst: () => QuickAddSheet.show(context),
         onClearFilters: () {
+          final bloc = context.read<ExpenseHistoryBloc>();
+          if (filter.isActive) {
+            // Clear filters keeps the search.
+            bloc.add(const ExpenseHistoryFilterChanged(ExpenseHistoryFilter()));
+            return;
+          }
           _searchController.clear();
-          context.read<ExpenseHistoryBloc>().add(
-            const ExpenseHistoryClearFilters(),
-          );
+          bloc.add(const ExpenseHistoryClearFilters());
         },
       );
     } else {
       child = null;
     }
     if (child != null) {
-      return [SliverFillRemaining(child: AppStateSwitcher(child: child))];
+      // Sized to its content when that is taller than the room left under
+      // the chips and status, so it scrolls instead of overflowing.
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: AppStateSwitcher(child: child),
+        ),
+      ];
     }
     return _buildList(context, state);
   }
@@ -979,13 +1314,21 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           list,
         ),
     ];
-    sections.sort((a, b) => b.$1.date!.compareTo(a.$1.date!));
+    final oldest = state.sort == ExpenseSortOption.oldestFirst;
+    sections.sort(
+      (a, b) => oldest
+          ? a.$1.date!.compareTo(b.$1.date!)
+          : b.$1.date!.compareTo(a.$1.date!),
+    );
     return sections;
   }
 
   List<Widget> _buildList(BuildContext context, ExpenseHistoryState state) {
     _trackEntering(state);
     _resetScrollIfCriteriaChanged(state);
+    if (ExpenseHistoryBloc.isRankedSort(state.sort)) {
+      return _buildRanked(context, state);
+    }
     final sections = _sections(state);
     final groups = [for (final (g, _) in sections) g];
     final count = state.summary.totalExpenses;
@@ -1024,10 +1367,11 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               // search or a filter's results.
               // A combined view keeps it: its per-currency totals are
               // nowhere else.
+              // The status line says the count and total; a combined view
+              // that mixes currencies adds its per-currency totals here.
               if (state.visibleExpenses.isEmpty ||
-                  (!state.isCombinedMode &&
-                      state.query.isEmpty &&
-                      !state.filter.isActive)) {
+                  !state.isCombinedMode ||
+                  !state.mixesCurrencies) {
                 return const SizedBox.shrink(key: ValueKey('summary'));
               }
               return Padding(
@@ -1056,6 +1400,70 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               state,
               today: today,
               isFirst: index == 1,
+            );
+          },
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: AppSizes.fabClearance)),
+    ];
+  }
+
+  /// Highest or lowest amount: one list ranked across every day, each row
+  /// numbered and saying its day ("Food, Mon 7 Dec"), A-06.
+  List<Widget> _buildRanked(BuildContext context, ExpenseHistoryState state) {
+    final rows = state.loadedExpenses;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final line = context.line;
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(0, AppSpacing.sm, 20, 0),
+        sliver: SliverList.builder(
+          key: ValueKey('ranked_${state.sort.name}'),
+          itemCount: rows.length + 1,
+          itemBuilder: (context, index) {
+            if (index == rows.length) {
+              return LoadingMoreIndicator(
+                key: const ValueKey('loadMore'),
+                hasMore: state.hasMore,
+                isLoading: state.status == ExpenseHistoryStatus.loadingMore,
+              );
+            }
+            final expense = rows[index];
+            return Row(
+              key: ValueKey('rank_${expense.id}'),
+              children: [
+                SizedBox(
+                  width: 44,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      '${index + 1}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: muted,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: index == 0
+                          ? null
+                          : Border(top: BorderSide(color: line.hair)),
+                    ),
+                    child: _buildExpenseRow(
+                      context,
+                      expense,
+                      state,
+                      ranked: true,
+                    ),
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -1133,6 +1541,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
             extraCount: extras.length,
             today: today,
             isFirst: isFirst,
+            narrowed: state.query.isNotEmpty || state.filter.isActive,
           ),
           if (rows.isNotEmpty)
             Stack(
@@ -1200,8 +1609,9 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   Widget _buildExpenseRow(
     BuildContext context,
     ExpenseEntity expense,
-    ExpenseHistoryState state,
-  ) {
+    ExpenseHistoryState state, {
+    bool ranked = false,
+  }) {
     final category = _findCategory(state.categories, expense.categoryId);
     final budget = state.isCombinedMode
         ? state.budgetMap[expense.budgetId]
@@ -1222,6 +1632,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         category,
         budget,
         currency,
+        ranked: ranked,
       ),
     );
   }
@@ -1232,8 +1643,9 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     ExpenseHistoryState state,
     ExpenseCategory? category,
     BudgetEntity? budget,
-    String? currency,
-  ) {
+    String? currency, {
+    bool ranked = false,
+  }) {
     final dismissDuration = AppMotion.respectReducedMotion(
       context,
       AppMotion.standard,
@@ -1295,6 +1707,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         category: category,
         budgetName: budget?.name,
         tabName: state.extras.tabNameByExpense[expense.id],
+        // One list across days: each row says its day, not its time.
+        when: ranked ? AppDates.weekday(expense.date) : null,
         currency: currency,
         onInfoTap: state.isCombinedMode
             ? () => BudgetInfoBottomSheet.show(
@@ -1304,7 +1718,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                 categoryName: category?.name,
               )
             : null,
-        onTap: () => context.pushUnique('/app/expenses/${expense.id}'),
+        onTap: () => _openExpense(expense.id),
+        selected: _shownPickId == null ? null : expense.id == _shownPickId,
         onLongPress: () => _showRowActions(expense, category, budget),
       ),
     );
@@ -1335,9 +1750,9 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
             "and Today's Safe Spending.",
         howIsItCalculated:
             'Expenses from the selected budgets are loaded into a single '
-            'list, then grouped by date (newest day first) and sorted with '
-            'the sort option you choose. The summary total is the sum of '
-            'the expenses shown after search and filters.',
+            'list, grouped by day and sorted the way you choose. The line '
+            'under the chips counts and totals the expenses shown after '
+            'search and filters.',
         additionalNotes:
             '• Every expense still belongs to its original budget. The tag '
             'on each row shows which one\n'
@@ -1350,48 +1765,49 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       );
     }
     return const InfoContent(
-      title: 'Expenses',
+      title: 'Activity',
       whatIsThis:
-          'All expenses recorded in your active budget. Switch the active '
-          "budget from the Dashboard or Budgets to see a different budget's "
-          'expenses.',
+          'Every expense in your active budget, one day at a time on the '
+          'line. Each day says what was spent against that day’s amount and '
+          'whether it ended under or over. Tap the budget’s name above the '
+          'chips to switch budget or view budgets together.',
       howIsItCalculated:
-          'Expenses are grouped by the day they were recorded, newest day '
-          'first. Within each day they follow the sort option you choose: '
-          'newest or oldest first, highest or lowest amount, category, or '
-          'note text (A to Z). The summary counts only the expenses '
-          'currently shown.',
+          'A day’s amount is that day’s Safe Spending: what was free to '
+          'spend that morning shared over the days left. Under or over is '
+          'that amount minus what the day spent. With a filter or search '
+          'on, each day says how much of its spending is shown.',
       additionalNotes:
-          '• Each expense belongs to exactly one budget and counts toward '
-          "that budget's remaining amount and Today's Safe Spending\n"
-          '• Use search, quick filters and the filter sheet to narrow the '
-          'list\n'
-          '• Open the budget menu under the title to view several budgets '
-          'together\n'
-          '• Swipe an expense left to delete it — Undo is offered for a few '
+          '• The category chips and Sort and filter narrow the list; the line '
+          'under the chips says how many expenses are shown, and Clear '
+          'filters ends it\n'
+          '• Highest and lowest amount rank one list across every day\n'
+          '• Each expense belongs to one budget and counts toward that '
+          'budget’s Today’s Safe Spending\n'
+          '• Swipe an expense left to delete it; Undo is offered for 4 '
           'seconds\n'
           '• Press and hold an expense to edit, duplicate, move or delete it',
     );
   }
 }
 
-enum _BudgetMenuAction { switchBudget, combine, single }
+enum _BudgetMenuAction { switchBudget, combine, single, info }
 
 /// The budget the list follows, under the title, as a menu: switch the
 /// active budget, view several budgets together, or go back to one.
-enum _HeaderAction { filter, sort, switchBudget, combine, info }
 
 class _BudgetMenu extends StatelessWidget {
   final ExpenseHistoryState state;
   final VoidCallback onSwitchBudget;
   final VoidCallback onCombine;
   final VoidCallback onSingle;
+  final VoidCallback onInfo;
 
   const _BudgetMenu({
     required this.state,
     required this.onSwitchBudget,
     required this.onCombine,
     required this.onSingle,
+    required this.onInfo,
   });
 
   @override
@@ -1411,6 +1827,7 @@ class _BudgetMenu extends StatelessWidget {
         _BudgetMenuAction.switchBudget => onSwitchBudget(),
         _BudgetMenuAction.combine => onCombine(),
         _BudgetMenuAction.single => onSingle(),
+        _BudgetMenuAction.info => onInfo(),
       },
       itemBuilder: (context) => [
         if (!combined) ...[
@@ -1444,6 +1861,13 @@ class _BudgetMenu extends StatelessWidget {
             ),
           ),
         ],
+        const PopupMenuItem(
+          value: _BudgetMenuAction.info,
+          child: ListTile(
+            leading: Icon(Icons.info_outline_rounded),
+            title: Text('About this list'),
+          ),
+        ),
       ],
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),

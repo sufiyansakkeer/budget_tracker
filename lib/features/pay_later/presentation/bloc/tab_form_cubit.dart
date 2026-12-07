@@ -59,6 +59,7 @@ class TabFormCubit extends Cubit<TabFormState> {
               state.copyWith(
                 status: TabFormStatus.ready,
                 original: data.tab,
+                ledger: data,
                 hasActivity:
                     data.purchases.isNotEmpty || data.payments.isNotEmpty,
                 categories: categories,

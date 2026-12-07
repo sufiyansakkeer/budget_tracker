@@ -1518,6 +1518,21 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _hasTimeMeta = const VerificationMeta(
+    'hasTime',
+  );
+  @override
+  late final GeneratedColumn<bool> hasTime = GeneratedColumn<bool>(
+    'has_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("has_time" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1532,6 +1547,7 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
     createdAt,
     updatedAt,
     billId,
+    hasTime,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1627,6 +1643,12 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
         billId.isAcceptableOrUnknown(data['bill_id']!, _billIdMeta),
       );
     }
+    if (data.containsKey('has_time')) {
+      context.handle(
+        _hasTimeMeta,
+        hasTime.isAcceptableOrUnknown(data['has_time']!, _hasTimeMeta),
+      );
+    }
     return context;
   }
 
@@ -1684,6 +1706,10 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
         DriftSqlType.string,
         data['${effectivePrefix}bill_id'],
       ),
+      hasTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}has_time'],
+      )!,
     );
   }
 
@@ -1711,6 +1737,11 @@ class Expense extends DataClass implements Insertable<Expense> {
   /// foreign key: deleting a bill must not touch expense history, and JSON
   /// import brings in expenses without their bills.
   final String? billId;
+
+  /// False when no clock time was given: an expense added for an earlier
+  /// day has a date but no time, and [time] then holds that day's midnight
+  /// only so it sorts. True for every row written before v11.
+  final bool hasTime;
   const Expense({
     required this.id,
     required this.budgetId,
@@ -1724,6 +1755,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     required this.createdAt,
     required this.updatedAt,
     this.billId,
+    required this.hasTime,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1748,6 +1780,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     if (!nullToAbsent || billId != null) {
       map['bill_id'] = Variable<String>(billId);
     }
+    map['has_time'] = Variable<bool>(hasTime);
     return map;
   }
 
@@ -1769,6 +1802,7 @@ class Expense extends DataClass implements Insertable<Expense> {
       billId: billId == null && nullToAbsent
           ? const Value.absent()
           : Value(billId),
+      hasTime: Value(hasTime),
     );
   }
 
@@ -1790,6 +1824,7 @@ class Expense extends DataClass implements Insertable<Expense> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       billId: serializer.fromJson<String?>(json['billId']),
+      hasTime: serializer.fromJson<bool>(json['hasTime']),
     );
   }
   @override
@@ -1808,6 +1843,7 @@ class Expense extends DataClass implements Insertable<Expense> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'billId': serializer.toJson<String?>(billId),
+      'hasTime': serializer.toJson<bool>(hasTime),
     };
   }
 
@@ -1824,6 +1860,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<String?> billId = const Value.absent(),
+    bool? hasTime,
   }) => Expense(
     id: id ?? this.id,
     budgetId: budgetId ?? this.budgetId,
@@ -1839,6 +1876,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     billId: billId.present ? billId.value : this.billId,
+    hasTime: hasTime ?? this.hasTime,
   );
   Expense copyWithCompanion(ExpensesCompanion data) {
     return Expense(
@@ -1858,6 +1896,7 @@ class Expense extends DataClass implements Insertable<Expense> {
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       billId: data.billId.present ? data.billId.value : this.billId,
+      hasTime: data.hasTime.present ? data.hasTime.value : this.hasTime,
     );
   }
 
@@ -1875,7 +1914,8 @@ class Expense extends DataClass implements Insertable<Expense> {
           ..write('tags: $tags, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('billId: $billId')
+          ..write('billId: $billId, ')
+          ..write('hasTime: $hasTime')
           ..write(')'))
         .toString();
   }
@@ -1894,6 +1934,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     createdAt,
     updatedAt,
     billId,
+    hasTime,
   );
   @override
   bool operator ==(Object other) =>
@@ -1910,7 +1951,8 @@ class Expense extends DataClass implements Insertable<Expense> {
           other.tags == this.tags &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
-          other.billId == this.billId);
+          other.billId == this.billId &&
+          other.hasTime == this.hasTime);
 }
 
 class ExpensesCompanion extends UpdateCompanion<Expense> {
@@ -1926,6 +1968,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<String?> billId;
+  final Value<bool> hasTime;
   final Value<int> rowid;
   const ExpensesCompanion({
     this.id = const Value.absent(),
@@ -1940,6 +1983,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.billId = const Value.absent(),
+    this.hasTime = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ExpensesCompanion.insert({
@@ -1955,6 +1999,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.billId = const Value.absent(),
+    this.hasTime = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        budgetId = Value(budgetId),
@@ -1974,6 +2019,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<String>? billId,
+    Expression<bool>? hasTime,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1989,6 +2035,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (billId != null) 'bill_id': billId,
+      if (hasTime != null) 'has_time': hasTime,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2006,6 +2053,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<String?>? billId,
+    Value<bool>? hasTime,
     Value<int>? rowid,
   }) {
     return ExpensesCompanion(
@@ -2021,6 +2069,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       billId: billId ?? this.billId,
+      hasTime: hasTime ?? this.hasTime,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2064,6 +2113,9 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     if (billId.present) {
       map['bill_id'] = Variable<String>(billId.value);
     }
+    if (hasTime.present) {
+      map['has_time'] = Variable<bool>(hasTime.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2085,6 +2137,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('billId: $billId, ')
+          ..write('hasTime: $hasTime, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8657,6 +8710,7 @@ typedef $$ExpensesTableCreateCompanionBuilder =
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<String?> billId,
+      Value<bool> hasTime,
       Value<int> rowid,
     });
 typedef $$ExpensesTableUpdateCompanionBuilder =
@@ -8673,6 +8727,7 @@ typedef $$ExpensesTableUpdateCompanionBuilder =
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<String?> billId,
+      Value<bool> hasTime,
       Value<int> rowid,
     });
 
@@ -8796,6 +8851,11 @@ class $$ExpensesTableFilterComposer
 
   ColumnFilters<String> get billId => $composableBuilder(
     column: $table.billId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hasTime => $composableBuilder(
+    column: $table.hasTime,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8930,6 +8990,11 @@ class $$ExpensesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get hasTime => $composableBuilder(
+    column: $table.hasTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$BudgetsTableOrderingComposer get budgetId {
     final $$BudgetsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -9017,6 +9082,9 @@ class $$ExpensesTableAnnotationComposer
 
   GeneratedColumn<String> get billId =>
       $composableBuilder(column: $table.billId, builder: (column) => column);
+
+  GeneratedColumn<bool> get hasTime =>
+      $composableBuilder(column: $table.hasTime, builder: (column) => column);
 
   $$BudgetsTableAnnotationComposer get budgetId {
     final $$BudgetsTableAnnotationComposer composer = $composerBuilder(
@@ -9134,6 +9202,7 @@ class $$ExpensesTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String?> billId = const Value.absent(),
+                Value<bool> hasTime = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpensesCompanion(
                 id: id,
@@ -9148,6 +9217,7 @@ class $$ExpensesTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 billId: billId,
+                hasTime: hasTime,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9164,6 +9234,7 @@ class $$ExpensesTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String?> billId = const Value.absent(),
+                Value<bool> hasTime = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpensesCompanion.insert(
                 id: id,
@@ -9178,6 +9249,7 @@ class $$ExpensesTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 billId: billId,
+                hasTime: hasTime,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

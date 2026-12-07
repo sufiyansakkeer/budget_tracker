@@ -264,6 +264,36 @@ void main() {
     );
   });
 
+  group('getExpensesBetween', () {
+    test('reads whole days, both ends included, for one budget only', () async {
+      await insertBudget(
+        'b1',
+        start: DateTime(2026, 8, 1),
+        end: DateTime(2026, 8, 31),
+      );
+      await insertBudget(
+        'b2',
+        start: DateTime(2026, 8, 1),
+        end: DateTime(2026, 8, 31),
+      );
+      await insertExpense('b1', 10, DateTime(2026, 8, 5));
+      // Late on the last day still counts.
+      await insertExpense('b1', 20, DateTime(2026, 8, 19, 23, 30));
+      // Outside the days, and another budget's.
+      await insertExpense('b1', 30, DateTime(2026, 8, 4, 23, 59));
+      await insertExpense('b1', 40, DateTime(2026, 8, 20, 9));
+      await insertExpense('b2', 50, DateTime(2026, 8, 10));
+
+      final rows = await repository.getExpensesBetween(
+        budgetId: 'b1',
+        start: DateTime(2026, 8, 5, 12),
+        end: DateTime(2026, 8, 19),
+      );
+
+      expect(rows.map((e) => e.amount).toList()..sort(), [10, 20]);
+    });
+  });
+
   group('getDailyDiscretionarySpending', () {
     test(
       'sums each day without bill payments, inside whole-day bounds',

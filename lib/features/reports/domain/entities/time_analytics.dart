@@ -18,7 +18,8 @@ class WeekdaySpending extends Equatable {
 
 /// Time-based analytics for the selected report period.
 class TimeAnalytics extends Equatable {
-  /// Day of the week with the highest total spending (1=Mon .. 7=Sun).
+  /// Day of the week with the highest average spending each time it came
+  /// round in the range (1=Mon .. 7=Sun).
   final int? highestSpendingWeekday;
 
   /// Total spent on weekdays (Mon-Fri).

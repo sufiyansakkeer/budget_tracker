@@ -22,7 +22,6 @@ import '../bloc/settings_bloc.dart';
 import '../bloc/settings_event.dart';
 import '../bloc/settings_state.dart';
 import '../bloc/theme/theme_bloc.dart';
-import '../bloc/theme/theme_event.dart';
 import '../../../../core/widgets/info_content.dart';
 import '../../../../core/widgets/info_icon.dart';
 import '../widgets/about_section.dart';
@@ -38,7 +37,6 @@ import '../widgets/reset_confirmation_dialog.dart';
 import '../widgets/restore_backup_flow.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/settings_tile.dart';
-import '../widgets/theme_selector.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/platform/system_ui_session.dart';
@@ -316,9 +314,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           orElse: () => paletteOptions.first,
         )
         .label;
+    final themeLabel = themeOptions
+        .firstWhere(
+          (o) => o.mode == themeState.mode,
+          orElse: () => themeOptions.first,
+        )
+        .label;
     final dataEnabled = !state.isBusy;
     final backedUp = state.lastBackupAt;
-    final theme = Theme.of(context);
 
     return AppPageBody(
       key: const ValueKey('content'),
@@ -377,29 +380,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SettingsSection(
             title: 'Look',
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.smd),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Shown for sighted readers; each segment already says
-                    // what it does.
-                    ExcludeSemantics(
-                      child: Text('Theme', style: theme.textTheme.titleSmall),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    ThemeSelector(
-                      selectedMode: themeState.mode,
-                      onChanged: (AppThemeMode mode) =>
-                          context.read<ThemeBloc>().add(ThemeChanged(mode)),
-                    ),
-                  ],
-                ),
-              ),
+              // Theme and palette are chosen together, on the page that
+              // tries them on Today before Use.
               SettingsTile(
+                key: const Key('settingsLook'),
                 leading: _PaletteSwatch(palette: themeState.palette),
-                title: 'Color palette',
-                value: paletteLabel,
+                title: 'Theme and palette',
+                value: '$themeLabel, $paletteLabel',
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.pushUnique(AppRouter.palettePath),
               ),

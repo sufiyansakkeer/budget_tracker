@@ -155,13 +155,16 @@ abstract final class HomeSheets {
     );
   }
 
-  /// The earlier expenses behind "N earlier today", newest first.
+  /// The earlier expenses behind "N earlier today", newest first. Each row
+  /// opens that expense's sheet, like the rows above it on Home. The total
+  /// is the row's own sum ([TodayRows.sumOf]), so the two never differ.
   static Future<void> earlier(
     BuildContext context, {
     required List<TodayExpense> expenses,
     required String currency,
+    ValueChanged<TodayExpense>? onExpense,
   }) {
-    final sum = expenses.fold<double>(0, (s, t) => s + t.expense.amount);
+    final sum = TodayRows.sumOf(expenses, currency);
     return TitledSheet.show(
       context,
       title: HomeCopy.earlierSheetTitle(
@@ -174,10 +177,17 @@ abstract final class HomeSheets {
         children: [
           for (final t in expenses)
             SheetRow(
+              key: ValueKey('earlier_${t.expense.id}'),
               shape: MoneyShapeKind.spent,
               title: TodayRows.titleOf(t),
               sub: AppDates.time(context, t.expense.date),
               trailing: LineCopy.amount(t.expense.amount, currency),
+              onTap: onExpense == null
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      onExpense(t);
+                    },
             ),
         ],
       ),
@@ -260,7 +270,7 @@ class TitledSheet extends StatelessWidget {
 }
 
 /// A row in a sheet: a shape, a title and a sub-line, and an amount; at
-/// least 52 dp tall.
+/// least 52 dp tall. With [onTap] the whole row is one button.
 class SheetRow extends StatelessWidget {
   final MoneyShapeKind shape;
   final String title;
@@ -268,6 +278,7 @@ class SheetRow extends StatelessWidget {
   final String? trailing;
   final bool quietTrailing;
   final bool boldTitle;
+  final VoidCallback? onTap;
 
   const SheetRow({
     super.key,
@@ -277,6 +288,7 @@ class SheetRow extends StatelessWidget {
     this.trailing,
     this.quietTrailing = false,
     this.boldTitle = false,
+    this.onTap,
   });
 
   @override
@@ -285,7 +297,7 @@ class SheetRow extends StatelessWidget {
     final type = context.appTypography;
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    return MergeSemantics(
+    final row = MergeSemantics(
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 52),
         child: Padding(
@@ -327,6 +339,15 @@ class SheetRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+    if (onTap == null) return row;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        overlayColor: WidgetStatePropertyAll(context.line.raised),
+        child: row,
       ),
     );
   }

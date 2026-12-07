@@ -31,6 +31,19 @@ class DashboardRepositoryImpl implements DashboardRepository {
   }
 
   @override
+  Future<List<RecentExpenseEntity>> getExpensesBetween({
+    required String budgetId,
+    required DateTime start,
+    required DateTime end,
+  }) {
+    return localDataSource.getExpensesBetween(
+      budgetId: budgetId,
+      start: start,
+      end: end,
+    );
+  }
+
+  @override
   Future<Map<String, CommittedSpending>> getCommittedSpending({
     required List<BudgetEntity> budgets,
     required DateTime today,

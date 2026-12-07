@@ -4,6 +4,8 @@ import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
+import '../../../budget/presentation/widgets/money_map.dart';
 import '../line/home_copy.dart';
 import '../line/home_sheets.dart';
 import '../line/line_copy.dart';
@@ -30,33 +32,41 @@ import '../../../../core/theme/line_type.dart';
 /// included". A budget that is not running stops at Free to spend.
 abstract final class SafeToSpendWorkingSheet {
   /// [note], when given, closes the sheet (Home: the change since
-  /// yesterday).
+  /// yesterday). With [map] (Home), where the budget's whole amount is
+  /// comes first: the budget track and its key, which Home itself no
+  /// longer shows, so it has one map.
   static Future<void> show(
     BuildContext context,
     SafeToSpendEntity e, {
     String? note,
+    bool map = false,
   }) {
     return TitledSheet.show(
       context,
       title: HomeCopy.howWorkedOut,
-      builder: (context) => note == null
+      builder: (context) => note == null && !map
           ? SafeToSpendWorkingList(entity: e)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (map) ...[
+                  MoneyMap(key: const Key('workingMoneyMap'), safeToSpend: e),
+                  const SizedBox(height: 20),
+                ],
                 SafeToSpendWorkingList(entity: e),
-                Padding(
-                  key: const Key('changeLine'),
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    note,
-                    semanticsLabel: CurrencyFormatter.speechLabel(note),
-                    style: LineType.body.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                if (note != null)
+                  Padding(
+                    key: const Key('changeLine'),
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      note,
+                      semanticsLabel: CurrencyFormatter.speechLabel(note),
+                      style: LineType.body.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
     );
@@ -116,6 +126,16 @@ class SafeToSpendWorkingList extends StatelessWidget {
           '=',
           HomeCopy.todaysSafe,
           LineCopy.safeFull(e.dailySafeToSpend, c),
+          strong: true,
+        ),
+      ],
+      // Before it starts: the first day's share, if nothing changes.
+      if (e.status == SafeToSpendStatus.notStarted && e.totalDays > 0) ...[
+        l('÷', HomeCopy.daysInPeriod(e), HomeCopy.daysValue(e)),
+        l(
+          '=',
+          HomeCopy.firstDaysSafe,
+          LineCopy.safeFull(e.freeToSpend / e.totalDays, c),
           strong: true,
         ),
       ],

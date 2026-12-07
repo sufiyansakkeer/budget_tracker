@@ -69,26 +69,10 @@ class _ExplanationSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.info_rounded,
-                  size: AppSizes.iconMd,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      content.title,
-                      style: theme.textTheme.titleLarge,
-                    ),
-                  ),
-                ),
-              ],
+            AppSheetHeader(
+              title: content.title,
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
             ),
-            const SizedBox(height: AppSpacing.md),
 
             _Section(heading: 'What is this?', body: content.whatIsThis),
 

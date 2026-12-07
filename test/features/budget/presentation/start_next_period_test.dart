@@ -81,7 +81,7 @@ void main() {
     });
   });
 
-  group('Start next period', () {
+  group('Start new budget period', () {
     late ListBudgetRepository budgets;
 
     setUp(() async {
@@ -158,7 +158,7 @@ void main() {
           .text;
       expect(value('Budget name'), 'Household');
       expect(value('Budget amount'), '750.5');
-      expect(value('Keep aside'), '50');
+      expect(value('Kept aside'), '50');
       expect(value('Savings goal'), '25.25');
       expect(find.text('OMR'), findsOneWidget);
       expect(find.text('1 Nov 2026', skipOffstage: false), findsOneWidget);
@@ -182,6 +182,19 @@ void main() {
       expect(created.icon, 'home');
       expect(created.color, '#4CAF50');
       expect(find.text('Details ${created.id}'), findsOneWidget);
+    });
+
+    testWidgets('a month name rolls on: October is followed by November, '
+        'never a second October', (tester) async {
+      budgets.budgets[0] = budgets.budgets[0].copyWith(name: 'October');
+      await pumpApp(tester);
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+
+      final name = tester.widget<TextFormField>(
+        find.widgetWithText(TextFormField, 'Budget name', skipOffstage: false),
+      );
+      expect(name.controller!.text, 'November');
     });
 
     testWidgets('an untouched prefilled form closes without asking', (

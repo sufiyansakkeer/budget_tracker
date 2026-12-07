@@ -3,15 +3,18 @@ import 'package:equatable/equatable.dart';
 import '../../../../core/currency/day_result.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../budget/domain/entities/budget_summary_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../../domain/entities/recent_expense_entity.dart';
+import '../../domain/entities/repeat_purchase.dart';
 import '../../domain/entities/smart_insight_entity.dart';
 import '../../domain/entities/spending_pace.dart';
 import '../../domain/entities/today_expense.dart';
+import '../../domain/services/next_period_planner.dart';
 import '../line/line_stop.dart';
 
 abstract class DashboardState extends Equatable {
@@ -53,11 +56,6 @@ class DashboardLoaded extends DashboardState {
   /// its entry in [budgetDailyLimits].
   final String? activeBudgetId;
 
-  /// The active budget is archived (it can still be the active one, and its
-  /// period can include today). Archived budgets get no daily figure, so the
-  /// hero says so instead of reporting figures that failed to compute.
-  final bool activeBudgetArchived;
-
   /// Day-by-day discretionary spending of the active budget against an even
   /// pace. Null when it could not be read or the budget is not running.
   final SpendingPace? spendingPace;
@@ -79,6 +77,10 @@ class DashboardLoaded extends DashboardState {
   /// starts tomorrow), so Coming up lists them (`unlinkedDueToday`).
   final List<LineStop> unlinkedToday;
 
+  /// What "Record again" offers: things bought on two or more of the 14
+  /// days before today, worked out once per load (`RepeatPurchase.pick`).
+  final List<RepeatPurchase> repeatPurchases;
+
   const DashboardLoaded({
     required this.budgetSummary,
     required this.recentExpenses,
@@ -88,12 +90,12 @@ class DashboardLoaded extends DashboardState {
     this.hasBills = false,
     this.budgetDailyLimits = const [],
     this.activeBudgetId,
-    this.activeBudgetArchived = false,
     this.spendingPace,
     this.todayExpenses = const [],
     this.dayTargets = const {},
     this.lineStops = const [],
     this.unlinkedToday = const [],
+    this.repeatPurchases = const [],
   });
 
   /// The daily limit entry belonging to the active budget, if it is running
@@ -154,12 +156,12 @@ class DashboardLoaded extends DashboardState {
     hasBills,
     budgetDailyLimits,
     activeBudgetId,
-    activeBudgetArchived,
     spendingPace,
     todayExpenses,
     dayTargets,
     lineStops,
     unlinkedToday,
+    repeatPurchases,
   ];
 }
 
@@ -182,6 +184,17 @@ class DashboardNotRunning extends DashboardState {
   /// Daily limits of the other budgets that are running today.
   final List<BudgetDailyLimitEntity> otherBudgetLimits;
 
+  /// Not started: the stops on its line, from tomorrow to its end, as
+  /// [DashboardLoaded.lineStops]. Empty when ended or unreadable.
+  final List<LineStop> lineStops;
+
+  /// Ended: the period after it, ready to start in one tap. Null when not
+  /// ended, or when the bills or budgets could not be read.
+  final NextPeriodPlan? nextPeriod;
+
+  /// The stops on [nextPeriod]'s line, after its first day.
+  final List<LineStop> nextStops;
+
   const DashboardNotRunning({
     required this.activeBudgetId,
     required this.safeToSpend,
@@ -190,6 +203,9 @@ class DashboardNotRunning extends DashboardState {
     this.upcomingBillsUnavailable = false,
     this.hasBills = false,
     this.otherBudgetLimits = const [],
+    this.lineStops = const [],
+    this.nextPeriod,
+    this.nextStops = const [],
   });
 
   @override
@@ -201,11 +217,54 @@ class DashboardNotRunning extends DashboardState {
     upcomingBillsUnavailable,
     hasBills,
     otherBudgetLimits,
+    lineStops,
+    nextPeriod,
+    nextStops,
   ];
 }
 
+/// No budget is active: Home asks for one, next to what is still running.
 class DashboardEmpty extends DashboardState {
-  const DashboardEmpty();
+  /// The day it was loaded; null means the screen reads the clock.
+  final DateTime? today;
+
+  /// The currency a budget created here starts in (the app's).
+  final String currency;
+
+  /// Budgets running today, none of them active.
+  final List<BudgetDailyLimitEntity> otherBudgetLimits;
+
+  /// The active budget is archived: a budget set up here starts from it
+  /// (its amount, and its unpaid bills move over). Null otherwise.
+  final HomeCarry? carry;
+
+  const DashboardEmpty({
+    this.today,
+    this.currency = 'INR',
+    this.otherBudgetLimits = const [],
+    this.carry,
+  });
+
+  @override
+  List<Object?> get props => [today, currency, otherBudgetLimits, carry];
+}
+
+/// An archived budget a new one starts from, with what [NextPeriodPlanner]
+/// needs to work out which of its unpaid bills move over: every bill and
+/// every budget (archived included).
+class HomeCarry extends Equatable {
+  final BudgetEntity from;
+  final List<BillEntity> bills;
+  final List<BudgetEntity> budgets;
+
+  const HomeCarry({
+    required this.from,
+    required this.bills,
+    required this.budgets,
+  });
+
+  @override
+  List<Object?> get props => [from, bills, budgets];
 }
 
 class DashboardError extends DashboardState {

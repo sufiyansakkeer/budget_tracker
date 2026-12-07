@@ -16,8 +16,9 @@ class ReportsLoad extends ReportsEvent {
   final ReportPeriod period;
   final ExpenseHistoryFilter filter;
 
-  /// Opens on "This budget" when a budget is active; with none (or when it
-  /// can't be read) the report quietly uses [period] instead.
+  /// Opens on the active budget's own period, or in a new budget's first
+  /// days on the budget that ended before it; with none (or when it can't
+  /// be read) the report quietly uses [period] instead.
   final bool followBudget;
 
   const ReportsLoad({
@@ -54,11 +55,16 @@ class ReportsPeriodChanged extends ReportsEvent {
   List<Object?> get props => [period, customStart, customEnd];
 }
 
-/// Reports the active budget's own period, from its start to today (or its
-/// end, if that came first), and keeps following it when the budget or its
-/// dates change.
+/// Reports a budget's own period, from its start to today (or its end, if
+/// that came first), and keeps following it when the budget or its dates
+/// change. [budgetId] null follows the active budget, whichever it is.
 class ReportsBudgetPeriodSelected extends ReportsEvent {
-  const ReportsBudgetPeriodSelected();
+  final String? budgetId;
+
+  const ReportsBudgetPeriodSelected({this.budgetId});
+
+  @override
+  List<Object?> get props => [budgetId];
 }
 
 /// Applies a full filter set and reloads.

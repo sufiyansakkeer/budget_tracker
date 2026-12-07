@@ -107,12 +107,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> swipe(WidgetTester tester) async {
+  /// [settle] false stops before the Undo notice's 4 s countdown closes it.
+  Future<void> swipe(WidgetTester tester, {bool settle = true}) async {
     await tester.drag(
       find.byKey(const Key('dismiss_a')),
       const Offset(-500, 0),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+      return;
+    }
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
   }
 
   Finder inDialog(String text) =>
@@ -153,7 +160,7 @@ void main() {
     purchases.impactFor = (q) => unpaid;
     await pump(tester);
 
-    await swipe(tester);
+    await swipe(tester, settle: false);
     expect(find.byType(AlertDialog), findsNothing);
     expect(purchases.calls, contains('delete:a'));
 

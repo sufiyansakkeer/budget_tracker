@@ -50,7 +50,8 @@ const List<DefaultCategoryRow> defaultCategoryRows = [
   DefaultCategoryRow(
     id: 'shopping',
     name: 'Shopping',
-    icon: 'shopping_cart',
+    // A bag, so it isn't Grocery's cart (v11 moves existing rows).
+    icon: 'shopping_bag',
     colorHex: '#F1C40F',
   ),
   DefaultCategoryRow(

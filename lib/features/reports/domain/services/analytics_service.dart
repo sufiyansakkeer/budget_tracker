@@ -46,6 +46,7 @@ class AnalyticsService {
     List<ExpenseEntity>? comparisonExpenses,
     DateTime? comparisonStart,
     DateTime? comparisonEnd,
+    String? comparisonName,
     String? currency,
     BudgetEntity? currentBudget,
     double currentMonthSpent = 0,
@@ -86,6 +87,7 @@ class AnalyticsService {
       ),
       comparisonStart: comparisonStart,
       comparisonEnd: comparisonEnd,
+      comparisonName: comparisonName,
       timeAnalytics: calculateTimeAnalytics(
         expenses: filteredExpenses,
         range: range,
@@ -336,11 +338,20 @@ class AnalyticsService {
       }
     }
 
+    // The busiest weekday by its average each time it came round in the
+    // range, not its total: a 10-day range has three weekdays twice, and
+    // their totals would win for that alone.
+    final occurrences = <int, int>{};
+    for (var i = 0; i < range.dayCount; i++) {
+      final weekday = range.start.addDays(i).weekday;
+      occurrences[weekday] = (occurrences[weekday] ?? 0) + 1;
+    }
     int? highestWeekday;
-    var maxWeekdayAmount = double.negativeInfinity;
+    var maxAverage = double.negativeInfinity;
     for (final entry in byWeekday.entries) {
-      if (entry.value > maxWeekdayAmount) {
-        maxWeekdayAmount = entry.value;
+      final average = entry.value / (occurrences[entry.key] ?? 1);
+      if (average > maxAverage) {
+        maxAverage = average;
         highestWeekday = entry.key;
       }
     }

@@ -186,6 +186,7 @@ class LineTokens extends ThemeExtension<LineTokens> {
         ground: bg,
         over: reference.over,
         ticks: onBrand,
+        money: reference.money,
       ),
       action: action,
       onBrand: onBrand,
@@ -198,9 +199,15 @@ class LineTokens extends ThemeExtension<LineTokens> {
       spent: reference.spent,
       raised: raised,
       hair: tokens.divider,
+      // Chip and field borders sit on the page as well as on cards and
+      // sheets: 3:1 against both.
       track: Contrast.ensureContrast(
-        tokens.outline,
-        surface,
+        Contrast.ensureContrast(
+          tokens.outline,
+          surface,
+          minRatio: Contrast.large,
+        ),
+        bg,
         minRatio: Contrast.large,
       ),
       focus: Contrast.ensureContrast(
@@ -214,36 +221,76 @@ class LineTokens extends ThemeExtension<LineTokens> {
     );
   }
 
+  /// The money colours the line must never be mistaken for: spent, bills,
+  /// kept aside, savings and over.
+  List<Color> get money => [spent, bills, kept, savings, over];
+
   /// [primary] at the lightness nearest its own that keeps the line a
   /// graphic on the [ground] (3:1), apart from [over] (3:1, so an overrun is
-  /// told from the line) and under its day [ticks] (3:1). Only lightness
-  /// moves, so the line keeps the palette's hue.
+  /// told from the line), under its day [ticks] (3:1), and at least
+  /// [Contrast.distinct] (ΔE) from every [money] colour, so the line never
+  /// reads as spent, bills, kept aside or savings. Lightness alone can't
+  /// always do the last (in dark the line and spent sit about 2.5:1 apart in
+  /// every palette), so when no lightness fits, the hue stays and the
+  /// colour nearest the lightness-only line (by ΔE) with less saturation is
+  /// taken.
   static Color _lineColour(
     Color primary, {
     required Color ground,
     required Color over,
     required Color ticks,
+    required List<Color> money,
   }) {
-    bool fits(Color c) =>
+    bool legible(Color c) =>
         Contrast.ratio(c, ground) >= Contrast.large &&
         Contrast.ratio(c, over) >= Contrast.large &&
         Contrast.ratio(c, ticks) >= Contrast.large;
+    bool fits(Color c) =>
+        legible(c) &&
+        money.every((m) => Contrast.deltaE(c, m) >= Contrast.distinct);
     if (fits(primary)) return primary;
 
     final hsl = HSLColor.fromColor(primary);
+    Color? nearestLightness(bool Function(Color) test) {
+      Color? best;
+      var bestGap = double.infinity;
+      for (var i = 0; i <= 400; i++) {
+        final lightness = i / 400;
+        final candidate = hsl.withLightness(lightness).toColor();
+        final gap = (lightness - hsl.lightness).abs();
+        if (gap < bestGap && test(candidate)) {
+          best = candidate;
+          bestGap = gap;
+        }
+      }
+      return best;
+    }
+
+    final byLightness = nearestLightness(fits);
+    if (byLightness != null) return byLightness;
+
+    // The line lightness alone would give, then the nearest colour to it
+    // of the same hue that also stands apart from the money colours.
+    final target =
+        nearestLightness(legible) ??
+        Contrast.ensureContrast(primary, ground, minRatio: Contrast.large);
     Color? best;
-    var bestGap = double.infinity;
-    for (var i = 0; i <= 400; i++) {
-      final lightness = i / 400;
-      final candidate = hsl.withLightness(lightness).toColor();
-      final gap = (lightness - hsl.lightness).abs();
-      if (gap < bestGap && fits(candidate)) {
-        best = candidate;
-        bestGap = gap;
+    var bestDistance = double.infinity;
+    for (var s = 0; s <= 40; s++) {
+      for (var l = 0; l <= 200; l++) {
+        final candidate = hsl
+            .withSaturation(s / 40)
+            .withLightness(l / 200)
+            .toColor();
+        if (!fits(candidate)) continue;
+        final distance = Contrast.deltaE(candidate, target);
+        if (distance < bestDistance) {
+          best = candidate;
+          bestDistance = distance;
+        }
       }
     }
-    return best ??
-        Contrast.ensureContrast(primary, ground, minRatio: Contrast.large);
+    return best ?? target;
   }
 
   /// The tokens of the enclosing theme, or the Default palette's for its

@@ -40,6 +40,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
          OnboardingState(
            startDate: clock().dateOnly,
            endDate: clock().dateOnly.addDays(30),
+           endPick: OnboardingEnd.month,
          ),
        ) {
     on<OnboardingInitEvent>(_onInit);
@@ -50,6 +51,8 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     on<OnboardingStartDateChangedEvent>(_onStartDateChanged);
     on<OnboardingEndDateChangedEvent>(_onEndDateChanged);
     on<OnboardingPeriodLengthChangedEvent>(_onPeriodLengthChanged);
+    on<OnboardingEndPickedEvent>(_onEndPicked);
+    on<OnboardingPaydaySetEvent>(_onPaydaySet);
     on<OnboardingSubmittedEvent>(_onSubmitted);
     on<OnboardingRestoredEvent>(_onRestored);
     on<OnboardingAmountModeChangedEvent>(
@@ -63,6 +66,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
       state.copyWith(
         startDate: today,
         endDate: today.addDays(30),
+        endPick: OnboardingEnd.month,
         clearDateValidationError: true,
         selectedCurrency: _detectCurrency(event.localeCountryCode),
       ),
@@ -177,6 +181,18 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
   ) {
     final today = _today();
     final newStart = event.date.dateOnly;
+    // A named end stays named: "End of December" stays the 31st, a payday
+    // the day before it, when the new start allows it.
+    final pick = state.endPick;
+    if (pick != null) {
+      final end = OnboardingEnds.endFor(
+        pick,
+        newStart,
+        today,
+        payday: state.payday,
+      );
+      if (end != null) return _emitDates(newStart, end, today, emit, pick);
+    }
     // Keep the same number of days when the start moves, as the budget
     // form does: keeping the end shortened the period without saying so.
     // Then keep the end within the limits: at least a day after the start,
@@ -194,7 +210,20 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     OnboardingEndDateChangedEvent event,
     Emitter<OnboardingState> emit,
   ) {
-    _emitDates(state.startDate, event.date.dateOnly, _today(), emit);
+    final today = _today();
+    final end = event.date.dateOnly;
+    // The pick stays only while the end is still the one it sets.
+    final pick = state.endPick;
+    final kept =
+        pick != null &&
+        OnboardingEnds.endFor(
+              pick,
+              state.startDate,
+              today,
+              payday: state.payday,
+            ) ==
+            end;
+    _emitDates(state.startDate, end, today, emit, kept ? pick : null);
   }
 
   void _onPeriodLengthChanged(
@@ -206,20 +235,62 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
       state.shortestDaysOn(today),
       OnboardingState.longestDays,
     );
+    // A drag or − / + leaves any named end: the rows never claim a length
+    // the line doesn't have.
     _emitDates(state.startDate, state.startDate.addDays(days - 1), today, emit);
+  }
+
+  void _onEndPicked(
+    OnboardingEndPickedEvent event,
+    Emitter<OnboardingState> emit,
+  ) {
+    final today = _today();
+    final end = OnboardingEnds.endFor(
+      event.end,
+      state.startDate,
+      today,
+      payday: state.payday,
+    );
+    if (end == null) return;
+    _emitDates(state.startDate, end, today, emit, event.end);
+  }
+
+  void _onPaydaySet(
+    OnboardingPaydaySetEvent event,
+    Emitter<OnboardingState> emit,
+  ) {
+    final today = _today();
+    final end = OnboardingEnds.endFor(
+      OnboardingEnd.payday,
+      state.startDate,
+      today,
+      payday: event.payday,
+    );
+    if (end == null) return;
+    emit(
+      state.copyWith(
+        endDate: end,
+        payday: event.payday,
+        endPick: OnboardingEnd.payday,
+        clearDateValidationError: true,
+      ),
+    );
   }
 
   void _emitDates(
     DateTime start,
     DateTime end,
     DateTime today,
-    Emitter<OnboardingState> emit,
-  ) {
+    Emitter<OnboardingState> emit, [
+    OnboardingEnd? pick,
+  ]) {
     final error = OnboardingState.dateErrorFor(start, end, today);
     emit(
       state.copyWith(
         startDate: start,
         endDate: end,
+        endPick: pick,
+        clearEndPick: pick == null,
         dateValidationError: error,
         clearDateValidationError: error == null,
       ),

@@ -1,0 +1,270 @@
+import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/dates/date_range_format.dart';
+import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
+import '../../../plan/presentation/plan_copy.dart';
+import '../../domain/entities/report_data.dart';
+import '../../domain/entities/report_pdf_content.dart';
+import '../../domain/usecases/export_pdf_usecase.dart';
+import '../bloc/reports_state.dart';
+import 'day_figures.dart';
+import 'report_copy.dart';
+import 'report_headline.dart';
+
+/// The PDF's content, mirroring the page on screen (R-03): the same
+/// sections in the same order and words. An ended budget: its outcome and
+/// facts, every day, Where it went. A running one: the money so far, the
+/// forecast and the change, every day, Where it went. Other dates: the
+/// headline, the days, Where it went.
+abstract final class ReportPdf {
+  static ReportPdfBuilder builder(ReportsState state, ReportData data) =>
+      (money) => content(state, data, money);
+
+  static ReportPdfContent content(
+    ReportsState state,
+    ReportData data,
+    PdfMoney money,
+  ) {
+    final name = state.followsBudget ? state.budget?.name : null;
+    final dates = AppDates.span(
+      data.range.start,
+      data.range.end,
+      withYear: true,
+    );
+    final subtitle = name == null
+        ? dates
+        : '${ReportCopy.budgetLine(name)} · $dates';
+    final change = ReportChangeFigures.of(data);
+    final days = state.budgetDays;
+    final blocks = <ReportPdfBlock>[];
+
+    String changeLine(ReportChangeFigures c) {
+      final amount = money(c.difference.abs());
+      final fell = c.fell;
+      final rose = c.rose;
+      final copy = ReportCopy.change(
+        difference: amount,
+        less: c.difference < 0,
+        same: amount == money(0),
+        previous: c.previous,
+        fell: fell == null
+            ? null
+            : (name: fell.categoryName, amount: money(fell.difference.abs())),
+        rose: rose == null
+            ? null
+            : (name: rose.categoryName, amount: money(rose.difference.abs())),
+      );
+      return copy.rest.isEmpty ? copy.lead : '${copy.lead} ${copy.rest}';
+    }
+
+    switch (state.pageKind) {
+      case ReportPageKind.ended:
+        final e = days!.safeToSpend!;
+        final over = e.availableBalance < 0;
+        final discretionary = days.days.fold<double>(0, (s, d) => s + d.spent);
+        final bills = e.periodSpent - discretionary;
+        final figures = _figures(days.days, data, null);
+        final overDays = figures.where((d) => d.over).length;
+        blocks
+          ..add(
+            ReportPdfHeading(
+              '${ReportCopy.closed(name ?? '')}'
+              '${money(e.availableBalance.abs())}'
+              '${ReportCopy.closedWord(over: over)}',
+              lead: true,
+            ),
+          )
+          ..add(
+            ReportPdfLine(
+              '${ReportCopy.spentOf(money(e.budgetAmount))}: '
+              '${money(e.periodSpent)}'
+              '${change == null ? '' : ' (${ReportCopy.budgetChange(money(change.difference.abs()), less: change.difference < 0, same: money(change.difference.abs()) == money(0), previous: change.previous)})'}',
+            ),
+          )
+          ..add(
+            ReportPdfLine(
+              '${ReportCopy.days}: '
+              '${ReportCopy.daysSplit(figures.length - overDays, overDays)}',
+            ),
+          )
+          ..add(
+            ReportPdfLine(
+              '${ReportCopy.dailyAverage.trim()}: '
+              '${money(days.days.isEmpty ? 0 : discretionary / days.days.length)}'
+              '${bills > 0 ? ' (${ReportCopy.averageWithoutBills(money(bills))})' : ''}',
+            ),
+          )
+          ..addAll(_dayTable(figures, money));
+      case ReportPageKind.running:
+        final e = days!.safeToSpend!;
+        final kept = e.reservedAmount ?? 0;
+        final savings = e.remainingSavingsTarget ?? 0;
+        blocks
+          ..add(
+            ReportPdfHeading(
+              '${money(e.periodSpent)}'
+              '${ReportCopy.spentOfSoFar(money(e.budgetAmount))}',
+              lead: true,
+            ),
+          )
+          ..add(
+            ReportPdfTable(
+              headers: const ['', ''],
+              rows: [
+                [PlanCopy.spent, money(e.periodSpent)],
+                [
+                  PlanCopy.billsDue,
+                  e.commitmentsAvailable
+                      ? money(e.upcomingCommitments)
+                      : PlanCopy.unavailable,
+                ],
+                if (kept > 0) [PlanCopy.keptAside, money(kept)],
+                if (savings > 0) [PlanCopy.savingsGoal, money(savings)],
+                [
+                  PlanCopy.freeToSpend,
+                  e.shortfall > 0
+                      ? '${money(e.shortfall)} short'
+                      : money(e.freeToSpend),
+                ],
+              ],
+            ),
+          );
+        final f = days.forecast;
+        final margin = f?.projectedMargin;
+        final average = f?.averageDaily;
+        if (f != null && f.isReliable && margin != null && average != null) {
+          blocks
+            ..add(
+              ReportPdfLine(
+                '${ReportCopy.about}${money(margin.abs())}'
+                '${ReportCopy.freeOn(e.endDate, short: margin < 0)}.',
+                strong: true,
+              ),
+            )
+            ..add(
+              ReportPdfLine(
+                ReportCopy.forecastNote(money(average)),
+                muted: true,
+              ),
+            );
+        }
+        if (change != null) blocks.add(ReportPdfLine(changeLine(change)));
+        blocks.addAll(_dayTable(_figures(days.days, data, days.today), money));
+      case ReportPageKind.dates:
+        final range = data.range;
+        blocks
+          ..add(
+            ReportPdfHeading(
+              '${money(data.overview.totalSpending)}'
+              '${ReportCopy.spentIn(range.start, range.end)}',
+              lead: true,
+            ),
+          )
+          ..add(
+            ReportPdfLine(
+              '${ReportCopy.dailyAverage}'
+              '${money(data.overview.averageDailySpending)}'
+              '${ReportCopy.overDays(range.dayCount, withToday: false)}',
+            ),
+          )
+          ..add(
+            ReportPdfLine(
+              ReportCopy.expensesIn(data.overview.totalTransactions, null),
+            ),
+          );
+        if (change != null) blocks.add(ReportPdfLine(changeLine(change)));
+        final inRange = days == null || days.ended
+            ? const <DayTarget>[]
+            : [
+                for (final d in days.days)
+                  if (!d.date.isBefore(range.start.dateOnly) &&
+                      !d.date.isAfter(range.end.dateOnly))
+                    d,
+              ];
+        if (inRange.isNotEmpty) {
+          blocks.addAll(_dayTable(_figures(inRange, data, days!.today), money));
+        } else {
+          blocks
+            ..add(const ReportPdfHeading(ReportCopy.dayByDay))
+            ..add(
+              ReportPdfTable(
+                headers: const [ReportCopy.tableDay, 'Spent'],
+                rows: [
+                  for (final p in data.dailySpending.reversed)
+                    if (p.amount > 0)
+                      [AppDates.dayMonth(p.date), money(p.amount)],
+                ],
+              ),
+            );
+        }
+    }
+
+    // Where it went (spec §3.4 item 8), as the ranking lists it.
+    blocks
+      ..add(const ReportPdfHeading(ReportCopy.whereItWent))
+      ..add(
+        ReportPdfTable(
+          headers: [
+            'Category',
+            'Spent',
+            'Share',
+            if (change != null) 'Against ${change.previous}',
+          ],
+          rows: [
+            for (final c in data.categoryAnalytics)
+              [
+                c.categoryName,
+                money(c.totalAmount),
+                '${c.percentageOfTotal.round()}%',
+                if (change != null)
+                  _rankChange(change.byCategory[c.categoryId], money),
+              ],
+          ],
+        ),
+      );
+    return ReportPdfContent(subtitle: subtitle, blocks: blocks);
+  }
+
+  static List<DayFigures> _figures(
+    List<DayTarget> days,
+    ReportData data,
+    DateTime? today,
+  ) => [
+    for (final d in days)
+      DayFigures.of(
+        d,
+        currency: data.currency ?? '',
+        isToday: today != null && calendarDaysBetween(d.date, today) == 0,
+      ),
+  ];
+
+  /// "Day by day" as the screen's table: newest first, every day.
+  static List<ReportPdfBlock> _dayTable(
+    List<DayFigures> days,
+    PdfMoney money,
+  ) => [
+    const ReportPdfHeading(ReportCopy.dayByDay),
+    ReportPdfTable(
+      headers: const [
+        ReportCopy.tableDay,
+        ReportCopy.tableSpentOf,
+        ReportCopy.tableResult,
+      ],
+      rows: [
+        for (final d in days.reversed)
+          [
+            '${ReportCopy.rowDay(d.date)} ${AppDates.dayMonth(d.date).split(' ').last}',
+            '${money(d.spent)}${ReportCopy.of}${money(d.shownTarget)}',
+            '${money(d.difference.abs())} '
+                '${d.over ? ReportCopy.over : (d.isToday ? ReportCopy.left : ReportCopy.under)}',
+          ],
+      ],
+    ),
+  ];
+
+  static String _rankChange(double? difference, PdfMoney money) {
+    if (difference == null) return '';
+    final amount = money(difference.abs());
+    if (amount == money(0)) return 'The same';
+    return '$amount ${difference < 0 ? 'less' : 'more'}';
+  }
+}

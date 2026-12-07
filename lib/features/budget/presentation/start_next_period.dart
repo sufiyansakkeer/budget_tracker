@@ -7,7 +7,7 @@ import '../../../core/dates/calendar_dates.dart';
 import '../../../core/domain/entities/budget_entity.dart';
 import '../../../core/navigation/push_unique.dart';
 
-/// "Start next period": a new budget that carries on from one that ended,
+/// "Start new budget period": a new budget that carries on from one that ended,
 /// with the same amount, currency and set-asides, starting the day after it
 /// ends. The one entry point for every screen that offers it.
 abstract final class StartNextPeriod {
@@ -48,6 +48,28 @@ abstract final class StartNextPeriod {
       end: monthly
           ? _monthOn(nextStart).addDays(-1)
           : nextStart.addDays(calendarDaysBetween(start, end)),
+    );
+  }
+
+  /// The period [budget]'s next one runs if it starts on [today] instead:
+  /// one month on for a budget of about a month (a calendar month from its
+  /// start day, or 28 to 31 days: 1–30 Dec started again on 28 Dec runs to
+  /// 27 Jan), else as many days as [budget] has.
+  static ({DateTime start, DateTime end}) datesFrom(
+    BudgetEntity budget,
+    DateTime today,
+  ) {
+    final start = budget.startDate.dateOnly;
+    final end = budget.endDate.dateOnly;
+    final from = today.dateOnly;
+    final days = calendarDaysBetween(start, end) + 1;
+    final monthly =
+        _monthOn(start).addDays(-1) == end || (days >= 28 && days <= 31);
+    return (
+      start: from,
+      end: monthly
+          ? _monthOn(from).addDays(-1)
+          : from.addDays(calendarDaysBetween(start, end)),
     );
   }
 

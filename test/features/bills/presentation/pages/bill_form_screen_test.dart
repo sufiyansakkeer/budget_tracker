@@ -32,13 +32,17 @@ void main() {
   late SafeSpendFakeBillRepository bills;
   late BillBloc bloc;
   late GoRouter router;
+  late DateTime Function() clock;
 
   setUp(() async {
     await getIt.reset();
     bills = SafeSpendFakeBillRepository();
+    clock = BillFormScreen.clock;
+    BillFormScreen.clock = () => DateTime(2026, 12, 9, 10);
   });
 
   tearDown(() async {
+    BillFormScreen.clock = clock;
     await bloc.close();
     await getIt.reset();
   });
@@ -84,7 +88,23 @@ void main() {
   }
 
   Future<void> openMoreOptions(WidgetTester tester) async {
-    await tester.tap(find.text('More options'));
+    final fold = find.text('Reminder, category and note');
+    await tester.scrollUntilVisible(
+      fold,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+  }
+
+  /// Picks [day] of December 2026 (the form's month) as the due date.
+  Future<void> pickDue(WidgetTester tester, int day) async {
+    await tester.tap(find.byKey(const Key('billDueField')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('$day'));
+    await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
   }
 
@@ -165,6 +185,7 @@ void main() {
       await pumpForm(tester);
       await enter(tester, 'Bill name', 'Rent');
       await enter(tester, 'Amount', '250');
+      await pickDue(tester, 20);
 
       await tester.tap(saveButton('Add bill'));
       await tester.pumpAndSettle();
@@ -177,12 +198,30 @@ void main() {
   group('a reminder time that has passed', () {
     const passed = "This reminder time has passed, so it won't be sent.";
 
+    testWidgets('a blank new bill has no due date, so never says so', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      expect(find.text('Pick a date'), findsOneWidget);
+      expect(
+        find.textContaining('Reminder time passed', skipOffstage: false),
+        findsNothing,
+      );
+
+      await openMoreOptions(tester);
+      expect(find.text(passed), findsNothing);
+    });
+
     testWidgets('a new bill due today, reminded a day before, says so', (
       tester,
     ) async {
       await pumpForm(tester);
+      await pickDue(tester, 9);
       // The folded summary doesn't promise a reminder either.
-      expect(find.textContaining('Reminder time passed'), findsOneWidget);
+      expect(
+        find.textContaining('Reminder time passed', skipOffstage: false),
+        findsOneWidget,
+      );
 
       await openMoreOptions(tester);
       expect(find.text(passed), findsOneWidget);
@@ -199,6 +238,7 @@ void main() {
     testWidgets('turning the reminder off removes the note', (tester) async {
       bills.store['rent'] = rent(dueDate: DateTime(2020, 1, 5));
       await pumpForm(tester, billId: 'rent');
+      await openMoreOptions(tester);
       expect(find.text(passed), findsOneWidget);
 
       final toggle = find.widgetWithText(SwitchListTile, 'Remind me');

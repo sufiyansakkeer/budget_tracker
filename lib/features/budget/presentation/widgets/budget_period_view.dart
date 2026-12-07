@@ -47,7 +47,9 @@ class BudgetPeriodView extends StatelessWidget {
   /// "Edit budget"; hidden when null.
   final VoidCallback? onEdit;
 
-  /// "Start new budget period"; hidden when null.
+  /// "Start new budget period": in the period's last 7 days an outline
+  /// button under the track; before then one line says it is in the ⋯
+  /// menu. Hidden when null.
   final VoidCallback? onStartNewPeriod;
 
   /// Notes and notices that stay with the budget, after the actions.
@@ -122,7 +124,12 @@ class BudgetPeriodView extends StatelessWidget {
           onOpenBills: onOpenBills,
           onChangeTarget: onChangeTarget,
           onShowWorking: onShowWorking,
-          note: note,
+          note: onStartNewPeriod == null
+              ? note
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [?note, _startNew(context)],
+                ),
           showDaily: showDaily,
         ),
         _Section(
@@ -154,29 +161,17 @@ class BudgetPeriodView extends StatelessWidget {
           padding: const EdgeInsets.only(top: 28),
           child: _Forecast(e: e),
         ),
-        if (onEdit != null || onStartNewPeriod != null)
+        if (onEdit != null)
           Padding(
             padding: const EdgeInsets.only(top: 24),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (onEdit != null)
-                  LineOutlineButton(
-                    key: const Key('budgetEdit'),
-                    label: PlanCopy.editBudget,
-                    icon: Icons.edit_outlined,
-                    onPressed: onEdit,
-                  ),
-                if (onStartNewPeriod != null)
-                  LineTextLink(
-                    key: const Key('budgetStartNewPeriod'),
-                    label: PlanCopy.startNewPeriod,
-                    onTap: onStartNewPeriod,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-              ],
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineOutlineButton(
+                key: const Key('budgetEdit'),
+                label: PlanCopy.editBudget,
+                icon: Icons.edit_outlined,
+                onPressed: onEdit,
+              ),
             ),
           ),
         ...footer,
@@ -216,6 +211,57 @@ class BudgetPeriodView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+extension on BudgetPeriodView {
+  /// The days that show "Start new budget period" as a button.
+  static const int _lastDays = 7;
+
+  Widget _startNew(BuildContext context) {
+    if (e.remainingDays <= _lastDays) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: LineOutlineButton(
+            key: const Key('budgetStartNewPeriod'),
+            label: PlanCopy.startNewPeriod,
+            icon: Icons.keyboard_tab_rounded,
+            onPressed: onStartNewPeriod,
+          ),
+        ),
+      );
+    }
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            const TextSpan(text: '${PlanCopy.paidEarly} '),
+            // The ⋯ menu button's own icon, so the words point at it.
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Icon(
+                Icons.adaptive.more,
+                size: MediaQuery.textScalerOf(context).scale(18),
+                color: ink,
+              ),
+            ),
+            const TextSpan(text: '.'),
+          ],
+        ),
+        key: const Key('budgetPaidEarly'),
+        semanticsLabel: PlanCopy.paidEarlySpoken,
+        style: TextStyle(
+          fontSize: 14,
+          height: 1.45,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+      ),
     );
   }
 }

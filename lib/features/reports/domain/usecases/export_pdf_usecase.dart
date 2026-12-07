@@ -13,8 +13,8 @@ import '../../../../core/files/file_delivery_service.dart';
 
 import '../entities/report_data.dart';
 import '../entities/report_failure.dart';
+import '../entities/report_pdf_content.dart';
 import '../services/report_filter_text.dart';
-import '../services/report_insight_generator.dart';
 
 /// The fonts a report PDF is drawn with: the app's own Bricolage Grotesque
 /// (its static cuts), and the
@@ -66,8 +66,16 @@ class PdfFonts {
   }
 }
 
-/// Generates a professional PDF report (overview, category summary, trends,
-/// insights) from [ReportData] and opens the share sheet.
+/// How an amount is written in the PDF ([ExportPdfUseCase.pdfMoney]).
+typedef PdfMoney = String Function(double amount);
+
+/// Builds the PDF's content with the PDF's own money format.
+typedef ReportPdfBuilder = ReportPdfContent Function(PdfMoney money);
+
+/// Draws the report as a PDF that mirrors the Reports screen (R-03): its
+/// sections in its words, in ink on white, and opens the share sheet. The
+/// screen builds the content ([ReportPdfBuilder]); without it the PDF
+/// holds the total and Where it went.
 class ExportPdfUseCase {
   final FileDeliveryService delivery;
 
@@ -80,12 +88,14 @@ class ExportPdfUseCase {
     ReportData data, {
     Rect? shareOrigin,
     String? budgetName,
+    ReportPdfBuilder? content,
   }) async {
     try {
       final document = buildDocument(
         data,
         await PdfFonts.load(),
         budgetName: budgetName,
+        content: content,
       );
       final bytes = await document.save();
       final directory = await getTemporaryDirectory();
@@ -100,7 +110,7 @@ class ExportPdfUseCase {
           mimeType: 'application/pdf',
           extension: 'pdf',
           destination: FileDestination.share,
-          shareText: 'Budget Report PDF',
+          shareText: 'Monivo report',
           shareOrigin: shareOrigin,
         ),
       );
@@ -114,12 +124,21 @@ class ExportPdfUseCase {
     }
   }
 
+  /// The title, in ink: the product's name, not a teal "Expense Report".
+  static const String title = 'Monivo report';
+
+  /// Ink and muted grey, as the screen's light theme draws text.
+  static const PdfColor _ink = PdfColor.fromInt(0xFF1B2333);
+  static const PdfColor _muted = PdfColor.fromInt(0xFF5A6273);
+  static const PdfColor _hair = PdfColor.fromInt(0xFFD9DCE3);
+
   /// The report as a PDF document, drawn with [fonts].
   @visibleForTesting
   pw.Document buildDocument(
     ReportData data,
     PdfFonts fonts, {
     String? budgetName,
+    ReportPdfBuilder? content,
   }) {
     final theme = pw.ThemeData.withFont(
       base: pw.Font.ttf(fonts.regular),
@@ -131,92 +150,85 @@ class ExportPdfUseCase {
     );
     final document = pw.Document(theme: theme);
     final drawable = fonts.coverage();
-    // The report's own currency, the one every on-screen figure uses. It
-    // used to come from a budget attached only for the current month, so any
-    // other period printed ₹ whatever the budget's currency.
+    // The report's own currency, the one every on-screen figure uses.
     final currency = data.currency;
     String money(double v) => pdfMoney(v, currency, drawable: drawable);
+    final page =
+        content?.call(money) ?? fallback(data, money, budgetName: budgetName);
 
     document.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
-          pw.Header(
-            level: 0,
-            child: pw.Text(
-              'Expense Report',
-              style: pw.TextStyle(
-                fontSize: 24,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.teal700,
-              ),
+          pw.Text(
+            title,
+            style: pw.TextStyle(
+              fontSize: 22,
+              fontWeight: pw.FontWeight.bold,
+              color: _ink,
             ),
           ),
+          pw.SizedBox(height: 4),
           pw.Text(
-            subtitle(data, budgetName: budgetName),
-            style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
+            page.subtitle,
+            style: const pw.TextStyle(fontSize: 12, color: _muted),
           ),
           if (ReportFilterText.line(data, money) case final filtered?)
             pw.Text(
               filtered,
-              style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
+              style: const pw.TextStyle(fontSize: 12, color: _muted),
             ),
-          pw.SizedBox(height: 16),
-
-          pw.Header(level: 1, text: 'Overview'),
-          pw.TableHelper.fromTextArray(
-            headers: const ['Metric', 'Value'],
-            data: [
-              ['Total Spending', money(data.overview.totalSpending)],
-              ['Total Transactions', '${data.overview.totalTransactions}'],
-              [
-                'Average Daily Spending',
-                money(data.overview.averageDailySpending),
-              ],
-              [
-                'Average Transaction',
-                money(data.overview.averageTransactionAmount),
-              ],
-              ['Highest Expense', money(data.overview.highestExpense)],
-              ['Lowest Expense', money(data.overview.lowestExpense)],
-            ],
-          ),
-          pw.SizedBox(height: 16),
-
-          pw.Header(level: 1, text: 'Category Summary'),
-          if (data.categoryAnalytics.isEmpty)
-            pw.Text('No category data.')
-          else
-            pw.TableHelper.fromTextArray(
-              headers: const ['Category', 'Amount', 'Txns', '% of Total'],
-              data: [
-                for (final c in data.categoryAnalytics)
-                  [
-                    c.categoryName,
-                    money(c.totalAmount),
-                    '${c.transactionCount}',
-                    '${c.percentageOfTotal.toStringAsFixed(1)}%',
-                  ],
-              ],
-            ),
-          pw.SizedBox(height: 16),
-
-          pw.Header(level: 1, text: 'Spending Trends'),
-          for (final line in trendLines(data, money)) pw.Text(line),
-          pw.SizedBox(height: 16),
-
-          pw.Header(level: 1, text: 'Insights'),
-          for (final insight in insightLines(data, money))
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(bottom: 4),
-              child: pw.Text('• $insight'),
-            ),
+          pw.SizedBox(height: 12),
+          for (final block in page.blocks) _draw(block),
         ],
       ),
     );
     return document;
   }
+
+  static pw.Widget _draw(ReportPdfBlock block) => switch (block) {
+    ReportPdfHeading(:final text, :final lead) => pw.Padding(
+      padding: pw.EdgeInsets.only(top: lead ? 4 : 16, bottom: 6),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: lead ? 18 : 14,
+          fontWeight: pw.FontWeight.bold,
+          color: _ink,
+        ),
+      ),
+    ),
+    ReportPdfLine(:final text, :final strong, :final muted) => pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 3),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: 11,
+          fontWeight: strong ? pw.FontWeight.bold : pw.FontWeight.normal,
+          color: muted ? _muted : _ink,
+        ),
+      ),
+    ),
+    ReportPdfTable(:final headers, :final rows) => pw.TableHelper.fromTextArray(
+      headers: headers,
+      data: rows,
+      border: const pw.TableBorder(
+        horizontalInside: pw.BorderSide(color: _hair, width: 0.5),
+        bottom: pw.BorderSide(color: _hair, width: 0.5),
+      ),
+      headerStyle: pw.TextStyle(
+        fontSize: 10,
+        fontWeight: pw.FontWeight.bold,
+        color: _muted,
+      ),
+      headerDecoration: const pw.BoxDecoration(
+        border: pw.Border(bottom: pw.BorderSide(color: _ink, width: 0.8)),
+      ),
+      cellStyle: const pw.TextStyle(fontSize: 10, color: _ink),
+      cellAlignment: pw.Alignment.centerLeft,
+    ),
+  };
 
   /// The line under the title: the budget the report covers, when known,
   /// and its dates ("December · 1 – 30 Dec 2026"). Dates are written the
@@ -234,44 +246,33 @@ class ExportPdfUseCase {
         : '$budgetName · $dates';
   }
 
-  /// The "Spending Trends" lines. Growth is left out when nothing was spent
-  /// in the period before: "0.0%" would read as "no change". It names the
-  /// dates it compared with ("1 – 28 Feb"): the days before the range, or
-  /// for "This budget" the start of the previous budget. They are written
-  /// the app's way ([AppDates.span]); the year shows only when the stretch
-  /// isn't in the report's own year ("2 – 31 Dec 2026" under a January 2027
-  /// subtitle), since the subtitle states that one.
+  /// Without the screen's content: the total and Where it went.
   @visibleForTesting
-  static List<String> trendLines(
+  static ReportPdfContent fallback(
     ReportData data,
-    String Function(double amount) money,
-  ) {
-    final trend = data.trend;
-    return [
-      'Daily average: ${money(trend.dailyAverage)}',
-      'Weekly average: ${money(trend.weeklyAverage)}',
-      'Monthly average: ${money(trend.monthlyAverage)}',
-      if (trend.hasPreviousPeriod)
-        'Growth vs previous period '
-            '(${AppDates.span(data.previousStart, data.previousEnd, now: data.range.end)}): '
-            '${(trend.growthRate * 100).toStringAsFixed(1)}%',
-      'Consistency score: '
-          '${(trend.consistencyScore * 100).toStringAsFixed(0)}%',
-    ];
-  }
-
-  /// The report's own insights, with amounts the PDF can draw.
-  @visibleForTesting
-  static List<String> insightLines(
-    ReportData data,
-    String Function(double amount) money,
-  ) => [
-    for (final insight in const ReportInsightGenerator().generate(
-      data,
-      money: money,
-    ))
-      insight.message,
-  ];
+    PdfMoney money, {
+    String? budgetName,
+  }) => ReportPdfContent(
+    subtitle: subtitle(data, budgetName: budgetName),
+    blocks: [
+      ReportPdfHeading(
+        '${money(data.overview.totalSpending)} spent',
+        lead: true,
+      ),
+      const ReportPdfHeading('Where it went'),
+      ReportPdfTable(
+        headers: const ['Category', 'Spent', 'Share'],
+        rows: [
+          for (final c in data.categoryAnalytics)
+            [
+              c.categoryName,
+              money(c.totalAmount),
+              '${c.percentageOfTotal.round()}%',
+            ],
+        ],
+      ),
+    ],
+  );
 
   /// [amount] as the PDF shows it: the currency's symbol at its real
   /// precision (OMR keeps its fils, a whole amount shows no decimals), or the

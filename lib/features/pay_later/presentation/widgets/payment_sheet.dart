@@ -18,6 +18,7 @@ import '../../domain/entities/pay_later_failure.dart';
 import '../../domain/entities/tab_ledger.dart';
 import '../../domain/entities/tab_payment.dart';
 import '../../domain/usecases/tab_payment_usecase.dart';
+import '../../../plan/presentation/plan_copy.dart';
 import '../pay_later_failure_copy.dart';
 import 'tab_tile.dart';
 import 'tab_visuals.dart';
@@ -41,7 +42,7 @@ class PaymentSheet extends StatefulWidget {
   /// The payment to edit; null records a new one.
   final PaymentLine? editing;
 
-  /// Opened from "Settle all": the amount starts at what the tab owes.
+  /// Opened from "Settle up": the amount starts at what the tab owes.
   final bool settleAll;
 
   /// Expense categories by id, to name purchases that have no note.
@@ -318,12 +319,15 @@ class _PaymentSheetState extends State<PaymentSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppSheetHeader(
+          // Titled as the "Settle up" button that opens it.
           title: _isEdit
               ? 'Edit payment'
               : widget.settleAll
-              ? 'Settle all'
+              ? PlanCopy.settleUp
               : 'Record payment',
           subtitle: '${tab.name} · You owe ${_format(_owedUnits)}',
+          // A new part payment's amount field takes focus instead.
+          autofocusClose: _isEdit || widget.settleAll,
         ),
         // A column, not a lazy list: the amount field stays alive while the
         // purchases to choose from are scrolled into view.
@@ -418,7 +422,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
             label: _isEdit
                 ? 'Save changes'
                 : widget.settleAll
-                ? 'Settle all'
+                ? PlanCopy.settleUp
                 : 'Record payment',
           ),
         ),

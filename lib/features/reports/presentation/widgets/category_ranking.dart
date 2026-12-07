@@ -10,12 +10,11 @@ import '../../../../core/widgets/app_track.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../../expenses/presentation/widgets/category_visuals.dart';
-import '../../../expenses/presentation/widgets/transaction_row.dart';
+import '../../../expenses/presentation/history/widgets/expense_history_item.dart';
 import '../../domain/entities/category_analytics.dart';
-import '../../../../core/dates/date_range_format.dart';
 import 'report_copy.dart';
 
-/// Where the money went (spec §3.4 item 6): every category ranked by
+/// Where the money went (spec §3.4 item 8): every category ranked by
 /// amount, each row its rank, icon, name, amount and share, an 8 dp
 /// `spent` bar to scale (total ÷ largest) and its change against the
 /// stretch before. Tapping one lists those expenses, and tapping an
@@ -342,8 +341,6 @@ class _CategoryExpensesSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = CategoryVisuals.adaptiveColor(context, analytics.colorHex);
-    final icon = CategoryVisuals.iconFor(category?.icon ?? '');
     final count = expenses.length;
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -360,27 +357,23 @@ class _CategoryExpensesSheet extends StatelessWidget {
                 ' · $count ${count == 1 ? 'expense' : 'expenses'}',
           ),
           // Built lazily: a busy category over a year has hundreds of
-          // rows (UX-090). Dividers as AppGroupedList draws them.
+          // rows (UX-090).
           Flexible(
-            child: ListView.separated(
+            child: ListView.builder(
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
+                AppSpacing.lg,
                 0,
-                AppSpacing.md,
+                AppSpacing.lg,
                 AppSpacing.md,
               ),
               itemCount: expenses.length,
-              separatorBuilder: (context, _) => Divider(
-                indent: AppSizes.avatarSm + AppSpacing.md,
-                color: Theme.of(context).colorScheme.outlineVariant,
-              ),
-              itemBuilder: (context, i) => _ExpenseRow(
+              // Activity's own row (R-07): the same icon, words and
+              // amount as the list the expense lives in.
+              itemBuilder: (context, i) => ExpenseHistoryItem(
                 key: ValueKey('rankExpense_${expenses[i].id}'),
                 expense: expenses[i],
-                icon: icon,
-                color: color,
-                categoryName: analytics.categoryName,
+                category: category,
                 currency: currency,
                 onTap: () => Navigator.of(context).pop(expenses[i]),
               ),
@@ -388,47 +381,6 @@ class _CategoryExpensesSheet extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ExpenseRow extends StatelessWidget {
-  final ExpenseEntity expense;
-  final IconData icon;
-  final Color color;
-  final String categoryName;
-  final String currency;
-  final VoidCallback onTap;
-
-  const _ExpenseRow({
-    super.key,
-    required this.onTap,
-    required this.expense,
-    required this.icon,
-    required this.color,
-    required this.categoryName,
-    required this.currency,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final note = expense.note?.trim();
-    final title = note == null || note.isEmpty ? categoryName : note;
-    final day = AppDates.weekday(expense.date);
-    final time = AppDates.time(context, expense.time);
-    return TransactionRow(
-      icon: icon,
-      color: color,
-      title: title,
-      detail: day,
-      when: time,
-      amount: expense.amount,
-      currency: currency,
-      hasReceipt: expense.receiptImagePath != null,
-      onTap: onTap,
-      semanticLabel:
-          '$title, ${AppMoney.format(expense.amount, currency: currency)}, '
-          '$day, $time',
     );
   }
 }

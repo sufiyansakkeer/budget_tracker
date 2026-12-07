@@ -117,6 +117,24 @@ class DashboardLocalDataSourceImpl implements DashboardLocalDataSource {
     return _toEntities(rows);
   }
 
+  @override
+  Future<List<RecentExpenseEntity>> getExpensesBetween({
+    required String budgetId,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    // Whole-day bounds, as [getExpensesOn]: older rows can carry a time of
+    // day in `date`.
+    final query = database.select(database.expenses)
+      ..where(
+        (expense) =>
+            expense.budgetId.equals(budgetId) &
+            expense.date.isBiggerOrEqualValue(_startOfDay(start)) &
+            expense.date.isSmallerOrEqualValue(_endOfDay(end)),
+      );
+    return _toEntities(await query.get());
+  }
+
   /// Expense rows as dashboard entities, with their categories, in order.
   Future<List<RecentExpenseEntity>> _toEntities(List<Expense> expenses) async {
     if (expenses.isEmpty) return [];

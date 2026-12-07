@@ -68,10 +68,26 @@ void main() {
           final today = picker.todayForegroundColor!.resolve({})!;
           expectRatio(today, range, 4.5, 'today in range');
           expectRatio(today, picker.backgroundColor!, 4.5, 'today');
-          expect(
-            picker.todayForegroundColor!.resolve({WidgetState.selected}),
-            c.onPrimary,
-          );
+        });
+
+        test('the date picker carries no tangerine text: words are fg, the '
+            'chosen day and year are fg filled with bg words', () {
+          final picker = theme.datePickerTheme;
+          final bg = theme.scaffoldBackgroundColor;
+          expect(picker.headerForegroundColor, c.onSurface);
+          expect(picker.headerBackgroundColor, picker.backgroundColor);
+          expect(picker.todayBorder!.color, c.onSurface);
+          for (final (name, ink, fill) in [
+            ('day', picker.dayForegroundColor, picker.dayBackgroundColor),
+            ('today', picker.todayForegroundColor, picker.todayBackgroundColor),
+            ('year', picker.yearForegroundColor, picker.yearBackgroundColor),
+          ]) {
+            expect(ink!.resolve({}), c.onSurface, reason: name);
+            expect(ink.resolve({}), isNot(c.primary), reason: name);
+            expect(fill!.resolve({WidgetState.selected}), c.onSurface);
+            expect(ink.resolve({WidgetState.selected}), bg, reason: name);
+            expectRatio(bg, c.onSurface, 4.5, 'chosen $name');
+          }
         });
 
         test('ListTile titles use the AppListRow title role', () {

@@ -16,6 +16,21 @@ import '../../../plan/presentation/plan_copy.dart';
 /// The kinds of money on the budget track, in their order on it.
 enum BudgetPieceKind { spent, bill, kept, save, free }
 
+/// How the track reads a budget's period.
+enum BudgetTrackMode {
+  /// Running today: the free piece in `brand`, the ring where spending
+  /// reached, "₹24,000 left in this budget".
+  running,
+
+  /// Ended: what was left at the close hatched in ink (at least 10 dp),
+  /// no ring, "₹1,240 under at the close".
+  closed,
+
+  /// Not started: the free piece outlined dashed in `track`, no ring, and
+  /// the bracket under the free piece with [BudgetTrack.words].
+  future,
+}
+
 /// One piece of the budget track: where it starts and how wide it is.
 @immutable
 class BudgetTrackPiece {
@@ -80,6 +95,18 @@ class BudgetTrack extends StatefulWidget {
   /// Left in this budget (signed); null draws no bracket.
   final double? left;
 
+  /// Running, ended or not started.
+  final BudgetTrackMode mode;
+
+  /// After the bracket's figure instead of " left in this budget" (an
+  /// ended or not-started track: " under at the close", " free to spend
+  /// from 31 Dec").
+  final String? words;
+
+  /// The whole track as one image for screen readers, instead of the
+  /// running track's label.
+  final String? semanticsLabel;
+
   const BudgetTrack({
     super.key,
     required this.budget,
@@ -92,10 +119,16 @@ class BudgetTrack extends StatefulWidget {
     required this.currency,
     this.shortfall = 0,
     this.left,
+    this.mode = BudgetTrackMode.running,
+    this.words,
+    this.semanticsLabel,
   });
 
   /// Narrowest a piece is drawn.
   static const double minPiece = 6;
+
+  /// Narrowest an ended track's hatched piece is drawn, so its hatch reads.
+  static const double minClosed = 10;
 
   /// The stroke's height.
   static const double stroke = 14;
@@ -123,6 +156,7 @@ class BudgetTrack extends StatefulWidget {
     required double free,
     required bool billsAvailable,
     double shortfall = 0,
+    double minPiece = minPiece,
   }) {
     final values = <(BudgetPieceKind, double)>[
       (BudgetPieceKind.spent, spent),
@@ -205,7 +239,16 @@ class BudgetTrack extends StatefulWidget {
     free: free,
     billsAvailable: billsAvailable,
     shortfall: shortfall,
+    minPiece: mode == BudgetTrackMode.closed ? minClosed : minPiece,
   );
+
+  /// Where the bracket starts on [pieces]: where spending reached, or the
+  /// free piece's start on a budget that hasn't started.
+  double _bracketStart(List<BudgetTrackPiece> pieces, double reached) =>
+      mode == BudgetTrackMode.future
+      ? pieces.where((p) => p.kind == BudgetPieceKind.free).firstOrNull?.left ??
+            reached
+      : reached;
 
   @override
   State<BudgetTrack> createState() => _BudgetTrackState();
@@ -309,17 +352,19 @@ class _BudgetTrackState extends State<BudgetTrack>
     final widget = this.widget;
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
-    final label = PlanCopy.trackLabel(
-      budget: widget.budget,
-      spent: widget.spent,
-      bills: widget.bills,
-      billsAvailable: widget.billsAvailable,
-      kept: widget.kept,
-      savings: widget.savings,
-      free: widget.free,
-      shortfall: widget.shortfall,
-      currency: widget.currency,
-    );
+    final label =
+        widget.semanticsLabel ??
+        PlanCopy.trackLabel(
+          budget: widget.budget,
+          spent: widget.spent,
+          bills: widget.bills,
+          billsAvailable: widget.billsAvailable,
+          kept: widget.kept,
+          savings: widget.savings,
+          free: widget.free,
+          shortfall: widget.shortfall,
+          currency: widget.currency,
+        );
     return LayoutBuilder(
       builder: (context, c) {
         final width = c.maxWidth;
@@ -350,6 +395,7 @@ class _BudgetTrackState extends State<BudgetTrack>
                 ink: ink,
                 muted: theme.colorScheme.onSurfaceVariant,
                 solidKept: theme.brightness == Brightness.light,
+                mode: widget.mode,
               ),
             ),
           ),
@@ -363,8 +409,11 @@ class _BudgetTrackState extends State<BudgetTrack>
             track,
             RepaintBoundary(
               child: _Bracket(
-                start: remaining < 0 ? null : reached,
+                start: remaining < 0
+                    ? null
+                    : widget._bracketStart(pieces, reached),
                 left: remaining,
+                words: widget.words,
                 currency: widget.currency,
                 width: width,
                 motion: _c,
@@ -387,6 +436,9 @@ class _Bracket extends StatelessWidget {
   /// Where the bracket starts; null when over the budget (no bracket).
   final double? start;
   final double left;
+
+  /// After the figure instead of " left in this budget".
+  final String? words;
   final String currency;
   final double width;
 
@@ -402,6 +454,7 @@ class _Bracket extends StatelessWidget {
   const _Bracket({
     required this.start,
     required this.left,
+    this.words,
     required this.currency,
     required this.width,
     required this.motion,
@@ -442,7 +495,11 @@ class _Bracket extends StatelessWidget {
     final span = TextSpan(
       children: [
         TextSpan(text: LineCopy.amount(left.abs(), currency), style: figure),
-        TextSpan(text: over ? PlanCopy.overBudget : PlanCopy.leftInBudget),
+        TextSpan(
+          text:
+              this.words ??
+              (over ? PlanCopy.overBudget : PlanCopy.leftInBudget),
+        ),
       ],
       style: words,
     );
@@ -523,6 +580,7 @@ class BudgetTrackPainter extends CustomPainter {
   final Color ink;
   final Color muted;
   final bool solidKept;
+  final BudgetTrackMode mode;
 
   BudgetTrackPainter({
     required this.pieces,
@@ -535,6 +593,7 @@ class BudgetTrackPainter extends CustomPainter {
     required this.ink,
     required this.muted,
     required this.solidKept,
+    this.mode = BudgetTrackMode.running,
   }) : super(repaint: motion);
 
   double get _e {
@@ -598,6 +657,10 @@ class BudgetTrackPainter extends CustomPainter {
     }
     for (final (i, p) in pieces.indexed) {
       final rect = Rect.fromLTRB(p.left, top, p.right, bottom);
+      if (p.kind == BudgetPieceKind.free && mode != BudgetTrackMode.running) {
+        _paintOpenFree(canvas, rect, first: i == 0);
+        continue;
+      }
       final paint = Paint()..color = _fill(p.kind);
       if (i == 0) {
         canvas.drawRRect(
@@ -644,8 +707,9 @@ class BudgetTrackPainter extends CustomPainter {
         notch,
       );
     }
-    // The "here" ring where spending has reached.
-    if (pieces.isNotEmpty) {
+    // The "here" ring where spending has reached; a closed or future
+    // period has no "here".
+    if (pieces.isNotEmpty && mode == BudgetTrackMode.running) {
       final c = Offset(reached, top + BudgetTrack.stroke / 2 + 1);
       canvas.drawCircle(c, 12, Paint()..color = ground);
       canvas.drawCircle(c, 10, Paint()..color = line.brand);
@@ -667,8 +731,66 @@ class BudgetTrackPainter extends CustomPainter {
     );
   }
 
+  /// What was left at the close (hatched in ink inside a 2 dp ink edge)
+  /// or the free money of a period still to come (outlined dashed in
+  /// `track`).
+  void _paintOpenFree(Canvas canvas, Rect rect, {required bool first}) {
+    final shape = RRect.fromRectAndCorners(
+      rect,
+      topLeft: Radius.circular(first ? 7 : 0),
+      bottomLeft: Radius.circular(first ? 7 : 0),
+      topRight: const Radius.circular(3),
+      bottomRight: const Radius.circular(3),
+    );
+    if (mode == BudgetTrackMode.closed) {
+      canvas.drawRRect(shape, Paint()..color = line.raised);
+      canvas.save();
+      canvas.clipRRect(shape);
+      final hatch = Paint()
+        ..color = ink
+        ..strokeWidth = 2;
+      // 135° lines, 5 dp apart.
+      for (var x = rect.left - rect.height; x < rect.right; x += 5) {
+        canvas.drawLine(
+          Offset(x, rect.bottom),
+          Offset(x + rect.height, rect.top),
+          hatch,
+        );
+      }
+      canvas.restore();
+      canvas.drawRRect(
+        shape.deflate(1),
+        Paint()
+          ..color = ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+      return;
+    }
+    canvas.drawRRect(shape, Paint()..color = ground);
+    final dash = Paint()
+      ..color = line.track
+      ..strokeWidth = 2;
+    final inner = rect.deflate(1);
+    void dashed(Offset a, Offset b) {
+      final length = (b - a).distance;
+      if (length <= 0) return;
+      final dir = (b - a) / length;
+      for (var d = 0.0; d < length; d += 7) {
+        final e = math.min(d + 4, length);
+        canvas.drawLine(a + dir * d, a + dir * e, dash);
+      }
+    }
+
+    dashed(inner.topLeft, inner.topRight);
+    dashed(inner.bottomLeft, inner.bottomRight);
+    dashed(inner.topRight, inner.bottomRight);
+    if (first) dashed(inner.topLeft, inner.bottomLeft);
+  }
+
   @override
   bool shouldRepaint(BudgetTrackPainter old) =>
+      old.mode != mode ||
       !listEquals(old.pieces, pieces) ||
       old.reached != reached ||
       !identical(old.fromPieces, fromPieces) ||

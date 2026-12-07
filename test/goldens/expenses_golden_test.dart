@@ -21,7 +21,9 @@ import 'package:monivo/features/expenses/presentation/history/bloc/expense_histo
 import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_state.dart';
 import 'package:monivo/features/expenses/presentation/history/pages/expense_history_screen.dart';
 import 'package:monivo/features/expenses/presentation/pages/expense_details_screen.dart';
+import 'package:monivo/features/expenses/presentation/pages/expense_form_screen.dart';
 import 'package:monivo/features/expenses/presentation/quick_add/quick_add_sheet.dart';
+import 'package:monivo/features/pay_later/domain/usecases/tab_purchase_usecase.dart';
 
 import '../features/expenses/presentation/expense_test_fakes.dart';
 import '../features/expenses/presentation/history/activity_fixture.dart';
@@ -45,6 +47,10 @@ class _StaticExpenseBloc extends Bloc<ExpenseEvent, ExpenseState>
   _StaticExpenseBloc(super.initialState) {
     on<ExpenseEvent>((_, _) {});
   }
+
+  // The form asks which tab an expense is on; none here.
+  @override
+  final TabPurchaseUseCase tabPurchases = FakeTabPurchaseUseCase();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -173,7 +179,11 @@ void main() {
     final filter = const ExpenseHistoryFilter()
         .copyWithCategory('fuel')
         .copyWithKind(ExpenseKind.payLater)
-        .copyWithDateRange(from: week.$1, to: week.$2);
+        .copyWithDateRange(
+          from: week.$1,
+          to: week.$2,
+          preset: QuickDatePreset.thisWeek,
+        );
     await expectGoldenMatrix(
       tester,
       'activity_empty',
@@ -184,73 +194,8 @@ void main() {
     );
   }, skip: goldenSkip);
 
-  testWidgets('expenses tablet', (tester) async {
-    // Fixed days in a past year, drawn as "7 Oct 2025", so the image never
-    // changes with the calendar (UX-062: the list keeps to the content
-    // width, centred, like home_tablet).
-    final usd = testBudget(
-      currency: 'USD',
-      start: DateTime(2025, 10, 1),
-      end: DateTime(2025, 10, 31),
-    );
-    ExpenseEntity at(
-      String id,
-      double amount,
-      String categoryId,
-      DateTime when, {
-      String? note,
-    }) => ExpenseEntity(
-      id: id,
-      budgetId: usd.id,
-      amount: amount,
-      categoryId: categoryId,
-      note: note,
-      date: DateTime(when.year, when.month, when.day),
-      time: when,
-      createdAt: when,
-      updatedAt: when,
-    );
-    final wide = [
-      at('lunch', 14.5, 'food', DateTime(2025, 10, 8, 12, 40), note: 'Lunch'),
-      at('fuel', 42.75, 'fuel', DateTime(2025, 10, 8, 9, 15)),
-      at(
-        'veg',
-        23.1,
-        'grocery',
-        DateTime(2025, 10, 8, 8, 5),
-        note: 'Vegetables and fruit',
-      ),
-      at(
-        'gift',
-        65,
-        'shopping',
-        DateTime(2025, 10, 7, 19, 30),
-        note: 'Birthday gift for Ananya',
-      ),
-      at('cab', 18.2, 'travel', DateTime(2025, 10, 7, 18, 2), note: 'Cab home'),
-    ];
-    final state = ExpenseHistoryState(
-      status: ExpenseHistoryStatus.loaded,
-      allExpenses: wide,
-      visibleExpenses: wide,
-      pageExpenses: wide,
-      loadedExpenses: wide,
-      categories: defaultCategories,
-      summary: const CalculateExpenseSummaryUseCase()(wide),
-      budgetId: usd.id,
-      budgetName: usd.name,
-      budgetCurrency: 'USD',
-    );
-    await expectGoldenMatrix(
-      tester,
-      'expenses_tablet',
-      BlocProvider<ExpenseHistoryBloc>(
-        create: (_) => _StaticHistoryBloc(state),
-        child: const ExpenseHistoryScreen(),
-      ),
-      size: const Size(1024, 1300),
-    );
-  }, skip: goldenSkip);
+  // The tablet (expenses_tablet) is drawn through the shell, with the
+  // rail and the details pane: wide_golden_test.dart.
 
   testWidgets('expenses empty', (tester) async {
     final state = ExpenseHistoryState(
@@ -394,6 +339,64 @@ void main() {
         );
       }
     }
+  }, skip: goldenSkip);
+
+  // The spec: the New expense sheet grown to full height. Today at a fixed
+  // 1:10 PM, so the date chip never changes with the clock.
+  testWidgets('expense form', (tester) async {
+    await getIt.reset();
+    final running = testBudget(
+      start: DateTime(today.year, today.month, today.day - 8),
+      end: DateTime(today.year, today.month, today.day + 21),
+    );
+    getIt.registerSingleton<ManageBudgetUseCase>(
+      ManageBudgetUseCase(
+        repository: StubBudgetRepository([running]),
+        reconcileTabs: FakeReconcileTabUseCase(),
+      ),
+    );
+    addTearDown(getIt.reset);
+    final categories = defaultCategories;
+    ExpenseCategory byId(String id) => categories.firstWhere((c) => c.id == id);
+    final state = ExpenseState(
+      status: ExpenseBlocStatus.loaded,
+      categories: categories,
+      initialDate: today,
+      initialTime: today.add(const Duration(hours: 13, minutes: 10)),
+      quickAddLoad: QuickAddLoad.loaded,
+      quickAddBudget: running,
+      quickAddInput: SafeToSpendInput(
+        budgetId: running.id,
+        budgetName: running.name,
+        currency: 'INR',
+        startDate: running.startDate,
+        endDate: running.endDate,
+        today: today,
+        budgetAmount: 30000,
+        periodSpent: 11200,
+        todaySpent: 300,
+        commitments: const [],
+      ),
+      frequentCategories: [
+        byId('food'),
+        byId('grocery'),
+        byId('travel'),
+        byId('fuel'),
+        byId('shopping'),
+      ],
+    );
+    final form = BlocProvider<ExpenseBloc>(
+      create: (_) => _StaticExpenseBloc(state),
+      child: const ExpenseFormScreen(
+        prefill: ExpensePrefill(
+          amount: '220',
+          note: 'Vegetables',
+          categoryId: 'grocery',
+          budgetId: 'personal',
+        ),
+      ),
+    );
+    await expectGoldenMatrix(tester, 'expense_form', form);
   }, skip: goldenSkip);
 
   testWidgets('expense details', (tester) async {

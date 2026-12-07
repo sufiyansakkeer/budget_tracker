@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/di/injection.dart';
@@ -16,8 +18,10 @@ import '../../../../core/widgets/fact_rows.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
+import '../../../../core/widgets/app_window.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
+import '../../../../core/router/app_page_transitions.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
 import '../../../pay_later/domain/entities/pay_later_tab.dart';
@@ -46,13 +50,36 @@ import '../../../../core/dates/date_range_format.dart';
 /// seconds, the same as swiping a row away in the list. A purchase on a Pay
 /// later tab with payment money on it is the exception: the delete says
 /// where that money goes and asks first, with no Undo after.
+///
+/// On a wide window the same details fill Activity's details pane
+/// ([pane]): no Scaffold of its own, a header row instead of the app bar,
+/// the content at most [AppWindow.detailMaxWidth] wide, and a new
+/// [expenseId] cross-fades in place of the last one.
 class ExpenseDetailsScreen extends StatefulWidget {
   final String expenseId;
 
-  const ExpenseDetailsScreen({super.key, required this.expenseId});
+  /// Shown in a pane of a wide layout rather than as its own screen.
+  final ExpenseDetailsPane? pane;
+
+  const ExpenseDetailsScreen({super.key, required this.expenseId, this.pane});
 
   @override
   State<ExpenseDetailsScreen> createState() => _ExpenseDetailsScreenState();
+}
+
+/// How the details sit in a pane of Activity's wide layout.
+class ExpenseDetailsPane {
+  /// Back to the list, when the details replace it in a single pane; null
+  /// when they sit beside the list.
+  final VoidCallback? onBack;
+
+  /// The expense was deleted or can't be found: the pane lets go of it.
+  final VoidCallback onClosed;
+
+  const ExpenseDetailsPane({this.onBack, required this.onClosed});
+
+  /// The content's start inset: beside the list, or alone beside the rail.
+  double get start => onBack == null ? 32 : 40;
 }
 
 class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
@@ -95,7 +122,10 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
       final targets = await getIt<GetDayTargetsUseCase>()(expense.budgetId);
       final d = expense.date;
       final target = targets[DateTime(d.year, d.month, d.day)];
-      if (mounted) setState(() => _dayTarget = target);
+      // A pane may have moved on to another expense meanwhile.
+      if (mounted && _dayTargetFor == expense.id) {
+        setState(() => _dayTarget = target);
+      }
     } catch (e) {
       debugPrint('[error] Reading the day\'s target of an expense: $e');
     }
@@ -113,12 +143,29 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     _loadTabInfo();
   }
 
+  @override
+  void didUpdateWidget(covariant ExpenseDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.expenseId == widget.expenseId) return;
+    // A pane picked another expense: forget this one's extras and read the
+    // new one. The last one stays on screen until it lands.
+    _tabInfo = null;
+    _dayTarget = null;
+    _dayTargetFor = null;
+    _openFailed = false;
+    _deleting = false;
+    _moving = null;
+    context.read<ExpenseBloc>().add(ExpenseLoadById(widget.expenseId));
+    _loadTabInfo();
+  }
+
   Future<void> _loadTabInfo() async {
+    final id = widget.expenseId;
     try {
       final info = await context.read<ExpenseBloc>().tabPurchases.tabInfoFor(
-        widget.expenseId,
+        id,
       );
-      if (!mounted) return;
+      if (!mounted || id != widget.expenseId) return;
       setState(() => _tabInfo = info);
     } catch (e) {
       // Supplementary, like the budgets: the expense still renders.
@@ -220,6 +267,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
   }
 
   void _leave() {
+    if (widget.pane case final pane?) return pane.onClosed();
     if (context.canPop()) {
       context.pop();
     } else {
@@ -237,7 +285,17 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         final link = state.lastDeletedLink;
         _leave();
         if (deleted != null) {
-          ExpenseUndo.offer(messenger, deleted, link: link);
+          final note = deleted.note?.trim() ?? '';
+          ExpenseUndo.offer(
+            messenger,
+            deleted,
+            title: note.isNotEmpty
+                ? note
+                : _categoryFor(state.categories, deleted.categoryId)?.name ??
+                      '',
+            currency: _budgetFor(deleted)?.currency,
+            link: link,
+          );
         } else {
           AppSnack.showOn(messenger, 'Expense deleted');
         }
@@ -262,15 +320,17 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     } else if (state.status == ExpenseBlocStatus.error) {
       // A failed read shows the error view with a retry, not "not found"
       // and a toast. A missing expense says so once, in the empty state.
+      // In a pane the last expense stays in the state while the next is
+      // read, so the read failed when the state isn't this expense.
       final openFailed =
-          state.expense == null &&
+          state.expense?.id != widget.expenseId &&
           state.message == ExpenseBloc.openFailedMessage;
       setState(() {
         _deleting = false;
         _moving = null;
         _openFailed = openFailed;
       });
-      if (state.expense != null) {
+      if (!openFailed && state.expense != null) {
         AppSnack.showOn(
           messenger,
           state.message ?? "Couldn't finish that. Try again.",
@@ -282,99 +342,171 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Expense'),
-        actions: [
-          BlocBuilder<ExpenseBloc, ExpenseState>(
-            builder: (context, state) {
-              final expense = state.expense;
-              if (expense == null) return const SizedBox.shrink();
-              return IconButton(
-                key: const Key('editExpenseButton'),
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: 'Edit expense',
-                onPressed: () async {
-                  final bloc = context.read<ExpenseBloc>();
-                  await context.pushUnique('/app/expenses/edit/${expense.id}');
-                  // The edit screen has its own bloc; show the saved values.
-                  if (context.mounted) {
-                    bloc.add(ExpenseLoadById(expense.id));
-                    _loadTabInfo();
-                  }
-                },
-              );
-            },
-          ),
-        ],
-      ),
-      body: BlocConsumer<ExpenseBloc, ExpenseState>(
-        listener: _onState,
-        builder: (context, state) {
-          final Widget child;
-          final expense = state.expense;
-          if (expense != null && _dayTargetFor != expense.id) {
-            // After this frame: the read sets state when it lands.
-            final loaded = expense;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && _dayTargetFor != loaded.id) {
-                _loadDayTarget(loaded);
-              }
-            });
-          }
-          if ((state.status == ExpenseBlocStatus.loading && expense == null) ||
-              (expense != null && !_budgetsKnown)) {
-            child = const FormSkeleton(key: ValueKey('loading'), rows: 4);
-          } else if (expense == null && _openFailed) {
-            child = ErrorState(
-              key: const ValueKey('error'),
-              title: "Couldn't open this expense",
-              message: "It's still on this device. Try again in a moment.",
-              onRetry: () {
-                setState(() => _openFailed = false);
-                context.read<ExpenseBloc>().add(
-                  ExpenseLoadById(widget.expenseId),
-                );
-              },
-            );
-          } else if (expense == null) {
-            child = EmptyState(
-              key: const ValueKey('missing'),
-              icon: Icons.receipt_long_outlined,
-              title: 'Expense not found',
-              message: 'It may have been deleted on another screen.',
-              actionLabel: 'Back to expenses',
-              actionIcon: Icons.arrow_back_rounded,
-              onAction: _leave,
-            );
-          } else {
-            child = _Details(
-              key: const ValueKey('details'),
-              expense: expense,
-              category: _categoryFor(state.categories, expense.categoryId),
-              budget: _budgetFor(expense),
-              billTitle: expense.billId == null ? null : _billTitle,
-              tabInfo: _tabInfo,
-              dayTarget: _dayTarget,
-              onOpenTab: (tabId) async {
-                await context.pushUnique('${AppRouter.payLaterPath}/$tabId');
-                // A payment made there changes "paid X of Y" here.
-                if (mounted) _loadTabInfo();
-              },
-              canMove: _budgets.any(
-                (b) => b.id != expense.budgetId && !b.isArchived,
-              ),
-              busy: state.isBusy || _deleting,
-              onDuplicate: () =>
-                  context.pushUnique('/app/expenses/add?copy=${expense.id}'),
-              onMove: () => _moveToAnotherBudget(expense),
-              onDelete: () => _delete(expense),
-            );
-          }
-          return AppStateSwitcher(child: child);
-        },
-      ),
+    final pane = widget.pane;
+    final edit = BlocBuilder<ExpenseBloc, ExpenseState>(
+      builder: (context, state) {
+        final expense = state.expense;
+        if (expense == null || expense.id != widget.expenseId) {
+          return const SizedBox.shrink();
+        }
+        return IconButton(
+          key: const Key('editExpenseButton'),
+          icon: const Icon(Icons.edit_outlined),
+          tooltip: 'Edit expense',
+          onPressed: () async {
+            final bloc = context.read<ExpenseBloc>();
+            await context.pushUnique('/app/expenses/edit/${expense.id}');
+            // The edit screen has its own bloc; show the saved values.
+            if (context.mounted) {
+              bloc.add(ExpenseLoadById(expense.id));
+              _loadTabInfo();
+            }
+          },
+        );
+      },
     );
+    final padding = pane == null ? null : _panePadding(context, pane);
+    final body = BlocConsumer<ExpenseBloc, ExpenseState>(
+      listener: _onState,
+      builder: (context, state) => _buildBody(context, state, padding),
+    );
+    if (pane == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Expense'), actions: [edit]),
+        body: body,
+      );
+    }
+    // A pane: the header row is the app bar, in line with the content.
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(
+            left: padding!.left - (pane.onBack == null ? 0 : 12),
+            right: padding.right - 12,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Row(
+              children: [
+                if (pane.onBack case final onBack?)
+                  IconButton(
+                    key: const Key('expensePaneBack'),
+                    icon: const BackButtonIcon(),
+                    tooltip: 'Back to Activity',
+                    onPressed: onBack,
+                  ),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Expense',
+                      style:
+                          theme.appBarTheme.titleTextStyle ??
+                          theme.textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+                edit,
+              ],
+            ),
+          ),
+        ),
+        Expanded(child: body),
+      ],
+    );
+  }
+
+  /// A pane's content: [ExpenseDetailsPane.start] in, at most
+  /// [AppWindow.detailMaxWidth] wide, clear of the window's insets.
+  EdgeInsets _panePadding(BuildContext context, ExpenseDetailsPane pane) {
+    final width = MediaQuery.sizeOf(context).width;
+    final safe = MediaQuery.paddingOf(context);
+    final start = pane.start;
+    final end = math.max(32.0, width - start - AppWindow.detailMaxWidth);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return EdgeInsets.fromLTRB(
+      (rtl ? end : start) + safe.left,
+      0,
+      (rtl ? start : end) + safe.right,
+      AppSpacing.lg + safe.bottom,
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    ExpenseState state,
+    EdgeInsets? padding,
+  ) {
+    final Widget child;
+    final current = state.expense;
+    // In a pane the last expense stays until the next one lands.
+    final stale =
+        widget.pane != null &&
+        current != null &&
+        current.id != widget.expenseId &&
+        state.status == ExpenseBlocStatus.loading;
+    final expense = current?.id == widget.expenseId || stale ? current : null;
+    if (expense != null && !stale && _dayTargetFor != expense.id) {
+      // After this frame: the read sets state when it lands.
+      final loaded = expense;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _dayTargetFor != loaded.id) {
+          _loadDayTarget(loaded);
+        }
+      });
+    }
+    if ((state.status == ExpenseBlocStatus.loading && expense == null) ||
+        (expense != null && !_budgetsKnown)) {
+      child = const FormSkeleton(key: ValueKey('loading'), rows: 4);
+    } else if (expense == null && _openFailed) {
+      child = ErrorState(
+        key: const ValueKey('error'),
+        title: "Couldn't open this expense",
+        message: "It's still on this device. Try again in a moment.",
+        onRetry: () {
+          setState(() => _openFailed = false);
+          context.read<ExpenseBloc>().add(ExpenseLoadById(widget.expenseId));
+        },
+      );
+    } else if (expense == null) {
+      child = EmptyState(
+        key: const ValueKey('missing'),
+        icon: Icons.receipt_long_outlined,
+        title: 'Expense not found',
+        message: 'It may have been deleted on another screen.',
+        actionLabel: 'Back to expenses',
+        actionIcon: Icons.arrow_back_rounded,
+        onAction: _leave,
+      );
+    } else {
+      final ownExtras = !stale;
+      child = _Details(
+        // A pane cross-fades from one expense to the next.
+        key: ValueKey('details_${expense.id}'),
+        expense: expense,
+        category: _categoryFor(state.categories, expense.categoryId),
+        budget: _budgetFor(expense),
+        billTitle: expense.billId == null || !ownExtras ? null : _billTitle,
+        tabInfo: ownExtras ? _tabInfo : null,
+        dayTarget: ownExtras && _dayTargetFor == expense.id ? _dayTarget : null,
+        padding: padding,
+        onOpenTab: (tabId) async {
+          await context.pushUnique('${AppRouter.payLaterPath}/$tabId');
+          // A payment made there changes "paid X of Y" here.
+          if (mounted) _loadTabInfo();
+        },
+        canMove: _budgets.any((b) => b.id != expense.budgetId && !b.isArchived),
+        busy: state.isBusy || _deleting || stale,
+        onDuplicate: () =>
+            context.pushUnique('/app/expenses/add?copy=${expense.id}'),
+        onMove: () => _moveToAnotherBudget(expense),
+        onDelete: () => _delete(expense),
+      );
+    }
+    if (widget.pane != null) return _PaneSwap(child: child);
+    return AppStateSwitcher(child: child);
   }
 }
 
@@ -399,8 +531,13 @@ class _Details extends StatelessWidget {
   final VoidCallback onMove;
   final VoidCallback onDelete;
 
+  /// A pane's padding; null on its own screen, where the page body centres
+  /// the content.
+  final EdgeInsets? padding;
+
   const _Details({
     super.key,
+    this.padding,
     required this.expense,
     required this.category,
     required this.budget,
@@ -429,124 +566,168 @@ class _Details extends StatelessWidget {
     final currency = budget?.currency;
     final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
 
-    return AppPageBody(
-      builder: (context, padding) => ListView(
-        padding: padding,
-        children: [
-          const SizedBox(height: AppSpacing.sm),
-          AppMoney(
-            amount: expense.amount,
-            currency: currency,
-            split: true,
-            style: type.figure.copyWith(color: theme.colorScheme.onSurface),
+    Widget list(EdgeInsets padding) => ListView(
+      padding: padding,
+      children: [
+        const SizedBox(height: AppSpacing.sm),
+        AppMoney(
+          amount: expense.amount,
+          currency: currency,
+          split: true,
+          style: type.figure.copyWith(color: theme.colorScheme.onSurface),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          hasNote ? note : categoryName,
+          style: const TextStyle(
+            fontSize: 20,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
           ),
-          const SizedBox(height: 6),
-          Text(
-            hasNote ? note : categoryName,
-            style: const TextStyle(
-              fontSize: 20,
-              height: 1.3,
-              fontWeight: FontWeight.w700,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        // Under a note: its category and budget. Without one the title
+        // is the category, so only the budget.
+        Text(
+          hasNote ? '$categoryName, from $budgetName' : 'From $budgetName',
+          style: mutedBody,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FactRows(
+          rows: [
+            FactRow(label: 'Date', value: AppDates.fullDay(expense.date)),
+            FactRow(
+              label: 'Time',
+              // Added for an earlier day without a time: none is invented.
+              value: expense.hasTime
+                  ? AppDates.time(context, expense.time)
+                  : 'Not set',
             ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          // Under a note: its category and budget. Without one the title
-          // is the category, so only the budget.
-          Text(
-            hasNote ? '$categoryName, from $budgetName' : 'From $budgetName',
-            style: mutedBody,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FactRows(
-            rows: [
-              FactRow(label: 'Date', value: AppDates.fullDay(expense.date)),
+            if (dayTarget case final target? when target.target > 0)
               FactRow(
-                label: 'Time',
-                value: AppDates.time(context, expense.time),
+                label: 'Share of the day',
+                value:
+                    '${(expense.amount / target.target * 100).round()}% of '
+                    '${AppMoney.format(target.target, currency: currency, floored: true)}',
               ),
-              if (dayTarget case final target? when target.target > 0)
-                FactRow(
-                  label: 'Share of the day',
-                  value:
-                      '${(expense.amount / target.target * 100).round()}% of '
-                      '${AppMoney.format(target.target, currency: currency, floored: true)}',
+            // A short note is already the title; only a long one, which
+            // the title may cut short, is repeated here in full.
+            if (hasNote && note.length > _titleNoteLength)
+              FactRow(label: 'Note', value: note),
+            if (expense.tags.isNotEmpty)
+              FactRow(
+                label: 'Tags',
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [for (final tag in expense.tags) _Tag(tag: tag)],
                 ),
-              // A short note is already the title; only a long one, which
-              // the title may cut short, is repeated here in full.
-              if (hasNote && note.length > _titleNoteLength)
-                FactRow(label: 'Note', value: note),
-              if (expense.tags.isNotEmpty)
-                FactRow(
-                  label: 'Tags',
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: [for (final tag in expense.tags) _Tag(tag: tag)],
-                  ),
+              ),
+            if (receiptPath != null)
+              FactRow(
+                label: 'Receipt',
+                child: _Receipt(path: receiptPath),
+              ),
+            if (billTitle != null)
+              FactRow(label: 'Paid bill', value: billTitle),
+            if (tabInfo case final info?)
+              FactRow(
+                key: const Key('expenseTabRow'),
+                label: 'Pay later',
+                value: 'On ${info.tab.name}',
+                sub:
+                    'paid ${CurrencyFormatter.format(info.paid, code: info.tab.currency)} '
+                    'of ${CurrencyFormatter.format(expense.amount, code: info.tab.currency)}',
+                onTap: () => onOpenTab(info.tab.id),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: muted,
                 ),
-              if (receiptPath != null)
-                FactRow(
-                  label: 'Receipt',
-                  child: _Receipt(path: receiptPath),
-                ),
-              if (billTitle != null)
-                FactRow(label: 'Paid bill', value: billTitle),
-              if (tabInfo case final info?)
-                FactRow(
-                  key: const Key('expenseTabRow'),
-                  label: 'Pay later',
-                  value: 'On ${info.tab.name}',
-                  sub:
-                      'paid ${CurrencyFormatter.format(info.paid, code: info.tab.currency)} '
-                      'of ${CurrencyFormatter.format(expense.amount, code: info.tab.currency)}',
-                  onTap: () => onOpenTab(info.tab.id),
-                  trailing: Icon(
-                    Icons.chevron_right_rounded,
-                    size: 22,
-                    color: muted,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _ActionRow(
+          key: const Key('duplicateExpenseButton'),
+          icon: Icons.copy_rounded,
+          label: 'Duplicate',
+          onTap: busy ? null : onDuplicate,
+        ),
+        if (canMove)
           _ActionRow(
-            key: const Key('duplicateExpenseButton'),
-            icon: Icons.copy_rounded,
-            label: 'Duplicate',
-            onTap: busy ? null : onDuplicate,
+            key: const Key('moveExpenseBudgetButton'),
+            icon: Icons.arrow_forward_rounded,
+            label: 'Move to another budget',
+            onTap: busy ? null : onMove,
           ),
-          if (canMove)
-            _ActionRow(
-              key: const Key('moveExpenseBudgetButton'),
-              icon: Icons.arrow_forward_rounded,
-              label: 'Move to another budget',
-              onTap: busy ? null : onMove,
-            ),
-          _ActionRow(
-            key: const Key('deleteExpenseButton'),
-            icon: Icons.delete_outline_rounded,
-            label: 'Delete expense',
-            color: line.over,
-            onTap: busy ? null : onDelete,
+        _ActionRow(
+          key: const Key('deleteExpenseButton'),
+          icon: Icons.delete_outline_rounded,
+          label: 'Delete expense',
+          // Ink with its trash icon: crimson is kept for over (spec §1.1).
+          destructive: true,
+          onTap: busy ? null : onDelete,
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: line.hair)),
           ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: line.hair)),
-            ),
-            child: const SizedBox(width: double.infinity),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Added ${AppDates.dateTime(context, expense.createdAt)}'
-            '${expense.updatedAt.difference(expense.createdAt).inMinutes > 0 ? ', edited ${AppDates.dateTime(context, expense.updatedAt)}' : ''}',
-            style: TextStyle(fontSize: 13, height: 1.35, color: muted),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
+          child: const SizedBox(width: double.infinity),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          'Added ${AppDates.dateTime(context, expense.createdAt)}'
+          '${expense.updatedAt.difference(expense.createdAt).inMinutes > 0 ? ', edited ${AppDates.dateTime(context, expense.updatedAt)}' : ''}',
+          style: TextStyle(fontSize: 13, height: 1.35, color: muted),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
+    );
+    if (padding case final padding?) return list(padding);
+    return AppPageBody(builder: (context, padding) => list(padding));
+  }
+}
+
+/// A pane's content swap: the next expense cross-fades in with an 8 dp
+/// shift from the end side in 160 ms (ease-out) as the last one fades out;
+/// at once with reduced motion. Only opacity and a translation move.
+class _PaneSwap extends StatelessWidget {
+  final Widget child;
+
+  const _PaneSwap({required this.child});
+
+  /// How far the arriving content travels.
+  static const double shift = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    // Hidden (another tab showing) or reduced motion: at once.
+    final instant = !TickerMode.of(context) || AppMotion.isReduced(context);
+    return AnimatedSwitcher(
+      duration: instant ? Duration.zero : AppMotion.crossFade,
+      switchInCurve: AppMotion.lineOut,
+      switchOutCurve: AppMotion.lineOut,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.topStart,
+        children: [...previous, if (current != null) current],
       ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, child) => Transform.translate(
+            offset: Offset((1 - animation.value) * shift * (rtl ? -1 : 1), 0),
+            child: child,
+          ),
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -586,15 +767,16 @@ class _ActionRow extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
 
-  /// The ink of a destructive action; it then has no chevron.
-  final Color? color;
+  /// A destructive action: drawn in ink like the others (crimson is kept
+  /// for over), but it has no chevron, as it opens nothing.
+  final bool destructive;
 
   const _ActionRow({
     super.key,
     required this.icon,
     required this.label,
     required this.onTap,
-    this.color,
+    this.destructive = false,
   });
 
   @override
@@ -602,7 +784,7 @@ class _ActionRow extends StatelessWidget {
     final theme = Theme.of(context);
     final line = context.line;
     final enabled = onTap != null;
-    final ink = (color ?? theme.colorScheme.onSurface).withValues(
+    final ink = theme.colorScheme.onSurface.withValues(
       alpha: enabled ? 1 : 0.38,
     );
     return Semantics(
@@ -635,7 +817,7 @@ class _ActionRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (color == null)
+                  if (!destructive)
                     ExcludeSemantics(
                       child: Icon(
                         Icons.chevron_right_rounded,
@@ -694,8 +876,8 @@ class _ReceiptState extends State<_Receipt> {
 
   void _open() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
+      AppPageTransitions.route<void>(
+        context: context,
         builder: (_) => _ReceiptViewer(path: widget.path),
       ),
     );

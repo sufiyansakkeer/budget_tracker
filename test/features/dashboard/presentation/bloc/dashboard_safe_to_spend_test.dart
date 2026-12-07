@@ -6,6 +6,7 @@ import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spe
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
+import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 
 import '../../../../integration/app_harness.dart';
@@ -181,6 +182,52 @@ void main() {
       expect(state.otherBudgetLimits.single.budgetId, 'aug');
     });
 
+    test('the next period sets aside only linked bills; one linked to no '
+        'budget is drawn as not linked and left alone', () async {
+      await app.addBudget(
+        id: 'jul',
+        name: 'July',
+        amount: 31000,
+        startDate: DateTime(2026, 7, 1),
+        endDate: DateTime(2026, 7, 31),
+      );
+      BillEntity monthly(String id, double amount, int day, String? budget) =>
+          BillEntity(
+            id: id,
+            title: id[0].toUpperCase() + id.substring(1),
+            amount: amount,
+            currency: 'INR',
+            category: BillCategory.utilities,
+            dueDate: DateTime(2026, 8, day),
+            isRecurring: true,
+            recurrenceType: RecurrenceType.monthly,
+            budgetId: budget,
+            createdAt: DateTime(2026, 7, 1),
+            updatedAt: DateTime(2026, 7, 1),
+          );
+      await app.billRepository.createBill(monthly('power', 2000, 15, 'jul'));
+      await app.billRepository.createBill(monthly('netflix', 649, 21, null));
+
+      bloc.add(const DashboardLoadData());
+      final ended =
+          await bloc.stream.firstWhere((s) => s is DashboardNotRunning)
+              as DashboardNotRunning;
+
+      final plan = ended.nextPeriod!;
+      expect(
+        [for (final c in plan.firstDay.commitments) c.billId],
+        ['power'],
+        reason: 'Netflix is linked to no budget: never set aside',
+      );
+      expect(plan.links.keys, isNot(contains('netflix')));
+      expect(
+        ended.nextStops
+            .where((s) => s.kind == LineStopKind.notLinked)
+            .map((s) => s.title),
+        ['Netflix'],
+      );
+    });
+
     test('an ended budget becomes running again after a switch, without '
         'an error in between', () async {
       await app.addBudget(
@@ -214,29 +261,29 @@ void main() {
       );
     });
   });
-  test('an archived active budget is reported as archived, not as figures '
-      'that failed to compute (review)', () async {
+  test('an archived active budget is set up again on Home, starting from '
+      'it, not reported as figures that failed to compute', () async {
     await addAugust('food', 22000, active: false);
     await addAugust('aug', 22000);
     await app.budgetRepository.setBudgetArchived('aug', archived: true);
 
     bloc.add(const DashboardLoadData());
-    final state = await loaded();
+    final state =
+        await bloc.stream.firstWhere((s) => s is DashboardEmpty)
+            as DashboardEmpty;
 
-    expect(state.activeBudgetId, 'aug');
-    expect(state.activeBudgetLimit, isNull);
-    expect(state.activeBudgetArchived, isTrue);
-    // The running budget keeps its figure.
+    expect(state.carry?.from.id, 'aug');
+    expect(state.carry?.from.monthlyAmount, 22000);
+    // The running budget is still offered.
     expect(state.otherBudgetLimits.single.budgetId, 'food');
   });
 
-  test('a running budget whose figures exist is not marked archived', () async {
+  test('a running budget whose figures exist is shown running', () async {
     await addAugust('aug', 22000);
 
     bloc.add(const DashboardLoadData());
     final state = await loaded();
 
     expect(state.activeBudgetLimit, isNotNull);
-    expect(state.activeBudgetArchived, isFalse);
   });
 }

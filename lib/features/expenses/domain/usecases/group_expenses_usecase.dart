@@ -6,8 +6,9 @@ import '../../../../core/dates/calendar_dates.dart';
 
 /// Groups expenses by their local calendar date.
 ///
-/// Date groups are always ordered newest-first (Today → Yesterday → earlier).
-/// Within each group expenses are sorted by [sort].
+/// Date groups are ordered newest first (Today → Yesterday → earlier), or
+/// oldest first for [ExpenseSortOption.oldestFirst]. Within each group
+/// expenses are sorted by [sort].
 class GroupExpensesUseCase {
   const GroupExpensesUseCase();
 
@@ -25,7 +26,9 @@ class GroupExpensesUseCase {
       buckets.putIfAbsent(date, () => []).add(expense);
     }
 
-    final dates = buckets.keys.toList()..sort((a, b) => b.compareTo(a));
+    final oldest = sort == ExpenseSortOption.oldestFirst;
+    final dates = buckets.keys.toList()
+      ..sort((a, b) => oldest ? a.compareTo(b) : b.compareTo(a));
     final groups = dates.map((date) {
       final items = List<ExpenseEntity>.from(buckets[date]!);
       _sortWithinGroup(items, sort);

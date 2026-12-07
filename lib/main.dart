@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/currency/currency_provider.dart';
 import 'core/database/app_database.dart';
 import 'core/notifications/notification_bloc.dart';
-import 'core/constants/app_motion.dart';
+import 'core/constants/build_flags.dart';
 import 'core/di/injection.dart' as di;
 import 'core/events/day_change_watcher.dart';
 import 'core/events/refresh_bus.dart';
@@ -299,11 +299,14 @@ class _SmartBudgetAppState extends State<SmartBudgetApp> {
     });
 
     // Trigger update check asynchronously after the first frame renders
-    // so the app never blocks on a slow network.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _appUpdateBloc.add(const AppUpdateCheckOnLaunch());
-    });
+    // so the app never blocks on a slow network. Store builds leave updates
+    // to the store (BuildFlags.storeBuild).
+    if (BuildFlags.checksGitHubForUpdates) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _appUpdateBloc.add(const AppUpdateCheckOnLaunch());
+      });
+    }
   }
 
   @override
@@ -334,14 +337,9 @@ class _SmartBudgetAppState extends State<SmartBudgetApp> {
                     theme: AppTheme.buildLightTheme(state.palette),
                     darkTheme: AppTheme.buildDarkTheme(state.palette),
                     themeMode: state.mode.toThemeMode(),
-                    // Light ↔ dark and palette switches lerp every colour
-                    // in place (AppColorTokens implements lerp) instead of
-                    // flashing to the new theme; no restart needed.
-                    themeAnimationDuration: AppMotion.respectReducedMotion(
-                      context,
-                      AppMotion.medium,
-                    ),
-                    themeAnimationCurve: AppMotion.emphasizedCurve,
+                    // The spec changes colours instantly (never animated),
+                    // so light ↔ dark and palette switches swap at once.
+                    themeAnimationDuration: Duration.zero,
                     routerConfig: AppRouter.router,
                     // The builder places a BlocListener *inside* the
                     // MaterialApp tree.  The context here is below
@@ -365,6 +363,10 @@ class _SmartBudgetAppState extends State<SmartBudgetApp> {
                             // Only listen for the *first* time an update is
                             // available after launch; ignore subsequent state
                             // transitions (e.g. up-to-date after manual check).
+                            // Never in a store build.
+                            if (!BuildFlags.checksGitHubForUpdates) {
+                              return false;
+                            }
                             if (current is! AppUpdateAvailable) return false;
                             if (previous is AppUpdateAvailable) return false;
                             return true;

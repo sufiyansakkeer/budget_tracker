@@ -4,6 +4,7 @@ import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/unlinked_commitment_summary.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
+import 'package:monivo/features/dashboard/domain/entities/repeat_purchase.dart';
 import 'package:monivo/features/dashboard/domain/entities/today_expense.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
@@ -216,6 +217,7 @@ DashboardLoaded homeState(
   List<TodayExpense>? todayExpenses,
   bool withPersonal = true,
   List<LineStop> unlinkedToday = const [],
+  List<RepeatPurchase> repeatPurchases = const [],
 }) {
   final e = entity ?? homeEntity(scenario);
   return DashboardLoaded(
@@ -231,5 +233,6 @@ DashboardLoaded homeState(
     dayTargets: homeDayTargets(e),
     lineStops: stops ?? homeStops(scenario),
     unlinkedToday: unlinkedToday,
+    repeatPurchases: repeatPurchases,
   );
 }

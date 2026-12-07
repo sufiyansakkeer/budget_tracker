@@ -312,7 +312,9 @@ class DashboardSkeleton extends StatelessWidget {
   }
 }
 
-/// Skeleton layout for a list of expense tiles.
+/// Skeleton layout for a list of expense tiles. Not a scrollable: it sits
+/// inside a scroll view's sliver that measures its child (Activity's
+/// `SliverFillRemaining`), and a viewport can't report intrinsic sizes.
 class ExpenseListSkeleton extends StatelessWidget {
   final int itemCount;
 
@@ -322,11 +324,15 @@ class ExpenseListSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Shimmer(
       semanticsLabel: 'Loading expenses',
-      child: ListView.builder(
-        physics: const NeverScrollableScrollPhysics(),
+      child: Padding(
         padding: AppSpacing.pagePadding,
-        itemCount: itemCount,
-        itemBuilder: (context, index) => const SkeletonListTile(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < itemCount; i++) const SkeletonListTile(),
+          ],
+        ),
       ),
     );
   }

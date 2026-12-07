@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_colors_extension.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/core/theme/app_tone.dart';
 import 'package:monivo/core/theme/contrast.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
@@ -151,7 +152,6 @@ void main() {
       final card = theme.cardTheme.color!;
       final sheet = theme.bottomSheetTheme.backgroundColor!;
       final dialog = theme.dialogTheme.backgroundColor!;
-      final inputFill = theme.inputDecorationTheme.fillColor!;
       final textSurfaces = <String, Color>{
         'surface': c.surface,
         'background': bg,
@@ -160,7 +160,6 @@ void main() {
         'dialog': dialog,
         'surfaceContainer': c.surfaceContainer,
         'surfaceContainerHigh': c.surfaceContainerHigh,
-        'input fill': inputFill,
       };
 
       group('$where text', () {
@@ -178,7 +177,9 @@ void main() {
           expectRatio(tokens.textTertiary, c.surface, 4.5, 'tertiary', where);
           expectRatio(tokens.textTertiary, card, 4.5, 'tertiary/card', where);
           final hint = theme.inputDecorationTheme.hintStyle!.color!;
-          expectRatio(hint, inputFill, 4.5, 'hint/input fill', where);
+          for (final s in {'card': card, 'sheet': sheet}.entries) {
+            expectRatio(hint, s.value, 4.5, 'hint/${s.key}', where);
+          }
         });
 
         test('text-bearing accents meet AA on every surface', () {
@@ -291,6 +292,46 @@ void main() {
           );
         });
 
+        // Fields are underlines with no fill (spec §1.4), so the line alone
+        // marks the field: 3:1 on every surface a field sits on (WCAG
+        // 1.4.11), and its label is never the brand colour.
+        test('field underlines are 3:1 on every surface', () {
+          final input = theme.inputDecorationTheme;
+          expect(input.filled, isFalse, reason: '$where fields are filled');
+          final enabled = input.enabledBorder!;
+          expect(enabled, isA<UnderlineInputBorder>(), reason: where);
+          for (final s in {
+            'background': bg,
+            'card': card,
+            'sheet': sheet,
+            'dialog': dialog,
+          }.entries) {
+            expectRatio(
+              enabled.borderSide.color,
+              s.value,
+              3.0,
+              'field underline/${s.key}',
+              where,
+            );
+          }
+          final label = input.floatingLabelStyle!;
+          for (final states in [
+            <WidgetState>{},
+            {WidgetState.focused},
+          ]) {
+            final color = WidgetStateProperty.resolveAs<TextStyle>(
+              label,
+              states,
+            ).color;
+            expect(color, isNot(c.primary), reason: '$where label $states');
+            expect(
+              color,
+              isNot(theme.extension<LineTokens>()!.brand),
+              reason: '$where label $states',
+            );
+          }
+        });
+
         // Reports draws its bars flat on the page: the lead in primary,
         // the rest (and a zero day's tick) in onSurfaceVariant (UX-070,
         // WCAG 1.4.11). The outline is not enough on the light page.
@@ -310,7 +351,6 @@ void main() {
         test('the surface hierarchy is visible', () {
           expectRatio(card, bg, 1.05, 'card/background', where);
           if (blueprint) return;
-          expectRatio(inputFill, card, 1.1, 'input fill/card', where);
           expectRatio(
             theme.progressIndicatorTheme.linearTrackColor!,
             card,

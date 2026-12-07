@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -36,25 +37,57 @@ import '../bloc/bill_state.dart';
 import 'bill_budget_link.dart';
 import 'bill_payment_dialogs.dart';
 import 'bill_widgets.dart';
+import '../pay/bill_pay_sheet.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/widgets/app_window.dart';
 
 /// One bill: what it is and the amount on one surface with its facts
 /// (paid from, due, repeats, reminder), then the pay actions together right
 /// under it, the payment history and delete.
+///
+/// On a wide window the same details fill Plan → Bills' details pane
+/// ([pane]): no Scaffold of its own, a header row instead of the app bar,
+/// the content at most [AppWindow.detailMaxWidth] wide, and a newly
+/// picked bill cross-fades in.
 class BillDetailsScreen extends StatefulWidget {
   final String billId;
 
-  const BillDetailsScreen({super.key, required this.billId});
+  /// Shown in a pane of a wide layout rather than as its own screen.
+  final BillDetailsPane? pane;
+
+  const BillDetailsScreen({super.key, required this.billId, this.pane});
+
+  /// "Now", for how overdue the bill is; replaced in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
 
   @override
   State<BillDetailsScreen> createState() => _BillDetailsScreenState();
 }
 
+/// How the details sit in a pane of Bills' wide layout.
+class BillDetailsPane {
+  /// Back to the list, when the details replace it in a single pane; null
+  /// beside the list.
+  final VoidCallback? onBack;
+
+  /// The bill was deleted or can't be found: the pane lets go of it.
+  final VoidCallback onClosed;
+
+  const BillDetailsPane({this.onBack, required this.onClosed});
+
+  /// The content's start inset: clear of Back's target when it shows.
+  double get start => onBack == null ? 32 : 40;
+}
+
 class _BillDetailsScreenState extends State<BillDetailsScreen> {
   List<BillPaymentRecord> _payments = const [];
+
+  /// The bill [_payments] belong to (a pane moves from bill to bill).
+  String? _paymentsBillId;
   bool _paymentsFailed = false;
   bool _deleting = false;
 
@@ -73,6 +106,18 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
     _budgetSubscription = RefreshBuses.budgets.changes.listen((_) {
       if (mounted) _loadBudgets();
     });
+  }
+
+  @override
+  void didUpdateWidget(BillDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A pane picked another bill: the last one stays until this one lands.
+    if (oldWidget.billId != widget.billId) {
+      _openFailed = false;
+      _deleting = false;
+      context.read<BillBloc>().add(BillLoadById(widget.billId));
+      _loadPayments();
+    }
   }
 
   @override
@@ -103,25 +148,46 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
     if (id == null) return BillBudgetLink.notLinked;
     final budget = _budgetsById[id];
     if (budget != null) {
-      return BillBudgetLink.budgetLabel(budget, DateTime.now());
+      return BillBudgetLink.budgetLabel(budget, BillDetailsScreen.clock());
     }
     return _budgetsLoaded ? 'A budget that no longer exists' : 'A budget';
   }
 
   Future<void> _loadPayments() async {
+    final id = widget.billId;
     try {
-      final payments = await getIt<BillRepository>().getBillPayments(
-        widget.billId,
-      );
-      if (!mounted) return;
+      final payments = await getIt<BillRepository>().getBillPayments(id);
+      if (!mounted || id != widget.billId) return;
       setState(() {
         _payments = payments;
+        _paymentsBillId = id;
         _paymentsFailed = false;
       });
     } catch (e) {
       debugPrint('[error] Loading bill payments: $e');
-      if (mounted) setState(() => _paymentsFailed = true);
+      if (mounted && id == widget.billId) {
+        setState(() {
+          _paymentsBillId = id;
+          _paymentsFailed = true;
+        });
+      }
     }
+  }
+
+  /// A pane's content: [BillDetailsPane.start] in, at most
+  /// [AppWindow.detailMaxWidth] wide, clear of the window's insets.
+  EdgeInsets _panePadding(BuildContext context, BillDetailsPane pane) {
+    final width = MediaQuery.sizeOf(context).width;
+    final safe = MediaQuery.paddingOf(context);
+    final start = pane.start;
+    final end = math.max(32.0, width - start - AppWindow.detailMaxWidth);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return EdgeInsets.fromLTRB(
+      (rtl ? end : start) + safe.left,
+      0,
+      (rtl ? start : end) + safe.right,
+      AppSpacing.lg + safe.bottom,
+    );
   }
 
   Future<void> _confirmDelete(BillEntity bill) async {
@@ -143,129 +209,239 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bill'),
-        actions: [
-          BlocBuilder<BillBloc, BillState>(
-            builder: (context, state) {
-              final bill = state.selectedBill;
-              if (bill == null) return const SizedBox.shrink();
-              return IconButton(
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: 'Edit bill',
-                onPressed: state.isBusy
-                    ? null
-                    : () => context.pushUnique('/app/bills/edit/${bill.id}'),
-              );
-            },
+    final pane = widget.pane;
+    final edit = BlocBuilder<BillBloc, BillState>(
+      builder: (context, state) {
+        final bill = state.selectedBill;
+        if (bill == null || bill.id != widget.billId) {
+          return const SizedBox.shrink();
+        }
+        return IconButton(
+          key: const Key('editBillButton'),
+          icon: const Icon(Icons.edit_outlined),
+          tooltip: 'Edit bill',
+          onPressed: state.isBusy
+              ? null
+              : () => context.pushUnique('/app/bills/edit/${bill.id}'),
+        );
+      },
+    );
+    final padding = pane == null ? null : _panePadding(context, pane);
+    final body = _body(context, padding);
+    if (pane == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Bill'), actions: [edit]),
+        body: body,
+      );
+    }
+    // A pane: the header row is the app bar, in line with the content.
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(
+            left: padding!.left - (pane.onBack == null ? 0 : 12),
+            right: padding.right - 12,
           ),
-        ],
-      ),
-      body: BlocConsumer<BillBloc, BillState>(
-        listener: (context, state) {
-          if (state.status == BillBlocStatus.success) {
-            AppHaptics.confirm();
-            final wasDelete = _deleting;
-            final bloc = context.read<BillBloc>();
-            final messenger = ScaffoldMessenger.of(context);
-            final message =
-                state.message ?? (wasDelete ? 'Bill deleted' : 'Updated');
-            final undo = state.undo;
-            bloc.add(const BillClearMessage());
-            // After a delete the Undo outlives this screen (it pops below).
-            AppSnack.present(
-              messenger,
-              undo == null
-                  ? AppSnack.bar(message)
-                  : BillPaymentDialogs.undoSnackBar(
-                      message: message,
-                      bloc: bloc,
-                      undo: undo,
-                      messenger: messenger,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Row(
+              children: [
+                if (pane.onBack case final onBack?)
+                  IconButton(
+                    key: const Key('billPaneBack'),
+                    icon: const BackButtonIcon(),
+                    tooltip: 'Back to Bills',
+                    onPressed: onBack,
+                  ),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Bill',
+                      style:
+                          theme.appBarTheme.titleTextStyle ??
+                          theme.textTheme.titleLarge,
                     ),
-            );
-            if (wasDelete) {
-              if (context.canPop()) context.pop();
-            } else {
-              _loadPayments();
-            }
-          } else if (state.status == BillBlocStatus.error) {
-            // A failed read shows the error view with a retry, not "not
-            // found" and a toast.
-            final openFailed =
-                state.selectedBill == null &&
-                state.message == BillBloc.openFailedMessage;
-            setState(() {
-              _deleting = false;
-              _openFailed = openFailed;
-            });
-            if (!openFailed) {
-              AppSnack.show(
-                context,
-                state.message ?? "Couldn't finish that. Try again.",
-              );
-            }
-            context.read<BillBloc>().add(const BillClearMessage());
-          }
-        },
-        builder: (context, state) {
-          final Widget child;
-          if (state.status == BillBlocStatus.loading &&
-              state.selectedBill == null) {
-            child = const FormSkeleton(key: ValueKey('loading'), rows: 4);
-          } else if (state.selectedBill == null && _openFailed) {
-            child = ErrorState(
-              key: const ValueKey('error'),
-              title: "Couldn't open this bill",
-              message: "It's still on this device. Try again in a moment.",
-              onRetry: () {
-                setState(() => _openFailed = false);
-                context.read<BillBloc>().add(BillLoadById(widget.billId));
-              },
-            );
-          } else if (state.selectedBill == null) {
-            child = EmptyState(
-              key: const ValueKey('missing'),
-              icon: Icons.receipt_long_outlined,
-              title: 'Bill not found',
-              message: 'It may have been deleted.',
-              actionLabel: 'Back to bills',
-              actionIcon: Icons.arrow_back_rounded,
-              onAction: () =>
-                  context.canPop() ? context.pop() : context.go('/app/bills'),
-            );
+                  ),
+                ),
+                edit,
+              ],
+            ),
+          ),
+        ),
+        Expanded(child: body),
+      ],
+    );
+  }
+
+  Widget _body(BuildContext context, EdgeInsets? panePadding) {
+    final pane = widget.pane;
+    return BlocConsumer<BillBloc, BillState>(
+      listener: (context, state) {
+        if (state.status == BillBlocStatus.success) {
+          AppHaptics.confirm();
+          final wasDelete = _deleting;
+          final bloc = context.read<BillBloc>();
+          final messenger = ScaffoldMessenger.of(context);
+          final message =
+              state.message ?? (wasDelete ? 'Bill deleted' : 'Updated');
+          final undo = state.undo;
+          bloc.add(const BillClearMessage());
+          // After a delete the Undo outlives this screen (it pops below).
+          if (undo == null) {
+            AppSnack.present(messenger, AppSnack.bar(message));
           } else {
-            final bill = state.selectedBill!;
-            final linkedBudget = bill.budgetId == null
-                ? null
-                : _budgetsById[bill.budgetId];
-            child = _Details(
-              key: const ValueKey('details'),
-              bill: bill,
-              paidFrom: _paidFromLabel(bill),
-              payments: _payments,
-              paymentsFailed: _paymentsFailed,
-              busy: state.isBusy,
-              onMarkPaid: () => bill.budgetId == null
-                  ? BillPaymentDialogs.markPaid(context, bill)
-                  : BillPaymentDialogs.paidOutsideBudget(
-                      context,
-                      bill,
-                      budget: linkedBudget,
-                      today: DateTime.now(),
-                    ),
-              onMarkPaidAndExpense: () =>
-                  BillPaymentDialogs.payWithExpense(context, bill),
-              onMarkUnpaid: () => BillPaymentDialogs.markUnpaid(context, bill),
-              onChangeBudget: () =>
-                  context.pushUnique('/app/bills/edit/${bill.id}'),
-              onDelete: () => _confirmDelete(bill),
+            BillPaymentDialogs.presentUndo(
+              message: message,
+              bloc: bloc,
+              undo: undo,
+              messenger: messenger,
             );
           }
-          return AppStateSwitcher(child: child);
-        },
+          if (wasDelete) {
+            if (pane != null) {
+              pane.onClosed();
+            } else if (context.canPop()) {
+              context.pop();
+            }
+          } else {
+            _loadPayments();
+          }
+        } else if (state.status == BillBlocStatus.error) {
+          // A failed read shows the error view with a retry, not "not
+          // found" and a toast.
+          final openFailed =
+              state.selectedBill?.id != widget.billId &&
+              state.message == BillBloc.openFailedMessage;
+          setState(() {
+            _deleting = false;
+            _openFailed = openFailed;
+          });
+          // A pane whose bill is gone lets go of it, quietly: the list
+          // picks the next one.
+          if (pane != null &&
+              !openFailed &&
+              state.selectedBill?.id != widget.billId) {
+            context.read<BillBloc>().add(const BillClearMessage());
+            pane.onClosed();
+            return;
+          }
+          if (!openFailed) {
+            AppSnack.show(
+              context,
+              state.message ?? "Couldn't finish that. Try again.",
+            );
+          }
+          context.read<BillBloc>().add(const BillClearMessage());
+        }
+      },
+      builder: (context, state) {
+        // In a pane the last bill stays until the picked one lands.
+        final shown = pane == null || state.selectedBill?.id == widget.billId
+            ? state.selectedBill
+            : (state.status == BillBlocStatus.loading
+                  ? state.selectedBill
+                  : null);
+        final Widget child;
+        if (state.status == BillBlocStatus.loading && shown == null) {
+          child = const FormSkeleton(key: ValueKey('loading'), rows: 4);
+        } else if (shown?.id != widget.billId && _openFailed) {
+          child = ErrorState(
+            key: const ValueKey('error'),
+            title: "Couldn't open this bill",
+            message: "It's still on this device. Try again in a moment.",
+            onRetry: () {
+              setState(() => _openFailed = false);
+              context.read<BillBloc>().add(BillLoadById(widget.billId));
+            },
+          );
+        } else if (shown == null && pane != null) {
+          // Gone: the list picks the next bill.
+          child = const SizedBox.shrink(key: ValueKey('gone'));
+        } else if (shown == null) {
+          child = EmptyState(
+            key: const ValueKey('missing'),
+            icon: Icons.receipt_long_outlined,
+            title: 'Bill not found',
+            message: 'It may have been deleted.',
+            actionLabel: 'Back to bills',
+            actionIcon: Icons.arrow_back_rounded,
+            onAction: () =>
+                context.canPop() ? context.pop() : context.go('/app/bills'),
+          );
+        } else {
+          final bill = shown;
+          final linkedBudget = bill.budgetId == null
+              ? null
+              : _budgetsById[bill.budgetId];
+          final ownPayments = _paymentsBillId == bill.id;
+          child = _Details(
+            key: ValueKey(pane == null ? 'details' : 'details_${bill.id}'),
+            bill: bill,
+            paidFrom: _paidFromLabel(bill),
+            padding: panePadding,
+            payments: ownPayments ? _payments : const [],
+            paymentsFailed: ownPayments && _paymentsFailed,
+            busy: state.isBusy,
+            onMarkPaid: () => bill.budgetId == null
+                ? BillPaymentDialogs.markPaid(context, bill)
+                : BillPaymentDialogs.paidOutsideBudget(
+                    context,
+                    bill,
+                    budget: linkedBudget,
+                    today: BillDetailsScreen.clock(),
+                  ),
+            onMarkPaidAndExpense: () => BillPaySheet.show(context, bill),
+            onMarkUnpaid: () => BillPaymentDialogs.markUnpaid(context, bill),
+            onChangeBudget: () =>
+                context.pushUnique('/app/bills/edit/${bill.id}'),
+            onDelete: () => _confirmDelete(bill),
+          );
+        }
+        if (pane != null) return _BillPaneSwap(child: child);
+        return AppStateSwitcher(child: child);
+      },
+    );
+  }
+}
+
+/// A pane's content swap: the next bill cross-fades in with an 8 dp shift
+/// from the end side in 160 ms (ease-out) as the last one fades out; at
+/// once with reduced motion. Only opacity and a translation move.
+class _BillPaneSwap extends StatelessWidget {
+  final Widget child;
+
+  const _BillPaneSwap({required this.child});
+
+  /// How far the arriving content travels.
+  static const double shift = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final instant = !TickerMode.of(context) || AppMotion.isReduced(context);
+    return AnimatedSwitcher(
+      duration: instant ? Duration.zero : AppMotion.crossFade,
+      switchInCurve: AppMotion.lineOut,
+      switchOutCurve: AppMotion.lineOut,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.topStart,
+        children: [...previous, ?current],
       ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, child) => Transform.translate(
+            offset: Offset((1 - animation.value) * shift * (rtl ? -1 : 1), 0),
+            child: child,
+          ),
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -276,6 +452,10 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
 class _Details extends StatelessWidget {
   final BillEntity bill;
   final String paidFrom;
+
+  /// A pane's padding; null on its own screen, where the page body centres
+  /// the content.
+  final EdgeInsets? padding;
   final List<BillPaymentRecord> payments;
   final bool paymentsFailed;
   final bool busy;
@@ -292,6 +472,7 @@ class _Details extends StatelessWidget {
     super.key,
     required this.bill,
     required this.paidFrom,
+    this.padding,
     required this.payments,
     required this.paymentsFailed,
     required this.busy,
@@ -322,164 +503,165 @@ class _Details extends StatelessWidget {
     final history = [...payments]
       ..sort((a, b) => a.paidDate.compareTo(b.paidDate));
 
-    return AppPageBody(
-      builder: (context, padding) => ListView(
-        padding: padding,
-        children: [
-          const SizedBox(height: AppSpacing.sm),
-          AppMoney(
-            amount: bill.amount,
-            currency: bill.currency,
-            split: true,
-            style: type.figure.copyWith(color: ink),
+    Widget list(EdgeInsets padding) => ListView(
+      padding: padding,
+      children: [
+        const SizedBox(height: AppSpacing.sm),
+        AppMoney(
+          amount: bill.amount,
+          currency: bill.currency,
+          split: true,
+          style: type.figure.copyWith(color: ink),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          bill.title,
+          style: const TextStyle(
+            fontSize: 20,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
           ),
-          const SizedBox(height: 6),
-          Text(
-            bill.title,
-            style: const TextStyle(
-              fontSize: 20,
-              height: 1.3,
-              fontWeight: FontWeight.w700,
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${bill.category.label}, ${_repeats(bill)}'
-            '${linked ? ' from $paidFrom' : ''}',
-            style: mutedBody,
-          ),
-          const SizedBox(height: 20),
-          Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: 'Payments and the next due date',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, payment) in history.indexed)
-                  _Stop(
-                    first: i == 0,
-                    marker: const BranchDot(mark: BranchMark.paid),
-                    child: _StopWords(
-                      title: 'Paid ${AppDates.day(payment.paidDate)}',
-                      value: AppMoney.format(
-                        payment.amount,
-                        currency: payment.currency,
-                      ),
-                    ),
-                  ),
-                if (paymentsFailed)
-                  _Stop(
-                    first: history.isEmpty,
-                    marker: const BranchDot(mark: BranchMark.older),
-                    child: _StopWords(
-                      title: "Couldn't load payment history.",
-                      muted: true,
-                    ),
-                  ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${bill.category.label}, ${_repeats(bill)}'
+          '${linked ? ' from $paidFrom' : ''}',
+          style: mutedBody,
+        ),
+        const SizedBox(height: 20),
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: 'Payments and the next due date',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, payment) in history.indexed)
                 _Stop(
-                  first: history.isEmpty && !paymentsFailed,
-                  last: !bill.repeats,
-                  raised: true,
-                  marker: bill.isPaid
-                      ? const BranchDot(mark: BranchMark.paid, size: 16)
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const MoneyShape(kind: MoneyShapeKind.bill),
-                            if (bill.status == BillStatus.overdue) ...[
-                              const SizedBox(width: 4),
-                              const MoneyShape(kind: MoneyShapeKind.over),
-                            ],
-                          ],
-                        ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _StopWords(
-                        title: _thisTitle(bill),
-                        titleColor: bill.status == BillStatus.overdue
-                            ? line.over
-                            : null,
-                        subtitle: bill.isPaid
-                            ? null
-                            : linked
-                            ? 'Set aside from $paidFrom until it’s paid'
-                            : 'Not set aside',
-                      ),
-                      const SizedBox(height: 10),
-                      _actions(),
-                    ],
-                  ),
-                ),
-                if (bill.repeats)
-                  _Stop(
-                    last: true,
-                    dashed: true,
-                    marker: const MoneyShape(kind: MoneyShapeKind.branch),
-                    child: _StopWords(
-                      title: 'Then ${AppDates.day(bill.nextDueDate)}',
-                      subtitle: 'The next one appears when this is paid',
+                  first: i == 0,
+                  marker: const BranchDot(mark: BranchMark.paid),
+                  child: _StopWords(
+                    title: 'Paid ${AppDates.day(payment.paidDate)}',
+                    value: AppMoney.format(
+                      payment.amount,
+                      currency: payment.currency,
                     ),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FactRows(
-            rows: [
-              FactRow(
-                key: const ValueKey('paidFrom'),
-                label: 'Paid from',
-                value: paidFrom,
-                trailing: LineTextLink(
-                  label: 'Change',
-                  onTap: busy ? null : onChangeBudget,
-                  offset: 3,
+                ),
+              if (paymentsFailed)
+                _Stop(
+                  first: history.isEmpty,
+                  marker: const BranchDot(mark: BranchMark.older),
+                  child: _StopWords(
+                    title: "Couldn't load payment history.",
+                    muted: true,
+                  ),
+                ),
+              _Stop(
+                first: history.isEmpty && !paymentsFailed,
+                last: !bill.repeats,
+                raised: true,
+                marker: bill.isPaid
+                    ? const BranchDot(mark: BranchMark.paid, size: 16)
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const MoneyShape(kind: MoneyShapeKind.bill),
+                          if (bill.status == BillStatus.overdue) ...[
+                            const SizedBox(width: 4),
+                            const MoneyShape(kind: MoneyShapeKind.over),
+                          ],
+                        ],
+                      ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _StopWords(
+                      title: _thisTitle(bill),
+                      titleColor: bill.status == BillStatus.overdue
+                          ? line.over
+                          : null,
+                      subtitle: bill.isPaid
+                          ? null
+                          : linked
+                          ? 'Set aside from $paidFrom until it’s paid'
+                          : 'Not set aside',
+                    ),
+                    const SizedBox(height: 10),
+                    _actions(),
+                  ],
                 ),
               ),
-              FactRow(
-                label: 'Due time',
-                value: bill.dueTime == null
-                    ? BillVisuals.defaultDueTime.format(context)
-                    : TimeOfDay(
-                        hour: bill.dueTime!.hour,
-                        minute: bill.dueTime!.minute,
-                      ).format(context),
-                sub: bill.dueTime == null ? 'the default' : null,
-              ),
-              FactRow(
-                label: 'Reminder',
-                value: !bill.reminderEnabled
-                    ? 'Off'
-                    : bill.reminderOffsetDays == 0
-                    ? 'On the due date'
-                    : '${bill.reminderOffsetDays} '
-                          '${bill.reminderOffsetDays == 1 ? 'day' : 'days'} before',
-              ),
-              if (bill.note != null && bill.note!.trim().isNotEmpty)
-                FactRow(label: 'Note', value: bill.note!.trim()),
+              if (bill.repeats)
+                _Stop(
+                  last: true,
+                  dashed: true,
+                  marker: const MoneyShape(kind: MoneyShapeKind.branch),
+                  child: _StopWords(
+                    title: 'Then ${AppDates.day(bill.nextDueDate)}',
+                    subtitle: 'The next one appears when this is paid',
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _DangerButton(
-              label: 'Delete bill',
-              onPressed: busy ? null : onDelete,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FactRows(
+          rows: [
+            FactRow(
+              key: const ValueKey('paidFrom'),
+              label: 'Paid from',
+              value: paidFrom,
+              trailing: LineTextLink(
+                label: 'Change',
+                onTap: busy ? null : onChangeBudget,
+                offset: 3,
+              ),
             ),
+            FactRow(
+              label: 'Due time',
+              value: bill.dueTime == null
+                  ? BillVisuals.defaultDueTime.format(context)
+                  : TimeOfDay(
+                      hour: bill.dueTime!.hour,
+                      minute: bill.dueTime!.minute,
+                    ).format(context),
+              sub: bill.dueTime == null ? 'the default' : null,
+            ),
+            FactRow(
+              label: 'Reminder',
+              value: !bill.reminderEnabled
+                  ? 'Off'
+                  : bill.reminderOffsetDays == 0
+                  ? 'On the due date'
+                  : '${bill.reminderOffsetDays} '
+                        '${bill.reminderOffsetDays == 1 ? 'day' : 'days'} before',
+            ),
+            if (bill.note != null && bill.note!.trim().isNotEmpty)
+              FactRow(label: 'Note', value: bill.note!.trim()),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _DangerButton(
+            label: 'Delete bill',
+            onPressed: busy ? null : onDelete,
           ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Added ${AppDates.dayWithYear(bill.createdAt)}',
-            style: TextStyle(fontSize: 13, height: 1.35, color: muted),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          'Added ${AppDates.dayWithYear(bill.createdAt)}',
+          style: TextStyle(fontSize: 13, height: 1.35, color: muted),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
     );
+    final pane = padding;
+    if (pane != null) return list(pane);
+    return AppPageBody(builder: (context, padding) => list(padding));
   }
 
   /// "Due Tue 15 Dec, in 6 days", "Overdue since Tue 15 Dec", "Paid 15 Dec".
@@ -489,7 +671,7 @@ class _Details extends StatelessWidget {
           ? 'Paid'
           : 'Paid ${AppDates.day(bill.paidDate!)}';
     }
-    final now = DateTime.now();
+    final now = BillDetailsScreen.clock();
     final due = AppDates.weekday(bill.dueDate, now: now);
     final n = calendarDaysBetween(now, bill.dueDate);
     if (n < 0) return 'Overdue since $due';
@@ -513,37 +695,26 @@ class _Details extends StatelessWidget {
               onPressed: busy ? null : onMarkUnpaid,
             ),
           )
-        // A linked bill is paid from its budget by default: plain "paid"
-        // would release the money set aside without spending it, so it is
-        // the text link.
-        : bill.budgetId != null
-        ? Column(
-            key: const ValueKey('linkedUnpaidActions'),
+        // Paying is adding an expense (the pay sheet). Marking it paid
+        // with no expense is the text link: for a linked bill that
+        // releases the money set aside without spending it.
+        : Column(
+            key: ValueKey(
+              bill.budgetId != null ? 'linkedUnpaidActions' : 'unpaidActions',
+            ),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               LineOutlineButton(
-                label: 'Mark paid & record expense',
+                key: const Key('billDetailsMarkPaid'),
+                label: 'Mark paid',
                 icon: Icons.check_rounded,
                 onPressed: busy ? null : onMarkPaidAndExpense,
               ),
               LineTextLink(
-                label: 'Paid outside this budget',
+                label: bill.budgetId != null
+                    ? 'Paid outside this budget'
+                    : 'Mark paid without an expense',
                 onTap: busy ? null : onMarkPaid,
-              ),
-            ],
-          )
-        : Column(
-            key: const ValueKey('unpaidActions'),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              LineOutlineButton(
-                label: 'Mark as paid',
-                icon: Icons.check_rounded,
-                onPressed: busy ? null : onMarkPaid,
-              ),
-              LineTextLink(
-                label: 'Mark paid & record expense',
-                onTap: busy ? null : onMarkPaidAndExpense,
               ),
             ],
           );
@@ -765,7 +936,9 @@ class _DangerButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         shape: const StadiumBorder(),
         side: BorderSide(color: over, width: 1.5),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        // The theme's face: a bare TextStyle fell back to the platform's.
+        textStyle: (Theme.of(context).textTheme.labelLarge ?? const TextStyle())
+            .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
       ),
       icon: const Icon(Icons.delete_outline_rounded, size: 18),
       label: Text(label),

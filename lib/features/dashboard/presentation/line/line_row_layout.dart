@@ -71,7 +71,7 @@ class RowLayout {
   /// Home's map: room above the platform.
   static const double mapAbove = 4;
 
-  /// With [shapesOnly] (Home, option A) the row carries no labels and no
+  /// With [shapesOnly] (Home) the row carries no labels and no
   /// stop buttons: the stops are named in Home's Coming up list instead.
   static RowLayout compute(
     LineGeometry g,

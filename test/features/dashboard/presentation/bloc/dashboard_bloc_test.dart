@@ -17,6 +17,7 @@ import 'package:monivo/features/dashboard/domain/entities/committed_spending.dar
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
 import 'package:monivo/features/dashboard/domain/entities/smart_insight_entity.dart';
 import 'package:monivo/features/dashboard/domain/repository/dashboard_repository.dart';
+import 'package:monivo/features/dashboard/domain/usecases/get_repeat_purchases_usecase.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_recent_expenses_usecase.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_smart_insights_usecase.dart';
@@ -24,6 +25,7 @@ import 'package:monivo/features/dashboard/domain/usecases/get_spending_targets_u
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
+import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class MockGetSmartInsightsUseCase implements GetSmartInsightsUseCase {
@@ -245,6 +247,13 @@ class MockDashboardRepository implements DashboardRepository {
   }) async => const [];
 
   @override
+  Future<List<RecentExpenseEntity>> getExpensesBetween({
+    required String budgetId,
+    required DateTime start,
+    required DateTime end,
+  }) async => const [];
+
+  @override
   Future<Map<String, CommittedSpending>> getCommittedSpending({
     required List<BudgetEntity> budgets,
     required DateTime today,
@@ -463,12 +472,14 @@ void main() {
         billRepository: FakeBillRepository(),
       );
 
-      final expected = const [DashboardLoading(), DashboardEmpty()];
-
-      expectLater(bloc.stream, emitsInOrder(expected));
+      final future = expectLater(
+        bloc.stream,
+        emitsInOrder([const DashboardLoading(), isA<DashboardEmpty>()]),
+      );
 
       bloc.add(const DashboardLoadData());
 
+      await future;
       await bloc.close();
     },
   );
@@ -600,6 +611,14 @@ void main() {
             activeBudgetId: 'active-budget',
             safeToSpend: notStarted,
             recentExpenses: tRecentExpenses,
+            // Its line, from tomorrow: only the end, no bills.
+            lineStops: [
+              LineStop(
+                day: DateTime(2026, 9, 30),
+                kind: LineStopKind.end,
+                title: '',
+              ),
+            ],
           ),
         ]),
       );
@@ -629,7 +648,7 @@ void main() {
 
       final future = expectLater(
         bloc.stream,
-        emitsInOrder(const [DashboardLoading(), DashboardEmpty()]),
+        emitsInOrder([const DashboardLoading(), DashboardEmpty(today: today)]),
       );
 
       bloc.add(const DashboardLoadData());
@@ -674,4 +693,90 @@ void main() {
       await bloc.close();
     },
   );
+
+  group('Record again', () {
+    RecentExpenseEntity lunch(String id, int day) => RecentExpenseEntity(
+      id: id,
+      amount: 120,
+      categoryId: 'food',
+      categoryName: 'Food',
+      categoryIcon: 'restaurant',
+      categoryColorHex: '#FF6B6B',
+      note: 'Lunch',
+      date: DateTime(2026, 8, day, 13),
+      createdAt: DateTime(2026, 8, day, 13),
+    );
+
+    DashboardBloc blocWith(DashboardRepository repository) => DashboardBloc(
+      getBudgetSummaryUseCase: MockGetBudgetSummaryUseCase(
+        resultToReturn: BudgetSuccess(tBudgetSummary),
+      ),
+      getRecentExpensesUseCase: MockGetRecentExpensesUseCase(
+        expensesToReturn: const [],
+      ),
+      getSmartInsightsUseCase: MockGetSmartInsightsUseCase(),
+      getSpendingTargetsUseCase: MockGetSpendingTargetsUseCase(),
+      getSafeToSpendUseCase: MockGetSafeToSpendUseCase(),
+      getRepeatPurchasesUseCase: GetRepeatPurchasesUseCase(
+        repository: repository,
+      ),
+      budgetRepository: MockBudgetRepository(),
+      billRepository: FakeBillRepository(),
+      clock: () => DateTime(2026, 8, 20, 18, 45),
+    );
+
+    test('offers what the active budget bought on two of the 14 days '
+        'before today', () async {
+      final repository = _DaysBeforeRepository([
+        lunch('a', 12),
+        lunch('b', 18),
+      ]);
+      final bloc = blocWith(repository);
+      bloc.add(const DashboardLoadData());
+      final loaded =
+          await bloc.stream.firstWhere((s) => s is DashboardLoaded)
+              as DashboardLoaded;
+
+      expect(loaded.repeatPurchases.map((p) => p.title), ['Lunch']);
+      expect(loaded.repeatPurchases.single.amount, 120);
+      // The 14 days before 20 Aug, today left out.
+      expect(repository.asked, (
+        budgetId: 'active-budget',
+        start: DateTime(2026, 8, 6),
+        end: DateTime(2026, 8, 19),
+      ));
+      await bloc.close();
+    });
+
+    test('days that cannot be read offer nothing; Home still loads', () async {
+      final bloc = blocWith(_DaysBeforeRepository(null));
+      bloc.add(const DashboardLoadData());
+      final loaded =
+          await bloc.stream.firstWhere((s) => s is DashboardLoaded)
+              as DashboardLoaded;
+      expect(loaded.repeatPurchases, isEmpty);
+      await bloc.close();
+    });
+  });
+}
+
+/// The days before today: [rows], or a failed read when null; the range
+/// asked for is kept.
+class _DaysBeforeRepository extends MockDashboardRepository {
+  final List<RecentExpenseEntity>? rows;
+  ({String budgetId, DateTime start, DateTime end})? asked;
+
+  _DaysBeforeRepository(this.rows);
+
+  @override
+  Future<List<RecentExpenseEntity>> getExpensesBetween({
+    required String budgetId,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    asked = (budgetId: budgetId, start: start, end: end);
+    final r = rows;
+    if (r == null) throw StateError('database locked');
+    return r;
+  }
 }

@@ -181,7 +181,6 @@ void main() {
       );
       expect(entity.availableBalance, 700);
       expect(entity.spendableAtStartOfToday, -500);
-      expect(SafeToSpendCopy.freeToSpendValue(entity), '₹800 short');
       expect(
         SafeToSpendCopy.heroExplanation(entity),
         "Bills and money set aside are ₹800 more than what's left in this "
@@ -227,36 +226,6 @@ void main() {
       expect(
         SafeToSpendCopy.heroExplanation(entity),
         'Less than ₹0.01 a day is left in this budget.',
-      );
-    });
-  });
-
-  group('not running', () {
-    test('not started names the start date and the bills set aside', () {
-      final entity = safeToSpend(
-        today: DateTime(2026, 7, 25),
-        commitments: [bill('rent', 12000, DateTime(2026, 8, 5))],
-      );
-      expect(
-        SafeToSpendCopy.notRunningTitle(entity),
-        'This budget starts 1 Aug',
-      );
-      expect(
-        SafeToSpendCopy.notRunningMessage(entity),
-        'Starts 1 Aug. ₹12,000 in bills will be set aside from this budget.',
-      );
-    });
-
-    test('ended reports the final balance either way', () {
-      final left = safeToSpend(today: DateTime(2026, 9, 5), periodSpent: 20000);
-      expect(
-        SafeToSpendCopy.notRunningMessage(left),
-        'Ended 31 Aug with ₹2,000 left.',
-      );
-      final over = safeToSpend(today: DateTime(2026, 9, 5), periodSpent: 23000);
-      expect(
-        SafeToSpendCopy.notRunningMessage(over),
-        'Ended 31 Aug, ₹1,000 over.',
       );
     });
   });

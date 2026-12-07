@@ -11,12 +11,10 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/splash/splash_host.dart';
-import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/widgets/app_list.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
-import '../../../../core/widgets/app_surface.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/currency/money_math.dart';
@@ -28,7 +26,6 @@ import '../../../budget/presentation/widgets/active_budget_selector.dart';
 import '../../../pay_later/domain/entities/tab_ledger.dart';
 import '../../../pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 import '../../../pay_later/presentation/widgets/pay_later_home_row.dart';
-import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/entities/today_expense.dart';
 import '../bloc/dashboard_bloc.dart';
@@ -38,16 +35,11 @@ import '../widgets/dashboard_header.dart';
 import '../../../expenses/presentation/quick_add/quick_add_sheet.dart';
 import '../widgets/link_bills_sheet.dart';
 import '../widgets/recent_expense_tile.dart';
-import '../widgets/budget_chips.dart';
 import '../widgets/safe_spending_hero.dart';
 import '../widgets/free_to_spend_summary.dart';
-import '../widgets/target_ring.dart';
-import '../widgets/safe_to_spend_breakdown_card.dart';
 import '../widgets/safe_to_spend_notices.dart';
 import '../widgets/notification_priming_card.dart';
-import '../widgets/upcoming_bills_section.dart';
 import '../widgets/safe_to_spend_copy.dart';
-import '../../../budget/presentation/widgets/money_map.dart';
 import '../line/coming_up.dart';
 import '../line/home_copy.dart';
 import '../line/home_day_hold.dart';
@@ -57,13 +49,21 @@ import '../line/line_stop.dart';
 import '../line/the_sum.dart';
 import '../line/today_block.dart';
 import '../line/today_rows.dart';
+import '../line/record_again.dart';
+import '../line/home_title_bar.dart';
+import '../line/home_ended.dart';
+import '../line/home_no_budget.dart';
+import '../line/home_not_started.dart';
+import '../line/not_running_copy.dart';
+import '../line/running_today.dart';
+import '../line/today_pin.dart';
 import '../../../../core/theme/line_type.dart';
 
 /// Home (Today): what can I spend today, and what is coming.
 ///
-/// The layout (docs/design/design-spec.md §3.1): the budget chips,
-/// today's amount as the platform at the start of the line through the
-/// period's end, today's expenses, then the sum behind today's amount.
+/// The layout (docs/design/design-spec.md §3.1): the title bar, today's
+/// amount over its platform, Record again, Spent today, Coming up, then
+/// tomorrow's amount and how it's worked out.
 class DashboardScreen extends StatefulWidget {
   /// Opened from the home-screen widget's "Add expense": quick add opens
   /// over Home once, when it first shows.
@@ -130,7 +130,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 key: const ValueKey('not_running'),
                 state: state,
               ),
-              DashboardEmpty() => const _NoBudgetState(key: ValueKey('empty')),
+              DashboardEmpty() => _NoBudgetState(
+                key: const ValueKey('empty'),
+                state: state,
+              ),
               DashboardError(:final message) => _DashboardError(
                 key: const ValueKey('error'),
                 details: message,
@@ -159,13 +162,12 @@ const EdgeInsets _linePadding = EdgeInsets.fromLTRB(20, 2, 20, 32);
 
 // ── Loaded content ─────────────────────────────────────────────────────────
 
-/// Home (spec §3.1), top to bottom: the budget chips; today's amount,
-/// fixed until midnight, as the platform at the start of the line (with
-/// the stops through the period's end); over only, the ×10 strip; today's
-/// expenses in the platform's order; (bills unavailable) the notice; the
-/// sum, how it's worked out, the days left, tomorrow and the change since
-/// yesterday. The platform carries the motion (Task 10), so nothing here
-/// cascades in.
+/// Home (spec §3.1), top to bottom: the title bar (the budget and its
+/// switcher); today's amount, fixed until midnight, over its platform
+/// (bills unavailable: the notice under it); Record again; Spent today and
+/// its rows; Coming up; then tomorrow's amount, how it's worked out and
+/// the notices. The platform carries the motion, so nothing here cascades
+/// in.
 class _DashboardContent extends StatelessWidget {
   final DashboardLoaded state;
 
@@ -204,36 +206,58 @@ class _DashboardContent extends StatelessWidget {
             currency: e.currency,
           );
 
+    void showWorking() =>
+        SafeToSpendWorkingSheet.show(context, e, note: changeLine, map: true);
+
     return _DashboardScroll(
       padding: _linePadding,
       // Recording an expense or a new day: what sits under a block that
       // changed height glides to its place (spec §5 demo 1).
       glideToken: state,
+      pinned: (shown) => TodayPin(entity: e, shown: shown),
       primary: [
-        BudgetChips(
-          limits: state.budgetDailyLimits,
-          activeBudgetId: state.activeBudgetId,
-          onSelect: ActiveBudgetSelector.select,
-          onOpenActive: () => ActiveBudgetSelector.open(context),
+        HomeTitleBar(
+          budgetName: e.budgetName,
+          budgetCount: state.budgetDailyLimits.length,
+          today: e.today,
+          onOpen: () => ActiveBudgetSelector.open(context),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        _BudgetAxis(
-          budgetId: e.budgetId,
-          order: order,
-          child: TodayBlock(
-            key: ValueKey('hero_${e.budgetId}'),
-            entity: e,
-            expenses: expenses,
-            closing: closing,
-            onExpense: (id) {
-              final t = byId[id];
-              if (t != null) _openExpense(context, t, e.currency);
-            },
+        _PinAnchor(
+          child: _BudgetAxis(
+            budgetId: e.budgetId,
+            order: order,
+            child: TodayBlock(
+              key: ValueKey('hero_${e.budgetId}'),
+              entity: e,
+              expenses: expenses,
+              closing: closing,
+              onWorking: showWorking,
+              // Bills couldn't load: said right under the figure it
+              // changes.
+              notice: e.commitmentsAvailable
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 8),
+                      child: BillsUnavailableNotice(
+                        onRetry: () => _refresh(context),
+                      ),
+                    ),
+              onExpense: (id) {
+                final t = byId[id];
+                if (t != null) _openExpense(context, t, e.currency);
+              },
+            ),
           ),
         ),
+        // Under the answer it changes: one tap records something bought
+        // again and again.
+        RecordAgain(
+          entity: e,
+          items: state.repeatPurchases,
+          onRecord: (p) => RecordAgain.record(context, p, e),
+        ),
         // The map's key (spec §3.1): what was spent today, each expense
-        // a row with the platform's spent dot. It sits in the hero, right
-        // under the map it names.
+        // a row with the platform's spent dot.
         SpentTodayHeading(entity: e),
         // The rows fade in when they change (160 ms, spec §5 demo 1).
         _BudgetAxis(
@@ -254,6 +278,7 @@ class _DashboardContent extends StatelessWidget {
                       context,
                       expenses: earlier,
                       currency: e.currency,
+                      onExpense: (t) => _openExpense(context, t, e.currency),
                     ),
                   ),
                 ),
@@ -281,7 +306,17 @@ class _DashboardContent extends StatelessWidget {
               unlinkedToday: state.unlinkedToday,
             ),
             notice: !e.commitmentsAvailable
-                ? BillsUnavailableNotice(onRetry: () => _refresh(context))
+                // The notice itself is under the figure; here, why the list
+                // holds tabs only.
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
+                    ),
+                    child: Text(
+                      HomeCopy.billsMissingHere,
+                      style: LineType.body.copyWith(color: muted),
+                    ),
+                  )
                 : _notLinkedAllListed(e, [...state.unlinkedToday, ...stops])
                 ? null
                 : NotLinkedNotice(
@@ -306,22 +341,9 @@ class _DashboardContent extends StatelessWidget {
         ),
       ],
       secondary: [
-        HomeSectionHeading(
-          title: HomeCopy.thisBudgetTitle,
-          aside: HomeCopy.daysLeft(e),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        MoneyMap(
-          safeToSpend: e,
-          heading: false,
-          onShowWorking: () =>
-              SafeToSpendWorkingSheet.show(context, e, note: changeLine),
-        ),
-        TheSum(
-          entity: e,
-          onWorking: () =>
-              SafeToSpendWorkingSheet.show(context, e, note: changeLine),
-        ),
+        // The page's ending: tomorrow, then how it's worked out. The
+        // budget's map lives in that sheet, so Home has one map.
+        TheSum(entity: e, onWorking: showWorking),
         if (SafeToSpendNotices.hasNotices(
           e,
           includeBillsUnavailable: false,
@@ -334,8 +356,8 @@ class _DashboardContent extends StatelessWidget {
             includeNotLinked: false,
           ),
         ],
-        // Pay later lives in Coming up here (option A): each tab with
-        // what it owes, so there's no separate section to repeat it.
+        // Pay later lives in Coming up here: each tab with what it owes,
+        // so there's no separate section to repeat it.
         const NotificationPrimingCard(),
       ],
     );
@@ -367,7 +389,7 @@ class _DashboardContent extends StatelessWidget {
     context,
     expense: t,
     currency: currency,
-    onEdit: () => context.pushUnique('/app/expenses/${t.expense.id}'),
+    onEdit: () => context.pushUnique('/app/expenses/edit/${t.expense.id}'),
   );
 
   /// Every tab's ledger from the Pay later summary, watched so Coming up
@@ -413,9 +435,9 @@ class _DashboardContent extends StatelessWidget {
         e,
   ];
 
-  /// No engine result for the active budget (archived, or its figures
-  /// could not be computed): the selector reads the budget on its own and
-  /// a card says why there is no figure.
+  /// No engine result for the active budget (its figures could not be
+  /// computed): the selector reads the budget on its own and a card says
+  /// why there is no figure.
   Widget _withoutFigures(BuildContext context) {
     return _DashboardScroll(
       primary: [
@@ -423,25 +445,15 @@ class _DashboardContent extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         const ActiveBudgetSelector(),
         const SizedBox(height: AppSpacing.sm),
+        // Running (the summary loaded) but its figures could not be
+        // computed: say so rather than claiming the period ended. (An
+        // archived active budget is set up again on Home: DashboardEmpty.)
         SafeSpendingHeroSwitcher(
-          // Archived budgets get no daily figure: a retry can't help.
-          child: state.activeBudgetArchived
-              ? SafeSpendingArchivedCard(
-                  key: ValueKey('archived_${state.activeBudgetId}'),
-                  onSwitch: () => ActiveBudgetSelector.open(context),
-                  onOpenBudget: state.activeBudgetId == null
-                      ? null
-                      : () => context.pushUnique(
-                          '/app/budgets/${state.activeBudgetId}',
-                        ),
-                )
-              // Running (the summary loaded) but its figures could not be
-              // computed: say so rather than claiming the period ended.
-              : SafeSpendingUnavailableCard(
-                  key: ValueKey('paused_${state.activeBudgetId}'),
-                  onRetry: () => _refresh(context),
-                  onSwitch: () => ActiveBudgetSelector.open(context),
-                ),
+          child: SafeSpendingUnavailableCard(
+            key: ValueKey('paused_${state.activeBudgetId}'),
+            onRetry: () => _refresh(context),
+            onSwitch: () => ActiveBudgetSelector.open(context),
+          ),
         ),
       ],
       secondary: [
@@ -459,9 +471,11 @@ class _DashboardContent extends StatelessWidget {
 
 // ── Active budget not running today ────────────────────────────────────────
 
-/// The active budget has not started or has ended: the engine's result for
-/// it in place of the hero (and, before it starts, what it will set aside),
-/// next to the budgets that are running today.
+/// The active budget has not started or has ended. Before it starts:
+/// its first day's figure (not for today), its line and what's coming
+/// (the spec's "Preview the first day"). Once it has ended: how it went,
+/// then the next period ready to start in one tap ("Same again"). Either
+/// way, the budgets running today.
 class _NotRunningContent extends StatelessWidget {
   final DashboardNotRunning state;
 
@@ -469,59 +483,66 @@ class _NotRunningContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final safeToSpend = state.safeToSpend;
+    final e = state.safeToSpend;
+    final ended = e.status == SafeToSpendStatus.periodEnded;
+    final plan = state.nextPeriod;
+    final others = state.otherBudgetLimits;
     return _DashboardScroll(
+      padding: _linePadding,
       primary: [
-        DashboardHeader(
-          budgetName: safeToSpend.budgetName,
-          caption: AppDates.range(safeToSpend.startDate, safeToSpend.endDate),
-          onSwitchBudget: () => ActiveBudgetSelector.open(context),
+        HomeTitleBar(
+          budgetName: e.budgetName,
+          budgetCount: others.length + 1,
+          today: e.today,
+          onOpen: () => ActiveBudgetSelector.open(context),
         ),
-        const SizedBox(height: AppSpacing.md),
-        SafeSpendingHeroSwitcher(
-          child: SafeSpendingNotRunningCard(
+        if (ended) ...[
+          EndedRecap(
             key: ValueKey('paused_${state.activeBudgetId}'),
-            safeToSpend: safeToSpend,
-            onSwitch: () => ActiveBudgetSelector.open(context),
+            entity: e,
           ),
-        ),
-        // Before the period starts: what it will set aside.
-        if (safeToSpend.status == SafeToSpendStatus.notStarted) ...[
-          const SizedBox(height: AppSpacing.sm),
-          AppSurface(
-            level: SurfaceLevel.sunken,
-            child: SafeToSpendBreakdownCard(
-              key: ValueKey('breakdown_${safeToSpend.budgetId}'),
-              safeToSpend: safeToSpend,
-            ),
+          if (plan != null)
+            NextPeriodReady(ended: e, plan: plan, stops: state.nextStops)
+          else
+            NextPeriodFallback(ended: e),
+        ] else ...[
+          NotStartedHero(
+            key: ValueKey('paused_${state.activeBudgetId}'),
+            entity: e,
+            stops: state.lineStops,
+            onWorking: () => SafeToSpendWorkingSheet.show(context, e),
           ),
-          ..._notices(context, safeToSpend),
+          if (others.isEmpty) NoBudgetTodayNotice(entity: e),
         ],
-        const SizedBox(height: _sectionGap),
-        UpcomingBillsSection(
-          bills: state.upcomingBills,
-          unavailable: state.upcomingBillsUnavailable,
-          hasBills: state.hasBills,
-          onRetry: () =>
-              context.read<DashboardBloc>().add(const DashboardRefresh()),
-          activeBudgetId: state.activeBudgetId,
-          setAsideBillIds: {for (final o in safeToSpend.commitments) o.billId},
-          budgetNames: {
-            for (final limit in state.otherBudgetLimits)
-              limit.budgetId: limit.budgetName,
-            state.activeBudgetId: safeToSpend.budgetName,
-          },
-        ),
-        const PayLaterHomeRow(),
+        RunningToday(limits: others),
       ],
       secondary: [
-        ..._otherBudgets(state.otherBudgetLimits),
-        ..._recentExpenses(
-          context,
-          state.recentExpenses,
-          safeToSpend.currency,
-          today: safeToSpend.today,
-        ),
+        if (!ended) ...[
+          Builder(
+            builder: (context) => ComingUpSection(
+              entity: e,
+              items: comingUpItems(
+                e,
+                state.lineStops,
+                tabs: _DashboardContent._tabs(context),
+              ),
+              onOpen: (item) => HomeSheets.comingUp(
+                context,
+                item: item,
+                entity: e,
+                onOpenBill: item.id == null
+                    ? null
+                    : () => context.pushUnique('/app/bills/${item.id}'),
+                onOpenTab: item.id == null
+                    ? null
+                    : () => context.pushUnique('/app/pay-later/${item.id}'),
+                onLinkBills: () =>
+                    LinkBillsSheet.open(context, budgetId: e.budgetId),
+              ),
+            ),
+          ),
+          StartTodayEnding(entity: e),
+        ],
       ],
     );
   }
@@ -534,7 +555,7 @@ class _NotRunningContent extends StatelessWidget {
 /// [primary] ones (today's figure and what it depends on) first. From
 /// [_twoColumnWidth] the [secondary] ones (pace, insights, other budgets,
 /// recent expenses) move into a second column beside them.
-class _DashboardScroll extends StatelessWidget {
+class _DashboardScroll extends StatefulWidget {
   final List<Widget> primary;
   final List<Widget> secondary;
   final EdgeInsets padding;
@@ -542,17 +563,67 @@ class _DashboardScroll extends StatelessWidget {
   /// When it changes, sections that moved glide to their place ([Glide]).
   final Object? glideToken;
 
+  /// Pinned to the top once the [_PinAnchor] in [primary] has scrolled out
+  /// of view (today's figure: [TodayPin]); given whether it shows.
+  final Widget Function(bool shown)? pinned;
+
   const _DashboardScroll({
     required this.primary,
     required this.secondary,
     this.padding = AppSpacing.pagePadding,
     this.glideToken,
+    this.pinned,
   });
 
   /// The Material "expanded" window width: tablets in landscape, large
   /// tablets and foldables open.
   static const double _twoColumnWidth = 840;
   static const double _twoColumnMaxWidth = 1120;
+
+  @override
+  State<_DashboardScroll> createState() => _DashboardScrollState();
+}
+
+class _DashboardScrollState extends State<_DashboardScroll> {
+  final GlobalKey _anchor = GlobalKey(debugLabel: 'pin anchor');
+  bool _pinShown = false;
+
+  /// The anchor's bottom edge has gone above the top of the list.
+  bool _anchorGone() {
+    final anchor = _anchor.currentContext?.findRenderObject();
+    final me = context.findRenderObject();
+    if (anchor is! RenderBox || !anchor.attached || me is! RenderBox) {
+      return false;
+    }
+    final bottom = anchor
+        .localToGlobal(Offset(0, anchor.size.height), ancestor: me)
+        .dy;
+    return bottom < 8;
+  }
+
+  /// A check is waiting for the frame's layout.
+  bool _checkQueued = false;
+
+  /// A scroll is told before the list is laid out at its new offset, so
+  /// the anchor is measured once that frame has laid out (else the last
+  /// frame of a fling would be missed).
+  bool _onScroll(ScrollNotification n) {
+    if (widget.pinned != null && n.depth == 0 && !_checkQueued) {
+      _checkQueued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkQueued = false;
+        if (!mounted) return;
+        final gone = _anchorGone();
+        if (gone != _pinShown) setState(() => _pinShown = gone);
+      });
+    }
+    return false;
+  }
+
+  List<Widget> get primary => widget.primary;
+  List<Widget> get secondary => widget.secondary;
+  EdgeInsets get padding => widget.padding;
+  Object? get glideToken => widget.glideToken;
 
   /// Each section settles in at the end of the launch animation, in
   /// reading order ([SplashSettle]: the chips, Today's figure and map,
@@ -578,6 +649,24 @@ class _DashboardScroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pinned = widget.pinned;
+    final list = _PinScope(
+      anchor: _anchor,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: _list(context),
+      ),
+    );
+    if (pinned == null) return list;
+    return Stack(
+      children: [
+        list,
+        Positioned(top: 0, left: 0, right: 0, child: pinned(_pinShown)),
+      ],
+    );
+  }
+
+  Widget _list(BuildContext context) {
     return RefreshIndicator(
       onRefresh: () {
         // Resolves when the reload finishes, even when nothing changed (an
@@ -591,7 +680,8 @@ class _DashboardScroll extends StatelessWidget {
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final twoColumns = constraints.maxWidth >= _twoColumnWidth;
+          final twoColumns =
+              constraints.maxWidth >= _DashboardScroll._twoColumnWidth;
           // The second column starts level with the first, without the gap
           // that separates it from the sections above on a phone.
           final side = secondary.skipWhile((w) => w is SizedBox).toList();
@@ -603,7 +693,7 @@ class _DashboardScroll extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: twoColumns
-                        ? _twoColumnMaxWidth
+                        ? _DashboardScroll._twoColumnMaxWidth
                         : AppSizes.contentMaxWidth,
                   ),
                   child: twoColumns
@@ -626,43 +716,33 @@ class _DashboardScroll extends StatelessWidget {
   }
 }
 
-/// Notices for anything today's amount leaves out (bills unavailable, not
-/// linked, or in another currency); nothing when everything is included.
-List<Widget> _notices(BuildContext context, SafeToSpendEntity safeToSpend) => [
-  if (SafeToSpendNotices.hasNotices(safeToSpend)) ...[
-    const SizedBox(height: AppSpacing.sm),
-    SafeToSpendNotices(
-      safeToSpend: safeToSpend,
-      onLinkBills: () =>
-          LinkBillsSheet.open(context, budgetId: safeToSpend.budgetId),
-      onRetry: () => _refresh(context),
-    ),
-  ],
-];
+/// Hands [_DashboardScroll]'s anchor key down to the [_PinAnchor] in it.
+class _PinScope extends InheritedWidget {
+  final GlobalKey anchor;
 
-List<Widget> _otherBudgets(List<BudgetDailyLimitEntity> others) => [
-  if (others.isNotEmpty) ...[
-    const SizedBox(height: _sectionGap),
-    AppSection(
-      title: 'Other budgets today',
-      subtitle: 'Each budget has its own safe amount',
-      child: AppGroupedList(
-        dividerIndent: AppSizes.avatarSm + AppSpacing.md,
-        children: [
-          for (final limit in others)
-            OtherBudgetLimitTile(
-              key: ValueKey('other_${limit.budgetId}'),
-              limit: limit,
-            ),
-        ],
-      ),
-    ),
-  ],
-];
+  const _PinScope({required this.anchor, required super.child});
 
-/// The latest expenses. With [todayOnly] (a running budget), only today's,
-/// under "Today": the ring above is today's story, and the rest of the
-/// history is one tap away in Activity.
+  static GlobalKey? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PinScope>()?.anchor;
+
+  @override
+  bool updateShouldNotify(_PinScope old) => old.anchor != anchor;
+}
+
+/// Marks what the pinned bar stands in for once it scrolls away.
+class _PinAnchor extends StatelessWidget {
+  final Widget child;
+
+  const _PinAnchor({required this.child});
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyedSubtree(key: _PinScope.of(context), child: child);
+}
+
+/// The latest expenses (a running budget whose figures could not be
+/// worked out). With [todayOnly], only today's, under "Today"; the rest of
+/// the history is one tap away in Activity.
 List<Widget> _recentExpenses(
   BuildContext context,
   List<RecentExpenseEntity> all,
@@ -742,70 +822,42 @@ List<Widget> _recentExpenses(
 
 // ── Empty / error ──────────────────────────────────────────────────────────
 
+/// No active budget, or an archived one (the spec's "Set it up here"): the
+/// figure leads, over the two questions that decide it, and one tap starts
+/// the budget. With budgets running today the title bar switches to one,
+/// and they are listed after.
 class _NoBudgetState extends StatelessWidget {
-  const _NoBudgetState({super.key});
+  final DashboardEmpty state;
+
+  const _NoBudgetState({super.key, required this.state});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // Blueprint: the empty ring and one line explain the whole app.
-    return SingleChildScrollView(
-      padding: AppSpacing.pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: AppSpacing.lg),
-          Center(
-            child: TargetRing(
-              spent: 0,
-              target: 1,
-              diameter: 180,
-              stroke: 14,
-              semanticsLabel: 'No target yet',
-              child: Text(
-                'No target yet',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
+    final others = state.otherBudgetLimits;
+    return _DashboardScroll(
+      padding: _linePadding,
+      primary: [
+        if (others.isNotEmpty)
+          HomeTitleBar(
+            budgetName: NotRunningCopy.noneActive,
+            budgetCount: 0,
+            today: state.today ?? DateTime.now(),
+            onOpen: () => ActiveBudgetSelector.open(context),
+            semanticsLabel: NotRunningCopy.noneActiveSpoken([
+              for (final l in others) l.budgetName,
+            ]),
           ),
-          const SizedBox(height: AppSpacing.md),
-          Semantics(
-            header: true,
-            child: Text(
-              'Set a daily target',
-              style: theme.textTheme.headlineMedium,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'A budget gives you a daily safe-spending amount and keeps every '
-            'expense in context.',
-            style: theme.textTheme.bodyLarge,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-            onPressed: () async {
-              await context.pushUnique('/app/budgets/create');
-              if (context.mounted) {
-                context.read<DashboardBloc>().add(const DashboardRefresh());
-              }
-            },
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Create budget'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextButton(
-            onPressed: () => context.pushUnique('/app/budgets/all'),
-            child: const Text('Open budgets'),
-          ),
-        ],
-      ),
+        NoBudgetSetUp(
+          state: state,
+          onMoreOptions: () async {
+            await context.pushUnique('/app/budgets/create');
+            if (context.mounted) _refresh(context);
+          },
+        ),
+      ],
+      secondary: [
+        RunningToday(limits: others, title: NotRunningCopy.useOne, aside: null),
+      ],
     );
   }
 }
@@ -833,7 +885,7 @@ class _DashboardErrorState extends State<_DashboardError> {
         children: [
           const SizedBox(height: AppSpacing.xxl),
           ErrorState(
-            title: "Couldn't load your dashboard",
+            title: 'Couldn’t load Today',
             message:
                 'Your budgets and expenses are still on this device. '
                 'Try again in a moment.',
@@ -857,7 +909,7 @@ class _DashboardErrorState extends State<_DashboardError> {
   }
 }
 
-/// Home's budget switch (option B), like changing tabs: the old budget's
+/// Home's budget switch, like changing tabs: the old budget's
 /// figures move 16 dp away and fade over [AppMotion.navOut] on
 /// [AppMotion.lineIn], then the new budget's arrive from the side of the
 /// chip that was tapped over [AppMotion.navIn] on [AppMotion.lineOut].

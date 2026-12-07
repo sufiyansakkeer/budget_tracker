@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../domain/entities/expense_category.dart';
@@ -148,7 +149,10 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
   void _apply() {
     final min = double.tryParse(_minAmount.text);
     final max = double.tryParse(_maxAmount.text);
+    // The sheet doesn't show the kind, so it keeps the one already chosen:
+    // building the filter without it dropped Bills or Pay later on Apply.
     final filter = ExpenseHistoryFilter(
+      kind: widget.current.kind,
       categoryId: _categoryId,
       dateFrom: _dateFrom,
       dateTo: _dateTo,
@@ -199,6 +203,10 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                           avatar: Icon(
                             CategoryVisuals.iconFor(category.icon),
                             size: AppSizes.iconSm,
+                            color: AppTheme.chipInk(
+                              context,
+                              selected: _categoryId == category.id,
+                            ),
                           ),
                           label: Text(category.name),
                           selected: _categoryId == category.id,

@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:flutter/semantics.dart';
-
-import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/theme/app_colors_extension.dart';
@@ -11,6 +8,10 @@ import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/status_chip.dart';
+import '../../../../core/constants/app_motion.dart';
+import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_type.dart';
 import '../../domain/entities/bill_entity.dart';
 import '../../domain/entities/bill_enums.dart';
 import '../../../../core/dates/calendar_dates.dart';
@@ -166,223 +167,297 @@ class BillVisuals {
   }
 }
 
-/// One bill as a list row (Plan → Bills, gap G6: the spec draws no Bills
-/// screen, so the list keeps its structure in the spec's type and tokens): the
-/// category icon, the title, the bill's money shape ([shapeKind]) with when
-/// it is due and who pays it, the amount and a quick pay action (an outline
-/// button: the screen's one filled action is the dock's +).
+/// How a bill row says where its money stands: set aside, not linked,
+/// linked (due after the budget ends) or not set aside (linked to a budget
+/// that doesn't hold it).
+enum BillRowLink {
+  setAside('set aside'),
+  notLinked('not linked'),
+  linked('linked'),
+  notSetAside('not set aside');
+
+  final String label;
+  const BillRowLink(this.label);
+}
+
+/// One bill on Plan → Bills (the spec's plain list, in Home's Coming up
+/// rows): its shape, the name and the amount on the first line; under
+/// them when it is due ("Overdue since Sat 5 Dec" in bold ink, never
+/// crimson) and its link state as a word, so it never rests on the shape
+/// alone. A bill due within [BillVisuals.dueSoonDays] (or overdue) carries
+/// a 48 dp "Mark paid" ([onPay]); the rest of the row opens the bill.
 ///
-/// Paid/unpaid changes ease the strike-through title in place, while the
-/// due text itself stays fully readable throughout.
-///
-/// With [showBudgetLink], a third line says which budget the bill is paid
-/// from ("Paid from October 2026") or "Not linked"; [budgetName] is that
-/// budget's label, and the line is left out for a linked bill whose budget
-/// name isn't known.
-class BillCard extends StatelessWidget {
+/// Shapes: the bill square when set aside or linked, the dashed branch
+/// when not, a ticked ring once paid.
+class BillListRow extends StatefulWidget {
   final BillEntity bill;
+  final BillRowLink link;
   final VoidCallback? onTap;
-  final VoidCallback? onMarkPaid;
+  final VoidCallback? onPay;
 
-  /// The [onMarkPaid] button's text and accessibility action.
-  final String markPaidLabel;
+  /// "Now"; tests pass a fixed day.
+  final DateTime? now;
 
-  final bool showBudgetLink;
-  final String? budgetName;
+  /// On a wide window's list and details, whether this bill is the one
+  /// the details pane shows: drawn with the `raised` fill and a 4 dp ink
+  /// bar at its start, and announced as selected. Null where rows open
+  /// their bill's screen.
+  final bool? selected;
 
-  const BillCard({
+  const BillListRow({
     super.key,
     required this.bill,
+    required this.link,
     this.onTap,
-    this.onMarkPaid,
-    this.markPaidLabel = 'Mark as paid',
-    this.showBudgetLink = false,
-    this.budgetName,
+    this.onPay,
+    this.now,
+    this.selected,
   });
 
-  /// "Paid from {budget}", "Not linked", or null when not shown.
-  String? get linkText {
-    if (!showBudgetLink) return null;
-    if (bill.budgetId == null) return 'Not linked';
-    return budgetName == null ? null : 'Paid from $budgetName';
+  /// "Overdue since Sat 5 Dec", "Today", "Tomorrow", "Tue 15 Dec, in 6
+  /// days", "Fri 18 Dec" or "Paid Thu 3 Dec"; [loud] when overdue.
+  static ({String text, bool loud}) when(BillEntity bill, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    if (bill.isPaid) {
+      final paid = bill.paidDate;
+      return (
+        text: paid == null
+            ? 'Paid'
+            : 'Paid ${AppDates.weekday(paid, now: today)}',
+        loud: false,
+      );
+    }
+    final due = bill.dueDate;
+    final day = AppDates.weekday(due, now: today);
+    final diff = calendarDaysBetween(today, due);
+    if (diff < 0) return (text: 'Overdue since $day', loud: true);
+    if (diff == 0) return (text: 'Today, $day', loud: false);
+    if (diff == 1) return (text: 'Tomorrow, $day', loud: false);
+    if (diff < BillVisuals.dueSoonDays) {
+      return (text: '$day, in $diff days', loud: false);
+    }
+    return (text: day, loud: false);
   }
 
-  /// The bill's money shape (spec §1.5): paid is spent, overdue is
-  /// over, a linked bill is set aside (the bill square), an unlinked one
-  /// is not (the dashed branch square).
-  MoneyShapeKind get shapeKind => bill.isPaid
-      ? MoneyShapeKind.spent
-      : bill.status == BillStatus.overdue
-      ? MoneyShapeKind.over
-      : bill.budgetId != null
-      ? MoneyShapeKind.bill
-      : MoneyShapeKind.branch;
+  @override
+  State<BillListRow> createState() => _BillListRowState();
+}
+
+class _BillListRowState extends State<BillListRow> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = bill.status;
     final line = context.line;
-    final amount = AppMoney.format(bill.amount, currency: bill.currency);
-    final dueText = BillVisuals.dueText(bill);
-    final link = linkText;
-    final linkSemantics = link == null
-        ? ''
-        : bill.budgetId == null
-        ? ', not linked to a budget'
-        : ', paid from $budgetName';
-    final muted = bill.isPaid;
-    // The second part of the meta line.
-    final meta = link != null
-        ? (bill.budgetId == null ? 'not linked' : budgetName)
-        : bill.repeats
-        ? bill.recurrenceType.label.toLowerCase()
-        : null;
+    final type = context.appTypography;
+    final bill = widget.bill;
     final ink = theme.colorScheme.onSurface;
-    final mutedColor = theme.colorScheme.onSurfaceVariant;
-    final large = AppSizes.isLargeText(context);
-    // AnimatedDefaultTextStyle replaces the ambient style rather than
-    // merging into it, so the title starts from the theme's (its family).
-    final titleStyle = (theme.textTheme.titleSmall ?? const TextStyle())
-        .copyWith(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          decoration: muted ? TextDecoration.lineThrough : TextDecoration.none,
-          color: muted ? mutedColor : ink,
-        );
-    final amountColor = muted ? mutedColor : ink;
-    // Overdue says so in `over`; every other state reads in muted words.
-    final dueColor = status == BillStatus.overdue ? line.over : mutedColor;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final reduced = AppMotion.isReduced(context);
+    final now = widget.now ?? DateTime.now();
+    final when = BillListRow.when(bill, now);
+    final amount = AppMoney.format(bill.amount, currency: bill.currency);
+    final word = bill.isPaid ? null : widget.link.label;
 
-    return Semantics(
-      button: onTap != null,
-      label: CurrencyFormatter.forSpeech(
-        '${bill.title}, $amount, $dueText, '
-        '${BillVisuals.statusLabel(status)}'
-        '${bill.repeats ? ', repeats ${bill.recurrenceType.label.toLowerCase()}' : ''}'
-        '$linkSemantics',
+    final Widget shape = bill.isPaid
+        ? Icon(Icons.check_circle_outline_rounded, size: 18, color: ink)
+        : MoneyShape(
+            key: const ValueKey('billShape'),
+            kind:
+                widget.link == BillRowLink.setAside ||
+                    widget.link == BillRowLink.linked
+                ? MoneyShapeKind.bill
+                : MoneyShapeKind.branch,
+          );
+    final meta = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: when.text,
+            style: when.loud
+                ? TextStyle(color: ink, fontWeight: FontWeight.w700)
+                : null,
+          ),
+          if (word != null) ...[
+            const TextSpan(text: ' · '),
+            TextSpan(
+              text: word,
+              style: TextStyle(color: ink, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ],
       ),
-      onTap: onTap,
-      // The card merges into one node, so the nested "Mark as paid"
-      // button would be unreachable; expose it as a custom action.
-      customSemanticsActions: onMarkPaid != null && !bill.isPaid
-          ? {CustomSemanticsAction(label: markPaidLabel): onMarkPaid!}
-          : null,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        highlightColor: line.raised,
-        splashFactory: NoSplash.splashFactory,
-        child: ConstrainedBox(
-          // Rows (spec §1.4): 60 dp at least.
-          constraints: const BoxConstraints(minHeight: 60),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 24,
-                  child: Icon(
-                    BillVisuals.iconFor(bill.category),
-                    size: 22,
-                    color: amountColor,
+      style: LineType.meta.copyWith(color: muted),
+    );
+    final spoken = CurrencyFormatter.forSpeech(
+      '${bill.title}, $amount, ${when.text}'
+      '${word == null ? '' : ', $word'}. Open bill',
+    );
+
+    // The whole row is the "open bill" button (so its target is the row's
+    // full height); Mark paid stays its own button inside it.
+    final picking = widget.selected != null;
+    final picked = widget.selected ?? false;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      button: widget.onTap != null,
+      selected: picking ? picked : null,
+      label: spoken,
+      onTap: widget.onTap,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: widget.onTap,
+          excludeFromSemantics: true,
+          onHighlightChanged: (v) => setState(() => _pressed = v),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: line.raised,
+          borderRadius: BorderRadius.circular(8),
+          child: AnimatedScale(
+            scale: _pressed && !reduced ? 0.98 : 1,
+            duration: reduced ? Duration.zero : AppMotion.micro,
+            curve: AppMotion.lineOut,
+            child: _pickedLook(
+              context,
+              picked,
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: picked ? Colors.transparent : line.hair,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Colours change at once (spec §5).
-                      DefaultTextStyle(
-                        style: titleStyle,
-                        child: Text(
-                          bill.title,
-                          maxLines: large ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 60),
+                  child: Padding(
+                    // Rows that can be picked keep 12 dp inside the fill.
+                    padding: EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: picking ? 12 : 0,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          height: 22,
+                          child: Center(child: shape),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      // One line: the bill's shape, its status words (over
-                      // when overdue), then the budget (or "not linked",
-                      // or how it repeats).
-                      Row(
-                        children: [
-                          MoneyShape(
-                            key: const ValueKey('billShape'),
-                            kind: shapeKind,
-                            size: 12,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: dueText,
-                                    style: TextStyle(
-                                      color: dueColor,
-                                      fontWeight: FontWeight.w600,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ExcludeSemantics(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            bill.title,
+                                            style: LineType.rowTitle.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: bill.isPaid ? muted : ink,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Text(
+                                          amount,
+                                          style: AppTypography.figureAt(
+                                            type.moneyBody,
+                                            size: 16,
+                                            weight: FontWeight.w800,
+                                          ).copyWith(color: ink),
+                                        ),
+                                      ],
                                     ),
+                                    if (widget.onPay == null) meta,
+                                  ],
+                                ),
+                              ),
+                              if (widget.onPay != null)
+                                _metaAndPay(
+                                  context,
+                                  ExcludeSemantics(child: meta),
+                                  LineOutlineButton(
+                                    key: const ValueKey('markPaid'),
+                                    label: 'Mark paid',
+                                    semanticLabel: CurrencyFormatter.forSpeech(
+                                      'Mark paid: ${bill.title}, $amount',
+                                    ),
+                                    onPressed: widget.onPay,
                                   ),
-                                  if (meta != null) TextSpan(text: ' · $meta'),
-                                ],
-                              ),
-                              maxLines: large ? 2 : 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                height: 1.35,
-                                color: mutedColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (onMarkPaid != null && !bill.isPaid) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        Tooltip(
-                          message: markPaidLabel,
-                          excludeFromSemantics: true,
-                          child: LineOutlineButton(
-                            key: const ValueKey('markPaid'),
-                            label: markPaidLabel,
-                            onPressed: onMarkPaid,
+                                ),
+                            ],
                           ),
                         ),
                       ],
-                      if (large) ...[
-                        const SizedBox(height: AppSpacing.xs),
-                        AppMoney(
-                          amount: bill.amount,
-                          currency: bill.currency,
-                          color: amountColor,
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
-                // With large text the amount moves under the text above,
-                // so the bill keeps room for its name and due date.
-                if (!large) ...[
-                  const SizedBox(width: 12),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: MediaQuery.sizeOf(context).width * 0.38,
-                    ),
-                    child: AppMoney(
-                      amount: bill.amount,
-                      currency: bill.currency,
-                      textAlign: TextAlign.end,
-                      color: amountColor,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// The picked row's look: the `raised` fill (12 dp corners) and a 4 dp
+  /// ink bar at its start.
+  Widget _pickedLook(BuildContext context, bool picked, Widget row) {
+    if (!picked) return row;
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return DecoratedBox(
+      key: const Key('billRowPicked'),
+      decoration: BoxDecoration(
+        color: context.line.raised,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          children: [
+            row,
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: 0,
+              width: 4,
+              child: ColoredBox(color: ink),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The meta words beside Mark paid; from large text, Mark paid goes
+  /// under them so neither is squeezed.
+  Widget _metaAndPay(BuildContext context, Widget meta, Widget pay) {
+    if (AppSizes.isLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [meta, const SizedBox(height: 6), pay],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: meta),
+        const SizedBox(width: 12),
+        pay,
+      ],
     );
   }
 }

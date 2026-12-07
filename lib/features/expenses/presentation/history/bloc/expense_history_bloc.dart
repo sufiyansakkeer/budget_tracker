@@ -32,6 +32,12 @@ import '../../expense_failure_copy.dart';
 /// multi-budget view mode.
 class ExpenseHistoryBloc
     extends Bloc<ExpenseHistoryEvent, ExpenseHistoryState> {
+  /// Highest and lowest amount rank one list across every day; the other
+  /// sorts keep the days.
+  static bool isRankedSort(ExpenseSortOption sort) =>
+      sort == ExpenseSortOption.highestAmount ||
+      sort == ExpenseSortOption.lowestAmount;
+
   /// Shown when expenses or categories fail to load. The screen shows its
   /// own "couldn't refresh" line instead when a list is already on screen.
   static const loadFailedMessage =
@@ -544,6 +550,22 @@ class ExpenseHistoryBloc
 
   /// Recomputes the visible list, summary, and first page based on the current
   /// query, filter, and sort. Preserves the user's search/filter/sort state.
+  /// What [filter] (and [query], by default the current search) would
+  /// leave of the loaded expenses: how many, and every one of them, for the
+  /// counts the Sort and filter sheet shows beside each choice.
+  List<ExpenseEntity> matching(ExpenseHistoryFilter filter, {String? query}) {
+    final searched = searchExpensesUseCase(
+      expenses: state.allExpenses,
+      categories: state.categories,
+      query: query ?? state.query,
+    );
+    return filterExpensesUseCase(
+      expenses: searched,
+      filter: filter,
+      tabPurchaseIds: state.extras.tabNameByExpense.keys.toSet(),
+    );
+  }
+
   void _recompute(
     Emitter<ExpenseHistoryState> emit, {
     String? query,
@@ -582,12 +604,16 @@ class ExpenseHistoryBloc
       categories: nextCategories,
       sort: nextSort,
     );
-    // Paged in the order the screen shows them (days newest first, the sort
-    // applied within each day), so loading more only adds rows below.
-    visible = [
-      for (final group in groupExpensesUseCase(visible, sort: nextSort))
-        ...group.expenses,
-    ];
+    // Paged in the order the screen shows them, so loading more only adds
+    // rows below: by day (newest or oldest day first, the sort applied
+    // within each day), or for an amount sort one list ranked across every
+    // day (the spec: "One list, largest first").
+    if (!isRankedSort(nextSort)) {
+      visible = [
+        for (final group in groupExpensesUseCase(visible, sort: nextSort))
+          ...group.expenses,
+      ];
+    }
 
     final summary = calculateExpenseSummaryUseCase(visible);
     final summaryByCurrency = _summaryByCurrency(visible);

@@ -1,16 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:equatable/equatable.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/currency/money_math.dart';
 
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../../budget/domain/services/budget_calculation_service.dart';
+import '../../../budget/domain/services/budget_names.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../settings/domain/entities/currency_entity.dart';
+import 'onboarding_ends.dart';
+
+export 'onboarding_ends.dart';
 
 enum OnboardingStatus { initial, loading, success, failure }
 
@@ -72,6 +75,14 @@ class OnboardingState extends Equatable {
   /// total.
   final bool amountByDay;
 
+  /// The named end the dates came from (the Dates step's rows), or null
+  /// once a drag or − / + moved the end off it.
+  final OnboardingEnd? endPick;
+
+  /// The day pay usually arrives, once set on the Dates step (the draft
+  /// only; nothing stores it).
+  final OnboardingPayday? payday;
+
   /// The longest name Ready takes (the spec's cap).
   static const int nameMaxLength = 40;
 
@@ -100,6 +111,8 @@ class OnboardingState extends Equatable {
     this.status = OnboardingStatus.initial,
     this.errorMessage,
     this.amountByDay = false,
+    this.endPick,
+    this.payday,
   });
 
   /// Days in the period, both ends counted.
@@ -126,24 +139,8 @@ class OnboardingState extends Equatable {
   /// The name is never in the way: an empty one saves [suggestedName].
   bool get isAllValid => isBudgetValid && isDateRangeValid;
 
-  /// A name from the dates (the spec, §4.3):
-  /// 1. start and end in the same month and year: that month ("December");
-  /// 2. else, 35 days or less ending on the 7th or earlier: the start's
-  ///    month (5 Dec – 4 Jan gives "December");
-  /// 3. else, 35 days or less: both months ("Dec–Jan");
-  /// 4. else "Personal".
-  String get suggestedName {
-    final s = startDate;
-    final e = endDate;
-    if (s.month == e.month && s.year == e.year) return _month.format(s);
-    final span = calendarDaysBetween(s, e);
-    if (span <= 35 && e.day <= 7) return _month.format(s);
-    if (span <= 35) return '${_monthShort.format(s)}–${_monthShort.format(e)}';
-    return 'Personal';
-  }
-
-  static final DateFormat _month = DateFormat('MMMM');
-  static final DateFormat _monthShort = DateFormat('MMM');
+  /// A name from the dates ([BudgetNames.forPeriod], the spec §4.3).
+  String get suggestedName => BudgetNames.forPeriod(startDate, endDate);
 
   /// The name the budget is saved with: the typed name, or the suggestion
   /// when it is empty.
@@ -224,6 +221,9 @@ class OnboardingState extends Equatable {
     String? errorMessage,
     bool? amountByDay,
     bool clearErrorMessage = false,
+    OnboardingEnd? endPick,
+    bool clearEndPick = false,
+    OnboardingPayday? payday,
   }) {
     return OnboardingState(
       currentPageIndex: currentPageIndex ?? this.currentPageIndex,
@@ -243,6 +243,8 @@ class OnboardingState extends Equatable {
       endDate: endDate ?? this.endDate,
       status: status ?? this.status,
       amountByDay: amountByDay ?? this.amountByDay,
+      endPick: clearEndPick ? null : (endPick ?? this.endPick),
+      payday: payday ?? this.payday,
       errorMessage: clearErrorMessage
           ? null
           : (errorMessage ?? this.errorMessage),
@@ -263,5 +265,7 @@ class OnboardingState extends Equatable {
     status,
     errorMessage,
     amountByDay,
+    endPick,
+    payday,
   ];
 }

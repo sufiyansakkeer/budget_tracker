@@ -58,7 +58,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final more = find.text('More options', skipOffstage: false);
+    final more = find.text('Reminder, category and note', skipOffstage: false);
     await tester.ensureVisible(more);
     await tester.pumpAndSettle();
     await tester.tap(more);

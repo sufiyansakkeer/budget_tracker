@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_motion.dart';
 import '../../../../core/theme/app_tone.dart';
-import '../../../../core/widgets/status_chip.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import 'safe_to_spend_copy.dart';
 
@@ -61,44 +59,6 @@ class SafeToSpendStatusVisuals {
       context.tone(tone).accent,
       icon,
       SafeToSpendCopy.statusLabel(status),
-    );
-  }
-}
-
-/// A safe-to-spend status chip that cross-fades when the status changes.
-class SafeToSpendStatusChip extends StatelessWidget {
-  final SafeToSpendStatus status;
-
-  /// See [StatusChip.wrapLabel].
-  final bool wrapLabel;
-
-  const SafeToSpendStatusChip({
-    super.key,
-    required this.status,
-    this.wrapLabel = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final visuals = SafeToSpendStatusVisuals.of(context, status);
-    return AnimatedSwitcher(
-      duration: AppMotion.respectReducedMotion(context, AppMotion.standard),
-      switchInCurve: AppMotion.enter,
-      switchOutCurve: AppMotion.exit,
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
-          child: child,
-        ),
-      ),
-      child: StatusChip.tone(
-        key: ValueKey(status),
-        label: visuals.label,
-        tone: visuals.tone,
-        icon: visuals.icon,
-        wrapLabel: wrapLabel,
-      ),
     );
   }
 }

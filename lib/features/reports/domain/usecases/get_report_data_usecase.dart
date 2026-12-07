@@ -7,6 +7,7 @@ import '../entities/report_failure.dart';
 import '../entities/report_period.dart';
 import '../repository/reports_repository.dart';
 import '../services/analytics_service.dart';
+import '../services/report_budgets.dart';
 import '../../../../core/dates/calendar_dates.dart';
 
 /// Loads all data needed to render the reports screen and computes report
@@ -24,7 +25,14 @@ class GetReportDataUseCase {
   /// the range is. The report is then compared with the same number of
   /// days at the start of the previous budget (see [_previousBudgetStretch])
   /// instead of the days just before the range, which are outside the
-  /// budget and hold none of its spending.
+  /// budget and hold none of its spending. The report then holds that
+  /// budget's own expenses, whether it is the active one or has ended.
+  ///
+  /// [acrossBudgets] is for calendar stretches ("Last 30 days"): they hold
+  /// the expenses of the active budget and of the budgets that ran before
+  /// it in its currency ([ReportBudgets.before]) whose dates they touch, so
+  /// a stretch over two budgets counts both. Without
+  /// either, the report holds the active budget's expenses.
   Future<ReportDataResult> call({
     required ReportPeriod period,
     ExpenseHistoryFilter filter = const ExpenseHistoryFilter(),
@@ -32,6 +40,7 @@ class GetReportDataUseCase {
     DateTime? customStart,
     DateTime? customEnd,
     BudgetEntity? budget,
+    bool acrossBudgets = false,
   }) async {
     try {
       final range = repository.resolveRange(
@@ -78,7 +87,13 @@ class GetReportDataUseCase {
         tags: filter.tags,
         receiptOnly: filter.receiptOnly,
       );
-      final read = await repository.getFilteredExpenses(comparisonFilter);
+      final activeBudget = await repository.getCurrentBudget();
+      final read = await _read(
+        comparisonFilter,
+        budget: budget,
+        acrossBudgets: acrossBudgets,
+        active: activeBudget,
+      );
       final rangeStart = DateTime(
         effectiveFrom.year,
         effectiveFrom.month,
@@ -102,7 +117,6 @@ class GetReportDataUseCase {
       // attached only when the range covers the current month; otherwise the
       // budget cards are omitted. Before, a period outside the current month
       // carried no currency at all and every amount fell back to ₹.
-      final activeBudget = await repository.getCurrentBudget();
       BudgetEntity? currentBudget;
       var currentMonthSpent = 0.0;
       var currentMonthBudget = 0.0;
@@ -122,7 +136,8 @@ class GetReportDataUseCase {
         comparisonExpenses: comparisonExpenses,
         comparisonStart: previous?.start,
         comparisonEnd: previous?.end,
-        currency: activeBudget?.currency,
+        comparisonName: previous?.name,
+        currency: budget?.currency ?? activeBudget?.currency,
         currentBudget: currentBudget,
         currentMonthSpent: currentMonthSpent,
         currentMonthBudget: currentMonthBudget,
@@ -139,18 +154,42 @@ class GetReportDataUseCase {
     }
   }
 
-  /// Whether [a] is more recent than [b]: the later end, then the later
-  /// start, then the higher id, so the choice never depends on the order
-  /// the budgets are listed in.
-  static bool _isLater(BudgetEntity a, BudgetEntity b) {
-    final byEnd = a.endDate.dateOnly.compareTo(b.endDate.dateOnly);
-    if (byEnd != 0) return byEnd > 0;
-    final byStart = a.startDate.dateOnly.compareTo(b.startDate.dateOnly);
-    if (byStart != 0) return byStart > 0;
-    return a.id.compareTo(b.id) > 0;
+  /// The expenses [filter] keeps: [budget]'s own; with [acrossBudgets],
+  /// those of [active] and the budgets before it whose dates touch the
+  /// filter's; else the active budget's.
+  Future<List<ExpenseEntity>> _read(
+    ExpenseHistoryFilter filter, {
+    required BudgetEntity? budget,
+    required bool acrossBudgets,
+    required BudgetEntity? active,
+  }) async {
+    if (budget != null) {
+      return repository.getFilteredExpenses(filter, budgetId: budget.id);
+    }
+    if (!acrossBudgets || active == null) {
+      return repository.getFilteredExpenses(filter);
+    }
+    final from = filter.dateFrom?.dateOnly;
+    final to = filter.dateTo?.dateOnly;
+    // The active budget and the ones that ran before it, never a budget
+    // running beside it (another pot of money).
+    final ids = <String>{active.id};
+    for (final b in ReportBudgets.before(
+      active,
+      await repository.getAllBudgets(),
+    )) {
+      if (from != null && b.endDate.dateOnly.isBefore(from)) continue;
+      if (to != null && b.startDate.dateOnly.isAfter(to)) continue;
+      ids.add(b.id);
+    }
+    return [
+      for (final id in ids)
+        ...await repository.getFilteredExpenses(filter, budgetId: id),
+    ];
   }
 
-  /// The stretch "This budget" is compared with: the same number of days
+  /// The stretch a budget's own period is compared with: for an ended
+  /// budget, the whole previous budget; otherwise the same number of days
   /// as [range] covers (N, today included), at the start of the previous
   /// budget, the most recent budget in [budget]'s currency that ended
   /// before [budget] started. From its start to start + N − 1, stopping
@@ -160,25 +199,33 @@ class GetReportDataUseCase {
   /// Null when there is no such budget (the first budget, or only ones in
   /// another currency), or when it can't be read: the report then loads
   /// without a comparison.
-  Future<({DateTime start, DateTime end, List<ExpenseEntity> expenses})?>
+  Future<
+    ({
+      DateTime start,
+      DateTime end,
+      String? name,
+      List<ExpenseEntity> expenses,
+    })?
+  >
   _previousBudgetStretch(
     BudgetEntity budget,
     ReportRange range,
     ExpenseHistoryFilter filter,
   ) async {
     try {
-      final starts = budget.startDate.dateOnly;
-      BudgetEntity? previous;
-      for (final b in await repository.getAllBudgets()) {
-        if (b.id == budget.id || b.currency != budget.currency) continue;
-        if (!b.endDate.dateOnly.isBefore(starts)) continue;
-        if (previous == null || _isLater(b, previous)) previous = b;
-      }
+      final previous = ReportBudgets.previous(
+        budget,
+        await repository.getAllBudgets(),
+      );
       if (previous == null) return null;
 
       final start = previous.startDate.dateOnly;
-      final last = start.addDays(range.dayCount - 1);
       final ends = previous.endDate.dateOnly;
+      // A budget seen whole (it has ended) is set against the whole of
+      // the one before ("₹1,140 less than October"); a running one against
+      // as many days at its start.
+      final ended = !range.end.isBefore(budget.endDate.dateOnly);
+      final last = ended ? ends : start.addDays(range.dayCount - 1);
       final end = last.isAfter(ends) ? ends : last;
       final expenses = await repository.getFilteredExpenses(
         ExpenseHistoryFilter(
@@ -192,7 +239,15 @@ class GetReportDataUseCase {
         ),
         budgetId: previous.id,
       );
-      return (start: start, end: end, expenses: expenses);
+      // The whole of that budget is named ("October"); part of it, by its
+      // dates ("1 – 9 Nov").
+      final whole = start == previous.startDate.dateOnly && end == ends;
+      return (
+        start: start,
+        end: end,
+        name: whole ? previous.name : null,
+        expenses: expenses,
+      );
     } catch (e) {
       debugPrint('[error] Reading the previous budget for reports: $e');
       return null;

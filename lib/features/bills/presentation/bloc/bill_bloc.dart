@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/currency/currency_formatter.dart';
+
 import '../../domain/entities/bill_entity.dart';
 import '../../domain/entities/bill_failure.dart';
 import '../../domain/entities/bill_snapshot.dart';
@@ -238,27 +240,61 @@ class BillBloc extends Bloc<BillEvent, BillState> {
     // What Undo puts back; it also deletes the expense recorded below.
     final (before, previous) = await _before(event.billId);
 
-    final result = await payBillUseCase(event.billId);
+    final result = event.asExpense
+        ? await payBillUseCase.recordAsExpense(
+            event.billId,
+            amount: event.amount,
+            date: event.date,
+            budgetId: event.budgetId,
+            categoryId: event.categoryId,
+          )
+        : await payBillUseCase(
+            event.billId,
+            amount: event.amount,
+            date: event.date,
+            budgetId: event.budgetId,
+            categoryId: event.categoryId,
+          );
     switch (result) {
       case BillSuccess(:final data):
         // The old occurrence's reminder is done; a recurring bill gets the
         // next one. Cancelled only once the payment is recorded, so a
-        // refused payment keeps its reminder.
-        if (previous != null) await reminderService.cancelReminder(previous);
-        if (data.bill.repeats && data.bill.reminderEnabled) {
-          await reminderService.scheduleReminder(data.bill);
+        // refused payment keeps its reminder. A plain expense leaves the
+        // bill and its reminder as they were.
+        if (!event.asExpense) {
+          if (previous != null) await reminderService.cancelReminder(previous);
+          if (data.bill.repeats && data.bill.reminderEnabled) {
+            await reminderService.scheduleReminder(data.bill);
+          }
+          RefreshBuses.bills.notifyChanged();
         }
-        RefreshBuses.bills.notifyChanged();
         RefreshBuses.expenses.notifyChanged();
+        final paid = CurrencyFormatter.format(
+          data.expense.amount,
+          code: data.bill.currency,
+        );
+        final notice = event.notice;
+        final message = notice == null
+            ? event.asExpense
+                  ? '$paid added to ${data.budget.name}. '
+                        '${data.bill.title} stays unpaid.'
+                  : 'Marked paid. Expense added to ${data.budget.name}.'
+            : event.asExpense
+            ? '${data.bill.title} $paid added. '
+            : '${data.bill.title} paid, $paid. ';
         emit(
           state.copyWith(
             status: BillBlocStatus.success,
-            message: 'Marked paid. Expense added to ${data.budget.name}.',
+            message: message,
             // The expense is deleted by id, so plain spending (no bill id)
             // goes as surely as a settled set-aside.
             undo: before == null
                 ? null
-                : BillUndo(before: before, recordedExpenseId: data.expense.id),
+                : BillUndo(
+                    before: before,
+                    recordedExpenseId: data.expense.id,
+                    notice: notice,
+                  ),
           ),
         );
       case BillError(:final failure):

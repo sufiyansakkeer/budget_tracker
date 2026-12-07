@@ -169,7 +169,7 @@ class BudgetStatusChip extends StatelessWidget {
   }
 }
 
-/// A budget whose period is over, with "Start next period". For the active
+/// A budget whose period is over, with "Start new budget period". For the active
 /// budget it is a caution: Home has no daily figure until a budget runs.
 class EndedBudgetNotice extends StatelessWidget {
   final BudgetEntity budget;
@@ -184,19 +184,19 @@ class EndedBudgetNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const carryOn =
-        'Start the next period to carry on with the same amount and '
+        'Start a new budget period to carry on with the same amount and '
         'set-asides.';
     return AppNotice(
       tone: isActive ? AppTone.caution : AppTone.neutral,
       icon: Icons.event_busy_rounded,
       title: '${budget.name} ended ${AppDates.day(budget.endDate)}',
       message: isActive
-          ? "Home has no Today's Safe Spending until a budget runs today. "
+          ? "Today shows no Today's Safe Spending until a budget runs today. "
                 '$carryOn'
           : carryOn,
       action: TextButton(
         onPressed: () => StartNextPeriod.open(context, budget.id),
-        child: const Text('Start next period'),
+        child: const Text('Start new budget period'),
       ),
     );
   }

@@ -2,15 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:monivo/core/dates/calendar_dates.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/theme/app_theme.dart';
-import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
-import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
-import 'package:monivo/features/expenses/domain/entities/expense_failure.dart';
-import 'package:monivo/features/expenses/domain/usecases/get_categories_usecase.dart';
 import 'package:monivo/features/pay_later/domain/entities/pay_later_failure.dart';
 import 'package:monivo/features/pay_later/domain/entities/pay_later_tab.dart';
 import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
@@ -20,33 +15,14 @@ import 'package:monivo/features/pay_later/domain/usecases/get_tab_ledger_usecase
 import 'package:monivo/features/pay_later/domain/usecases/manage_tab_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/tab_form_cubit.dart';
 import 'package:monivo/features/pay_later/presentation/pages/tab_form_screen.dart';
+import 'package:monivo/features/pay_later/presentation/widgets/tab_form_parts.dart';
 
-import '../../../helpers/bill_ui_fakes.dart';
-import '../../../helpers/pay_later_fakes.dart';
 import '../../../helpers/pay_later_fixtures.dart';
+import 'pay_later_fixture.dart';
+import 'tab_form_fakes.dart';
 
-class _FakeManageTab implements ManageTabUseCase {
-  final List<PayLaterTab> created = [];
-  final List<PayLaterTab> updated = [];
-  PayLaterFailure? failWith;
-
-  @override
-  Future<PayLaterResult<PayLaterTab>> create(PayLaterTab tab) async {
-    if (failWith != null) return PayLaterError(failWith!);
-    created.add(tab);
-    return PayLaterSuccess(tab);
-  }
-
-  @override
-  Future<PayLaterResult<PayLaterTab>> update(PayLaterTab tab) async {
-    if (failWith != null) return PayLaterError(failWith!);
-    updated.add(tab);
-    return PayLaterSuccess(tab);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
-}
+/// The spec's today, Wed 9 Dec 2026.
+final _today = DateTime(2026, 12, 9);
 
 /// Just enough repository for the real [ManageTabUseCase.update].
 class _MemoryTabRepository implements PayLaterRepository {
@@ -114,22 +90,6 @@ class _FakeLedger implements GetTabLedgerUseCase {
   }
 }
 
-class _FakeCategories implements GetCategoriesUseCase {
-  @override
-  Future<ExpenseResult<List<ExpenseCategory>>> call() async =>
-      const ExpenseSuccess([
-        ExpenseCategory(
-          id: 'food',
-          name: 'Food',
-          icon: 'restaurant',
-          colorHex: '#FF0000',
-        ),
-      ]);
-
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
-}
-
 BudgetEntity _budget(String currency) => BudgetEntity(
   id: 'b1',
   name: 'Household',
@@ -143,28 +103,9 @@ BudgetEntity _budget(String currency) => BudgetEntity(
 );
 
 void main() {
-  late _FakeManageTab manage;
+  late FakeManageTab manage;
 
-  TabFormCubit cubit({
-    ManageTabUseCase? manageTab,
-    PayLaterTab? existing,
-    bool used = false,
-    List<BudgetEntity> budgets = const [],
-  }) => TabFormCubit(
-    manageTab: manageTab ?? manage,
-    getLedger: _FakeLedger(tab: existing, used: used),
-    getCategories: _FakeCategories(),
-    manageBudget: ManageBudgetUseCase(
-      repository: ListBudgetRepository(
-        budgets,
-        budgets.isEmpty ? null : budgets.first.id,
-      ),
-      reconcileTabs: FakeReconcileTabUseCase(),
-    ),
-    appCurrency: () => 'USD',
-  );
-
-  setUp(() => manage = _FakeManageTab());
+  setUp(() => manage = FakeManageTab());
 
   Future<TabFormCubit> pump(
     WidgetTester tester, {
@@ -172,13 +113,17 @@ void main() {
     String? currency,
     PayLaterTab? existing,
     ManageTabUseCase? manageTab,
+    GetTabLedgerUseCase? getLedger,
     bool used = false,
     List<BudgetEntity> budgets = const [],
   }) async {
-    final c = cubit(
-      manageTab: manageTab,
-      existing: existing,
-      used: used,
+    // Tall enough that the whole form stays built (it is a lazy list).
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final c = tabFormCubit(
+      manageTab: manageTab ?? manage,
+      getLedger: getLedger ?? _FakeLedger(tab: existing, used: used),
       budgets: budgets,
     );
     addTearDown(c.close);
@@ -189,7 +134,11 @@ void main() {
           path: '/form',
           builder: (_, _) => BlocProvider.value(
             value: c,
-            child: TabFormScreen(tabId: tabId, currency: currency),
+            child: TabFormScreen(
+              tabId: tabId,
+              currency: currency,
+              today: _today,
+            ),
           ),
         ),
         GoRoute(
@@ -205,11 +154,20 @@ void main() {
     return c;
   }
 
-  Future<void> pickRhythm(WidgetTester tester, String label) async {
-    await tester.ensureVisible(find.byKey(const Key('tabRhythmPicker')));
-    await tester.tap(find.byKey(const Key('tabRhythmPicker')));
+  Finder row(String id) => find.byKey(Key('tabRhythm_$id'));
+
+  bool checked(WidgetTester tester, String id) =>
+      tester.widget<SettleRhythmRow>(row(id)).selected;
+
+  Future<void> tapRow(WidgetTester tester, String id) async {
+    await tester.ensureVisible(row(id));
+    await tester.tap(row(id));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(label).last);
+  }
+
+  Future<void> openFold(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Contact, note and defaults'));
+    await tester.tap(find.text('Contact, note and defaults'));
     await tester.pumpAndSettle();
   }
 
@@ -218,50 +176,59 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('saving every 14 days stores anchor today', (tester) async {
-    await pump(tester);
-    await tester.enterText(find.byKey(const Key('tabNameField')), ' Cafe ');
-    await pickRhythm(tester, 'Every 14 days');
-    await save(tester);
+  SwitchListTile reminder(WidgetTester tester) =>
+      tester.widget<SwitchListTile>(find.byKey(const Key('tabReminderSwitch')));
 
-    expect(manage.created, hasLength(1));
-    final tab = manage.created.single;
-    expect(tab.name, 'Cafe');
-    expect(tab.rhythm, EveryDays(days: 14, anchor: DateTime.now().dateOnly));
-    expect(tab.id, isNotEmpty);
-  });
-
-  group('reminder switch (T10)', () {
-    SwitchListTile reminder(WidgetTester tester) => tester
-        .widget<SwitchListTile>(find.byKey(const Key('tabReminderSwitch')));
-
-    testWidgets('on demand: off, disabled, and says why', (tester) async {
-      await pump(tester);
-      await pickRhythm(tester, 'On demand');
-
-      expect(reminder(tester).onChanged, isNull);
-      expect(reminder(tester).value, isFalse);
-      expect(
-        find.text('On demand has no settle-up day to remind you about.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('pick a date with no date: disabled until a date is set', (
+  group('settle up list (the spec: common rhythms, with their dates)', () {
+    testWidgets('a new tab starts on When asked: dashed stop, no reminder', (
       tester,
     ) async {
       await pump(tester);
-      await pickRhythm(tester, 'Pick a date');
-
+      expect(checked(tester, 'onDemand'), isTrue);
+      expect(checked(tester, 'every7'), isFalse);
+      expect(find.text('Every week'), findsOneWidget);
+      expect(find.text('Next: Wed 16 Dec'), findsOneWidget);
+      expect(find.text('Every 15 days'), findsOneWidget);
+      expect(find.text('Next: Thu 24 Dec'), findsOneWidget);
+      expect(find.text('Every month on the 9th'), findsOneWidget);
+      expect(find.text('Owed, no settle-up day'), findsOneWidget);
+      expect(find.text('Pay when asked'), findsOneWidget);
       expect(reminder(tester).onChanged, isNull);
       expect(
-        find.text('Pick a settle-up date to get a reminder.'),
+        find.text('No settle-up day, so nothing to remind you about.'),
         findsOneWidget,
       );
 
-      await pickRhythm(tester, 'Every 7 days');
+      await tester.enterText(find.byKey(const Key('tabNameField')), ' Anil ');
+      await save(tester);
+      expect(manage.created.single.name, 'Anil');
+      expect(manage.created.single.rhythm, const OnDemand());
+      expect(manage.created.single.reminderEnabled, isFalse);
+    });
+
+    testWidgets('every 15 days: one tap, the branch and reminder name the '
+        'day, saved anchored today', (tester) async {
+      await pump(tester);
+      await tester.enterText(find.byKey(const Key('tabNameField')), 'Cafe');
+      await tapRow(tester, 'every15');
+
+      expect(checked(tester, 'every15'), isTrue);
+      expect(checked(tester, 'onDemand'), isFalse);
+      // The selected answer says how far off; the branch agrees.
+      expect(find.text('Next: Thu 24 Dec, in 15 days'), findsOneWidget);
+      expect(find.text('Thu 24 Dec, in 15 days'), findsOneWidget);
+      expect(find.text('Other, settles every 15 days'), findsOneWidget);
       expect(reminder(tester).onChanged, isNotNull);
-      expect(find.text('Before the settle-up day'), findsOneWidget);
+      expect(find.textContaining('Thu 24 Dec, 9:00'), findsOneWidget);
+      expect(find.textContaining('on the day'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('tabReminderSwitch')));
+      await tester.pumpAndSettle();
+      await save(tester);
+      final tab = manage.created.single;
+      expect(tab.rhythm, EveryDays(days: 15, anchor: _today));
+      expect(tab.reminderEnabled, isTrue);
+      expect(tab.reminderOffsetDays, 0);
     });
 
     testWidgets('a reminder that can never fire is not saved as on', (
@@ -269,37 +236,187 @@ void main() {
     ) async {
       await pump(tester);
       await tester.enterText(find.byKey(const Key('tabNameField')), 'Cafe');
-      await pickRhythm(tester, 'Every 7 days');
-      await tester.ensureVisible(find.byKey(const Key('tabReminderSwitch')));
+      await tapRow(tester, 'every7');
       await tester.tap(find.byKey(const Key('tabReminderSwitch')));
       await tester.pumpAndSettle();
       expect(reminder(tester).value, isTrue);
 
-      await pickRhythm(tester, 'On demand');
+      await tapRow(tester, 'onDemand');
+      expect(reminder(tester).value, isFalse);
       await save(tester);
 
       expect(manage.created.single.reminderEnabled, isFalse);
     });
+
+    testWidgets('the reminder offset lives in the fold and names its day', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tapRow(tester, 'every15');
+      await openFold(tester);
+      await tester.ensureVisible(find.byKey(const Key('tabReminderOffset')));
+      await tester.tap(find.byKey(const Key('tabReminderOffset')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 day before').last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Wed 23 Dec, 9:00'), findsOneWidget);
+      expect(find.textContaining('the day before'), findsOneWidget);
+    });
   });
 
-  testWidgets('custom days validates 1-365', (tester) async {
-    await pump(tester);
-    await tester.enterText(find.byKey(const Key('tabNameField')), 'Shop');
-    await pickRhythm(tester, 'Custom days');
-
-    for (final bad in ['0', '366']) {
-      await tester.enterText(find.byKey(const Key('tabCustomDaysField')), bad);
-      await save(tester);
-      expect(
-        find.text('Enter a number of days from 1 to 365.'),
-        findsOneWidget,
-      );
-      expect(manage.created, isEmpty);
+  group('something else', () {
+    Future<void> openMore(WidgetTester tester) async {
+      await tapRow(tester, 'more');
+      expect(find.text('Something else'), findsWidgets);
     }
 
-    await tester.enterText(find.byKey(const Key('tabCustomDaysField')), '365');
-    await save(tester);
-    expect((manage.created.single.rhythm as EveryDays).days, 365);
+    Future<void> use(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('tabRhythmUse')));
+      await tester.tap(find.byKey(const Key('tabRhythmUse')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('every 10 days: states the next two dates, then joins the '
+        'list selected', (tester) async {
+      await pump(tester);
+      await tester.enterText(find.byKey(const Key('tabNameField')), 'Shop');
+      await openMore(tester);
+      expect(
+        find.textContaining(
+          'Next settle-up: Sat 19 Dec, then Tue 29 Dec. It joins the list '
+          'as “Every 10 days”, selected.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Use every 10 days'), findsOneWidget);
+
+      await use(tester);
+      expect(find.text('Every 10 days'), findsOneWidget);
+      expect(checked(tester, 'custom'), isTrue);
+      expect(checked(tester, 'onDemand'), isFalse);
+      await save(tester);
+      expect(manage.created.single.rhythm, EveryDays(days: 10, anchor: _today));
+    });
+
+    testWidgets('days outside 1 to 365 are refused before use', (tester) async {
+      await pump(tester);
+      await openMore(tester);
+      for (final bad in ['0', '366']) {
+        await tester.enterText(
+          find.byKey(const Key('tabCustomDaysField')),
+          bad,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Enter a number of days from 1 to 365.'),
+          findsOneWidget,
+        );
+        final button = find.byKey(const Key('tabRhythmUse'));
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        // Still open: nothing was used.
+        expect(find.byKey(const Key('tabCustomDaysField')), findsOneWidget);
+      }
+      await tester.enterText(
+        find.byKey(const Key('tabCustomDaysField')),
+        '365',
+      );
+      await tester.pumpAndSettle();
+      await use(tester);
+      expect(find.text('Every 365 days'), findsOneWidget);
+    });
+
+    testWidgets('a day each month', (tester) async {
+      await pump(tester);
+      await tester.enterText(find.byKey(const Key('tabNameField')), 'Shop');
+      await openMore(tester);
+      await tester.tap(find.byKey(const Key('tabRhythmKind_monthDay')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('tabMonthlyDayField')), '31');
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'Next settle-up: Thu 31 Dec, then Sun 31 Jan',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      await use(tester);
+      expect(find.text('Every month on the 31st'), findsOneWidget);
+      await save(tester);
+      expect(manage.created.single.rhythm, const MonthlyDay(day: 31));
+    });
+
+    testWidgets('closing the sheet changes nothing', (tester) async {
+      await pump(tester);
+      await openMore(tester);
+      await tester.tap(find.byKey(const Key('sheetClose')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tabCustomDaysField')), findsNothing);
+      expect(checked(tester, 'onDemand'), isTrue);
+    });
+  });
+
+  group("editing Ravi's canteen (the spec's tab)", () {
+    Future<void> pumpRavi(WidgetTester tester) =>
+        pump(tester, tabId: 'ravi', getLedger: fixturePayLaterFakes().ledger);
+
+    testWidgets('dates worked out from its periods, "as now", what a switch '
+        'would make overdue, the branch and the locked currency', (
+      tester,
+    ) async {
+      await pumpRavi(tester);
+      expect(checked(tester, 'every15'), isTrue);
+      expect(find.text('Next: Tue 15 Dec, in 6 days, as now'), findsOneWidget);
+      expect(
+        find.text(
+          'Next: Mon 14 Dec. Purchases from 30 Nov to 6 Dec would be '
+          'overdue since Mon 7 Dec.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Every month on the 15th'), findsOneWidget);
+      expect(find.text('Next: Tue 15 Dec'), findsOneWidget);
+      expect(find.text('Other days or dates you pick'), findsOneWidget);
+      expect(
+        find.text('Food and dining, settles every 15 days'),
+        findsOneWidget,
+      );
+      expect(find.text('Tue 15 Dec, in 6 days'), findsOneWidget);
+      expect(find.text('₹1,240'), findsOneWidget);
+      expect(find.byKey(const Key('tabCurrencyLocked')), findsOneWidget);
+      expect(find.byKey(const Key('tabCurrencyField')), findsNothing);
+      expect(
+        find.text(
+          '₹ Indian Rupee. Fixed: this tab has purchases and payments.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('switching to weekly keeps its anchor and shows the overdue '
+        'on the branch', (tester) async {
+      await pumpRavi(tester);
+      await tapRow(tester, 'every7');
+      expect(find.textContaining('is overdue.'), findsOneWidget);
+      await save(tester);
+      expect(
+        manage.updated.single.rhythm,
+        EveryDays(days: 7, anchor: DateTime(2026, 11, 30)),
+      );
+    });
+
+    testWidgets('saving untouched keeps the rhythm', (tester) async {
+      await pumpRavi(tester);
+      await save(tester);
+      expect(
+        manage.updated.single.rhythm,
+        EveryDays(days: 15, anchor: DateTime(2026, 11, 30)),
+      );
+      expect(manage.updated.single.id, 'ravi');
+    });
   });
 
   testWidgets('an empty name is refused before saving', (tester) async {
@@ -326,14 +443,19 @@ void main() {
 
   testWidgets('currency locked for a used tab', (tester) async {
     await pump(tester, tabId: 't1', existing: payLaterTab('t1'), used: true);
-    expect(find.textContaining('Locked'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('tabCurrencyField')));
-    await tester.pumpAndSettle();
-    expect(find.text('Search by name or code'), findsNothing);
+    expect(find.byKey(const Key('tabCurrencyLocked')), findsOneWidget);
+    expect(
+      find.textContaining('Fixed: this tab has purchases.'),
+      findsOneWidget,
+    );
+    await openFold(tester);
+    expect(find.byKey(const Key('tabCurrencyField')), findsNothing);
   });
 
   testWidgets('currency can change for an unused tab', (tester) async {
     await pump(tester, tabId: 't1', existing: payLaterTab('t1'));
+    expect(find.byKey(const Key('tabCurrencyLocked')), findsNothing);
+    await openFold(tester);
     await tester.tap(find.byKey(const Key('tabCurrencyField')));
     await tester.pumpAndSettle();
     expect(find.text('Search by name or code'), findsOneWidget);
@@ -348,11 +470,13 @@ void main() {
       PayLaterTab? existing,
       ThemeData? theme,
     }) async {
-      // Tall enough that every field stays built (the form is a lazy list).
       tester.view.physicalSize = const Size(800, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final c = cubit(existing: existing);
+      final c = tabFormCubit(
+        manageTab: manage,
+        getLedger: _FakeLedger(tab: existing),
+      );
       addTearDown(c.close);
       final router = GoRouter(
         initialLocation: '/',
@@ -370,7 +494,7 @@ void main() {
             path: '/form',
             builder: (_, _) => BlocProvider.value(
               value: c,
-              child: TabFormScreen(tabId: tabId),
+              child: TabFormScreen(tabId: tabId, today: _today),
             ),
           ),
         ],
@@ -405,10 +529,11 @@ void main() {
       await tester.enterText(find.byKey(const Key('tabNameField')), 'Grocer');
       await tester.tap(find.byKey(const Key('tabCategory_groceries')));
       await tester.pumpAndSettle();
-      await pickRhythm(tester, 'Every 14 days');
+      await tapRow(tester, 'every15');
       await tester.ensureVisible(find.byKey(const Key('tabReminderSwitch')));
       await tester.tap(find.byKey(const Key('tabReminderSwitch')));
       await tester.pumpAndSettle();
+      await openFold(tester);
       await tester.ensureVisible(find.byKey(const Key('tabDefaultCategory')));
       await tester.tap(find.byKey(const Key('tabDefaultCategory')));
       await tester.pumpAndSettle();
@@ -424,20 +549,15 @@ void main() {
 
     void expectEverythingKept(WidgetTester tester) {
       expect(find.text('New tab'), findsOneWidget);
-      expect(find.text('Grocer'), findsOneWidget);
+      expect(find.text('Grocer'), findsWidgets);
       expect(
         tester
             .widget<ChoiceChip>(find.byKey(const Key('tabCategory_groceries')))
             .selected,
         isTrue,
       );
-      expect(find.text('Every 14 days'), findsOneWidget);
-      expect(
-        tester
-            .widget<SwitchListTile>(find.byKey(const Key('tabReminderSwitch')))
-            .value,
-        isTrue,
-      );
+      expect(checked(tester, 'every15'), isTrue);
+      expect(reminder(tester).value, isTrue);
       expect(find.text('Food'), findsWidgets);
       expect(find.text('Ali, 9123'), findsOneWidget);
       expect(find.text('Shop 4'), findsOneWidget);
@@ -465,10 +585,7 @@ void main() {
         expect(tab.currency, 'EUR');
         expect(tab.name, 'Grocer');
         expect(tab.category, PayLaterTabCategory.groceries);
-        expect(
-          tab.rhythm,
-          EveryDays(days: 14, anchor: DateTime.now().dateOnly),
-        );
+        expect(tab.rhythm, EveryDays(days: 15, anchor: _today));
         expect(tab.reminderEnabled, isTrue);
         expect(tab.defaultCategoryId, 'food');
         expect(tab.contact, 'Ali, 9123');
@@ -483,8 +600,7 @@ void main() {
     ) async {
       await pumpPushed(tester);
       await fillEverything(tester);
-      final before = find.textContaining('USD');
-      expect(before, findsOneWidget);
+      expect(find.textContaining('USD'), findsOneWidget);
 
       await openPicker(tester);
       await tester.tapAt(const Offset(20, 20)); // the scrim above the sheet
@@ -503,19 +619,20 @@ void main() {
         tabId: 't1',
         existing: payLaterTab('t1', name: 'Old'),
       );
+      await openFold(tester);
 
       await pickCurrency(tester, 'Euro');
 
       expect(find.text('Edit tab'), findsOneWidget);
       expect(find.textContaining('EUR'), findsOneWidget);
-      expect(find.text('Old'), findsOneWidget);
+      expect(find.text('Old'), findsWidgets);
       await save(tester);
       expect(manage.updated.single.currency, 'EUR');
       expect(manage.updated.single.id, 't1');
     });
   });
 
-  testWidgets('editing keeps the tab id and updates', (tester) async {
+  testWidgets('editing keeps the tab id and its monthly day', (tester) async {
     await pump(
       tester,
       tabId: 't1',
@@ -525,7 +642,9 @@ void main() {
         name: 'Old',
       ),
     );
-    expect(find.text('Old'), findsOneWidget);
+    expect(find.text('Old'), findsWidgets);
+    expect(checked(tester, 'monthly'), isTrue);
+    expect(find.text('Every month on the 5th'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('tabNameField')), 'New');
     await save(tester);
     expect(manage.updated.single.id, 't1');
@@ -533,10 +652,25 @@ void main() {
     expect(manage.updated.single.rhythm, const MonthlyDay(day: 5));
   });
 
+  testWidgets('an edited tab on a rhythm outside the list keeps it as a row', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      tabId: 't1',
+      existing: payLaterTab(
+        't1',
+        rhythm: EveryDays(days: 21, anchor: DateTime(2026, 12, 1)),
+      ),
+    );
+    expect(find.text('Every 21 days'), findsOneWidget);
+    expect(checked(tester, 'current'), isTrue);
+    expect(find.text('Next: Tue 22 Dec, in 13 days, as now'), findsOneWidget);
+  });
+
   testWidgets('editing a passed pick-a-date tab to a new date saves the old '
       'date as the anchor', (tester) async {
-    final now = DateTime.now();
-    final old = DateTime(now.year, now.month, now.day - 10);
+    final old = DateTime(2026, 11, 29);
     final stored = payLaterTab(
       't1',
       rhythm: ManualDate(nextSettleDate: old, anchor: DateTime(2020, 1, 1)),
@@ -548,25 +682,26 @@ void main() {
       existing: stored,
       manageTab: ManageTabUseCase(repository: repo),
     );
-    await tester.ensureVisible(find.byKey(const Key('tabSettleDateField')));
+    expect(find.text('On a date you pick'), findsOneWidget);
+    expect(
+      find.text(
+        'Pick a settle-up date under Something else to get a reminder.',
+      ),
+      findsOneWidget,
+    );
+    await tapRow(tester, 'more');
     await tester.tap(find.byKey(const Key('tabSettleDateField')));
     await tester.pumpAndSettle();
     // The picker opens on the old date; choose the day after it.
-    final picked = DateTime(old.year, old.month, old.day + 1);
-    if (picked.month != old.month) {
-      await tester.tap(find.byTooltip('Next month'));
-      await tester.pumpAndSettle();
-    }
-    await tester.tap(find.text('${picked.day}').first);
+    await tester.tap(find.text('30').first);
     await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tabRhythmUse')));
     await tester.pumpAndSettle();
     await save(tester);
 
     final saved = repo.tab.rhythm as ManualDate;
-    expect(
-      saved.nextSettleDate,
-      DateTime(picked.year, picked.month, picked.day),
-    );
+    expect(saved.nextSettleDate, DateTime(2026, 11, 30));
     expect(saved.anchor, old);
   });
 
@@ -600,7 +735,10 @@ void main() {
   });
 
   testWidgets('new route pops the created id', (tester) async {
-    final c = cubit();
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final c = tabFormCubit(manageTab: manage, getLedger: _FakeLedger());
     addTearDown(c.close);
     String? result = 'unset';
     final router = GoRouter(

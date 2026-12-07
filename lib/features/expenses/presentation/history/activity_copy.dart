@@ -1,5 +1,6 @@
 import '../../../../core/dates/date_range_format.dart';
 import '../../domain/entities/expense_history_filter.dart';
+import '../../domain/entities/expense_history_sort.dart';
 import '../../domain/entities/quick_date_preset.dart';
 
 /// Every Activity string (docs/design/design-spec.md §3.3 and §6, verbatim
@@ -22,6 +23,98 @@ abstract final class ActivityCopy {
 
   /// "Remove filter: Fuel".
   static String removeFilter(String name) => 'Remove filter: $name';
+
+  /// The status line under the chips (spec: the count is always said):
+  /// "All 21 expenses, ₹6,000", "3 of 21 expenses, ₹670", "2 expenses match
+  /// “chai”, ₹210", or "0 of 21 expenses". [amount] is left out when the
+  /// shown expenses mix currencies.
+  static String countLine({
+    required int shown,
+    required int total,
+    required bool narrowed,
+    String query = '',
+    String? amount,
+  }) {
+    String n(int c) => '$c ${c == 1 ? 'expense' : 'expenses'}';
+    final money = amount == null ? '' : ', $amount';
+    if (shown == 0) return '0 of ${n(total)}';
+    if (query.isNotEmpty) {
+      return '${n(shown)} ${shown == 1 ? 'matches' : 'match'} “$query”$money';
+    }
+    if (!narrowed) {
+      return total == 1 ? 'The only expense$money' : 'All ${n(total)}$money';
+    }
+    return '$shown of ${n(total)}$money';
+  }
+
+  /// The sort, said under the count: "Newest first", or for an amount sort
+  /// "Highest amount, every day together".
+  static String sortLine(ExpenseSortOption sort) => switch (sort) {
+    ExpenseSortOption.highestAmount ||
+    ExpenseSortOption.lowestAmount => '${sortName(sort)}, every day together',
+    _ => sortName(sort),
+  };
+
+  /// The four sorts the sheet offers, by name.
+  static String sortName(ExpenseSortOption sort) => switch (sort) {
+    ExpenseSortOption.newestFirst => 'Newest first',
+    ExpenseSortOption.oldestFirst => 'Oldest first',
+    ExpenseSortOption.highestAmount => 'Highest amount',
+    ExpenseSortOption.lowestAmount => 'Lowest amount',
+    ExpenseSortOption.category => 'Category',
+    ExpenseSortOption.alphabetical => 'A to Z',
+  };
+
+  /// What each sort does, under its name in the sheet.
+  static String sortHint(ExpenseSortOption sort) => switch (sort) {
+    ExpenseSortOption.newestFirst => 'Days newest first',
+    ExpenseSortOption.oldestFirst => 'Days oldest first',
+    ExpenseSortOption.highestAmount => 'One list, largest first',
+    ExpenseSortOption.lowestAmount => 'One list, smallest first',
+    _ => '',
+  };
+
+  /// The sorts the sheet offers (spec: four; category and A to Z are gone).
+  static const List<ExpenseSortOption> sorts = [
+    ExpenseSortOption.newestFirst,
+    ExpenseSortOption.oldestFirst,
+    ExpenseSortOption.highestAmount,
+    ExpenseSortOption.lowestAmount,
+  ];
+
+  /// "Show 3 expenses", or "No expenses match" when none would.
+  static String showButton(int count) => count == 0
+      ? 'No expenses match'
+      : 'Show $count ${count == 1 ? 'expense' : 'expenses'}';
+
+  /// A day's sub line with a filter or search on: "₹120 shown of ₹300
+  /// spent", so the day's result stays true.
+  static const String shownOf = ' shown of ';
+  static const String spentWord = ' spent';
+
+  /// A search that the filters hide: "Nothing matches “chai” with these
+  /// filters".
+  static String searchFiltersEmptyTitle(String query, int filters) =>
+      'Nothing matches “$query” with '
+      '${filters == 1 ? 'this filter' : 'these filters'}';
+
+  /// What a search finds without the filters: "2 match without these
+  /// filters.", or "Nothing in December matches “chai”."
+  static String searchFiltersEmptyBody({
+    required String query,
+    required int withoutFilters,
+    required int filters,
+    String? budgetName,
+  }) {
+    if (withoutFilters == 0) {
+      final where = budgetName == null ? '' : ' in $budgetName';
+      return 'Nothing$where matches “$query”.';
+    }
+    final these = filters == 1 ? 'this filter' : 'these filters';
+    return withoutFilters == 1
+        ? '1 matches without $these.'
+        : '$withoutFilters match without $these.';
+  }
 
   // ── Lead ─────────────────────────────────────────────────────────────────
 

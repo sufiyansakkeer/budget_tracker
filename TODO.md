@@ -58,9 +58,11 @@ several still declare an iOS 9–12 minimum.
 
 ## Known gaps
 
-- **Android application ID is still `com.example.monivo`.** Changing it breaks
-  the widget provider name, the deep-link scheme and existing installs, so it is
-  a deliberate release decision rather than a code cleanup.
+- **Android namespace is still `com.example.monivo`.** The application id is
+  `com.sufiyan.monivo`; the namespace (Kotlin package, the widget provider's
+  qualified class name in `home_widget_service.dart` and
+  `home_widget_shortcut.dart`, the ProGuard keep rule) was left alone, since
+  changing it moves every Kotlin file for no user benefit.
 - **No `LICENSE` file.**
 - **`recurring_expenses` and `savings_goals` tables have no feature.** They are
   in the schema and are backed up, but nothing reads or writes them. Removing

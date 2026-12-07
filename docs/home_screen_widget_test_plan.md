@@ -15,7 +15,7 @@ Results below are from 9 October 2026, on `feature/monivo-premium-ui`.
 | Currency | OMR keeps its own symbol and three decimals (the old widget showed `₹4`) |
 | Right-to-left symbols | Figures with `د.إ` are identical to what `AppMoney` draws on Home (symbol before the digits) |
 | Omani rial sign | OMR figures carry U+20C4 with its space; screen readers get "OMR" |
-| Copy | Status label and tone, spent / left today, "Over by", budget line and days left all come from `SafeToSpendCopy` |
+| Copy | Status label and tone, spent / left today, "Over today", "Amount may be high" when bills can't be read, budget line and days left all come from `SafeToSpendCopy` |
 | States | On track, over today's amount (caution), over budget (critical), no budget, error, stale message |
 | Colours | Every palette colour present in both modes; the accent follows the palette, status colours do not |
 | Service | No active budget, active budget running, active budget not started, palette awaited on a slow start |
@@ -155,11 +155,11 @@ Layout matrix on demand (debug build):
 
 ```sh
 # copy a payload JSON into the app, then render it
-adb shell "run-as com.example.monivo sh -c 'mkdir -p files/widget-preview-in && cat > files/widget-preview-in/p.json'" < payload.json
+adb shell "run-as com.sufiyan.monivo sh -c 'mkdir -p files/widget-preview-in && cat > files/widget-preview-in/p.json'" < payload.json
 printf 'payload=p.json\nscales=1.0,1.3,2.0\nnight=false\n' |
-  adb shell "run-as com.example.monivo sh -c 'cat > files/widget-preview-in/request.properties'"
-adb shell am start -S -n com.example.monivo/.WidgetPreviewActivity
-adb shell run-as com.example.monivo cat files/widget-preview/p_light.txt   # the report
+  adb shell "run-as com.sufiyan.monivo sh -c 'cat > files/widget-preview-in/request.properties'"
+adb shell am start -S -n com.sufiyan.monivo/com.example.monivo.WidgetPreviewActivity
+adb shell run-as com.sufiyan.monivo cat files/widget-preview/p_light.txt   # the report
 ```
 
 Without `payload`, it renders what the app last wrote.

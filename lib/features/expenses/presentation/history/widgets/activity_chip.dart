@@ -18,6 +18,13 @@ class ActivityChip extends StatefulWidget {
 
   /// What a screen reader says, when not [label] ("Remove filter: Fuel").
   final String? semanticsLabel;
+
+  /// A small figure after the label: how many expenses the choice leaves
+  /// (the Sort and filter sheet's live counts).
+  final int? count;
+
+  /// Before the label (the calendar on "Dates…").
+  final IconData? icon;
   final VoidCallback onTap;
 
   const ActivityChip({
@@ -26,6 +33,8 @@ class ActivityChip extends StatefulWidget {
     this.selected = false,
     this.removable = false,
     this.semanticsLabel,
+    this.count,
+    this.icon,
     required this.onTap,
   });
 
@@ -50,7 +59,12 @@ class _ActivityChipState extends State<ActivityChip> {
     return Semantics(
       button: true,
       selected: widget.removable ? null : widget.selected,
-      label: widget.semanticsLabel ?? widget.label,
+      label:
+          widget.semanticsLabel ??
+          (widget.count == null
+              ? widget.label
+              : '${widget.label}, ${widget.count} '
+                    '${widget.count == 1 ? 'expense' : 'expenses'}'),
       excludeSemantics: true,
       onTap: widget.onTap,
       child: AnimatedScale(
@@ -78,6 +92,10 @@ class _ActivityChipState extends State<ActivityChip> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (widget.icon != null) ...[
+                      Icon(widget.icon, size: 18, color: ink),
+                      const SizedBox(width: 6),
+                    ],
                     Text(
                       widget.label,
                       maxLines: 1,
@@ -89,6 +107,18 @@ class _ActivityChipState extends State<ActivityChip> {
                             color: ink,
                           ),
                     ),
+                    if (widget.count != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '${widget.count}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: on ? ink : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     if (widget.removable) ...[
                       const SizedBox(width: 8),
                       Icon(Icons.close_rounded, size: 18, color: ink),

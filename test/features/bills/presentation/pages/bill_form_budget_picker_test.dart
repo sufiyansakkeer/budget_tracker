@@ -22,7 +22,7 @@ import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dar
 import '../../../../helpers/bill_ui_fakes.dart';
 import '../../../../helpers/safe_to_spend_fakes.dart';
 import '../../../../helpers/pay_later_fakes.dart';
-import 'package:monivo/core/dates/date_range_format.dart';
+import 'package:monivo/features/bills/presentation/widgets/bill_parts.dart';
 import 'package:monivo/features/bills/presentation/pages/bill_widgets.dart';
 import 'package:monivo/features/settings/presentation/widgets/currency_selector.dart';
 
@@ -90,13 +90,19 @@ BillEntity linkedBill() => BillEntity(
 void main() {
   late SafeSpendFakeBillRepository bills;
   late BillBloc bloc;
+  late DateTime Function() clock;
+  // The form's today: Wed 9 Dec 2026.
+  final today = DateTime(2026, 12, 9, 10);
 
   setUp(() async {
     await getIt.reset();
     bills = SafeSpendFakeBillRepository();
+    clock = BillFormScreen.clock;
+    BillFormScreen.clock = () => today;
   });
 
   tearDown(() async {
+    BillFormScreen.clock = clock;
     await bloc.close();
     await getIt.reset();
   });
@@ -104,6 +110,7 @@ void main() {
   Future<void> pumpForm(
     WidgetTester tester, {
     List<BudgetEntity>? budgets,
+    String? activeId,
     String? billId,
     bool use24h = false,
   }) async {
@@ -111,6 +118,7 @@ void main() {
       ManageBudgetUseCase(
         repository: ListBudgetRepository(
           budgets ?? [household, nextYear, summer, oldTrip],
+          activeId,
         ),
         reconcileTabs: FakeReconcileTabUseCase(),
       ),
@@ -145,18 +153,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder picker() =>
-      find.byWidgetPredicate((w) => w is DropdownButtonFormField<String?>);
+  Finder setAsideFrom() => find.byKey(const Key('billSetAsideFrom'));
 
-  Future<void> openPicker(WidgetTester tester) async {
-    await tester.ensureVisible(picker());
-    await tester.tap(picker());
-    await tester.pumpAndSettle();
-  }
+  /// The budget "Set aside from" has selected (null: Not linked).
+  String? linkedTo(WidgetTester tester) => tester
+      .widget<BillChoice<String?>>(
+        find.descendant(
+          of: setAsideFrom(),
+          matching: find.byWidgetPredicate((w) => w is BillChoice<String?>),
+        ),
+      )
+      .selected;
 
   Future<void> pick(WidgetTester tester, String label) async {
-    await openPicker(tester);
-    await tester.tap(find.textContaining(label).last);
+    final answer = find.descendant(
+      of: setAsideFrom(),
+      matching: find.text(label),
+    );
+    await tester.ensureVisible(answer);
+    await tester.pumpAndSettle();
+    await tester.tap(answer);
     await tester.pumpAndSettle();
   }
 
@@ -165,6 +181,26 @@ void main() {
     await tester.ensureVisible(field);
     await tester.pumpAndSettle();
     await tester.enterText(field, text);
+  }
+
+  /// Picks [day] of December 2026 as the due date.
+  Future<void> pickDue(WidgetTester tester, int day) async {
+    final field = find.byKey(const Key('billDueField'));
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('$day'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openFold(WidgetTester tester) async {
+    final fold = find.text('Reminder, category and note', skipOffstage: false);
+    await tester.ensureVisible(fold);
+    await tester.pumpAndSettle();
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
   }
 
   Future<void> save(WidgetTester tester, String label) async {
@@ -185,7 +221,7 @@ void main() {
     bills.store['rent'] = linkedBill().copyWith(dueDate: DateTime(2020, 1, 6));
     await pumpForm(tester, billId: 'rent');
 
-    final due = find.text(AppDates.fullDay(DateTime(2020, 1, 6)));
+    final due = find.byKey(const Key('billDueField'));
     await tester.ensureVisible(due);
     await tester.tap(due);
     await tester.pumpAndSettle();
@@ -194,16 +230,28 @@ void main() {
     expect(find.byType(DatePickerDialog), findsOneWidget);
   });
 
+  testWidgets('a new bill has no due date until one is picked, and asks '
+      'for one on save', (tester) async {
+    await pumpForm(tester);
+
+    expect(find.text('Pick a date'), findsOneWidget);
+    await enter(tester, 'Bill name', 'Gym');
+    await enter(tester, 'Amount', '40');
+    await save(tester, 'Add bill');
+    expect(bills.store, isEmpty);
+    expect(find.text('Bills list'), findsNothing);
+  });
+
   testWidgets('UX-093: the default due time follows the 24-hour setting', (
     tester,
   ) async {
     await pumpForm(tester, use24h: true);
+    await openFold(tester);
 
     final context = tester.element(find.byType(BillFormScreen));
     final shown = BillVisuals.defaultDueTime.format(context);
     expect(shown, isNot(contains('AM')));
-    final field = find.text(shown, skipOffstage: false);
-    expect(field, findsOneWidget);
+    expect(find.text(shown, skipOffstage: false), findsWidgets);
     expect(find.text('9:00 AM', skipOffstage: false), findsNothing);
   });
 
@@ -214,6 +262,7 @@ void main() {
       recurrenceInterval: 2,
     );
     await pumpForm(tester, billId: 'rent');
+    await openFold(tester);
 
     final interval = find.widgetWithText(TextField, '2', skipOffstage: false);
     await tester.ensureVisible(interval);
@@ -225,27 +274,62 @@ void main() {
     expect(find.text('Bills list'), findsNothing);
   });
 
-  testWidgets('a new bill starts not linked and lists running and upcoming '
-      'budgets only', (tester) async {
+  testWidgets('Repeats is on the form, Monthly chosen', (tester) async {
     await pumpForm(tester);
 
+    expect(find.text('Repeats'), findsOneWidget);
+    for (final answer in ['Once', 'Weekly', 'Monthly', 'Yearly']) {
+      expect(find.text(answer), findsOneWidget);
+    }
+    await enter(tester, 'Bill name', 'Gym');
+    await enter(tester, 'Amount', '40');
+    await pickDue(tester, 20);
     expect(
-      find.descendant(of: picker(), matching: find.text('Not linked')),
+      find.text('On the 20th: Sun 20 Dec, then 20 Jan 2027, 20 Feb 2027.'),
       findsOneWidget,
     );
-    expect(find.text("Set aside from this budget until it's paid"), findsOne);
+    await save(tester, 'Add bill');
 
-    await openPicker(tester);
-    expect(find.textContaining('Household ·'), findsOneWidget);
-    expect(find.textContaining('Next year ·'), findsOneWidget);
-    expect(find.textContaining('Summer 2020'), findsNothing);
-    expect(find.textContaining('Old trip'), findsNothing);
-    // Close the menu without changing anything.
-    await tester.tapAt(const Offset(1, 1));
-    await tester.pumpAndSettle();
+    final saved = bills.store.values.single;
+    expect(saved.isRecurring, isTrue);
+    expect(saved.recurrenceType, RecurrenceType.monthly);
+  });
+
+  testWidgets('a new bill is set aside from the active budget by default', (
+    tester,
+  ) async {
+    await pumpForm(tester, activeId: 'running');
+
+    expect(linkedTo(tester), 'running');
+    expect(find.byKey(const Key('billCurrencyPicker')), findsNothing);
+    await enter(tester, 'Bill name', 'Gym');
+    await enter(tester, 'Amount', '12');
+    await pickDue(tester, 20);
+    await save(tester, 'Add bill');
+
+    final saved = bills.store.values.single;
+    expect(saved.budgetId, 'running');
+    expect(saved.currency, 'OMR');
+  });
+
+  testWidgets('with no active budget a new bill starts not linked, and the '
+      'answers are running and upcoming budgets only', (tester) async {
+    await pumpForm(tester);
+
+    expect(linkedTo(tester), isNull);
+    Finder answer(String text) => find.descendant(
+      of: setAsideFrom(),
+      matching: find.textContaining(text),
+    );
+    expect(answer('Household'), findsOneWidget);
+    expect(answer('Next year'), findsOneWidget);
+    expect(answer('Not linked'), findsOneWidget);
+    expect(answer('Summer 2020'), findsNothing);
+    expect(answer('Old trip'), findsNothing);
 
     await enter(tester, 'Bill name', 'Gym');
     await enter(tester, 'Amount', '40');
+    await pickDue(tester, 20);
     await save(tester, 'Add bill');
 
     final saved = bills.store.values.single;
@@ -253,11 +337,43 @@ void main() {
     expect(saved.currency, 'INR');
   });
 
+  testWidgets('a budget that ends before the bill is due can\'t be picked, '
+      'and says why', (tester) async {
+    final december = budget(
+      'december',
+      'December',
+      start: DateTime(2026, 12, 1),
+      end: DateTime(2026, 12, 30),
+    );
+    await pumpForm(tester, budgets: [december], activeId: 'december');
+    expect(linkedTo(tester), 'december');
+
+    await enter(tester, 'Bill name', 'Rent');
+    await enter(tester, 'Amount', '900');
+    final due = find.byKey(const Key('billDueField'));
+    await tester.ensureVisible(due);
+    await tester.tap(due);
+    await tester.pumpAndSettle();
+    // Into January.
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(linkedTo(tester), isNull);
+    expect(
+      find.text('December ends on 30 Dec, before Rent is due.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('billEffectNoBudget')), findsOneWidget);
+  });
+
   testWidgets('picking a budget in another currency on create switches the '
       'currency without asking', (tester) async {
     await pumpForm(tester);
 
-    await pick(tester, 'Household ·');
+    await pick(tester, 'Household');
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(
@@ -275,6 +391,7 @@ void main() {
 
     await enter(tester, 'Bill name', 'Gym');
     await enter(tester, 'Amount', '12');
+    await pickDue(tester, 20);
     await save(tester, 'Add bill');
 
     final saved = bills.store.values.single;
@@ -282,37 +399,47 @@ void main() {
     expect(saved.currency, 'OMR');
   });
 
-  testWidgets('linking a new bill shows what it does to the daily target '
-      '(blueprint)', (tester) async {
-    getIt.registerSingleton<GetSafeToSpendUseCase>(_ThirtyDays());
-    await pumpForm(tester);
+  testWidgets('linking a new bill shows what it does to today\'s amount', (
+    tester,
+  ) async {
+    getIt.registerSingleton<GetSafeToSpendUseCase>(_ThirtyDays(today));
+    // The same 30 days as the input: a monthly bill due 20 Dec is set
+    // aside once (20 Jan is after the end).
+    final month = budget(
+      'running',
+      'Household',
+      start: DateTime(2026, 12, 9),
+      end: DateTime(2027, 1, 7),
+      currency: 'OMR',
+    );
+    await pumpForm(tester, budgets: [month], activeId: 'running');
+    expect(find.byKey(const ValueKey('billEffectEmpty')), findsOneWidget);
 
-    await pick(tester, 'Household ·');
     await enter(tester, 'Amount', '300');
-    await tester.pump();
+    await pickDue(tester, 20);
 
     // 3,000 over 30 days is 100 a day; holding 300 back leaves 90.
-    String omr(double v) => AppMoney.format(v, currency: 'OMR', floored: true);
-    expect(find.text('Daily target'), findsOneWidget);
-    expect(find.text(omr(100)), findsOneWidget);
-    expect(find.text(omr(90)), findsOneWidget);
+    String omr(double v) => AppMoney.format(v, currency: 'OMR');
+    expect(find.byKey(const ValueKey('billEffectSetAside')), findsOneWidget);
     expect(
-      find.text(
-        "Linking holds ${AppMoney.format(300, currency: 'OMR')} back until "
-        "it's paid.",
+      find.textContaining(
+        '${omr(300)} is held back until it’s paid, ${omr(10)} a day over '
+        'the 30 days left.',
+        findRichText: true,
       ),
       findsOneWidget,
     );
+    expect(find.text('Today’s amount'), findsOneWidget);
   });
 
-  testWidgets('a bill linked to no budget shows no effect line', (
+  testWidgets('a bill linked to no budget says it isn\'t set aside', (
     tester,
   ) async {
-    getIt.registerSingleton<GetSafeToSpendUseCase>(_ThirtyDays());
+    getIt.registerSingleton<GetSafeToSpendUseCase>(_ThirtyDays(today));
     await pumpForm(tester);
     await enter(tester, 'Amount', '300');
-    await tester.pump();
-    expect(find.text('Daily target'), findsNothing);
+    await pickDue(tester, 20);
+    expect(find.byKey(const ValueKey('billEffectSetAside')), findsNothing);
   });
 
   testWidgets('editing keeps a link to an ended budget, labelled ended', (
@@ -321,8 +448,12 @@ void main() {
     bills.store['rent'] = linkedBill();
     await pumpForm(tester, billId: 'rent');
 
+    expect(linkedTo(tester), 'ended');
     expect(
-      find.descendant(of: picker(), matching: find.text('Summer 2020 · ended')),
+      find.descendant(
+        of: setAsideFrom(),
+        matching: find.text('Summer 2020 · ended'),
+      ),
       findsOneWidget,
     );
 
@@ -337,7 +468,7 @@ void main() {
     bills.store['rent'] = linkedBill();
     await pumpForm(tester, billId: 'rent');
 
-    await pick(tester, 'Household ·');
+    await pick(tester, 'Household');
     expect(find.text('Change this bill to OMR?'), findsOneWidget);
     expect(
       find.text(
@@ -347,19 +478,12 @@ void main() {
     );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    expect(linkedTo(tester), 'ended');
 
-    expect(
-      find.descendant(of: picker(), matching: find.text('Summer 2020 · ended')),
-      findsOneWidget,
-    );
-
-    await pick(tester, 'Household ·');
+    await pick(tester, 'Household');
     await tester.tap(find.text('Change to OMR'));
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: picker(), matching: find.text('Household')),
-      findsOneWidget,
-    );
+    expect(linkedTo(tester), 'running');
 
     await save(tester, 'Save changes');
     expect(bills.store['rent']!.budgetId, 'running');
@@ -381,7 +505,7 @@ void main() {
       'error', (tester) async {
     await pumpForm(tester, budgets: [summer, oldTrip]);
 
-    expect(picker(), findsNothing);
+    expect(setAsideFrom(), findsNothing);
     final notice = tester.widget<AppNotice>(
       find.byKey(const ValueKey('billBudgetPickerEmpty')),
     );
@@ -392,35 +516,38 @@ void main() {
     );
   });
 
-  testWidgets('category, repeat, reminder and note are folded on a new bill, '
-      'with their current values in the summary', (tester) async {
+  testWidgets('reminder, category and note are folded on a new bill, with '
+      'their current values in the summary', (tester) async {
     await pumpForm(tester);
-    expect(find.text('Repeat this bill', skipOffstage: false), findsNothing);
+    expect(find.text('Remind me', skipOffstage: false), findsNothing);
+    // No due date yet, so the summary promises no reminder time that has
+    // passed (P-09).
     expect(
-      // New bills default to due today with a reminder one day before,
-      // which has already passed (UX-032).
-      find.textContaining(
-        'One-time · Reminder time passed',
+      find.text(
+        'Reminder the day before at 9:00 AM · category from the name',
         skipOffstage: false,
       ),
       findsOneWidget,
     );
 
-    final more = find.text('More options', skipOffstage: false);
-    await tester.ensureVisible(more);
-    await tester.pumpAndSettle();
-    await tester.tap(more);
-    await tester.pumpAndSettle();
-    expect(find.text('Repeat this bill', skipOffstage: false), findsOneWidget);
+    await enter(tester, 'Bill name', 'Internet');
+    await pickDue(tester, 20);
+    expect(
+      find.text('Sat 19 Dec, 9:00 AM · Internet', skipOffstage: false),
+      findsOneWidget,
+    );
+
+    await openFold(tester);
     expect(find.text('Remind me', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('a bill in OMR takes its amount to the fils', (tester) async {
     await pumpForm(tester);
-    await pick(tester, 'Household ·');
+    await pick(tester, 'Household');
     await enter(tester, 'Bill name', 'Visa');
     await enter(tester, 'Amount', '12.1259');
     expect(find.text('12.125', skipOffstage: false), findsOneWidget);
+    await pickDue(tester, 20);
     await save(tester, 'Add bill');
 
     final saved = bills.store.values.single;
@@ -441,6 +568,7 @@ void main() {
         recurrenceInterval: 2,
       );
       await pumpForm(tester, billId: 'rent');
+      await openFold(tester);
       await tester.ensureVisible(interval());
 
       expect(
@@ -465,8 +593,9 @@ void main() {
         dueTime: DateTime(2026, 8, 5, 18, 30),
       );
       await pumpForm(tester, billId: 'rent');
+      await openFold(tester);
 
-      final time = find.bySemanticsLabel(RegExp(r'^Time, 6:30'));
+      final time = find.bySemanticsLabel(RegExp(r'^Due time, 6:30'));
       expect(time, findsOneWidget);
       final node = tester.getSemantics(time);
       final clear = CustomSemanticsAction.getIdentifier(
@@ -476,7 +605,7 @@ void main() {
 
       node.owner!.performAction(node.id, SemanticsAction.customAction, clear);
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel(RegExp(r'^Time, 9:00 AM')), findsOne);
+      expect(find.bySemanticsLabel(RegExp(r'^Due time, 9:00 AM')), findsOne);
       handle.dispose();
     });
 
@@ -506,6 +635,7 @@ void main() {
       );
       await enter(tester, 'Bill name', 'Visa');
       await enter(tester, 'Amount', '12.125');
+      await pickDue(tester, 20);
       await save(tester, 'Add bill');
       expect(bills.store.values.single.currency, 'OMR');
     });
@@ -514,21 +644,23 @@ void main() {
       tester,
     ) async {
       await pumpForm(tester);
-      await pick(tester, 'Household ·');
+      await pick(tester, 'Household');
 
       expect(find.byKey(const Key('billCurrencyPicker')), findsNothing);
     });
   });
 }
 
-/// 3,000 OMR over 30 days from today, nothing spent: 100 a day.
+/// 3,000 OMR over 30 days from [now], nothing spent: 100 a day.
 class _ThirtyDays implements GetSafeToSpendUseCase {
+  final DateTime now;
+  _ThirtyDays(this.now);
+
   @override
   Future<SafeToSpendInput?> inputFor({
     required String budgetId,
     DateTime? referenceDate,
   }) async {
-    final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     return SafeToSpendInput(
       budgetId: budgetId,

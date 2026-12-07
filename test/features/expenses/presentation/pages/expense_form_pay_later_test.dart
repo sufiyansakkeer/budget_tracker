@@ -8,6 +8,7 @@ import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dar
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/presentation/pages/expense_form_screen.dart';
+import 'package:monivo/features/expenses/presentation/quick_add/add_parts.dart';
 import 'package:monivo/features/pay_later/domain/entities/purchase_change_impact.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_tabs_usecase.dart';
 
@@ -178,8 +179,8 @@ void main() {
 
   Finder amountField() => find.byType(TextFormField).first;
 
-  SegmentedButton<bool> paidChoice(WidgetTester tester) =>
-      tester.widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>));
+  AddPaidChoice paidChoice(WidgetTester tester) =>
+      tester.widget<AddPaidChoice>(find.byType(AddPaidChoice));
 
   ChoiceChip tabChip(WidgetTester tester, String id) =>
       tester.widget<ChoiceChip>(find.byKey(Key('tab_$id')));
@@ -190,14 +191,21 @@ void main() {
   }
 
   Future<void> choosePayLater(WidgetTester tester) async {
-    await tester.tap(find.byKey(const Key('paidLaterSegment')));
+    await tester.tap(find.byKey(const Key('formPaid_later')));
     await tester.pumpAndSettle();
   }
 
+  // Budget is a row of chips under Details (the spec).
   Future<void> pickBudget(WidgetTester tester, String name) async {
-    await tester.tap(find.text('Budget'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining(name).last);
+    final chip = find.byWidgetPredicate(
+      (w) =>
+          w is AddChip &&
+          (w.key as ValueKey<String>?)?.value.startsWith('formBudget_') ==
+              true &&
+          w.label.startsWith(name),
+    );
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
     await tester.pumpAndSettle();
   }
 
@@ -235,7 +243,7 @@ void main() {
       prefill: ExpensePrefill.fromQuery({'payLater': '1'}),
     );
 
-    expect(paidChoice(tester).selected, {true});
+    expect(paidChoice(tester).payLater, true);
     expect(find.byKey(const Key('tabSelector')), findsOneWidget);
   });
 
@@ -245,11 +253,11 @@ void main() {
     getTabs.tabs.add(cafeteria);
     await pumpForm(tester);
 
-    expect(paidChoice(tester).selected, {false});
+    expect(paidChoice(tester).payLater, false);
     expect(find.byKey(const Key('tabSelector')), findsNothing);
 
     await tester.enterText(amountField(), '2.5');
-    await tester.tap(find.byKey(const Key('category_food')));
+    await tester.tap(find.byKey(const Key('formCategory_food')));
     await tester.pump();
     await tapSave(tester);
 
@@ -274,7 +282,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('tab_t1')));
     await tester.enterText(amountField(), '1.25');
-    await tester.tap(find.byKey(const Key('category_food')));
+    await tester.tap(find.byKey(const Key('formCategory_food')));
     await tester.pump();
     await tapSave(tester);
 
@@ -289,7 +297,7 @@ void main() {
     await choosePayLater(tester);
 
     await tester.enterText(amountField(), '1');
-    await tester.tap(find.byKey(const Key('category_food')));
+    await tester.tap(find.byKey(const Key('formCategory_food')));
     await tester.pump();
     await tapSave(tester);
 
@@ -320,14 +328,14 @@ void main() {
     expect(tabChip(tester, 't9').selected, isTrue);
     expect(find.text('3.5'), findsOneWidget);
     expect(find.text('Shawarma'), findsOneWidget);
-    expect(paidChoice(tester).selected, {true});
+    expect(paidChoice(tester).payLater, true);
   });
 
   testWidgets('a tab created in another currency comes back selected, '
       'says why it does not fit, and blocks the save', (tester) async {
     await pumpForm(tester);
     await tester.enterText(amountField(), '3.5');
-    await tester.tap(find.byKey(const Key('category_food')));
+    await tester.tap(find.byKey(const Key('formCategory_food')));
     await tester.pump();
 
     await choosePayLater(tester);
@@ -357,11 +365,11 @@ void main() {
     getTabs.tabs.add(cafeteria.copyWith(defaultCategoryId: 'fuel'));
     await pumpForm(tester, prefill: ExpensePrefill.fromQuery({'tab': 't1'}));
 
-    expect(paidChoice(tester).selected, {true});
+    expect(paidChoice(tester).payLater, true);
     expect(tabChip(tester, 't1').selected, isTrue);
     expect(
       tester
-          .widget<ChoiceChip>(find.byKey(const Key('category_fuel')))
+          .widget<AddChip>(find.byKey(const Key('formCategory_fuel')))
           .selected,
       isTrue,
     );
@@ -376,15 +384,16 @@ void main() {
     await pumpForm(tester, prefill: ExpensePrefill.fromQuery({'tab': 't1'}));
 
     expect(tabChip(tester, 't1').selected, isTrue);
-    expect(find.byKey(const Key('category_fuel')), findsNothing);
-    for (final chip in tester.widgetList<ChoiceChip>(
+    expect(find.byKey(const Key('formCategory_fuel')), findsNothing);
+    for (final chip in tester.widgetList<AddChip>(
       find.byWidgetPredicate(
         (w) =>
-            w is ChoiceChip &&
-            (w.key as ValueKey<String>?)?.value.startsWith('category_') == true,
+            w is AddChip &&
+            (w.key as ValueKey<String>?)?.value.startsWith('formCategory_') ==
+                true,
       ),
     )) {
-      expect(chip.selected, isFalse);
+      expect(chip.selected ?? false, isFalse);
     }
   });
 
@@ -394,7 +403,7 @@ void main() {
     getTabs.tabs.add(cafeteria);
     await pumpForm(tester, expenseId: 'e1');
 
-    expect(paidChoice(tester).selected, {true});
+    expect(paidChoice(tester).payLater, true);
     expect(tabChip(tester, 't1').selected, isTrue);
 
     await pickBudget(tester, 'Trip');
@@ -421,7 +430,7 @@ void main() {
     await choosePayLater(tester);
     await tester.tap(find.byKey(const Key('tab_t1')));
     await tester.enterText(amountField(), '4');
-    await tester.tap(find.byKey(const Key('category_food')));
+    await tester.tap(find.byKey(const Key('formCategory_food')));
     await tester.pump();
     await pickBudget(tester, 'Trip');
 
@@ -490,7 +499,7 @@ void main() {
     getTabs.tabs.add(cafeteria);
     await pumpForm(tester, expenseId: 'e1');
 
-    await tester.tap(find.byKey(const Key('paidNowSegment')));
+    await tester.tap(find.byKey(const Key('formPaid_now')));
     await tester.pumpAndSettle();
     await tapSave(tester);
 
@@ -544,7 +553,7 @@ void main() {
     getTabs.tabs.add(cafeteria);
     await pumpForm(tester, expenseId: 'e1');
 
-    expect(paidChoice(tester).selected, {false});
+    expect(paidChoice(tester).payLater, false);
     await tester.enterText(amountField(), '4.25');
     await tapSave(tester);
 
@@ -558,7 +567,7 @@ void main() {
     getTabs.tabs.add(cafeteria);
     await pumpForm(tester, expenseId: 'e1');
 
-    expect(paidChoice(tester).segments.last.enabled, isFalse);
+    expect(paidChoice(tester).laterEnabled, isFalse);
     expect(find.text("Bill payments can't go on a tab."), findsOneWidget);
   });
 
@@ -571,7 +580,7 @@ void main() {
       getTabs.tabs.add(cafeteria);
       await pumpForm(tester, copyFromId: 'e1');
 
-      expect(paidChoice(tester).selected, {true});
+      expect(paidChoice(tester).payLater, true);
       expect(tabChip(tester, 't1').selected, isTrue);
 
       // Untouched, it is not "unsaved changes".
@@ -602,7 +611,7 @@ void main() {
       getTabs.tabs.addAll([cafeteria, oldShop]);
       await pumpForm(tester, copyFromId: 'e1');
 
-      expect(paidChoice(tester).selected, {false});
+      expect(paidChoice(tester).payLater, false);
     });
 
     testWidgets('a tab in another currency than the budget is not chosen', (
@@ -613,7 +622,7 @@ void main() {
       getTabs.tabs.addAll([cafeteria, deli]);
       await pumpForm(tester, copyFromId: 'e1');
 
-      expect(paidChoice(tester).selected, {false});
+      expect(paidChoice(tester).payLater, false);
     });
 
     testWidgets('a plain expense, or an unreadable link, copies as Now', (
@@ -622,7 +631,7 @@ void main() {
       expenses.store['e1'] = meal();
       getTabs.tabs.add(cafeteria);
       await pumpForm(tester, copyFromId: 'e1');
-      expect(paidChoice(tester).selected, {false});
+      expect(paidChoice(tester).payLater, false);
       expect(getTabs.calls, 0);
 
       await tester.tap(find.byTooltip('Close'));
@@ -630,7 +639,7 @@ void main() {
       purchases.tabIdForError = Exception('database is locked');
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
-      expect(paidChoice(tester).selected, {false});
+      expect(paidChoice(tester).payLater, false);
     });
   });
 

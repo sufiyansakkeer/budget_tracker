@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
 import 'package:monivo/features/dashboard/presentation/pages/evening_review_screen.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
 
 import '../widgets/safe_to_spend_fixtures.dart';
 
@@ -49,7 +48,6 @@ void main() {
     ));
 
     expect(find.text('Today, reviewed'), findsOneWidget);
-    expect(find.byType(TargetRing), findsNothing);
     expect(find.text('₹430 left', findRichText: true), findsOneWidget);
     expect(
       find.text('Tomorrow, if nothing more is spent today'),
@@ -89,15 +87,47 @@ void main() {
     await tester.tap(find.text('Add an expense from today'));
     await tester.pumpAndSettle();
     expect(quickAdds, 1);
-    expect(find.text('Done for today'), findsOneWidget);
-    expect(find.text('Not now'), findsOneWidget);
+    // One ending.
+    expect(find.byKey(const Key('reviewDone')), findsOneWidget);
+    expect(find.text('Not now'), findsNothing);
   });
 
   testWidgets('no running budget: says so', (tester) async {
     await pump(tester, null);
     expect(find.text('No budget is running today'), findsOneWidget);
-    expect(find.byType(TargetRing), findsNothing);
-    expect(find.text('Done for today'), findsNothing);
+    expect(find.byKey(const Key('reviewDone')), findsNothing);
+  });
+
+  testWidgets('a read that fails says so, with Try again, not that no '
+      'budget is running', (tester) async {
+    var calls = 0;
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: EveningReviewScreen(
+          load: () async {
+            calls++;
+            if (calls == 1) throw StateError('disk');
+            return (
+              safeToSpend(periodSpent: 570, todaySpent: 570),
+              [dinner(570)],
+            );
+          },
+          onAddForgotten: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Couldn’t load today'), findsOneWidget);
+    expect(find.text('No budget is running today'), findsNothing);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text('Today, reviewed'), findsOneWidget);
   });
 
   testWidgets('each bar is one image with its words', (tester) async {

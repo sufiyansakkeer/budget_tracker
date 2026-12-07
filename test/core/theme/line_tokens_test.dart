@@ -174,6 +174,42 @@ void main() {
     }
   });
 
+  // Lightness alone can't tell the line from spent in dark (about 2.5:1 in
+  // every palette, Default included), so hue has to: the line stays at
+  // least ΔE 35 from every money colour in every palette and theme.
+  test('every_palette_line_stands_apart_from_the_money_colours', () {
+    for (final palette in ColorPalette.values) {
+      for (final brightness in Brightness.values) {
+        final t = lineOf(themeOf(palette, brightness));
+        final where = '${palette.name}/${brightness.name}';
+        for (final MapEntry(key: name, value: money) in {
+          'spent': t.spent,
+          'bills': t.bills,
+          'kept': t.kept,
+          'savings': t.savings,
+          'over': t.over,
+        }.entries) {
+          expect(
+            Contrast.deltaE(t.brand, money),
+            greaterThanOrEqualTo(Contrast.distinct),
+            reason:
+                '$where line ${hex(t.brand)} is close to $name ${hex(money)}',
+          );
+        }
+      }
+    }
+  });
+
+  test('deltaE matches CIE76 reference values', () {
+    expect(Contrast.deltaE(Colors.white, Colors.white), 0);
+    expect(Contrast.deltaE(Colors.black, Colors.white), closeTo(100, 0.01));
+    // Measured in the audit: Graphite Copper's old dark line vs spent.
+    expect(
+      Contrast.deltaE(const Color(0xFF5C79A2), const Color(0xFFAFBDF0)),
+      closeTo(27.6, 0.05),
+    );
+  });
+
   test('derived palettes share the Default money and status colours', () {
     for (final brightness in Brightness.values) {
       final reference = lineOf(

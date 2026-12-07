@@ -8,7 +8,7 @@ import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/app_money.dart';
-import '../../../../core/widgets/chart_reveal.dart';
+import '../../../../core/theme/line_tokens.dart';
 import '../../domain/entities/daily_spending_point.dart';
 import '../../../../core/dates/date_range_format.dart';
 
@@ -160,15 +160,12 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                     ? 0.0
                     : (constraints.maxWidth - _leftAxis) / n;
                 final reach = math.max(4.0, (slot - barWidth) / 2);
-                return ChartReveal(
-                  builder: (context, reveal, revealing) => BarChart(
-                    duration: revealing
-                        ? Duration.zero
-                        : AppMotion.respectReducedMotion(
-                            context,
-                            AppMotion.emphasized,
-                          ),
-                    curve: AppMotion.value,
+                // The columns grow once, scaleY from the axis (R-05: a
+                // transform, never a height tween); a new period's columns
+                // are drawn at their heights.
+                return _GrowUp(
+                  child: BarChart(
+                    duration: Duration.zero,
                     BarChartData(
                       alignment: BarChartAlignment.spaceBetween,
                       maxY: chartMaxY,
@@ -266,11 +263,12 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                             x: i,
                             barRods: [
                               BarChartRodData(
-                                toY: points[i].amount * reveal,
+                                toY: points[i].amount,
                                 width: barWidth,
-                                // Columns not chosen stay at 3:1 (UX-070).
+                                // Spent is navy (R-05); columns not chosen
+                                // stay at 3:1 (UX-070).
                                 color: _selected == null || _selected == i
-                                    ? scheme.primary
+                                    ? context.line.spent
                                     : scheme.onSurfaceVariant,
                                 // Invisible; makes the full height tappable.
                                 backDrawRodData: BackgroundBarChartRodData(
@@ -304,4 +302,56 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
       ],
     );
   }
+}
+
+/// Grows [child] from its bottom edge once (scaleY 0 → 1, 200 ms ease-out),
+/// on first view only; reduced motion shows it in place.
+class _GrowUp extends StatefulWidget {
+  final Widget child;
+
+  const _GrowUp({required this.child});
+
+  @override
+  State<_GrowUp> createState() => _GrowUpState();
+}
+
+class _GrowUpState extends State<_GrowUp> with SingleTickerProviderStateMixin {
+  late final AnimationController _grow = AnimationController(
+    vsync: this,
+    duration: AppMotion.standard,
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (AppMotion.isReduced(context)) {
+      _grow.value = 1;
+    } else {
+      _grow.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _grow.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _grow,
+    builder: (context, child) => Transform(
+      alignment: Alignment.bottomCenter,
+      transform: Matrix4.diagonal3Values(
+        1,
+        AppMotion.lineOut.transform(_grow.value),
+        1,
+      ),
+      child: child,
+    ),
+    child: widget.child,
+  );
 }

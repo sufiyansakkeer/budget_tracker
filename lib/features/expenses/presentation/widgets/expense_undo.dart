@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/feedback/row_undo.dart';
 import '../../../../core/navigation/add_success_signal.dart';
 import '../../../../core/navigation/recorded_expense.dart';
 import '../../../../core/widgets/app_snack.dart';
@@ -26,19 +29,35 @@ abstract final class ExpenseUndo {
   @visibleForTesting
   static ExpenseBloc Function() blocFactory = () => getIt<ExpenseBloc>();
 
-  /// [link]: the Pay later tab link the delete removed, so Undo puts the
-  /// purchase back on its tab. Once Undo has run, [messenger] says
-  /// "Expense restored" or why it couldn't be, as the list does.
+  /// "Lunch ₹120 deleted · Undo" after [deleted] was deleted, worded and
+  /// timed like the notice after an add (4 s with its countdown). [title]
+  /// is what it was (the note), or its category's name. [link]: the Pay
+  /// later tab link the delete removed, so Undo puts the purchase back on
+  /// its tab. Once Undo has run, [messenger] says "Expense restored" or why
+  /// it couldn't be. [onUndo] replaces the restore (the list restores on
+  /// its own bloc).
   static void offer(
     ScaffoldMessengerState messenger,
     ExpenseEntity deleted, {
+    required String title,
+    required String? currency,
     TabLinkSnapshot? link,
+    VoidCallback? onUndo,
   }) {
-    AppSnack.present(
+    AppSnack.presentUndo(
       messenger,
-      snackBar(
-        onUndo: () => restore(deleted, link: link, messenger: messenger),
+      key: const Key('undoDeleteSnackBar'),
+      actionKey: const Key('undoDeleteAction'),
+      message: TextSpan(
+        text: AddCopy.deleted(
+          title: title,
+          amount: deleted.amount,
+          currency: currency,
+        ),
       ),
+      undoLabel: AddCopy.undo,
+      onUndo:
+          onUndo ?? () => restore(deleted, link: link, messenger: messenger),
     );
   }
 
@@ -75,7 +94,14 @@ abstract final class ExpenseUndo {
       currency: currency,
       after: after,
     );
-    AppSnack.presentUndo(
+    void undo() {
+      // Undone: no screen should say it was recorded.
+      final slot = RecordedExpenseSlot.instance;
+      if (slot.value?.expenseId == added.id) slot.value = null;
+      remove(added.id);
+    }
+
+    final notice = AppSnack.presentUndo(
       messenger,
       key: const Key('undoAddSnackBar'),
       message: TextSpan(
@@ -93,12 +119,14 @@ abstract final class ExpenseUndo {
         ],
       ),
       undoLabel: AddCopy.undo,
-      onUndo: () {
-        // Undone: no screen should say it was recorded.
-        final slot = RecordedExpenseSlot.instance;
-        if (slot.value?.expenseId == added.id) slot.value = null;
-        remove(added.id);
-      },
+      onUndo: undo,
+    );
+    // The new row offers Undo to screen readers while the notice is up.
+    RowUndo.offer(
+      rowId: added.id,
+      notice: notice,
+      messenger: messenger,
+      undo: undo,
     );
     AddSuccessSignal.instance.fire();
   }
@@ -114,17 +142,24 @@ abstract final class ExpenseUndo {
     VoidCallback? onUndone,
   }) {
     final message = 'Moved to $to';
-    AppSnack.present(
+    if (original.billId != null) {
+      AppSnack.present(messenger, AppSnack.bar(message));
+      return;
+    }
+    void undo() => _run(
+      ExpenseUpdate(original.copyWith(updatedAt: DateTime.now())),
+      onDone: onUndone,
+    );
+    final notice = AppSnack.present(
       messenger,
-      original.billId != null
-          ? AppSnack.bar(message)
-          : snackBar(
-              message: message,
-              onUndo: () => _run(
-                ExpenseUpdate(original.copyWith(updatedAt: DateTime.now())),
-                onDone: onUndone,
-              ),
-            ),
+      snackBar(message: message, onUndo: undo),
+    );
+    // The moved row offers Undo to screen readers while the notice is up.
+    RowUndo.offer(
+      rowId: original.id,
+      notice: notice,
+      messenger: messenger,
+      undo: undo,
     );
   }
 
@@ -152,6 +187,16 @@ abstract final class ExpenseUndo {
   /// too), and reports when that has finished.
   static Future<void> remove(String id) =>
       _run(ExpenseDelete(id, undoable: false));
+
+  /// Runs [event] on a short-lived bloc, as an Undo does, and gives back
+  /// the state it finished in (success or error), or null when it didn't
+  /// finish in time; the bloc closes after. Home's "Record again" saves
+  /// through it.
+  static Future<ExpenseState?> run(ExpenseEvent event) {
+    final finished = Completer<ExpenseState?>();
+    unawaited(_run(event, onOutcome: finished.complete));
+    return finished.future;
+  }
 
   /// [onDone] runs once the bloc has finished, before it closes;
   /// [onOutcome] too, with the state it finished in (success or error), or

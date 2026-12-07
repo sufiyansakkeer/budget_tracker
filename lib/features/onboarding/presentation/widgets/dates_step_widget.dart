@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
@@ -20,15 +19,21 @@ import '../../../dashboard/presentation/line/line_motion.dart';
 import '../bloc/onboarding_bloc.dart';
 import '../bloc/onboarding_event.dart';
 import '../bloc/onboarding_state.dart';
+import 'end_picks.dart';
 import 'end_ruler.dart';
 import 'onboarding_continue_button.dart';
+import 'payday_sheet.dart';
 import 'start_date_sheet.dart';
 
 /// Dates, step 2 ("2 of 3"; the spec,
 /// `design-artifacts/onboarding/HANDOVER.md` §2.3): when the budget ends,
 /// set by dragging the end of the day line ([EndRuler]), with − and + for
-/// exact days, the view (1 month, 3 months, 1 year), the start line with
-/// its sheet ([StartDateSheet]), and the daily figure the dates give.
+/// exact days, or by picking a named end ([EndPicks]: end of the month, a
+/// month, three months, the day before payday with its [PaydaySheet]); the
+/// start line with its sheet ([StartDateSheet]), and the daily figure the
+/// dates give. The ruler's view follows the length ([EndRuler.scaleFor]):
+/// set on entry, on a pick and after the start sheet, widened when − / +
+/// or a drag reaches its edge.
 ///
 /// **Contract with `OnboardingScreen`** (fixed; ask the lead before adding
 /// a parameter):
@@ -133,16 +138,18 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
   GlobalKey<EndRulerState> _ruler = GlobalKey();
   late final DateTime _today = DatesStepWidget.clock().dateOnly;
 
-  /// The view: an index into [EndRuler.scales].
+  /// The view: an index into [EndRuler.scales], picked to fit the length.
   late int _scale;
+
+  /// The last length asked of the bloc (its state may not have it yet).
+  int? _asked;
+
+  /// A picked end is on its way: when it lands, the view fits it.
+  bool _fitOnLand = false;
 
   /// Whether the start sheet has been shown (no entrance after it).
   bool _restarted = false;
   late final AnimationController _rulerFade;
-
-  /// The next view's hint at the end of a shorter one.
-  late final AnimationController _hint;
-  int _hintIndex = -1;
 
   /// The reason's nudge on a blocked Continue.
   late final AnimationController _shake;
@@ -163,7 +170,6 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
       duration: AppMotion.crossFade,
       value: 1,
     );
-    _hint = AnimationController(vsync: this, duration: AppMotion.standard);
     _shake = AnimationController(vsync: this, duration: AppMotion.standard);
   }
 
@@ -171,7 +177,6 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
   void dispose() {
     _speech?.cancel();
     _rulerFade.dispose();
-    _hint.dispose();
     _shake.dispose();
     _scroll.dispose();
     super.dispose();
@@ -301,6 +306,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
   }
 
   void _setDays(int n) {
+    _asked = n;
     if (n != _bloc.state.periodDays) {
       _bloc.add(OnboardingPeriodLengthChangedEvent(n));
     }
@@ -339,17 +345,74 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     if (limit != null) _announce(limit);
   }
 
+  /// A drag let go at the edge of its view widens the view to fit, so the
+  /// next drag can go further.
   void _dragEnded() {
     final s = _bloc.state;
-    final limit = _limitText(s.periodDays, s);
+    final n = _asked ?? s.periodDays;
+    _asked = null;
+    if (n >= EndRuler.scales[_scale] - 1) {
+      final wider = EndRuler.scaleFor(n);
+      if (wider > _scale) setState(() => _scale = wider);
+    }
+    final limit = _limitText(n, s);
     if (limit != null) _announce(limit);
   }
 
-  void _pastEnd() {
-    if (_scale >= EndRuler.scales.length - 1) return;
-    if (AppMotion.isReduced(context)) return;
-    setState(() => _hintIndex = _scale + 1);
-    _hint.forward(from: 0);
+  /// A named end: the knob, the line and the flag glide to it (200 ms),
+  /// and the view fits it when it lands.
+  void _pick(OnboardingEnd end) {
+    final s = _bloc.state;
+    if (s.endPick == end) return;
+    final to = OnboardingEnds.endFor(
+      end,
+      s.startDate,
+      _today,
+      payday: s.payday,
+    );
+    if (to == null) return;
+    _glideTo(to);
+    _bloc.add(OnboardingEndPickedEvent(end));
+  }
+
+  void _glideTo(DateTime end) {
+    if (DateUtils.isSameDay(end, _bloc.state.endDate)) return;
+    _ruler.currentState?.glideNext();
+    _fitOnLand = true;
+  }
+
+  Future<void> _openPayday() async {
+    if (_sheetOpen) return;
+    _sheetOpen = true;
+    final s = _bloc.state;
+    final payday = await PaydaySheet.show(
+      context,
+      start: s.startDate,
+      today: _today,
+      minDays: _minDays(s),
+      current: s.payday,
+      figureFor: _figureFor,
+    );
+    _sheetOpen = false;
+    if (payday == null || !mounted) return;
+    final now = _bloc.state;
+    final to = OnboardingEnds.endFor(
+      OnboardingEnd.payday,
+      now.startDate,
+      _today,
+      payday: payday,
+    );
+    if (to == null) return;
+    _glideTo(to);
+    _bloc.add(OnboardingPaydaySetEvent(payday));
+  }
+
+  /// The figure the draft would give with [end], for the payday sheet.
+  ({String figure, String word})? _figureFor(DateTime end) {
+    final r = _resultOf(
+      _bloc.state.copyWith(endDate: end, clearDateValidationError: true),
+    );
+    return r.ok ? (figure: r.figure, word: r.word) : null;
   }
 
   /// One step of a held − or +: a day at first, then a week, then a month
@@ -411,7 +474,15 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
           a.parsedBudget != b.parsedBudget ||
           a.amountByDay != b.amountByDay ||
           a.selectedCurrency != b.selectedCurrency,
-      listener: (context, state) => _scheduleSpeech(),
+      listener: (context, state) {
+        // Before the rebuild, so the ruler gets the length and its view at
+        // once and glides in one move.
+        if (_fitOnLand) {
+          _fitOnLand = false;
+          _scale = EndRuler.scaleFor(state.periodDays);
+        }
+        _scheduleSpeech();
+      },
       builder: (context, state) {
         final theme = Theme.of(context);
         final line = context.line;
@@ -419,7 +490,6 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
         final pinned = scaler.scale(1) >= _pinTextScale;
         final result = _resultOf(state);
         final valid = state.isDateRangeValid && state.isBudgetValid;
-        final reduced = AppMotion.isReduced(context);
 
         Widget resultBlock({required bool showSub}) =>
             _ResultBlock(data: result, showSub: showSub, shake: _shake);
@@ -483,7 +553,6 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
                                     onDragEnd: _dragEnded,
                                     onStep: _step,
                                     onJump: _jump,
-                                    onPastEnd: _pastEnd,
                                   ),
                                 ),
                                 if (!pinned) ...[
@@ -492,7 +561,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
                                 ],
                                 const Spacer(),
                                 const SizedBox(height: AppSpacing.lg),
-                                _controls(context, state, width, reduced),
+                                _controls(context, state, pinned),
                               ],
                             ),
                           ),
@@ -599,12 +668,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     );
   }
 
-  Widget _controls(
-    BuildContext context,
-    OnboardingState state,
-    double width,
-    bool reduced,
-  ) {
+  Widget _controls(BuildContext context, OnboardingState state, bool stacked) {
     final theme = Theme.of(context);
     final n = state.periodDays;
     final atMin = n <= _minDays(state);
@@ -614,6 +678,14 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        EndPicks(
+          state: state,
+          today: _today,
+          stacked: stacked,
+          onPick: _pick,
+          onSetPayday: _openPayday,
+        ),
+        const SizedBox(height: AppSpacing.smd),
         Row(
           children: [
             _StepButton(
@@ -648,16 +720,6 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
               onStep: (repeat) => _step(_holdStep(repeat)),
             ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.smd),
-        _ScaleControl(
-          width: width,
-          selected: _scale,
-          hint: _hint,
-          hintIndex: _hintIndex,
-          reduced: reduced,
-          // A view only: the end never changes here.
-          onChanged: (i) => setState(() => _scale = i),
         ),
       ],
     );
@@ -846,187 +908,6 @@ class _StepButtonState extends State<_StepButton> {
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "The line shows": 1 month, 3 months, 1 year, as radio segments in a
-/// pill; the chosen one carries a `raised` thumb that glides (200 ms).
-class _ScaleControl extends StatefulWidget {
-  final double width;
-  final int selected;
-  final Animation<double> hint;
-  final int hintIndex;
-  final bool reduced;
-  final ValueChanged<int> onChanged;
-
-  const _ScaleControl({
-    required this.width,
-    required this.selected,
-    required this.hint,
-    required this.hintIndex,
-    required this.reduced,
-    required this.onChanged,
-  });
-
-  static const List<String> labels = ['1 month', '3 months', '1 year'];
-
-  @override
-  State<_ScaleControl> createState() => _ScaleControlState();
-}
-
-class _ScaleControlState extends State<_ScaleControl> {
-  final List<FocusNode> _nodes = [
-    for (final l in _ScaleControl.labels) FocusNode(debugLabel: 'scale $l'),
-  ];
-  int? _focused;
-
-  @override
-  void dispose() {
-    for (final n in _nodes) {
-      n.dispose();
-    }
-    super.dispose();
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final k = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.arrowDown => 1,
-      LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowUp => -1,
-      _ => 0,
-    };
-    if (k == 0) return KeyEventResult.ignored;
-    final n = _ScaleControl.labels.length;
-    final i = (widget.selected + k + n) % n;
-    widget.onChanged(i);
-    _nodes[i].requestFocus();
-    return KeyEventResult.handled;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final line = context.line;
-    final fg = theme.colorScheme.onSurface;
-    const border = 1.5;
-    const pad = 3.0;
-    const gap = 2.0;
-    final inner = widget.width - 2 * border - 2 * pad;
-    final seg = (inner - 2 * gap) / 3;
-    final scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: 20 / 14);
-    final ring =
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-
-    return Semantics(
-      container: true,
-      label: 'The line shows',
-      explicitChildNodes: true,
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: _onKey,
-        child: Container(
-          padding: const EdgeInsets.all(pad),
-          decoration: BoxDecoration(
-            border: Border.all(color: line.hair, width: border),
-            borderRadius: BorderRadius.circular(27),
-          ),
-          child: Stack(
-            children: [
-              AnimatedPositioned(
-                duration: widget.reduced ? Duration.zero : AppMotion.standard,
-                curve: AppMotion.lineOut,
-                left: widget.selected * (seg + gap),
-                top: 0,
-                bottom: 0,
-                width: seg,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: line.raised,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: fg, width: 1.5),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < 3; i++) ...[
-                    if (i > 0) const SizedBox(width: gap),
-                    SizedBox(
-                      width: seg,
-                      child: AnimatedBuilder(
-                        animation: widget.hint,
-                        builder: (context, child) {
-                          final t = widget.hint.isAnimating
-                              ? AppMotion.lineOut.transform(widget.hint.value)
-                              : 0.0;
-                          final s = i == widget.hintIndex
-                              ? 1 + 0.08 * (1 - (2 * t - 1).abs())
-                              : 1.0;
-                          return Transform.scale(scale: s, child: child);
-                        },
-                        child: Semantics(
-                          inMutuallyExclusiveGroup: true,
-                          checked: i == widget.selected,
-                          button: true,
-                          label: _ScaleControl.labels[i],
-                          excludeSemantics: true,
-                          onTap: () => widget.onChanged(i),
-                          child: InkWell(
-                            key: Key('datesScale_$i'),
-                            focusNode: _nodes[i],
-                            onTap: () => widget.onChanged(i),
-                            onFocusChange: (f) =>
-                                setState(() => _focused = f ? i : null),
-                            excludeFromSemantics: true,
-                            borderRadius: BorderRadius.circular(22),
-                            splashFactory: NoSplash.splashFactory,
-                            highlightColor: Colors.transparent,
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              alignment: Alignment.center,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                              ),
-                              decoration: _focused == i && ring
-                                  ? BoxDecoration(
-                                      borderRadius: BorderRadius.circular(22),
-                                      border: Border.all(
-                                        color: line.focus,
-                                        width: 3,
-                                      ),
-                                    )
-                                  : null,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  _ScaleControl.labels[i],
-                                  maxLines: 1,
-                                  textScaler: scaler,
-                                  style: LineType.rowTitle.copyWith(
-                                    fontSize: 14,
-                                    color: fg,
-                                    fontWeight: i == widget.selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
           ),
         ),
       ),

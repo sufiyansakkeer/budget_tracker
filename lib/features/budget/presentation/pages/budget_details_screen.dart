@@ -51,23 +51,26 @@ import '../../domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../widgets/money_map.dart';
 import '../widgets/budget_list_items.dart';
 import '../widgets/budget_visuals.dart';
-import '../../../../core/constants/app_motion.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_fab.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
-import '../../../../core/widgets/app_animated_size.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/constants/app_copy.dart';
 import '../../../plan/presentation/plan_tab.dart';
-import '../start_next_period.dart';
+import '../../../../core/dates/calendar_dates.dart';
+import '../widgets/budget_not_running_view.dart';
+import '../widgets/start_period_sheet.dart';
 
 /// Entry point for a selected budget: what is left on one surface (bar
 /// with a tick for today, the period, spent, spent today, expenses), then
 /// what it sets aside from Today's Safe Spending, then what the budget means
 /// for the rest of the app. Actions: edit, set active, archive, duplicate
 /// and delete; "Add expense" only on the active budget, since that is where
-/// quick add records, and "Make active" on any other; "Start next period"
-/// once it has ended.
+/// quick add records, and "Make active" on any other running one. A budget
+/// that has ended or hasn't started reads in the same grammar (the closed
+/// or dashed track), and "Start new budget period" asks when the new
+/// period starts (the spec, Plan → Budget).
 class BudgetDetailsScreen extends StatefulWidget {
   final String budgetId;
 
@@ -108,6 +111,9 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   /// The active budget's name, for "Not your active budget"; null when this
   /// one is active or none is.
   String? _activeName;
+
+  /// The active budget when it is another one.
+  BudgetEntity? _activeOther;
   bool _loading = true;
   bool _busy = false;
 
@@ -164,9 +170,10 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       final others = budget != null
           ? await _readOthers(budget.id)
           : const <OtherBudget>[];
-      final activeName = activeId == null || activeId == budget?.id
+      final activeOther = activeId == null || activeId == budget?.id
           ? null
-          : (await _manageBudget.getById(activeId))?.name;
+          : await _manageBudget.getById(activeId);
+      final activeName = activeOther?.name;
       if (!mounted) return;
       setState(() {
         _budget = budget;
@@ -175,6 +182,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
         _others = others;
         _isActive = budget != null && budget.id == activeId;
         _activeName = activeName;
+        _activeOther = activeOther;
         _loading = false;
         _error = null;
       });
@@ -529,6 +537,8 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       tooltip: 'More actions',
       onSelected: (value) {
         switch (value) {
+          case 'startNew':
+            _startNew(budget);
           case 'setActive':
             _setActive();
           case 'archive':
@@ -542,6 +552,16 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
         }
       },
       itemBuilder: (context) => [
+        if (!budget.isArchived &&
+            budget.phaseOn(BudgetDetailsScreen.clock()) != BudgetPhase.upcoming)
+          const PopupMenuItem(
+            value: 'startNew',
+            child: ListTile(
+              key: Key('budgetMenuStartNew'),
+              leading: Icon(Icons.keyboard_tab_rounded),
+              title: Text(PlanCopy.startNewPeriod),
+            ),
+          ),
         if (!_isActive && !budget.isArchived)
           const PopupMenuItem(
             value: 'setActive',
@@ -667,10 +687,101 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   Widget _tabBody() {
     final budget = _budget;
     final e = _running;
+    final closed = _notRunning;
+    if (budget != null && closed != null) {
+      return _notRunningView(budget, closed, title: _tabTitle(budget, closed));
+    }
     if (budget == null || e == null) {
       return _body(title: budget == null ? null : _tabTitle(budget));
     }
     return _periodView(budget, e, title: _tabTitle(budget, e));
+  }
+
+  /// The engine's figures when the budget has ended or hasn't started and
+  /// isn't archived: the closed or dashed view's input.
+  SafeToSpendEntity? get _notRunning {
+    final e = _safeToSpend;
+    final budget = _budget;
+    if (_loading || _error != null || budget == null || e == null) return null;
+    if (budget.isArchived || e.isRunning) return null;
+    return e;
+  }
+
+  /// Asks when the new period starts and starts it (the spec's sheet).
+  Future<void> _startNew(BudgetEntity budget, {bool preferToday = false}) {
+    if (_busy) return Future.value();
+    return StartPeriodSheet.open(
+      context,
+      budget: budget,
+      figures: _safeToSpend,
+      preferToday: preferToday,
+    );
+  }
+
+  /// Plan → Budget for a budget that has ended or hasn't started (the
+  /// spec): the same grammar as the running one.
+  Widget _notRunningView(
+    BudgetEntity budget,
+    SafeToSpendEntity e, {
+    Widget? title,
+  }) {
+    final notes = budget.notes?.trim();
+    final footer = [
+      if (notes != null && notes.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          notes,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ];
+    // Under an app bar the status stands alone above the period.
+    final head =
+        title ??
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: BudgetPhaseChip(figures: e),
+          ),
+        );
+    final active = _activeOther;
+    return AppPageBody(
+      key: const ValueKey('notRunning'),
+      builder: (context, padding) => ListView(
+        padding: padding,
+        children: [
+          if (e.daysUntilStart > 0)
+            BudgetNotStartedView(
+              budget: budget,
+              e: e,
+              title: head,
+              isActive: _isActive,
+              activeName: _activeName,
+              successor:
+                  active != null &&
+                  active.endDate.dateOnly.addDays(1) ==
+                      budget.startDate.dateOnly,
+              onStartToday: () => _startNew(budget, preferToday: true),
+              onOpenBills: () => context.go(PlanTab.bills.location),
+              onChangeTarget: () => _changeTarget(budget),
+              onShowWorking: () => SafeToSpendWorkingSheet.show(context, e),
+              footer: footer,
+            )
+          else
+            BudgetEndedView(
+              budget: budget,
+              e: e,
+              title: head,
+              onStartNew: () => _startNew(budget),
+              onOpenSpent: () => context.go('/app/expenses'),
+              footer: footer,
+            ),
+        ],
+      ),
+    );
   }
 
   /// The engine's figures when the budget runs today and nothing is
@@ -759,9 +870,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                       context.pushUnique('/app/budgets/${budget.id}/edit');
                     }
                   },
-            onStartNewPeriod: () {
-              if (!_busy) StartNextPeriod.open(context, budget.id);
-            },
+            onStartNewPeriod: _busy ? null : () => _startNew(budget),
             onChangeTarget: () => _changeTarget(budget),
             onOpenBills: () => context.go(PlanTab.bills.location),
             onOpenSpent: () => context.go('/app/expenses'),
@@ -797,23 +906,32 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       );
     }
     final running = _running;
+    final closed = _notRunning;
     return Scaffold(
       appBar: AppBar(
-        title: Text(running == null ? 'Budget' : budget!.name),
+        title: Text(
+          running == null && closed == null ? 'Budget' : budget!.name,
+        ),
         actions: [if (budget != null) ..._actions(budget)],
       ),
       body: SafeArea(
         bottom: false,
         child: _fabCollapse.listen(
           child: AppStateSwitcher(
-            child: running == null ? _body() : _periodView(budget!, running),
+            child: running != null
+                ? _periodView(budget!, running)
+                : closed != null
+                ? _notRunningView(budget!, closed)
+                : _body(),
           ),
         ),
       ),
       // Adding goes to the active budget, so only the active budget offers
       // it (review: from another budget it recorded into the active one).
       // A running budget that isn't active offers "Make active" under its
-      // track instead; one that isn't running keeps the button.
+      // track instead; an ended or not-started one in the ⋯ menu (a budget
+      // that starts later is followed on its start day); one the engine
+      // couldn't work out keeps the button.
       floatingActionButton: widget.asTab || budget == null || budget.isArchived
           ? null
           : _isActive
@@ -825,7 +943,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
               label: 'Add expense',
               collapse: _fabCollapse,
             )
-          : running != null
+          : running != null || closed != null
           ? null
           : AppFab(
               key: const Key('budgetMakeActive'),
@@ -970,7 +1088,7 @@ class _Content extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.mlg),
                 Text(
-                  over ? 'Over by' : AppTerms.remainingBudget,
+                  over ? 'Over budget' : 'Left in this budget',
                   style: typography.eyebrow.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -1089,7 +1207,7 @@ class _Content extends StatelessWidget {
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
                   onPressed: () => context.go('/app/home'),
-                  child: const Text("See Today's Safe Spending on Home"),
+                  child: const Text("See Today's Safe Spending on Today"),
                 ),
               ),
           ] else
@@ -1102,10 +1220,7 @@ class _Content extends StatelessWidget {
 
           // What this budget means for the rest of the app. Changes ease in
           // rather than snapping when it is made active or restored.
-          AppAnimatedSize(
-            duration: AppMotion.respectReducedMotion(context, AppMotion.medium),
-            curve: AppMotion.standardCurve,
-            alignment: Alignment.topCenter,
+          AppFadeSwap(
             child: budget.isArchived
                 ? AppNotice(
                     key: const ValueKey('archivedNotice'),
@@ -1139,7 +1254,7 @@ class _Content extends StatelessWidget {
                     // "Make active" is the screen's button below; the note
                     // only says why it is there.
                     message:
-                        'Home, Expenses and Reports show the active budget. '
+                        'Today, Activity and Reports show the active budget. '
                         'Make this one active to follow it there and add '
                         'expenses to it.',
                   )
@@ -1154,14 +1269,14 @@ class _Content extends StatelessWidget {
     key: const ValueKey('activeLinks'),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Home, Expenses and Reports follow this budget', style: muted),
+      Text('Today, Activity and Reports follow this budget', style: muted),
       Wrap(
         spacing: AppSpacing.sm,
         children: [
           TextButton.icon(
             onPressed: () => context.go('/app/expenses'),
             icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('Expenses'),
+            label: const Text('Activity'),
           ),
           TextButton.icon(
             onPressed: () => context.go('/app/reports'),
@@ -1234,7 +1349,7 @@ class _SetAsideGroup extends StatelessWidget {
           if (linkToHome)
             TextButton(
               onPressed: () => context.go('/app/home'),
-              child: const Text("See Today's Safe Spending on Home"),
+              child: const Text("See Today's Safe Spending on Today"),
             ),
         ],
       ),
@@ -1271,9 +1386,9 @@ class _ArchiveActiveDialog extends StatelessWidget {
         textAlign: TextAlign.center,
       ),
       content: Text(
-        '"$name" will be archived; its expenses are kept. Home, Expenses and '
+        '"$name" will be archived; its expenses are kept. Today, Activity and '
         'Reports keep following it until you choose another budget, and '
-        "Home shows no Today's Safe Spending for an archived budget."
+        "Today shows no Today's Safe Spending for an archived budget."
         '$billsLine',
         textAlign: TextAlign.center,
       ),
@@ -1364,7 +1479,7 @@ class _DuplicateBudgetDialogState extends State<_DuplicateBudgetDialog> {
           const SizedBox(height: AppSpacing.smd),
           Text(
             'Same dates: ${widget.dates}. To carry on after it ends, use '
-            'Start next period instead.',
+            'Start new budget period instead.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

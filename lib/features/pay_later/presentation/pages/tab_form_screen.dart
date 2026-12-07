@@ -1,67 +1,39 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/router/app_router.dart';
-import '../../../../core/widgets/app_animated_size.dart';
+import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/theme/line_type.dart';
+import '../../../../core/widgets/app_disclosure.dart';
 import '../../../../core/widgets/app_form_action_bar.dart';
+import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/primary_button.dart';
-import '../../../expenses/presentation/widgets/form_field_error.dart';
+import '../../../expenses/domain/entities/expense_category.dart';
+import '../../../plan/presentation/plan_copy.dart';
+import '../../../settings/domain/entities/currency_entity.dart';
 import '../../../settings/presentation/widgets/currency_selector.dart';
+import '../../data/services/tab_reminder_service.dart';
 import '../../domain/entities/pay_later_tab.dart';
 import '../../domain/entities/settle_rhythm.dart';
+import '../../domain/services/pay_later_ledger.dart';
+import '../../domain/services/settle_schedule.dart';
 import '../bloc/tab_form_cubit.dart';
+import '../bloc/tab_form_rhythms.dart';
 import '../bloc/tab_form_state.dart';
-import '../widgets/tab_visuals.dart';
-import '../../../../core/dates/date_range_format.dart';
-
-/// How the settle-up rhythm is chosen in the form.
-enum _RhythmChoice {
-  onDemand('On demand'),
-  every7('Every 7 days'),
-  every14('Every 14 days'),
-  every21('Every 21 days'),
-  every30('Every 30 days'),
-  customDays('Custom days'),
-  monthly('Monthly on a day'),
-  pickDate('Pick a date');
-
-  final String label;
-  const _RhythmChoice(this.label);
-
-  int? get presetDays => switch (this) {
-    every7 => 7,
-    every14 => 14,
-    every21 => 21,
-    every30 => 30,
-    _ => null,
-  };
-
-  bool get isEveryDays => presetDays != null || this == customDays;
-
-  static _RhythmChoice of(SettleRhythm rhythm) => switch (rhythm) {
-    OnDemand() => onDemand,
-    EveryDays(:final days) => switch (days) {
-      7 => every7,
-      14 => every14,
-      21 => every21,
-      30 => every30,
-      _ => customDays,
-    },
-    MonthlyDay() => monthly,
-    ManualDate() => pickDate,
-  };
-}
+import '../widgets/settle_rhythm_sheet.dart';
+import '../widgets/tab_branch_line.dart';
+import '../widgets/tab_form_parts.dart';
 
 /// Add/Edit a Pay Later tab. The create route pops the new tab's id.
 class TabFormScreen extends StatefulWidget {
@@ -72,7 +44,10 @@ class TabFormScreen extends StatefulWidget {
   /// budget's.
   final String? currency;
 
-  const TabFormScreen({super.key, this.tabId, this.currency});
+  /// The day the form works its dates out for; the clock's when null.
+  final DateTime? today;
+
+  const TabFormScreen({super.key, this.tabId, this.currency, this.today});
 
   @override
   State<TabFormScreen> createState() => _TabFormScreenState();
@@ -142,7 +117,10 @@ class _TabFormScreenState extends State<TabFormScreen> {
                 ),
               );
             case TabFormStatus.ready:
-              return _TabForm(state: state);
+              return _TabForm(
+                state: state,
+                today: (widget.today ?? DateTime.now()).dateOnly,
+              );
           }
         },
       ),
@@ -152,55 +130,54 @@ class _TabFormScreenState extends State<TabFormScreen> {
 
 class _TabForm extends StatefulWidget {
   final TabFormState state;
+  final DateTime today;
 
-  const _TabForm({required this.state});
+  const _TabForm({required this.state, required this.today});
 
   @override
   State<_TabForm> createState() => _TabFormState();
 }
 
+/// One answer in the Settle up list and the key its row goes by.
+typedef _Option = ({String id, SettleRhythm rhythm});
+
+/// The form (spec): name, type, the Settle up list with each rhythm's next
+/// date, the tab's branch as a preview, Remind me, the locked currency
+/// when it is fixed, and contact, note and defaults folded in one row.
 class _TabFormState extends State<_TabForm> {
   final _name = TextEditingController();
   final _contact = TextEditingController();
   final _note = TextEditingController();
-  final _customDays = TextEditingController(text: '10');
-  final _monthlyDay = TextEditingController(text: '1');
 
   String? _nameError;
-  String? _daysError;
-  String? _dayError;
   PayLaterTabCategory _category = PayLaterTabCategory.other;
   late String _currency;
-  _RhythmChoice _rhythm = _RhythmChoice.onDemand;
-  DateTime _anchor = DateTime.now().dateOnly;
-  DateTime? _settleDate;
-  DateTime? _manualAnchor;
+
+  /// The chosen rhythm; a new tab starts on When asked (never overdue).
+  SettleRhythm _rhythm = const OnDemand();
+
+  /// A rhythm made under Something else: it joins the list.
+  SettleRhythm? _extra;
+
+  /// What the every-N-days answers count from, and the day the monthly
+  /// answer uses (see [TabFormRhythms.anchorFor] and
+  /// [TabFormRhythms.monthDayFor]).
+  late final DateTime _anchor;
+  late final int _monthDay;
   String? _defaultCategoryId;
   bool _reminderEnabled = false;
-
-  /// Why no reminder can be set with the chosen rhythm (spec §8: none on
-  /// demand, none without a settle-up day), or null when one can.
-  String? get _reminderUnavailable => switch (_rhythm) {
-    _RhythmChoice.onDemand =>
-      'On demand has no settle-up day to remind you about.',
-    _RhythmChoice.pickDate when _settleDate == null =>
-      'Pick a settle-up date to get a reminder.',
-    _ => null,
-  };
-
-  /// The reminder as shown and saved: never on when it could never fire.
-  /// The user's choice is kept, so it comes back with a rhythm that has a
-  /// settle-up day.
-  bool get _reminderOn => _reminderEnabled && _reminderUnavailable == null;
   int _reminderOffset = 0;
 
   PayLaterTab? get _original => widget.state.original;
+  DateTime get _today => widget.today;
 
   @override
   void initState() {
     super.initState();
     final original = _original;
     _currency = widget.state.defaultCurrency;
+    _anchor = TabFormRhythms.anchorFor(original?.rhythm, _today);
+    _monthDay = TabFormRhythms.monthDayFor(original?.rhythm, _today);
     if (original == null) return;
     _name.text = original.name;
     _contact.text = original.contact ?? '';
@@ -209,20 +186,8 @@ class _TabFormState extends State<_TabForm> {
     _currency = original.currency;
     _defaultCategoryId = original.defaultCategoryId;
     _reminderEnabled = original.reminderEnabled;
-    _reminderOffset = original.reminderOffsetDays;
-    _rhythm = _RhythmChoice.of(original.rhythm);
-    switch (original.rhythm) {
-      case EveryDays(:final days, :final anchor):
-        _customDays.text = '$days';
-        _anchor = anchor;
-      case MonthlyDay(:final day):
-        _monthlyDay.text = '$day';
-      case ManualDate(:final nextSettleDate, :final anchor):
-        _settleDate = nextSettleDate;
-        _manualAnchor = anchor;
-      case OnDemand():
-        break;
-    }
+    _reminderOffset = original.reminderOffsetDays.clamp(0, 7);
+    _rhythm = original.rhythm;
   }
 
   @override
@@ -230,36 +195,208 @@ class _TabFormState extends State<_TabForm> {
     _name.dispose();
     _contact.dispose();
     _note.dispose();
-    _customDays.dispose();
-    _monthlyDay.dispose();
     super.dispose();
   }
 
-  SettleRhythm? _buildRhythm() {
-    _daysError = null;
-    _dayError = null;
-    switch (_rhythm) {
-      case _RhythmChoice.onDemand:
-        return const OnDemand();
-      case _RhythmChoice.monthly:
-        final day = int.tryParse(_monthlyDay.text.trim());
-        if (day == null || day < 1 || day > 31) {
-          _dayError = 'Choose a day of the month from 1 to 31.';
-          return null;
-        }
-        return MonthlyDay(day: day);
-      case _RhythmChoice.pickDate:
-        return ManualDate(nextSettleDate: _settleDate, anchor: _manualAnchor);
-      case _RhythmChoice.customDays:
-        final days = int.tryParse(_customDays.text.trim());
-        if (days == null || days < 1 || days > 365) {
-          _daysError = 'Enter a number of days from 1 to 365.';
-          return null;
-        }
-        return EveryDays(days: days, anchor: _anchor);
-      default:
-        return EveryDays(days: _rhythm.presetDays!, anchor: _anchor);
+  /// When asked, every week, every 15 days, every month on the day; then
+  /// the edited tab's own rhythm when it is none of those, and one made
+  /// under Something else.
+  List<_Option> get _options {
+    final presets = TabFormRhythms.presets(
+      anchor: _anchor,
+      monthDay: _monthDay,
+    );
+    const ids = ['onDemand', 'every7', 'every15', 'monthly'];
+    final options = <_Option>[
+      for (final (i, r) in presets.indexed) (id: ids[i], rhythm: r),
+    ];
+    final current = _original?.rhythm;
+    if (current != null && !presets.contains(current)) {
+      options.add((id: 'current', rhythm: current));
     }
+    final extra = _extra;
+    if (extra != null && !options.any((o) => o.rhythm == extra)) {
+      options.add((id: 'custom', rhythm: extra));
+    }
+    return options;
+  }
+
+  /// "Next: Wed 16 Dec"; the selected answer also says how far off
+  /// ("Next: Tue 15 Dec, in 6 days"); the edited tab's own rhythm ends
+  /// "as now", and another one says what it would make overdue.
+  String _subFor(SettleRhythm r, {required bool selected}) {
+    final original = _original;
+    final isCurrent = original != null && r == original.rhythm;
+    String text;
+    if (r is OnDemand) {
+      text = TabFormRhythms.whenAskedSub;
+    } else {
+      final due = TabFormRhythms.dueFor(r, _today);
+      text = due == null
+          ? 'No settle-up date set'
+          : 'Next: ${selected ? PlanCopy.settleWhen(due, _today) : PlanCopy.day(due, _today)}';
+    }
+    if (isCurrent) return '$text, as now';
+    final ledger = widget.state.ledger;
+    if (ledger != null && r is! OnDemand) {
+      final warning = TabFormRhythms.overdueWarning(
+        r,
+        ledger.purchases,
+        _today,
+      );
+      if (warning != null) return '$text. $warning';
+    }
+    return text;
+  }
+
+  Future<void> _openMore() async {
+    final presets = TabFormRhythms.presets(
+      anchor: _anchor,
+      monthDay: _monthDay,
+    );
+    final picked = await SettleRhythmSheet.show(
+      context,
+      initial: presets.contains(_rhythm) ? _extra : _rhythm,
+      anchor: _anchor,
+      original: _original?.rhythm,
+      today: _today,
+    );
+    if (picked == null || !mounted) return;
+    AppHaptics.selection();
+    setState(() {
+      if (!presets.contains(picked) && picked != _original?.rhythm) {
+        _extra = picked;
+      }
+      _rhythm = picked;
+    });
+  }
+
+  /// The stop the tab's branch ends at with [r], as Plan → Pay later would
+  /// draw it: for an edited tab that owes, the settle-up its purchases are
+  /// due on and what it owes (or "Owed, no settle-up day"); otherwise the
+  /// settle-up something bought today would be due on.
+  BranchRow _branchEnd(SettleRhythm r) {
+    final ledger = widget.state.ledger;
+    final noDaySub = r is OnDemand ? PlanCopy.payWhenAsked : PlanCopy.setDate;
+    if (ledger != null && ledger.owed > 0) {
+      final code = ledger.tab.currency;
+      final money = MoneyMath.forCurrency(code);
+      String amt(double v) => AppMoney.format(v, currency: code);
+      final owed = amt(ledger.owed);
+      final next = PayLaterLedger.nextSettleUpDue(
+        r,
+        _today,
+        ledger.purchases,
+        money,
+      );
+      if (next == null) {
+        return BranchRow(BranchMark.open, PlanCopy.noDay, noDaySub, owed);
+      }
+      final overdueUnits = money.sumUnits([
+        for (final p in ledger.purchases)
+          if (p.owes > 0 &&
+              (SettleSchedule.periodFor(
+                    r,
+                    p.expense.date,
+                  )?.settleUp?.isBefore(_today) ??
+                  false))
+            p.owes,
+      ]);
+      final overdue = overdueUnits > 0
+          ? '. ${PlanCopy.overdue(amt(money.toAmount(overdueUnits)))}'
+          : '';
+      return BranchRow(
+        BranchMark.settle,
+        PlanCopy.settleUp,
+        '${PlanCopy.settleWhen(next, _today)}$overdue',
+        owed,
+        overdue: overdueUnits > 0,
+      );
+    }
+    final due = TabFormRhythms.dueFor(r, _today);
+    return due == null
+        ? BranchRow(BranchMark.open, PlanCopy.noDay, noDaySub, '')
+        : BranchRow(
+            BranchMark.settle,
+            PlanCopy.settleUp,
+            PlanCopy.settleWhen(due, _today),
+            '',
+          );
+  }
+
+  /// Why no reminder can be set with the chosen rhythm (spec §8: none when
+  /// asked, none without a settle-up day), or null when one can.
+  String? get _reminderUnavailable {
+    if (_rhythm is OnDemand) {
+      return 'No settle-up day, so nothing to remind you about.';
+    }
+    if (TabFormRhythms.dueFor(_rhythm, _today) == null) {
+      return 'Pick a settle-up date under Something else to get a reminder.';
+    }
+    return null;
+  }
+
+  /// The reminder as shown and saved: never on when it could never fire.
+  /// The user's choice is kept, so it comes back with a rhythm that has a
+  /// settle-up day.
+  bool get _reminderOn => _reminderEnabled && _reminderUnavailable == null;
+
+  /// "Wed 23 Dec, 9:00 AM, the day before".
+  String _reminderSub() {
+    final unavailable = _reminderUnavailable;
+    if (unavailable != null) return unavailable;
+    final r = TabFormRhythms.reminder(_rhythm, _today, _reminderOffset);
+    if (r == null) return 'Before the settle-up day';
+    final fire = r.fireDay;
+    final time = AppDates.time(
+      context,
+      DateTime(
+        fire.year,
+        fire.month,
+        fire.day,
+        TabReminderService.reminderHour,
+      ),
+    );
+    return '${PlanCopy.day(fire, _today)}, $time, '
+        '${TabFormRhythms.offsetWords(_reminderOffset)}';
+  }
+
+  /// "₹ INR · new purchases go to Food · no contact".
+  String _foldSummary({required bool locked}) {
+    final parts = <String>[
+      if (!locked) '${CurrencyFormatter.symbolFor(_currency)} $_currency',
+    ];
+    String? categoryName;
+    for (final c in widget.state.categories) {
+      if (c.id == _defaultCategoryId) categoryName = c.name;
+    }
+    parts.add(
+      categoryName == null
+          ? 'no default category'
+          : 'new purchases go to $categoryName',
+    );
+    parts.add(_contact.text.trim().isEmpty ? 'no contact' : 'contact saved');
+    if (_note.text.trim().isNotEmpty) parts.add('note saved');
+    final text = parts.join(' · ');
+    return text[0].toUpperCase() + text.substring(1);
+  }
+
+  /// "₹ Indian Rupee. Fixed: this tab has purchases."
+  String _lockedCurrency() {
+    var name = _currency;
+    for (final c in availableCurrencies) {
+      if (c.code == _currency) name = c.name;
+    }
+    final ledger = widget.state.ledger;
+    final purchases = ledger?.purchases.isNotEmpty ?? false;
+    final payments = ledger?.payments.isNotEmpty ?? false;
+    final what = purchases && payments
+        ? 'purchases and payments'
+        : payments
+        ? 'payments'
+        : 'purchases';
+    return '${CurrencyFormatter.symbolFor(_currency)} $name. '
+        'Fixed: this tab has $what.';
   }
 
   void _save() {
@@ -269,11 +406,7 @@ class _TabFormState extends State<_TabForm> {
           ? 'Enter a name of 1 to 100 characters.'
           : null;
     });
-    final rhythm = _buildRhythm();
-    if (_nameError != null || rhythm == null) {
-      setState(() {});
-      return;
-    }
+    if (_nameError != null) return;
     final original = _original;
     final now = DateTime.now();
     String? orNull(TextEditingController c) {
@@ -290,7 +423,7 @@ class _TabFormState extends State<_TabForm> {
         note: orNull(_note),
         contact: orNull(_contact),
         defaultCategoryId: _defaultCategoryId,
-        rhythm: rhythm,
+        rhythm: _rhythm,
         reminderEnabled: _reminderOn,
         reminderOffsetDays: _reminderOffset,
         isArchived: original?.isArchived ?? false,
@@ -312,32 +445,13 @@ class _TabFormState extends State<_TabForm> {
     if (picked != null && mounted) setState(() => _currency = picked.code);
   }
 
-  Future<void> _pickDate({
-    required DateTime? current,
-    required DateTime first,
-    required String help,
-    required ValueChanged<DateTime> onPicked,
-  }) async {
-    final now = DateTime.now().dateOnly;
-    final initial = current ?? now;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial.isBefore(first) ? first : initial,
-      firstDate: first,
-      lastDate: DateTime(now.year + 10, 12, 31),
-      helpText: help,
-    );
-    if (picked != null && mounted) setState(() => onPicked(picked.dateOnly));
-  }
-
-  String _date(DateTime d) => AppDates.fullDay(d);
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
     final state = widget.state;
     final locked = state.hasActivity;
-    final today = DateTime.now().dateOnly;
     final categories = state.categories
         .where((c) => !c.isArchived || c.id == _defaultCategoryId)
         .toList();
@@ -345,261 +459,206 @@ class _TabFormState extends State<_TabForm> {
         categories.any((c) => c.id == _defaultCategoryId)
         ? _defaultCategoryId
         : null;
+    final options = _options;
+    final name = _name.text.trim();
 
     return Column(
       children: [
         Expanded(
           child: AppPageBody(
-            builder: (context, padding) => ListView(
-              // The save bar below clears the home indicator.
-              padding: padding.copyWith(bottom: AppSpacing.md),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              children: [
-                TextFormField(
-                  key: const Key('tabNameField'),
-                  controller: _name,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: 'Tab name',
-                    hintText: 'e.g. Cafeteria, Corner shop',
-                    prefixIcon: const Icon(Icons.storefront_outlined),
-                    errorText: _nameError,
-                  ),
-                  onChanged: (_) {
-                    if (_nameError != null) setState(() => _nameError = null);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text('Type', style: theme.textTheme.titleSmall),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    for (final c in PayLaterTabCategory.values)
-                      ChoiceChip(
-                        key: Key('tabCategory_${c.key}'),
-                        selected: _category == c,
-                        showCheckmark: false,
-                        avatar: Icon(
-                          tabCategoryIcon(c),
-                          size: AppSizes.iconSm + 2,
-                        ),
-                        label: Text(_categoryLabel(c)),
-                        onSelected: (_) => setState(() => _category = c),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                _PickerField(
-                  key: const Key('tabCurrencyField'),
-                  label: 'Currency',
-                  icon: Icons.payments_outlined,
-                  value: '${CurrencyFormatter.symbolFor(_currency)} $_currency',
-                  hint: locked
-                      ? "Locked: this tab has purchases or payments."
-                      : null,
-                  onTap: locked ? null : _pickCurrency,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<_RhythmChoice>(
-                  key: const Key('tabRhythmPicker'),
-                  value: _rhythm,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'When you settle up',
-                    prefixIcon: Icon(Icons.event_repeat_outlined),
-                  ),
-                  items: [
-                    for (final r in _RhythmChoice.values)
-                      DropdownMenuItem(
-                        key: Key('tabRhythm_${r.name}'),
-                        value: r,
-                        child: Text(r.label),
-                      ),
-                  ],
-                  onChanged: (r) {
-                    if (r != null) {
-                      setState(() {
-                        _rhythm = r;
-                        _daysError = null;
-                        _dayError = null;
-                      });
-                    }
-                  },
-                ),
-                AppAnimatedSize(
-                  duration: AppMotion.respectReducedMotion(
-                    context,
-                    AppMotion.standard,
-                  ),
-                  curve: AppMotion.standardCurve,
-                  alignment: Alignment.topCenter,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_rhythm == _RhythmChoice.customDays) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        TextFormField(
-                          key: const Key('tabCustomDaysField'),
-                          controller: _customDays,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(3),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: 'Number of days',
-                            helperText: 'From 1 to 365',
-                            errorText: _daysError,
-                          ),
-                          onChanged: (_) {
-                            if (_daysError != null) {
-                              setState(() => _daysError = null);
-                            }
-                          },
-                        ),
-                      ],
-                      if (_rhythm == _RhythmChoice.monthly) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        TextFormField(
-                          key: const Key('tabMonthlyDayField'),
-                          controller: _monthlyDay,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(2),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: 'Day of the month',
-                            helperText:
-                                'From 1 to 31; short months use their last day',
-                            errorText: _dayError,
-                          ),
-                          onChanged: (_) {
-                            if (_dayError != null) {
-                              setState(() => _dayError = null);
-                            }
-                          },
-                        ),
-                      ],
-                      if (_rhythm.isEveryDays) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        _PickerField(
-                          key: const Key('tabAnchorField'),
-                          label: 'First period starts',
-                          icon: Icons.flag_outlined,
-                          value: _date(_anchor),
-                          onTap: () => _pickDate(
-                            current: _anchor,
-                            first: DateTime(today.year - 5),
-                            help: 'First period starts',
-                            onPicked: (d) => _anchor = d,
-                          ),
-                        ),
-                      ],
-                      if (_rhythm == _RhythmChoice.pickDate) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        _PickerField(
-                          key: const Key('tabSettleDateField'),
-                          label: 'Settle-up date',
-                          icon: Icons.event_outlined,
-                          value: _settleDate == null
-                              ? 'Not set'
-                              : _date(_settleDate!),
-                          onTap: () => _pickDate(
-                            current: _settleDate,
-                            first: _original == null || _settleDate == null
-                                ? today
-                                : (_settleDate!.isBefore(today)
-                                      ? _settleDate!
-                                      : today),
-                            help: 'Settle-up date',
-                            onPicked: (d) => _settleDate = d,
-                          ),
-                          onClear: _settleDate == null
-                              ? null
-                              : () => setState(() => _settleDate = null),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _ToggleSection(
-                  icon: Icons.notifications_outlined,
-                  title: 'Remind me',
-                  subtitle: _reminderUnavailable ?? 'Before the settle-up day',
-                  value: _reminderOn,
-                  onChanged: _reminderUnavailable != null
-                      ? null
-                      : (v) => setState(() => _reminderEnabled = v),
-                  child: DropdownButtonFormField<int>(
-                    key: const Key('tabReminderOffset'),
-                    value: _reminderOffset,
-                    decoration: const InputDecoration(labelText: 'Remind me'),
-                    items: [
-                      for (var d = 0; d <= 7; d++)
-                        DropdownMenuItem(
-                          value: d,
-                          child: Text(_offsetLabel(d)),
-                        ),
-                    ],
-                    onChanged: (d) {
-                      if (d != null) setState(() => _reminderOffset = d);
-                    },
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<String?>(
-                  key: const Key('tabDefaultCategory'),
-                  value: defaultCategoryValue,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Default expense category',
-                    prefixIcon: Icon(Icons.category_outlined),
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('None'),
-                    ),
-                    for (final c in categories)
-                      DropdownMenuItem<String?>(
-                        value: c.id,
-                        child: Text(c.name),
-                      ),
-                  ],
-                  onChanged: (id) => setState(() => _defaultCategoryId = id),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  key: const Key('tabContactField'),
-                  controller: _contact,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Contact',
-                    hintText: 'Phone, person or place',
-                    prefixIcon: Icon(Icons.contact_phone_outlined),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  key: const Key('tabNoteField'),
-                  controller: _note,
-                  maxLines: 3,
-                  minLines: 1,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Note',
-                    prefixIcon: Icon(Icons.notes_outlined),
-                  ),
-                ),
-                if (_daysError != null && _rhythm != _RhythmChoice.customDays)
-                  FormFieldError(message: _daysError!),
-              ],
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.mlg,
+              AppSpacing.sm,
+              AppSpacing.mlg,
+              AppSpacing.md,
             ),
+            builder: (context, padding) {
+              // The Type chips run edge to edge; everything else keeps the
+              // page's sides.
+              Widget side(Widget child) => Padding(
+                padding: EdgeInsets.only(
+                  left: padding.left,
+                  right: padding.right,
+                ),
+                child: child,
+              );
+              return ListView(
+                // The save bar below clears the home indicator.
+                padding: EdgeInsets.only(
+                  top: padding.top,
+                  bottom: AppSpacing.md,
+                ),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                children: [
+                  side(
+                    TextFormField(
+                      key: const Key('tabNameField'),
+                      controller: _name,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.done,
+                      decoration: InputDecoration(
+                        labelText: 'Tab name',
+                        hintText: 'Office canteen, corner shop, a friend…',
+                        errorText: _nameError,
+                      ),
+                      onChanged: (_) => setState(() => _nameError = null),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  side(
+                    Text(
+                      'Type',
+                      style: LineType.meta.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: muted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Semantics(
+                    label: 'Type',
+                    container: true,
+                    explicitChildNodes: true,
+                    child: TabTypeChips(
+                      selected: _category,
+                      labelOf: PlanCopy.categoryLabel,
+                      startPadding:
+                          Directionality.of(context) == TextDirection.rtl
+                          ? padding.right
+                          : padding.left,
+                      endPadding: 40,
+                      onSelected: (c) => setState(() => _category = c),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.mlg),
+                  side(
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Settle up',
+                        style: LineType.word.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                  side(
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: ConstrainedBox(
+                          // Descriptions are capped at 34 em (spec §1.3).
+                          constraints: const BoxConstraints(maxWidth: 34 * 13),
+                          child: Text(
+                            TabFormRhythms.sectionSub,
+                            style: LineType.meta.copyWith(color: muted),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  side(
+                    Semantics(
+                      label: 'Settle up',
+                      container: true,
+                      explicitChildNodes: true,
+                      child: Column(
+                        key: const Key('tabRhythmList'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (i, o) in options.indexed)
+                            SettleRhythmRow(
+                              key: Key('tabRhythm_${o.id}'),
+                              first: i == 0,
+                              title: TabFormRhythms.label(o.rhythm),
+                              sub: _subFor(
+                                o.rhythm,
+                                selected: o.rhythm == _rhythm,
+                              ),
+                              selected: o.rhythm == _rhythm,
+                              onTap: () {
+                                if (o.rhythm == _rhythm) return;
+                                AppHaptics.selection();
+                                setState(() => _rhythm = o.rhythm);
+                              },
+                            ),
+                          SettleRhythmRow(
+                            key: const Key('tabRhythm_more'),
+                            title: TabFormRhythms.moreTitle,
+                            sub: _original == null
+                                ? TabFormRhythms.moreSubNew
+                                : TabFormRhythms.moreSubEdit,
+                            selected: false,
+                            more: true,
+                            onTap: _openMore,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.mlg),
+                  side(
+                    TabBranchPreview(
+                      key: const Key('tabBranchPreview'),
+                      name: name.isEmpty ? 'New tab' : name,
+                      category: _category,
+                      kind:
+                          '${PlanCopy.categoryLabel(_category)}, settles '
+                          '${PlanCopy.rhythm(_rhythm)}',
+                      end: _branchEnd(_rhythm),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  side(
+                    TabReminderRow(
+                      value: _reminderOn,
+                      sub: _reminderSub(),
+                      onChanged: _reminderUnavailable != null
+                          ? null
+                          : (v) => setState(() => _reminderEnabled = v),
+                    ),
+                  ),
+                  if (locked)
+                    side(
+                      TabFormInfoRow(
+                        key: const Key('tabCurrencyLocked'),
+                        title: 'Currency',
+                        sub: _lockedCurrency(),
+                        icon: Icons.lock_outline_rounded,
+                      ),
+                    ),
+                  side(
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: context.line.hair),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: AppDisclosure(
+                          key: const Key('tabMoreFold'),
+                          title: 'Contact, note and defaults',
+                          summary: _foldSummary(locked: locked),
+                          child: _foldFields(
+                            locked: locked,
+                            categories: categories,
+                            defaultCategoryValue: defaultCategoryValue,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
         // The body already sits above the keyboard, so the bar's keyboard
@@ -609,7 +668,6 @@ class _TabFormState extends State<_TabForm> {
             key: const Key('tabSaveButton'),
             onPressed: state.saving ? null : _save,
             isLoading: state.saving,
-            icon: _original == null ? Icons.add_rounded : Icons.check_rounded,
             label: _original == null ? 'Add tab' : 'Save changes',
           ),
         ),
@@ -617,90 +675,95 @@ class _TabFormState extends State<_TabForm> {
     );
   }
 
-  static String _offsetLabel(int d) => switch (d) {
-    0 => 'On the day',
-    1 => '1 day before',
-    7 => '1 week before',
-    _ => '$d days before',
-  };
-
-  static String _categoryLabel(PayLaterTabCategory c) => switch (c) {
-    PayLaterTabCategory.foodDining => 'Food and dining',
-    PayLaterTabCategory.groceries => 'Groceries',
-    PayLaterTabCategory.shopping => 'Shopping',
-    PayLaterTabCategory.personal => 'Personal',
-    PayLaterTabCategory.other => 'Other',
-  };
-}
-
-/// A switch, and under it the options it turns on.
-class _ToggleSection extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool value;
-
-  /// Null disables the switch ([subtitle] then says why).
-  final ValueChanged<bool>? onChanged;
-  final Widget child;
-
-  const _ToggleSection({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  /// What the fold holds: the currency while it can change, where new
+  /// purchases go, contact, note, and when the reminder comes.
+  Widget _foldFields({
+    required bool locked,
+    required List<ExpenseCategory> categories,
+    required String? defaultCategoryValue,
+  }) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SwitchListTile(
-          key: const Key('tabReminderSwitch'),
-          contentPadding: EdgeInsets.zero,
-          secondary: Icon(icon),
-          title: Text(title),
-          subtitle: Text(subtitle),
-          value: value,
-          onChanged: onChanged,
+        if (!locked) ...[
+          _PickerField(
+            key: const Key('tabCurrencyField'),
+            label: 'Currency',
+            value: '${CurrencyFormatter.symbolFor(_currency)} $_currency',
+            onTap: _pickCurrency,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        DropdownButtonFormField<String?>(
+          key: const Key('tabDefaultCategory'),
+          value: defaultCategoryValue,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'New purchases go to'),
+          items: [
+            const DropdownMenuItem<String?>(
+              value: null,
+              child: Text('No default category'),
+            ),
+            for (final c in categories)
+              DropdownMenuItem<String?>(value: c.id, child: Text(c.name)),
+          ],
+          onChanged: (id) => setState(() => _defaultCategoryId = id),
         ),
-        AppAnimatedSize(
-          duration: AppMotion.respectReducedMotion(context, AppMotion.standard),
-          curve: AppMotion.standardCurve,
-          alignment: Alignment.topCenter,
-          child: !value
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const EdgeInsets.only(
-                    left: AppSpacing.xxl - AppSpacing.sm,
-                    bottom: AppSpacing.sm,
-                  ),
-                  child: child,
-                ),
+        const SizedBox(height: AppSpacing.md),
+        TextFormField(
+          key: const Key('tabContactField'),
+          controller: _contact,
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(
+            labelText: 'Contact',
+            hintText: 'Phone, person or place',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextFormField(
+          key: const Key('tabNoteField'),
+          controller: _note,
+          maxLines: 3,
+          minLines: 1,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Note'),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        DropdownButtonFormField<int>(
+          key: const Key('tabReminderOffset'),
+          value: _reminderOffset,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Reminder comes'),
+          items: [
+            for (final d in TabFormRhythms.offsets)
+              DropdownMenuItem(
+                value: d,
+                child: Text(TabFormRhythms.offsetLabel(d)),
+              ),
+          ],
+          onChanged: (d) {
+            if (d != null) setState(() => _reminderOffset = d);
+          },
         ),
       ],
     );
   }
 }
 
+/// A field that opens a picker (the currency): its label and value on the
+/// form's underline.
 class _PickerField extends StatelessWidget {
   final String label;
-  final IconData icon;
   final String value;
-  final String? hint;
-  final VoidCallback? onTap;
-  final VoidCallback? onClear;
+  final VoidCallback onTap;
 
   const _PickerField({
     super.key,
     required this.label,
-    required this.icon,
     required this.value,
-    this.hint,
     required this.onTap,
-    this.onClear,
   });
 
   @override
@@ -708,26 +771,20 @@ class _PickerField extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       button: true,
-      enabled: onTap != null,
       label: '$label, $value',
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: AppSpacing.borderRadiusMd,
+        highlightColor: context.line.raised,
+        splashFactory: NoSplash.splashFactory,
         child: InputDecorator(
           decoration: InputDecoration(
             labelText: label,
-            prefixIcon: Icon(icon),
-            helperText: hint,
-            enabled: onTap != null,
-            suffixIcon: onClear == null
-                ? null
-                : IconButton(
-                    tooltip: 'Clear',
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: onClear,
-                  ),
+            suffixIcon: Icon(
+              Icons.expand_more_rounded,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           child: Text(
             value,

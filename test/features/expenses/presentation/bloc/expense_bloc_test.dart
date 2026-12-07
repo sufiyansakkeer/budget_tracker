@@ -119,7 +119,10 @@ class FakeExpenseRepository implements ExpenseRepository {
   }
 
   @override
-  Future<void> updateExpense(ExpenseEntity expense) async {
+  Future<void> updateExpense(
+    ExpenseEntity expense, {
+    bool keepBillId = false,
+  }) async {
     store[expense.id] = expense;
   }
 

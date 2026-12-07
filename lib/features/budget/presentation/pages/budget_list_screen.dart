@@ -185,7 +185,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
       if (i > 0) list.insert(0, list.removeAt(i));
     }
 
-    // The latest to end, which "Start next period" carries on from.
+    // The latest to end, which "Start new budget period" carries on from.
     final ended = groups[BudgetPhase.ended];
     final lastEnded = ended == null || ended.isEmpty
         ? null
@@ -305,7 +305,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
   }
 
   /// "Start December from November" when the next period is a calendar
-  /// month; otherwise "Start next period".
+  /// month; otherwise "Start new budget period".
   static String _startNextLabel(BudgetEntity ended) {
     final next = StartNextPeriod.datesAfter(ended);
     final wholeMonth =
@@ -314,6 +314,6 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
         next.end.add(const Duration(days: 1)).month != next.start.month;
     return wholeMonth
         ? 'Start ${PlanCopy.month(next.start)} from ${ended.name}'
-        : 'Start next period';
+        : 'Start new budget period';
   }
 }

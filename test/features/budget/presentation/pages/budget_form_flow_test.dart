@@ -100,7 +100,8 @@ void main() {
       find.widgetWithText(TextFormField, label, skipOffstage: false);
 
   Future<void> enter(WidgetTester tester, String label, String text) async {
-    // A new budget opens "By day" (blueprint); these tests enter a total.
+    // A new budget opens "By total"; a test that left it "By day" switches
+    // back before entering a total.
     if (label == 'Budget amount' && field(label).evaluate().isEmpty) {
       await tester.ensureVisible(find.text('By total', skipOffstage: false));
       await tester.pumpAndSettle();
@@ -351,9 +352,10 @@ void main() {
       await tester.ensureVisible(travel);
       await tester.tap(travel);
       await tester.pumpAndSettle();
-      final blue = find.bySemanticsLabel('Blue colour');
-      await tester.ensureVisible(blue);
-      await tester.tap(blue);
+      // The retired blue is drawn as Petrol, its role-free replacement.
+      final petrol = find.bySemanticsLabel('Petrol colour');
+      await tester.ensureVisible(petrol);
+      await tester.tap(petrol);
       await tester.pumpAndSettle();
       await tester.tap(saveButton('Save changes'));
       await tester.pumpAndSettle();

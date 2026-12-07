@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
  * `night`; `sizes`, `WxH,WxH` in dp (default: common launcher cells);
  * `out`, the output name; `dump`, to log each view's bounds.
  * ```
- * adb shell am start -n com.example.monivo/.WidgetPreviewActivity \
+ * adb shell am start -n com.sufiyan.monivo/com.example.monivo.WidgetPreviewActivity \
  *   --es payload ontrack.json --es scales 1.0,1.3,2.0 --es night false
  * ```
  */

@@ -203,8 +203,8 @@ class StopSizes {
 
 /// Reports' "Day by day" (spec §3.4): a chart in the platform grammar, each
 /// day's Safe Spending as the thick tangerine line and what was spent as
-/// stops, then a table of every value, newest first, each day a small
-/// platform.
+/// stops, then a table of the latest days, newest first, each day a small
+/// platform that opens that day ("Show all" lists every one).
 ///
 /// Today's stop and its dashed link to yesterday are a layer of their own
 /// ([todayKey]) so a new expense can move just that stop (spec §5 demo 5).
@@ -228,12 +228,21 @@ class DayByDay extends StatelessWidget {
   /// not said here (null: any).
   final String? budgetId;
 
+  /// How many of the latest days the table lists before "Show all"; null
+  /// lists them all.
+  final int? tableLimit;
+
+  /// Opens a day from its table row.
+  final ValueChanged<DateTime>? onOpenDay;
+
   const DayByDay({
     super.key,
     required this.days,
     required this.today,
     required this.currency,
     this.budgetId,
+    this.tableLimit = 7,
+    this.onOpenDay,
   });
 
   static bool _sameDay(DateTime a, DateTime? b) =>
@@ -263,7 +272,12 @@ class DayByDay extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 12),
-        DayByDayTable(days: figures, currency: currency),
+        DayByDayTable(
+          days: figures,
+          currency: currency,
+          limit: tableLimit,
+          onOpenDay: onOpenDay,
+        ),
       ],
     );
   }

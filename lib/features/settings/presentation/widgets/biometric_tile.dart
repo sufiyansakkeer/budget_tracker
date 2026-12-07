@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/biometric/biometric_gate_screen.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/constants/app_motion.dart';
@@ -36,8 +37,11 @@ class BiometricTile extends StatelessWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Fingerprint, face or screen lock. Locks again when you leave.',
+          // Said as it works: a quick trip away inside the grace period
+          // doesn't lock.
+          Text(
+            'Fingerprint, face or screen lock. Locks after '
+            '${BiometricGateScreen.lockGracePeriod.inSeconds} seconds away.',
           ),
           if (note != null)
             Padding(

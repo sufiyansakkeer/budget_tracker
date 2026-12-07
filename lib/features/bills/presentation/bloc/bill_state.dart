@@ -15,10 +15,26 @@ enum BillBlocStatus {
   error,
 }
 
+/// The end of a payment's Undo notice: "**₹169.18** left today." The
+/// [figure] is shown bold, then [words].
+class BillPaidNotice extends Equatable {
+  final String figure;
+  final String words;
+
+  const BillPaidNotice({required this.figure, required this.words});
+
+  @override
+  List<Object?> get props => [figure, words];
+}
+
 /// What Undo takes back after a bill change: the bill as it was before
 /// ([before]) and the expense the change recorded, if any.
 class BillUndo extends Equatable {
   final BillSnapshot before;
+
+  /// How a payment's notice ends ("**₹169.18** left today."); null for a
+  /// plain message.
+  final BillPaidNotice? notice;
 
   /// The expense "Pay & record" added, deleted by the undo.
   final String? recordedExpenseId;
@@ -31,10 +47,11 @@ class BillUndo extends Equatable {
     required this.before,
     this.recordedExpenseId,
     this.deleted = false,
+    this.notice,
   });
 
   @override
-  List<Object?> get props => [before, recordedExpenseId, deleted];
+  List<Object?> get props => [before, recordedExpenseId, deleted, notice];
 }
 
 class BillState extends Equatable {

@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'quick_date_preset.dart';
+
 /// What kind of money event to show (blueprint: Activity's chips). A bill
 /// payment is an expense with a bill id.
 enum ExpenseKind {
@@ -41,6 +43,11 @@ class ExpenseHistoryFilter extends Equatable {
   /// Every expense, only plain expenses, or only bill payments.
   final ExpenseKind kind;
 
+  /// The named range the dates came from, when the user picked one.
+  /// Kept because two presets can cover the same days (on a Monday "This
+  /// week" is just today), and the list must say the one that was picked.
+  final QuickDatePreset? datePreset;
+
   const ExpenseHistoryFilter({
     this.categoryId,
     this.dateFrom,
@@ -50,6 +57,7 @@ class ExpenseHistoryFilter extends Equatable {
     this.tags = const [],
     this.receiptOnly = false,
     this.kind = ExpenseKind.all,
+    this.datePreset,
   });
 
   bool get isActive =>
@@ -72,6 +80,7 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags,
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: datePreset,
     );
   }
 
@@ -85,6 +94,7 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags,
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: null,
     );
   }
 
@@ -98,12 +108,16 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags,
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: null,
     );
   }
 
+  /// Sets the dates. Pass [preset] when they come from a named range;
+  /// any other dates drop the preset.
   ExpenseHistoryFilter copyWithDateRange({
     required DateTime? from,
     required DateTime? to,
+    QuickDatePreset? preset,
   }) {
     return ExpenseHistoryFilter(
       categoryId: categoryId,
@@ -114,6 +128,7 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags,
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: from == null && to == null ? null : preset,
     );
   }
 
@@ -127,6 +142,7 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags,
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: datePreset,
     );
   }
 
@@ -140,6 +156,7 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags,
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: datePreset,
     );
   }
 
@@ -153,6 +170,7 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags.where((t) => t != tag).toList(),
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: datePreset,
     );
   }
 
@@ -166,6 +184,7 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags,
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: datePreset,
     );
   }
 
@@ -179,6 +198,7 @@ class ExpenseHistoryFilter extends Equatable {
       tags: tags,
       receiptOnly: receiptOnly,
       kind: kind,
+      datePreset: datePreset,
     );
   }
 
@@ -192,5 +212,6 @@ class ExpenseHistoryFilter extends Equatable {
     tags,
     receiptOnly,
     kind,
+    datePreset,
   ];
 }

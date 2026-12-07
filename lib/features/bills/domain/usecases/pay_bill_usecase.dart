@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/currency/money_math.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../budget/domain/repository/budget_repository.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
@@ -70,7 +71,57 @@ class PayBillUseCase {
        _expenseRepository = expenseRepository,
        _clock = clock ?? DateTime.now;
 
-  Future<BillResult<BillPaymentOutcome>> call(String billId) async {
+  /// Pays [billId]'s current occurrence. [amount] is what was paid (the
+  /// bill's own amount when null), [date] the day it was paid (today when
+  /// null; never later than today), [budgetId] the budget the expense goes
+  /// to (by default the linked one if it can take it, else the active one)
+  /// and [categoryId] the expense's category ([categoryId] by default).
+  ///
+  /// A different amount changes nothing in the rules: the expense still
+  /// carries the bill's id only when [budgetId]'s budget set the occurrence
+  /// aside, and the whole amount is that budget's spending.
+  Future<BillResult<BillPaymentOutcome>> call(
+    String billId, {
+    double? amount,
+    DateTime? date,
+    String? budgetId,
+    String? categoryId,
+  }) => _record(
+    billId,
+    amount: amount,
+    date: date,
+    budgetId: budgetId,
+    categoryId: categoryId,
+    settleBill: true,
+  );
+
+  /// Records [billId]'s amount as a plain expense and leaves the bill as it
+  /// is (unpaid, still set aside where it was): "Record as a plain expense
+  /// instead". The expense never carries the bill's id. Same arguments and
+  /// budget rules as [call].
+  Future<BillResult<BillPaymentOutcome>> recordAsExpense(
+    String billId, {
+    double? amount,
+    DateTime? date,
+    String? budgetId,
+    String? categoryId,
+  }) => _record(
+    billId,
+    amount: amount,
+    date: date,
+    budgetId: budgetId,
+    categoryId: categoryId,
+    settleBill: false,
+  );
+
+  Future<BillResult<BillPaymentOutcome>> _record(
+    String billId, {
+    required double? amount,
+    required DateTime? date,
+    required String? budgetId,
+    required String? categoryId,
+    required bool settleBill,
+  }) async {
     try {
       final bill = await _billRepository.getBillById(billId);
       if (bill == null) {
@@ -78,7 +129,7 @@ class PayBillUseCase {
           BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
         );
       }
-      if (bill.isPaid) {
+      if (settleBill && bill.isPaid) {
         return const BillError(
           BillFailure(
             type: BillErrorType.invalidInput,
@@ -86,41 +137,79 @@ class PayBillUseCase {
           ),
         );
       }
+      final paid = amount ?? bill.amount;
+      if (paid <= 0 || !MoneyMath.isWithinLimit(paid)) {
+        return const BillError(
+          BillFailure(
+            type: BillErrorType.invalidInput,
+            message: 'Enter an amount above zero',
+          ),
+        );
+      }
 
       final now = _clock();
       final today = DateTime(now.year, now.month, now.day);
-      final target = await _targetBudget(bill, today);
+      final day = date == null
+          ? today
+          : DateTime(date.year, date.month, date.day);
+      if (day.isAfter(today)) {
+        return const BillError(
+          BillFailure(
+            type: BillErrorType.invalidInput,
+            message: "A payment can't be dated after today",
+          ),
+        );
+      }
+      // The time of day it was recorded, on the day it was paid.
+      final paidAt = day == today
+          ? now
+          : DateTime(day.year, day.month, day.day, now.hour, now.minute);
+
+      final BudgetEntity? target;
+      if (budgetId != null) {
+        final chosen = await _budgetRepository.getBudgetById(budgetId);
+        target = _canTake(chosen, bill, day) ? chosen : null;
+      } else {
+        target = await _targetBudget(bill, day);
+      }
       if (target == null) return _noBudgetError(bill);
 
-      final payment = BillPaymentRecord(
-        id: const Uuid().v4(),
-        billId: bill.id,
-        amount: bill.amount,
-        currency: bill.currency,
-        paidDate: now,
-        createdAt: now,
-      );
-      final updatedBill = MarkBillPaidUseCase.settle(bill, now);
+      final updatedBill = settleBill
+          ? MarkBillPaidUseCase.settle(bill, paidAt)
+          : bill;
       final expense = ExpenseEntity(
         id: const Uuid().v4(),
         budgetId: target.id,
-        amount: bill.amount,
-        categoryId: categoryId,
+        amount: paid,
+        categoryId: categoryId ?? PayBillUseCase.categoryId,
         note: 'Bill: ${bill.title}',
-        date: today,
-        time: now,
+        date: day,
+        time: paidAt,
         createdAt: now,
         updatedAt: now,
-        billId: _wasSetAside(bill, target) ? bill.id : null,
+        billId: settleBill && settlesSetAside(bill, target) ? bill.id : null,
       );
 
-      // Atomic: payment record + bill update + expense. The expense
-      // repository's own transaction nests inside this one (same database).
-      await _billRepository.transaction(() async {
-        await _billRepository.createBillPayment(payment);
-        await _billRepository.updateBill(updatedBill);
+      if (settleBill) {
+        final payment = BillPaymentRecord(
+          id: const Uuid().v4(),
+          billId: bill.id,
+          amount: paid,
+          currency: bill.currency,
+          paidDate: paidAt,
+          createdAt: now,
+        );
+        // Atomic: payment record + bill update + expense. The expense
+        // repository's own transaction nests inside this one (same
+        // database).
+        await _billRepository.transaction(() async {
+          await _billRepository.createBillPayment(payment);
+          await _billRepository.updateBill(updatedBill);
+          await _expenseRepository.createExpense(expense);
+        });
+      } else {
         await _expenseRepository.createExpense(expense);
-      });
+      }
 
       return BillSuccess(
         BillPaymentOutcome(bill: updatedBill, expense: expense, budget: target),
@@ -133,6 +222,18 @@ class PayBillUseCase {
         ),
       );
     }
+  }
+
+  /// Every budget a payment of [bill] on [day] can be recorded in: not
+  /// archived, running on [day] and in the bill's currency. The default
+  /// one ([targetBudgetFor]) is among them.
+  Future<List<BudgetEntity>> budgetsFor(BillEntity bill, DateTime day) async {
+    final date = DateTime(day.year, day.month, day.day);
+    final all = await _budgetRepository.getAllBudgets();
+    return [
+      for (final b in all)
+        if (_canTake(b, bill, date)) b,
+    ];
   }
 
   /// The budget a payment of [bill] made today would be recorded in, or an
@@ -185,7 +286,7 @@ class PayBillUseCase {
   /// Whether the occurrence being paid was deducted from [target] as an
   /// upcoming bill: linked to it, and due on or before its end (overdue
   /// occurrences from before its start are carried into a running budget).
-  static bool _wasSetAside(BillEntity bill, BudgetEntity target) {
+  static bool settlesSetAside(BillEntity bill, BudgetEntity target) {
     if (bill.budgetId != target.id) return false;
     final due = DateTime(
       bill.dueDate.year,

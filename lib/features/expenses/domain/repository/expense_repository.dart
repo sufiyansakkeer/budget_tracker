@@ -6,8 +6,12 @@ abstract class ExpenseRepository {
   /// Creates a new expense record.
   Future<void> createExpense(ExpenseEntity expense);
 
-  /// Updates an existing expense record.
-  Future<void> updateExpense(ExpenseEntity expense);
+  /// Updates an existing expense record. Moved to another budget, a bill
+  /// payment becomes plain spending (its `bill_id` is cleared) unless
+  /// [keepBillId]: a new budget period taking over today's expenses from
+  /// the budget it cuts short, and its Undo, move a payment with the
+  /// occurrence it settled.
+  Future<void> updateExpense(ExpenseEntity expense, {bool keepBillId = false});
 
   /// Deletes an expense by id.
   Future<void> deleteExpense(String id);

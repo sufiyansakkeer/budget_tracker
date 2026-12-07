@@ -5,7 +5,8 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 
-/// One list row on Home: shape | title over sub | amount over state.
+/// One list row on Home: shape | title over sub | amount over state, and
+/// a chevron when it opens something.
 /// At least 60 dp tall; the whole row is one button with one sentence.
 /// Used by Coming up and Pay later so the two lists read alike.
 class LineListRow extends StatefulWidget {
@@ -137,6 +138,15 @@ class _LineListRowState extends State<LineListRow> {
                             ),
                         ],
                       ),
+                      // It opens something: a chevron says so.
+                      if (onTap != null) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: muted,
+                        ),
+                      ],
                     ],
                   ),
                 ),

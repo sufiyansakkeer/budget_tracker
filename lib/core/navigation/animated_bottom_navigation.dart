@@ -141,7 +141,7 @@ class _AnimatedBottomNavigationState extends State<AnimatedBottomNavigation> {
                           ),
                         ),
                       Expanded(
-                        child: _NavItem(
+                        child: NavTabItem(
                           key: widget.destinations[i].key,
                           destination: widget.destinations[i],
                           position: i + 1,
@@ -162,7 +162,9 @@ class _AnimatedBottomNavigationState extends State<AnimatedBottomNavigation> {
   }
 }
 
-class _NavItem extends StatefulWidget {
+/// One tab of the dock or the rail: its icon in the 56 × 30 pill (`raised`
+/// with a 3 dp `brand` bar at its foot when [selected]) over its label.
+class NavTabItem extends StatefulWidget {
   final AppNavDestination destination;
 
   /// 1-based place in the bar and the number of tabs, read out as
@@ -172,20 +174,24 @@ class _NavItem extends StatefulWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _NavItem({
+  /// The tap target's height: the dock's slot, or a rail destination.
+  final double height;
+
+  const NavTabItem({
     super.key,
     required this.destination,
     required this.position,
     required this.count,
     required this.selected,
     required this.onTap,
+    this.height = AnimatedBottomNavigation.itemHeight,
   });
 
   @override
-  State<_NavItem> createState() => _NavItemState();
+  State<NavTabItem> createState() => _NavTabItemState();
 }
 
-class _NavItemState extends State<_NavItem> {
+class _NavTabItemState extends State<NavTabItem> {
   bool _pressed = false;
   bool _focused = false;
 
@@ -278,7 +284,7 @@ class _NavItemState extends State<_NavItem> {
           focusColor: Colors.transparent,
           hoverColor: Colors.transparent,
           child: Container(
-            height: AnimatedBottomNavigation.itemHeight,
+            height: widget.height,
             foregroundDecoration: _focused
                 ? BoxDecoration(
                     border: Border.all(color: line.focus, width: 3),

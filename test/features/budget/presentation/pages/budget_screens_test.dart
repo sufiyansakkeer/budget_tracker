@@ -368,7 +368,7 @@ void main() {
       expect(find.byKey(const Key('budgetAddExpense')), findsOneWidget);
       expect(find.byKey(const Key('budgetMakeActive')), findsNothing);
       expect(
-        find.text('Home, Expenses and Reports follow this budget'),
+        find.text('Today, Activity and Reports follow this budget'),
         findsOneWidget,
       );
     });
@@ -614,7 +614,7 @@ void main() {
       expect(find.text('Also running today'), findsNothing);
       // The notice for the active budget, and the Ended group's button.
       expect(
-        find.widgetWithText(TextButton, 'Start next period'),
+        find.widgetWithText(TextButton, 'Start new budget period'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('budgetsStartNext')), findsOneWidget);
@@ -626,7 +626,7 @@ void main() {
 
       expect(find.text('Active · Ended'), findsOneWidget);
       expect(
-        find.widgetWithText(TextButton, 'Start next period'),
+        find.widgetWithText(TextButton, 'Start new budget period'),
         findsOneWidget,
       );
     });
@@ -636,7 +636,7 @@ void main() {
       await pump(tester, const BudgetDetailsScreen(budgetId: 'household'));
 
       expect(find.text('Active'), findsOneWidget);
-      expect(find.text('Start next period'), findsNothing);
+      expect(find.text('Start new budget period'), findsNothing);
     });
   });
 
@@ -686,7 +686,7 @@ void main() {
     });
   });
 
-  group('UX-022 · Start next period', () {
+  group('UX-022 · Start new budget period', () {
     testWidgets('the Ended group offers it and opens the prefilled form', (
       tester,
     ) async {
@@ -703,7 +703,9 @@ void main() {
       await register([household, september], 'household');
       await pumpRouted(tester, '/app/budgets/sep');
 
-      await tester.tap(find.widgetWithText(TextButton, 'Start next period'));
+      await tester.tap(
+        find.widgetWithText(TextButton, 'Start new budget period'),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Form sep'), findsOneWidget);
     });
@@ -1101,7 +1103,9 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Edit budget'), findsOneWidget);
-      expect(find.text('Start new budget period'), findsOneWidget);
+      // 23 days left: starting early is in ⋯, said in one line.
+      expect(find.byKey(const Key('budgetPaidEarly')), findsOneWidget);
+      expect(find.byKey(const Key('budgetStartNewPeriod')), findsNothing);
       expect(
         y(find.text('How it’s worked out')),
         lessThan(y(find.text('Edit budget'))),

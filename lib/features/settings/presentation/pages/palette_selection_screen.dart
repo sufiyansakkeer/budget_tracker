@@ -3,69 +3,307 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/feedback/app_haptics.dart';
+import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_page_body.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/primary_button.dart';
+import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../domain/entities/color_palette_entity.dart';
+import '../../domain/entities/theme_mode_entity.dart';
 import '../bloc/theme/theme_bloc.dart';
 import '../bloc/theme/theme_event.dart';
-import '../../../../core/feedback/app_haptics.dart';
+import '../widgets/palette_preview.dart';
+import '../widgets/theme_selector.dart';
 
-/// Full-screen palette selection. Each palette is previewed as two small
-/// screens, light and dark, painted from the very themes the app builds for
-/// it, so a preview is what the app will look like.
-class PaletteSelectionScreen extends StatelessWidget {
-  const PaletteSelectionScreen({super.key});
+/// Theme and palette (spec): the page is Today itself, at full size, in
+/// the palette and theme being tried, with a chooser docked under it (six
+/// palette chips, the Theme segment) and one filled button. Nothing
+/// changes until Use; Back leaves the look as it was.
+///
+/// The preview is Home's own widgets inside the tried theme
+/// ([PaletteTodayPreview]); a chip or segment tap swaps its colours in one
+/// frame (colours never animate). The chooser stays in the look the app
+/// uses now. When the tried line sits close to a money colour (under
+/// [Contrast.distinct]), a note under the Theme segment names the pair and
+/// the shape that still tells them apart.
+class PaletteSelectionScreen extends StatefulWidget {
+  /// "Now" for the preview's dates; replaced in tests.
+  final DateTime Function() clock;
+
+  const PaletteSelectionScreen({super.key, this.clock = DateTime.now});
+
+  /// The page's title.
+  static const String title = 'Color palette';
+
+  static const Key useKey = Key('paletteUse');
+
+  /// `palette_lagoon`.
+  static Key chipKey(ColorPalette p) => Key('palette_${p.name}');
+
+  /// The button's words: "Use this palette" when the palette changes (with
+  /// the theme or not), "Use this theme" when only the theme does, and
+  /// "Done" when nothing would change.
+  static String useLabel({
+    required bool paletteChanged,
+    required bool themeChanged,
+  }) => paletteChanged
+      ? 'Use this palette'
+      : themeChanged
+      ? 'Use this theme'
+      : 'Done';
+
+  @override
+  State<PaletteSelectionScreen> createState() => _PaletteSelectionScreenState();
+}
+
+class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
+  late ColorPalette _palette;
+  late AppThemeMode _mode;
+  late final PalettePreviewWorld _world;
+
+  @override
+  void initState() {
+    super.initState();
+    final applied = context.read<ThemeBloc>().state;
+    _palette = applied.palette;
+    _mode = applied.mode;
+    _world = PalettePreviewWorld.at(widget.clock());
+  }
+
+  void _pick(ColorPalette palette) {
+    if (palette == _palette) return;
+    AppHaptics.selection();
+    setState(() => _palette = palette);
+  }
+
+  void _use() {
+    final bloc = context.read<ThemeBloc>();
+    final applied = bloc.state;
+    if (_mode != applied.mode) bloc.add(ThemeChanged(_mode));
+    if (_palette != applied.palette) bloc.add(ColorPaletteChanged(_palette));
+    Navigator.of(context).maybePop();
+  }
+
+  String _previewLabel(Brightness brightness) {
+    final e = _world.entity;
+    String a(double v) => LineCopy.amount(v, e.currency);
+    final name = paletteOptions.firstWhere((o) => o.palette == _palette).label;
+    final mode = brightness == Brightness.light ? 'light' : 'dark';
+    final bill = _world.bill;
+    final text =
+        'Preview of Today in $name, $mode: ${a(e.dailySafeToSpend)} today, '
+        '${a(e.todaySpent)} spent and ${a(e.remainingToday)} left on the '
+        'line, ${bill.title} ${a(bill.amount!)} set aside, and This budget: '
+        '${a(e.periodSpent)} spent, bills ${a(e.upcomingCommitments)}, kept '
+        'aside ${a(e.reservedAmount ?? 0)}, savings goal '
+        '${a(e.remainingSavingsTarget ?? 0)}. Nothing changes until you tap '
+        'Use';
+    return CurrencyFormatter.forSpeech(text);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final currentPalette = context.watch<ThemeBloc>().state.palette;
     final theme = Theme.of(context);
+    final applied = context.watch<ThemeBloc>().state;
+    final platform = MediaQuery.platformBrightnessOf(context);
+    final brightness = PaletteLooks.brightnessOf(_mode, platform);
+    final look = PaletteLooks.theme(_palette, brightness);
+    final note = PaletteLooks.closeNote(_palette, brightness);
+    final surface = theme.cardTheme.color ?? theme.colorScheme.surface;
+    // The preview's words are capped at 130 %, as Home caps its figure.
+    final band = PalettePreviewBand.heightAt(MediaQuery.textScalerOf(context));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Color palette')),
+      backgroundColor: surface,
+      appBar: AppBar(title: const Text(PaletteSelectionScreen.title)),
       body: AppPageBody(
-        builder: (context, padding) => ListView(
-          padding: padding,
-          children: [
-            Text(
-              'Each palette in light and dark. Changes apply right away.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = AppSpacing.smd;
-                final perRow = constraints.maxWidth >= 600 ? 3 : 2;
-                final width =
-                    ((constraints.maxWidth - gap * (perRow - 1)) / perRow)
-                        .floorToDouble();
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final option in paletteOptions)
-                      SizedBox(
-                        width: width,
-                        child: _PaletteTile(
-                          key: Key('palette_${option.palette.name}'),
-                          option: option,
-                          isSelected: option.palette == currentPalette,
-                          onTap: () {
-                            if (option.palette != currentPalette) {
-                              AppHaptics.selection();
-                            }
-                            context.read<ThemeBloc>().add(
-                              ColorPaletteChanged(option.palette),
-                            );
-                          },
+        padding: EdgeInsets.zero,
+        builder: (context, padding) {
+          final sides = EdgeInsets.only(
+            left: padding.left,
+            right: padding.right,
+          );
+          return CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: sides,
+                sliver: Theme(
+                  data: look,
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.3,
+                    child: SliverMainAxisGroup(
+                      slivers: [
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: _BandDelegate(band),
                         ),
+                        SliverToBoxAdapter(
+                          child: PaletteTodayPreview(
+                            key: const Key('palettePreview'),
+                            world: _world,
+                            semanticsLabel: _previewLabel(brightness),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: sides,
+                sliver: SliverToBoxAdapter(
+                  child: _Chooser(
+                    palette: _palette,
+                    mode: _mode,
+                    brightness: brightness,
+                    platform: platform,
+                    note: note,
+                    surface: surface,
+                    onPalette: _pick,
+                    onMode: (mode) => setState(() => _mode = mode),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+      bottomNavigationBar: _UseBar(
+        label: PaletteSelectionScreen.useLabel(
+          paletteChanged: _palette != applied.palette,
+          themeChanged: _mode != applied.mode,
+        ),
+        surface: surface,
+        onPressed: _use,
+      ),
+    );
+  }
+}
+
+/// Pins "Preview, until you tap Use" at the top of the preview.
+class _BandDelegate extends SliverPersistentHeaderDelegate {
+  final double height;
+
+  _BandDelegate(this.height);
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrink, bool overlaps) =>
+      const SizedBox.expand(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(width: double.infinity, child: PalettePreviewBand()),
+        ),
+      );
+
+  @override
+  bool shouldRebuild(_BandDelegate old) => old.height != height;
+}
+
+/// The chooser docked under the preview, in the look the app uses now:
+/// "Palette" and six chips, "Theme" and its segment, then the close-pair
+/// note when the tried line needs it.
+class _Chooser extends StatelessWidget {
+  final ColorPalette palette;
+  final AppThemeMode mode;
+  final Brightness brightness;
+  final Brightness platform;
+  final String? note;
+  final Color surface;
+  final ValueChanged<ColorPalette> onPalette;
+  final ValueChanged<AppThemeMode> onMode;
+
+  const _Chooser({
+    required this.palette,
+    required this.mode,
+    required this.brightness,
+    required this.platform,
+    required this.note,
+    required this.surface,
+    required this.onPalette,
+    required this.onMode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    final label = LineType.meta.copyWith(
+      fontWeight: FontWeight.w700,
+      color: muted,
+    );
+    final perRow = large ? 2 : 3;
+    final rows = <List<PaletteOption>>[
+      for (var i = 0; i < paletteOptions.length; i += perRow)
+        paletteOptions.sublist(i, (i + perRow).clamp(0, paletteOptions.length)),
+    ];
+    final n = note;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border(top: BorderSide(color: line.track)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(header: true, child: Text('Palette', style: label)),
+            const SizedBox(height: 6),
+            for (final (r, row) in rows.indexed) ...[
+              if (r > 0) const SizedBox(height: 6),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < perRow; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      Expanded(
+                        child: i < row.length
+                            ? _PaletteChip(
+                                key: PaletteSelectionScreen.chipKey(
+                                  row[i].palette,
+                                ),
+                                option: row[i],
+                                brightness: brightness,
+                                selected: row[i].palette == palette,
+                                onTap: () => onPalette(row[i].palette),
+                              )
+                            : const SizedBox.shrink(),
                       ),
+                    ],
                   ],
-                );
-              },
-            ),
+                ),
+              ),
+            ],
+            SizedBox(height: large ? 48 : 34),
+            Semantics(header: true, child: Text('Theme', style: label)),
+            const SizedBox(height: 6),
+            ThemeSelector(selectedMode: mode, onChanged: onMode),
+            if (mode == AppThemeMode.system)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Follows your phone, '
+                  '${platform == Brightness.light ? 'light' : 'dark'} now.',
+                  style: LineType.meta.copyWith(color: muted),
+                ),
+              ),
+            if (n != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _CloseNote(key: const Key('paletteCloseNote'), text: n),
+              ),
           ],
         ),
       ),
@@ -73,108 +311,101 @@ class PaletteSelectionScreen extends StatelessWidget {
   }
 }
 
-class _PaletteTile extends StatelessWidget {
+/// One palette: a 32 dp dot in its line colour (in the brightness being
+/// tried) with a spent dot inside, and its name. The picked one is filled
+/// `raised`, outlined in ink, and its dot carries a check badge, which
+/// scales in (160 ms; none with reduced motion).
+class _PaletteChip extends StatelessWidget {
   final PaletteOption option;
-  final bool isSelected;
+  final Brightness brightness;
+  final bool selected;
   final VoidCallback onTap;
 
-  const _PaletteTile({
+  const _PaletteChip({
     super.key,
     required this.option,
-    required this.isSelected,
+    required this.brightness,
+    required this.selected,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final duration = AppMotion.respectReducedMotion(context, AppMotion.fast);
-    final shape = RoundedRectangleBorder(
-      borderRadius: AppSpacing.borderRadiusMd,
-      side: isSelected
-          ? BorderSide(color: scheme.primary, width: 2)
-          : BorderSide.none,
-    );
-
+    final ink = theme.colorScheme.onSurface;
+    final line = context.line;
+    final tried = PaletteLooks.line(option.palette, brightness);
+    const radius = BorderRadius.all(Radius.circular(14));
     return Semantics(
       button: true,
-      selected: isSelected,
+      selected: selected,
       inMutuallyExclusiveGroup: true,
       label: '${option.label} palette, ${option.description}',
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
-        color: scheme.surfaceContainerLow,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
+        color: selected ? line.raised : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: selected ? ink : line.track,
+            width: selected ? 2 : 1,
+          ),
+        ),
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _MiniScreen(
-                        palette: option.palette,
-                        brightness: Brightness.light,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs + 2),
-                    Expanded(
-                      child: _MiniScreen(
-                        palette: option.palette,
-                        brightness: Brightness.dark,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: AppSpacing.xxs,
+          borderRadius: radius,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: tried.brand,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Container(
+                            width: 13,
+                            height: 13,
+                            decoration: BoxDecoration(
+                              color: tried.spent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              option.label,
-                              style: theme.textTheme.titleSmall,
-                            ),
-                            Text(
-                              option.description,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                        if (selected)
+                          Positioned(
+                            right: -6,
+                            bottom: -4,
+                            child: _Badge(ring: line.raised),
+                          ),
+                      ],
                     ),
-                    AnimatedSwitcher(
-                      duration: duration,
-                      child: isSelected
-                          ? Icon(
-                              Icons.check_circle,
-                              key: const ValueKey('on'),
-                              color: scheme.primary,
-                              size: AppSizes.iconMd,
-                            )
-                          : const SizedBox(
-                              key: ValueKey('off'),
-                              width: AppSizes.iconMd,
-                            ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    option.label,
+                    textAlign: TextAlign.center,
+                    style: LineType.meta.copyWith(
+                      height: 1.2,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: ink,
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -183,205 +414,123 @@ class _PaletteTile extends StatelessWidget {
   }
 }
 
-/// A thumbnail of the app in one palette and brightness: the page, the
-/// hero card with its figure, track and a selected chip, two list rows
-/// with tinted icon tiles, the add button and the navigation bar.
-class _MiniScreen extends StatelessWidget {
-  final ColorPalette palette;
-  final Brightness brightness;
+/// The check on the picked palette's dot: an 18 dp ink circle with a
+/// ground-coloured tick, ringed so it reads over the dot.
+class _Badge extends StatelessWidget {
+  final Color ring;
 
-  const _MiniScreen({required this.palette, required this.brightness});
-
-  static final Map<(ColorPalette, Brightness), _PreviewColors> _colors = {};
+  const _Badge({required this.ring});
 
   @override
   Widget build(BuildContext context) {
-    final colors = _colors.putIfAbsent((
-      palette,
-      brightness,
-    ), () => _PreviewColors.of(palette, brightness));
-    return AspectRatio(
-      aspectRatio: 9 / 16,
+    final theme = Theme.of(context);
+    final badge = Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.onSurface,
+        shape: BoxShape.circle,
+        border: Border.all(color: ring, width: 2),
+      ),
+      child: Icon(
+        Icons.check_rounded,
+        size: 12,
+        color: theme.scaffoldBackgroundColor,
+      ),
+    );
+    if (AppMotion.isReduced(context)) return badge;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.6, end: 1),
+      duration: AppMotion.fast,
+      curve: AppMotion.enter,
+      builder: (context, t, child) => Transform.scale(scale: t, child: child),
+      child: badge,
+    );
+  }
+}
+
+/// The close-pair note: an info icon and the sentence, on `raised`.
+class _CloseNote extends StatelessWidget {
+  final String text;
+
+  const _CloseNote({super.key, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    final dark = theme.brightness == Brightness.dark;
+    return Semantics(
+      liveRegion: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: AppSpacing.borderRadiusSm,
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outlineVariant,
+          color: line.raised,
+          borderRadius: const BorderRadius.all(Radius.circular(14)),
+          border: dark ? Border.all(color: line.hair) : null,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  style: LineType.meta.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        child: ClipRRect(
-          borderRadius: AppSpacing.borderRadiusSm,
-          child: CustomPaint(painter: _MiniScreenPainter(colors)),
-        ),
       ),
     );
   }
 }
 
-/// The colours a preview draws with, read from the theme the app builds for
-/// that palette and brightness (component themes included), so a thumbnail
-/// cannot drift from what the app shows.
-@immutable
-class _PreviewColors {
-  final Color page;
-  final Color card;
-  final Color ink;
-  final Color muted;
-  final Color track;
-  final Color primary;
-  final Color onPrimary;
-  final Color chip;
-  final Color onChip;
-  final Color secondary;
-  final Color tertiary;
-  final Color bar;
-  final Color indicator;
-  final Color selectedIcon;
-  final Color idleIcon;
+/// The pinned bar with the page's one filled action, on a 1 dp edge.
+class _UseBar extends StatelessWidget {
+  final String label;
+  final Color surface;
+  final VoidCallback onPressed;
 
-  const _PreviewColors({
-    required this.page,
-    required this.card,
-    required this.ink,
-    required this.muted,
-    required this.track,
-    required this.primary,
-    required this.onPrimary,
-    required this.chip,
-    required this.onChip,
-    required this.secondary,
-    required this.tertiary,
-    required this.bar,
-    required this.indicator,
-    required this.selectedIcon,
-    required this.idleIcon,
+  const _UseBar({
+    required this.label,
+    required this.surface,
+    required this.onPressed,
   });
 
-  factory _PreviewColors.of(ColorPalette palette, Brightness brightness) {
-    final theme = brightness == Brightness.light
-        ? AppTheme.buildLightTheme(palette)
-        : AppTheme.buildDarkTheme(palette);
-    final c = theme.colorScheme;
-    final nav = theme.navigationBarTheme;
-    Color navIcon(Set<WidgetState> states) =>
-        nav.iconTheme!.resolve(states)!.color!;
-    return _PreviewColors(
-      page: theme.scaffoldBackgroundColor,
-      card: theme.cardTheme.color!,
-      ink: c.onSurface,
-      muted: c.onSurfaceVariant,
-      track: theme.progressIndicatorTheme.linearTrackColor!,
-      primary: c.primary,
-      onPrimary: c.onPrimary,
-      chip: c.primaryContainer,
-      onChip: c.onPrimaryContainer,
-      secondary: c.secondary,
-      tertiary: c.tertiary,
-      bar: nav.backgroundColor!,
-      indicator: nav.indicatorColor!,
-      selectedIcon: navIcon(const {WidgetState.selected}),
-      idleIcon: navIcon(const {}),
-    );
-  }
-}
-
-class _MiniScreenPainter extends CustomPainter {
-  final _PreviewColors c;
-
-  _MiniScreenPainter(this.c);
-
   @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final u = w / 20; // One grid unit; the screen is 20 units wide.
-    final paint = Paint();
-    RRect box(double x, double y, double bw, double bh, double r) =>
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x * u, y * u, bw * u, bh * u),
-          Radius.circular(r * u),
-        );
-    void fill(RRect r, Color color) =>
-        canvas.drawRRect(r, paint..color = color);
-
-    // Page.
-    canvas.drawRect(Offset.zero & size, paint..color = c.page);
-
-    // Hero card: a label, a selected chip, the figure, the track and fill.
-    fill(box(1.5, 2.5, 17, 11, 1.6), c.card);
-    fill(box(3, 4, 6, 1, 0.5), c.muted);
-    fill(box(12, 3.6, 5, 1.8, 0.9), c.chip);
-    fill(box(13, 4.2, 3, 0.6, 0.3), c.onChip);
-    fill(box(3, 6, 10, 2.2, 0.6), c.ink);
-    fill(box(3, 10, 14, 1.2, 0.6), c.track);
-    fill(box(3, 10, 8.5, 1.2, 0.6), c.primary);
-
-    // Two list rows on the page, each with an icon tile drawn the way the
-    // app draws one: the accent as a faint tint, the glyph in the accent.
-    for (final (i, accent) in [c.secondary, c.tertiary].indexed) {
-      final y = 15.5 + i * 4.0;
-      fill(
-        box(1.5, y, 2.8, 2.8, 0.8),
-        Color.alphaBlend(accent.withValues(alpha: 0.14), c.page),
-      );
-      canvas.drawCircle(
-        Offset(2.9 * u, (y + 1.4) * u),
-        0.7 * u,
-        paint..color = accent,
-      );
-      fill(box(5.5, y + 0.4, 7, 0.9, 0.45), c.ink);
-      fill(box(5.5, y + 1.8, 4.5, 0.7, 0.35), c.muted);
-      fill(box(14.5, y + 0.9, 4, 0.9, 0.45), c.ink);
-    }
-
-    // Navigation bar with the selected destination's indicator.
-    final navTop = h - 3.2 * u;
-    canvas.drawRect(
-      Rect.fromLTWH(0, navTop, w, h - navTop),
-      paint..color = c.bar,
-    );
-    fill(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(2.5 * u, navTop + 1.6 * u),
-          width: 3.6 * u,
-          height: 1.9 * u,
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border(top: BorderSide(color: context.line.track)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: AppPageBody(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+          builder: (context, padding) => Padding(
+            padding: padding,
+            child: PrimaryButton(
+              buttonKey: PaletteSelectionScreen.useKey,
+              label: label,
+              onPressed: onPressed,
+            ),
+          ),
         ),
-        Radius.circular(0.95 * u),
       ),
-      c.indicator,
     );
-    for (var i = 0; i < 4; i++) {
-      canvas.drawCircle(
-        Offset((2.5 + i * 5) * u, navTop + 1.6 * u),
-        0.6 * u,
-        paint..color = i == 0 ? c.selectedIcon : c.idleIcon,
-      );
-    }
-
-    // The add button: primary fill with an onPrimary plus.
-    final fabLeft = w - 6 * u;
-    final fabTop = navTop - 5.5 * u;
-    fill(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(fabLeft, fabTop, 4.5 * u, 4.5 * u),
-        Radius.circular(1.4 * u),
-      ),
-      c.primary,
-    );
-    final plus = Offset(fabLeft + 2.25 * u, fabTop + 2.25 * u);
-    paint.color = c.onPrimary;
-    canvas
-      ..drawRect(
-        Rect.fromCenter(center: plus, width: 1.8 * u, height: 0.36 * u),
-        paint,
-      )
-      ..drawRect(
-        Rect.fromCenter(center: plus, width: 0.36 * u, height: 1.8 * u),
-        paint,
-      );
   }
-
-  @override
-  bool shouldRepaint(_MiniScreenPainter old) => old.c != c;
 }

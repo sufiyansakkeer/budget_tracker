@@ -22,7 +22,10 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
   }
 
   @override
-  Future<void> updateExpense(ExpenseEntity expense) async {
+  Future<void> updateExpense(
+    ExpenseEntity expense, {
+    bool keepBillId = false,
+  }) async {
     // Read the stored row first: when an expense is moved to another budget
     // both budgets' remaining amounts have to be recomputed, otherwise the
     // budget it left stays short by the amount forever.
@@ -34,7 +37,10 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
         previousBudgetId != null && previousBudgetId != expense.budgetId;
 
     await localDataSource.transaction(() async {
-      await localDataSource.updateExpense(expense, clearBillId: moved);
+      await localDataSource.updateExpense(
+        expense,
+        clearBillId: moved && !keepBillId,
+      );
       await budgetRepository.updateBudgetRemainingAmount(expense.budgetId);
       if (moved) {
         await budgetRepository.updateBudgetRemainingAmount(previousBudgetId);

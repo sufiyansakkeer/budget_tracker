@@ -16,7 +16,6 @@ import 'package:monivo/features/settings/domain/entities/theme_mode_entity.dart'
 import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_event.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_state.dart';
-import 'package:monivo/features/settings/presentation/bloc/theme/theme_event.dart';
 import 'package:monivo/features/settings/presentation/bloc/theme/theme_state.dart';
 import 'package:monivo/features/settings/presentation/pages/settings_screen.dart';
 
@@ -201,51 +200,24 @@ void main() {
   });
 
   group('appearance', () {
-    testWidgets('the theme control marks the choice and dispatches a new one', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      final (_, theme) = await pump(
-        tester,
-        theme: const ThemeState(mode: AppThemeMode.light),
-      );
-
-      expect(
-        tester.getSemantics(
-          find.bySemanticsLabel('Light, Always use light theme'),
-        ),
-        containsSemantics(isSelected: true, isButton: true),
-      );
-      expect(
-        tester.getSemantics(
-          find.bySemanticsLabel('Dark, Always use dark theme'),
-        ),
-        containsSemantics(isSelected: false, isButton: true),
-      );
-
-      await tester.tap(find.text('Dark'));
-      await tester.pump();
-      expect(
-        theme.received,
-        contains(
-          isA<ThemeChanged>().having((e) => e.mode, 'mode', AppThemeMode.dark),
-        ),
-      );
-      semantics.dispose();
-    });
-
-    testWidgets('the palette row shows the current palette', (tester) async {
+    testWidgets('one row names the theme and the palette; they are chosen '
+        'on their own page', (tester) async {
       await pump(
         tester,
-        theme: const ThemeState(palette: ColorPalette.oliveGrove),
+        theme: const ThemeState(
+          mode: AppThemeMode.dark,
+          palette: ColorPalette.oliveGrove,
+        ),
       );
 
+      expect(find.text('Theme'), findsNothing);
+      expect(find.text('Dark'), findsNothing);
       final row = find.ancestor(
-        of: find.text('Color palette'),
+        of: find.text('Theme and palette'),
         matching: find.byType(ListTile),
       );
       expect(
-        find.descendant(of: row, matching: find.text('Olive Grove')),
+        find.descendant(of: row, matching: find.text('Dark, Olive Grove')),
         findsOneWidget,
       );
     });

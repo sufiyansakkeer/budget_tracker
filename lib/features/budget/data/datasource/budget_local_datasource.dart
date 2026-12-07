@@ -10,6 +10,13 @@ abstract class BudgetLocalDataSource {
   /// Persists the active budget id.
   Future<void> setActiveBudgetId(String budgetId);
 
+  /// The id of an ended budget made active by hand, or null.
+  Future<String?> getActiveBudgetPinned();
+
+  /// Records [budgetId] as an ended budget made active by hand; null clears
+  /// it.
+  Future<void> setActiveBudgetPinned(String? budgetId);
+
   /// Returns a budget by its id, or null if not found.
   Future<BudgetEntity?> getBudgetById(String id);
 

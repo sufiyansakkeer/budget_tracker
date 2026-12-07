@@ -4,6 +4,7 @@ import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
+import 'package:monivo/features/budget/domain/entities/budget_filter.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_history_filter.dart';
@@ -37,6 +38,7 @@ class MockGetReportDataUseCase implements GetReportDataUseCase {
     DateTime? customStart,
     DateTime? customEnd,
     BudgetEntity? budget,
+    bool acrossBudgets = false,
   }) async {
     if (resultToReturn != null) {
       return resultToReturn!;
@@ -58,6 +60,7 @@ class _SlowFirstReports implements GetReportDataUseCase {
     DateTime? customStart,
     DateTime? customEnd,
     BudgetEntity? budget,
+    bool acrossBudgets = false,
   }) async {
     if (period == ReportPeriod.thisYear) {
       await Future<void>.delayed(const Duration(milliseconds: 80));
@@ -82,6 +85,7 @@ class _CountingReports implements GetReportDataUseCase {
     DateTime? customStart,
     DateTime? customEnd,
     BudgetEntity? budget,
+    bool acrossBudgets = false,
   }) async {
     calls++;
     budgets.add(budget?.id);
@@ -541,6 +545,11 @@ class _SlowBudgets implements BudgetRepository {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
+  Future<List<BudgetEntity>> getAllBudgets({
+    BudgetQueryOptions? options,
+  }) async => [?await getActiveBudget()];
+
+  @override
   Future<BudgetEntity?> getActiveBudget() async {
     await Future<void>.delayed(const Duration(milliseconds: 80));
     return BudgetEntity(
@@ -580,6 +589,11 @@ class _GatedBudgets implements BudgetRepository {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
+  Future<List<BudgetEntity>> getAllBudgets({
+    BudgetQueryOptions? options,
+  }) async => [?await getActiveBudget()];
+
+  @override
   Future<BudgetEntity?> getActiveBudget() async {
     if (!asked) {
       asked = true;
@@ -603,6 +617,11 @@ class _GatedBudgets implements BudgetRepository {
 class _NoBudgets implements BudgetRepository {
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
+  Future<List<BudgetEntity>> getAllBudgets({
+    BudgetQueryOptions? options,
+  }) async => const [];
 
   @override
   Future<BudgetEntity?> getActiveBudget() async => null;

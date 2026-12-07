@@ -47,6 +47,8 @@ void main() {
         final expenses = await (database.select(database.expenses)).get();
         expect(expenses.length, 2);
         expect(expenses.first.amount, 100.0);
+        // No hasTime column: each keeps a time of day, as before.
+        expect(expenses.every((e) => e.hasTime), isTrue);
       });
 
       test('skips invalid rows and keeps valid ones', () async {
@@ -98,6 +100,20 @@ void main() {
                 tags: const Value('work,team'),
               ),
             );
+        // Given a date only: the export says so and the import keeps it.
+        await database
+            .into(database.expenses)
+            .insert(
+              ExpensesCompanion.insert(
+                id: 'exp-2',
+                budgetId: 'budget-1',
+                amount: 80,
+                categoryId: 'food',
+                date: DateTime(2024, 1, 11),
+                time: Value(DateTime(2024, 1, 11)),
+                hasTime: const Value(false),
+              ),
+            );
         final rows = await ExportService(database: database).collectCsvRows();
         final csv = const ListToCsvConverter().convert(rows);
         await (database.delete(database.expenses)).go();
@@ -106,8 +122,14 @@ void main() {
         await file.writeAsString(csv);
         final report = await importService.importCsv(file.path);
 
-        expect(report.imported, 1);
-        final imported = await (database.select(database.expenses)).get();
+        expect(report.imported, 2);
+        final both = await (database.select(database.expenses)).get();
+        expect(both.singleWhere((e) => e.id == 'exp-2').hasTime, isFalse);
+        final imported = [
+          for (final e in both)
+            if (e.id != 'exp-2') e,
+        ];
+        expect(imported.single.hasTime, isTrue);
         // The exported id is kept, so a later re-import recognises it.
         expect(imported.single.id, 'exp-1');
         expect(imported.single.amount, 1250.5);

@@ -181,7 +181,6 @@ void main() {
       'lib/features/pay_later/presentation/pages/pay_later_overview_screen.dart',
       'lib/features/pay_later/presentation/pages/tab_detail_screen.dart',
       'lib/features/pay_later/presentation/pages/tab_form_screen.dart',
-      'lib/features/currency_converter/presentation/pages/currency_converter_screen.dart',
     ];
     final missing = [
       for (final page in pages)

@@ -68,13 +68,41 @@ class BillMarkPaid extends BillEvent {
 
 /// Pays a bill and records the payment as an expense in one step (the
 /// bill advances or is marked paid, and the expense is written atomically).
+///
+/// The pay sheet passes what was settled there: the [amount] paid, the
+/// [date] it was paid, the [budgetId] it comes from and the expense's
+/// [categoryId] (each null for the default), and the [notice] the Undo
+/// notice ends with (what today looks like after it). With [asExpense] the
+/// amount is recorded as a plain expense and the bill stays as it is.
 class BillPayWithExpense extends BillEvent {
   final String billId;
+  final double? amount;
+  final DateTime? date;
+  final String? budgetId;
+  final String? categoryId;
+  final BillPaidNotice? notice;
+  final bool asExpense;
 
-  const BillPayWithExpense(this.billId);
+  const BillPayWithExpense(
+    this.billId, {
+    this.amount,
+    this.date,
+    this.budgetId,
+    this.categoryId,
+    this.notice,
+    this.asExpense = false,
+  });
 
   @override
-  List<Object?> get props => [billId];
+  List<Object?> get props => [
+    billId,
+    amount,
+    date,
+    budgetId,
+    categoryId,
+    notice,
+    asExpense,
+  ];
 }
 
 /// Marks a paid bill as unpaid.

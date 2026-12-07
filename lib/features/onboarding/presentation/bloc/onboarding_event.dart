@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'onboarding_ends.dart';
+
 abstract class OnboardingEvent extends Equatable {
   const OnboardingEvent();
 
@@ -88,6 +90,29 @@ class OnboardingPeriodLengthChangedEvent extends OnboardingEvent {
 
   @override
   List<Object?> get props => [days];
+}
+
+/// A named end was picked on the Dates step: the end moves to the one
+/// [end] sets from the start ([OnboardingEnds.endFor]). Ignored when it
+/// can't be set (no payday yet, or outside the limits).
+class OnboardingEndPickedEvent extends OnboardingEvent {
+  final OnboardingEnd end;
+
+  const OnboardingEndPickedEvent(this.end);
+
+  @override
+  List<Object?> get props => [end];
+}
+
+/// The payday sheet's "End on …": keeps [payday] on the draft and picks
+/// the day before it as the end.
+class OnboardingPaydaySetEvent extends OnboardingEvent {
+  final OnboardingPayday payday;
+
+  const OnboardingPaydaySetEvent(this.payday);
+
+  @override
+  List<Object?> get props => [payday];
 }
 
 class OnboardingSubmittedEvent extends OnboardingEvent {

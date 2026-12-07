@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/features/dashboard/presentation/line/home_copy.dart';
+import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/unlinked_commitment_summary.dart';
 import 'package:monivo/features/dashboard/presentation/line/coming_up.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_labels.dart';
@@ -258,28 +260,30 @@ void main() {
       expect(find.text('5 by 30 Dec'), findsOneWidget);
     });
 
-    testWidgets('bills unavailable: the notice sits under Coming up', (
-      tester,
-    ) async {
+    testWidgets('bills unavailable: the notice sits under the figure, and '
+        'Coming up says it lists tabs only', (tester) async {
       await pumpHome(tester, homeState(HomeScenario.billsUnavailable));
-      final heading = tester.getTopLeft(find.text('Coming up')).dy;
+      final figure = tester.getTopLeft(find.byKey(const Key('todayFigure'))).dy;
       final retry = tester.getTopLeft(find.byKey(const Key('homeTryAgain'))).dy;
+      final heading = tester.getTopLeft(find.text('Coming up')).dy;
+      final why = tester.getTopLeft(find.text(HomeCopy.billsMissingHere)).dy;
       final ravi = tester.getTopLeft(
         find.byKey(const Key('comingUp_tab_ravi')),
       );
-      expect(heading, lessThan(retry));
-      expect(retry, lessThan(ravi.dy));
+      expect(figure, lessThan(retry));
+      expect(retry, lessThan(heading));
+      expect(heading, lessThan(why));
+      expect(why, lessThan(ravi.dy));
     });
 
-    testWidgets('Spent today and This budget headings carry their facts', (
-      tester,
-    ) async {
+    testWidgets('Spent today carries its fact; the budget map is not on '
+        'Home (it is in how it\'s worked out)', (tester) async {
       await pumpHome(tester, homeState(HomeScenario.home));
       expect(find.text('Spent today'), findsOneWidget);
       expect(find.byKey(const Key('spentTodayAside')), findsOneWidget);
       expect(find.text('₹300'), findsOneWidget);
-      expect(find.text('This budget'), findsOneWidget);
-      expect(find.text('22 days left, today included'), findsOneWidget);
+      expect(find.text('This budget'), findsNothing);
+      expect(find.byType(MoneyMap), findsNothing);
     });
 
     testWidgets('200% text: rows still hold and nothing overflows', (
@@ -343,9 +347,9 @@ void main() {
       expect(find.textContaining('Nothing due'), findsNothing);
       final heading = tester.getTopLeft(find.text('Coming up')).dy;
       final notice = tester.getTopLeft(find.text('Bills not linked')).dy;
-      final budget = tester.getTopLeft(find.text('This budget')).dy;
+      final ending = tester.getTopLeft(find.byKey(const Key('whyTarget'))).dy;
       expect(heading, lessThan(notice));
-      expect(notice, lessThan(budget));
+      expect(notice, lessThan(ending));
     });
 
     testWidgets('nothing due and nothing to disclose says so', (tester) async {

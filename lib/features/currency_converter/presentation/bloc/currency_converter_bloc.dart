@@ -169,7 +169,9 @@ class CurrencyConverterBloc
     if (state.rateStatus == RateStatus.loading) return;
     await Future.wait([
       if (state.currencyListIsPartial) _loadCurrencies(emit),
-      _loadRate(emit),
+      // The failure stays while it retries, so the sheet keeps its size
+      // and says it is trying again instead of collapsing and regrowing.
+      _loadRate(emit, keepFailure: true),
     ]);
   }
 
@@ -190,10 +192,12 @@ class CurrencyConverterBloc
   }
 
   /// Looks up the rate for the current pair. A result that arrives after
-  /// the user picked another pair is dropped.
+  /// the user picked another pair is dropped. With [keepFailure] (a retry)
+  /// the last failure stays on the loading state.
   Future<void> _loadRate(
     Emitter<CurrencyConverterState> emit, {
     bool forceRefresh = false,
+    bool keepFailure = false,
   }) async {
     final base = state.source.code;
     final quote = state.target.code;
@@ -209,7 +213,7 @@ class CurrencyConverterBloc
           rateStatus: RateStatus.loading,
           rate: null,
           result: null,
-          rateFailure: null,
+          rateFailure: keepFailure ? state.rateFailure : null,
           isRefreshing: forceRefresh,
         ),
       );

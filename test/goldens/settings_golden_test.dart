@@ -71,9 +71,19 @@ void main() {
       'palettes',
       BlocProvider<ThemeBloc>.value(
         value: theme,
-        child: const PaletteSelectionScreen(),
+        // System follows the frame's brightness, as a phone set to it.
+        child: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(platformBrightness: Theme.of(context).brightness),
+            child: PaletteSelectionScreen(
+              clock: () => DateTime(2026, 12, 9, 10),
+            ),
+          ),
+        ),
       ),
-      size: const Size(360, 1300),
+      size: const Size(360, 1000),
     );
   }, skip: goldenSkip);
 

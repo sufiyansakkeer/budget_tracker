@@ -37,7 +37,10 @@ class MemoryExpenseRepository implements ExpenseRepository {
   }
 
   @override
-  Future<void> updateExpense(ExpenseEntity expense) async {
+  Future<void> updateExpense(
+    ExpenseEntity expense, {
+    bool keepBillId = false,
+  }) async {
     if (failWrites != null) throw Exception(failWrites);
     store[expense.id] = expense;
   }

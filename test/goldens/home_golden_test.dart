@@ -4,6 +4,12 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/domain/entities/budget_entity.dart';
+import 'package:monivo/features/budget/domain/services/budget_calculation_service.dart';
+import 'package:monivo/features/budget/domain/services/safe_to_spend_calculator.dart';
+import 'package:monivo/features/dashboard/domain/services/bill_occurrence_enumerator.dart';
+import 'package:monivo/features/dashboard/domain/services/next_period_planner.dart';
+import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
 import 'package:monivo/features/budget/domain/entities/budget_status.dart';
@@ -332,8 +338,180 @@ void main() {
     await expectGoldenMatrix(
       tester,
       'home_empty',
-      _home(const DashboardEmpty()),
-      size: const Size(360, 780),
+      _home(DashboardEmpty(today: DateTime(2026, 12, 9))),
+      size: const Size(360, 900),
+    );
+  }, skip: goldenSkip);
+
+  // The active budget, November (₹28,000), is archived: Home sets up a new
+  // one from it, its two unpaid bills moved over. (28,000 − 2,200) ÷ 23 =
+  // ₹1,121.73.
+  testWidgets('home set up from an archived budget', (tester) async {
+    final november = BudgetEntity(
+      id: 'nov',
+      name: 'November',
+      monthlyAmount: 28000,
+      remainingAmount: 28000,
+      currency: 'INR',
+      startDate: DateTime(2026, 11, 1),
+      endDate: DateTime(2026, 11, 30),
+      createdAt: DateTime(2026, 11, 1),
+      updatedAt: DateTime(2026, 11, 1),
+      isArchived: true,
+    );
+    BillEntity due(String id, double amount, int day) => BillEntity(
+      id: id,
+      title: id[0].toUpperCase() + id.substring(1),
+      amount: amount,
+      currency: 'INR',
+      category: BillCategory.utilities,
+      dueDate: DateTime(2026, 12, day),
+      isRecurring: true,
+      recurrenceType: RecurrenceType.monthly,
+      createdAt: DateTime(2026, 11, 1),
+      updatedAt: DateTime(2026, 11, 1),
+      budgetId: 'nov',
+    );
+    await expectGoldenMatrix(
+      tester,
+      'home_empty_archived',
+      _home(
+        DashboardEmpty(
+          today: DateTime(2026, 12, 9),
+          carry: HomeCarry(
+            from: november,
+            bills: [due('electricity', 1850, 15), due('water', 350, 20)],
+            budgets: [november],
+          ),
+        ),
+      ),
+      size: const Size(360, 900),
+    );
+  }, skip: goldenSkip);
+
+  // December (1 to 30 Dec) starts in 3 days; nothing else runs today.
+  testWidgets('home before its budget starts', (tester) async {
+    final e = safeToSpend(
+      budgetId: 'dec',
+      name: 'December',
+      today: DateTime(2026, 11, 28),
+      start: DateTime(2026, 12, 1),
+      end: DateTime(2026, 12, 30),
+      amount: 30000,
+      reserved: 1000,
+      savings: 2000,
+      commitments: [
+        bill('broadband', 999, DateTime(2026, 12, 3), title: 'Broadband'),
+        bill('electricity', 2000, DateTime(2026, 12, 15), title: 'Electricity'),
+      ],
+    );
+    LineStop stop(int day, LineStopKind kind, String title, [double? amt]) =>
+        LineStop(
+          day: DateTime(2026, 12, day),
+          kind: kind,
+          title: title,
+          amount: amt,
+          id: title.toLowerCase(),
+        );
+    await expectGoldenMatrix(
+      tester,
+      'home_not_started',
+      _home(
+        DashboardNotRunning(
+          activeBudgetId: 'dec',
+          safeToSpend: e,
+          lineStops: [
+            stop(3, LineStopKind.bill, 'Broadband', 999),
+            stop(15, LineStopKind.bill, 'Electricity', 2000),
+            stop(21, LineStopKind.notLinked, 'Netflix', 649),
+            stop(30, LineStopKind.end, ''),
+          ],
+        ),
+      ),
+      size: const Size(360, 1200),
+    );
+  }, skip: goldenSkip);
+
+  // November ended yesterday with ₹3,640 left; December is ready. Netflix
+  // is linked to no budget, so December leaves it alone: drawn as not
+  // linked, never set aside (as the Budget tab's start sheet).
+  testWidgets('home after its budget ended', (tester) async {
+    final november = BudgetEntity(
+      id: 'nov',
+      name: 'November',
+      monthlyAmount: 30000,
+      remainingAmount: 30000,
+      currency: 'INR',
+      startDate: DateTime(2026, 11, 1),
+      endDate: DateTime(2026, 11, 30),
+      createdAt: DateTime(2026, 11, 1),
+      updatedAt: DateTime(2026, 11, 1),
+      reservedAmount: 1000,
+      savingsTarget: 2000,
+    );
+    BillEntity due(String id, double amount, int day, {String? budget}) =>
+        BillEntity(
+          id: id,
+          title: id[0].toUpperCase() + id.substring(1),
+          amount: amount,
+          currency: 'INR',
+          category: BillCategory.utilities,
+          dueDate: DateTime(2026, 12, day),
+          isRecurring: true,
+          recurrenceType: RecurrenceType.monthly,
+          createdAt: DateTime(2026, 11, 1),
+          updatedAt: DateTime(2026, 11, 1),
+          budgetId: budget,
+        );
+    final plan =
+        NextPeriodPlanner(
+          enumerator: const BillOccurrenceEnumerator(),
+          calculator: SafeToSpendCalculator(BudgetCalculationService()),
+        ).plan(
+          ended: november,
+          start: DateTime(2026, 12, 1),
+          end: DateTime(2026, 12, 31),
+          bills: [
+            due('broadband', 999, 3, budget: 'nov'),
+            due('electricity', 2000, 15, budget: 'nov'),
+          ],
+          budgets: [november],
+          today: DateTime(2026, 12, 1),
+        );
+    LineStop stop(int day, LineStopKind kind, String title) => LineStop(
+      day: DateTime(2026, 12, day),
+      kind: kind,
+      title: title,
+      id: title.toLowerCase(),
+    );
+    await expectGoldenMatrix(
+      tester,
+      'home_ended',
+      _home(
+        DashboardNotRunning(
+          activeBudgetId: 'nov',
+          safeToSpend: safeToSpend(
+            budgetId: 'nov',
+            name: 'November',
+            today: DateTime(2026, 12, 1),
+            start: DateTime(2026, 11, 1),
+            end: DateTime(2026, 11, 30),
+            amount: 30000,
+            periodSpent: 26360,
+            reserved: 1000,
+            savings: 2000,
+          ),
+          nextPeriod: plan,
+          nextStops: [
+            stop(3, LineStopKind.bill, 'Broadband'),
+            stop(15, LineStopKind.bill, 'Electricity'),
+            stop(15, LineStopKind.tab, 'Ravi’s canteen'),
+            stop(21, LineStopKind.notLinked, 'Netflix'),
+            stop(31, LineStopKind.end, ''),
+          ],
+        ),
+      ),
+      size: const Size(360, 1200),
     );
   }, skip: goldenSkip);
 }

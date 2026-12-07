@@ -49,7 +49,7 @@ class ActiveBudgetSelector extends StatefulWidget {
     final action = await BudgetPickerSheet.show<BudgetAction>(
       context,
       title: 'Switch budget',
-      subtitle: 'Home, Expenses and Reports follow the active budget.',
+      subtitle: 'Today, Activity and Reports follow the active budget.',
       // Archived budgets stay hidden, except the active one.
       budgets: [
         for (final b in budgets)

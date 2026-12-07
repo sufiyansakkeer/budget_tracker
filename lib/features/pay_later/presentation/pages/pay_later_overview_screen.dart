@@ -102,7 +102,6 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
             actionIcon: Icons.add_rounded,
             onAction: () => _newTab(context),
             // Inside Plan the dock's + stays the one filled action.
-            outlineAction: widget.embedded,
           );
         } else {
           body = KeyedSubtree(

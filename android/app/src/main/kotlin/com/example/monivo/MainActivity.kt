@@ -1,6 +1,8 @@
 package com.example.monivo
 
 import android.content.Intent
+import android.os.Build
+import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.plugin.common.MethodChannel
@@ -31,6 +33,32 @@ class MainActivity : FlutterFragmentActivity() {
 			} else {
 				result.notImplemented()
 			}
+		}
+
+		// App lock on: keep the app's figures out of the recent-apps screen.
+		MethodChannel(
+			flutterEngine.dartExecutor.binaryMessenger,
+			"monivo/privacy",
+		).setMethodCallHandler { call, result ->
+			if (call.method == "setRecentsProtected") {
+				setRecentsProtected(call.argument<Boolean>("protect") ?: false)
+				result.success(null)
+			} else {
+				result.notImplemented()
+			}
+		}
+	}
+
+	// Android 13+ can drop just the recents thumbnail, so screenshots keep
+	// working. Older versions only have FLAG_SECURE, which also blocks
+	// screenshots and screen recording while the lock is on.
+	private fun setRecentsProtected(protect: Boolean) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+			setRecentsScreenshotEnabled(!protect)
+		} else if (protect) {
+			window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+		} else {
+			window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
 		}
 	}
 }

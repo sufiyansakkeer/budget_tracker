@@ -10,7 +10,7 @@ import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/budget_chips.dart';
+import 'package:monivo/features/dashboard/presentation/line/home_title_bar.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_group.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
@@ -31,14 +31,11 @@ void main() {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        BudgetChips(
-          limits: [
-            limitFor(under),
-            limitFor(safeToSpend(budgetId: 'b2', name: 'Personal')),
-          ],
-          activeBudgetId: 'b1',
-          onSelect: (_) {},
-          onOpenActive: () {},
+        HomeTitleBar(
+          budgetName: 'December',
+          budgetCount: 2,
+          today: day,
+          onOpen: () {},
         ),
         TodayImpact(before: safeToSpend(), after: under),
         TodayImpact(before: under, after: over),

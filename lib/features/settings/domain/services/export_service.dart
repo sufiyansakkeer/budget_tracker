@@ -35,6 +35,8 @@ class ExportService {
     'id',
     'date',
     'time',
+    // false: the expense was given a date only (no time of day).
+    'hasTime',
     'amount',
     'currency',
     'category',
@@ -65,6 +67,7 @@ class ExportService {
           e.id,
           e.date.toIso8601String(),
           e.time.toIso8601String(),
+          e.hasTime,
           e.amount,
           budgetById[e.budgetId]?.currency ?? '',
           categoryById[e.categoryId]?.name ?? e.categoryId,

@@ -29,8 +29,15 @@ class SortExpensesUseCase {
   }) => switch (sort) {
     ExpenseSortOption.newestFirst => (a, b) => _byDateTime(b, a),
     ExpenseSortOption.oldestFirst => _byDateTime,
-    ExpenseSortOption.highestAmount => (a, b) => b.amount.compareTo(a.amount),
-    ExpenseSortOption.lowestAmount => (a, b) => a.amount.compareTo(b.amount),
+    // Equal amounts: the newer first.
+    ExpenseSortOption.highestAmount => (a, b) {
+      final byAmount = b.amount.compareTo(a.amount);
+      return byAmount != 0 ? byAmount : _byDateTime(b, a);
+    },
+    ExpenseSortOption.lowestAmount => (a, b) {
+      final byAmount = a.amount.compareTo(b.amount);
+      return byAmount != 0 ? byAmount : _byDateTime(b, a);
+    },
     ExpenseSortOption.category => (a, b) {
       final byName = (categoryNames[a.categoryId] ?? '').compareTo(
         categoryNames[b.categoryId] ?? '',

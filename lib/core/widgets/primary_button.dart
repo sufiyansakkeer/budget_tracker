@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import '../currency/currency_formatter.dart';
+import '../theme/line_tokens.dart';
 import 'pressable.dart';
 
 /// The app's one primary action, and every form's and sheet's Save
@@ -49,8 +50,6 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final busy = isLoading || isDone;
     final enabled = onPressed != null && !busy;
     final duration = AppMotion.respectReducedMotion(context, AppMotion.fast);
@@ -61,8 +60,9 @@ class PrimaryButton extends StatelessWidget {
       onPressed: busy ? null : onPressed,
       style: busy
           ? FilledButton.styleFrom(
-              disabledBackgroundColor: colorScheme.primary,
-              disabledForegroundColor: colorScheme.onPrimary,
+              // Busy keeps the action fill (spec §1.1 `action`).
+              disabledBackgroundColor: context.line.action,
+              disabledForegroundColor: context.line.onBrand,
             )
           : null,
       child: Stack(
@@ -105,7 +105,7 @@ class PrimaryButton extends StatelessWidget {
                     height: AppSizes.iconMd,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: colorScheme.onPrimary,
+                      color: context.line.onBrand,
                     ),
                   )
                 : const SizedBox.shrink(key: ValueKey('idle')),

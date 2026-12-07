@@ -110,47 +110,68 @@ void main() {
       expectLabelsWhole(tester);
     });
 
-    testWidgets('at 2× the selected tab is fully in view and only the edges '
-        'with more to scroll fade (final review)', (tester) async {
+    testWidgets('at 2× the four tabs sit as two rows of two, so none '
+        'scrolls off the bar', (tester) async {
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await pump(tester, textScale: 2);
 
-      final bar = tester.widget<TabBar>(find.byType(TabBar));
-      expect(bar.isScrollable, isTrue);
-      expect(
-        bar.labelPadding,
-        const EdgeInsets.symmetric(horizontal: PlanScreen.scrollLabelPadding),
-      );
-      PlanTabEdgeFadeState fade() =>
-          tester.state<PlanTabEdgeFadeState>(find.byType(PlanTabEdgeFade));
-      void expectSelectedInView(PlanTab tab) {
-        final view = tester.getRect(find.byType(TabBar));
-        final selected = tester.getRect(find.byKey(tab.key));
-        expect(selected.left, greaterThanOrEqualTo(view.left), reason: '$tab');
-        expect(selected.right, lessThanOrEqualTo(view.right), reason: '$tab');
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.byType(PlanTabGrid), findsOneWidget);
+      final budget = tester.getRect(find.byKey(PlanTab.budget.key));
+      final bills = tester.getRect(find.byKey(PlanTab.bills.key));
+      final payLater = tester.getRect(find.byKey(PlanTab.payLater.key));
+      final tools = tester.getRect(find.byKey(PlanTab.tools.key));
+      expect(bills.top, budget.top);
+      expect(payLater.top, greaterThanOrEqualTo(budget.bottom));
+      expect(tools.top, payLater.top);
+      for (final r in [budget, bills, payLater, tools]) {
+        expect(r.left, greaterThanOrEqualTo(0));
+        expect(r.right, lessThanOrEqualTo(360));
       }
 
-      // Budget, the first tab: nothing before it, more after.
-      expectSelectedInView(PlanTab.budget);
-      expect((fade().fadeStart, fade().fadeEnd), (false, true));
-
-      // Tools, the last tab: more before it, nothing after.
-      bar.controller!.animateTo(PlanTab.tools.index);
+      // Tapping a tab moves to it and marks it selected.
+      await tester.tap(find.byKey(PlanTab.tools.key));
       await tester.pumpAndSettle();
-      expectSelectedInView(PlanTab.tools);
-      expect((fade().fadeStart, fade().fadeEnd), (true, false));
+      final grid = tester.widget<PlanTabGrid>(find.byType(PlanTabGrid));
+      expect(grid.controller.index, PlanTab.tools.index);
     });
 
     testWidgets('at 2× no label is cut short; tabs stay 48 dp', (tester) async {
-      tester.view.physicalSize = const Size(360, 780);
+      // The test font's square glyphs make "Budget" 180 dp wide at 2×, wider
+      // than half of 360 dp; with Bricolage it fits there with room.
+      tester.view.physicalSize = const Size(420, 780);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await pump(tester, textScale: 2);
 
       expect(tester.takeException(), isNull);
-      expectLabelsWhole(tester);
+      // In the grid a long label may wrap between words, never mid-word
+      // and never cut.
+      for (final tab in PlanTab.values) {
+        final label = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byKey(tab.key),
+            matching: find.text(tab.label),
+          ),
+        );
+        expect(
+          label.size.width,
+          greaterThanOrEqualTo(
+            label.getMinIntrinsicWidth(double.infinity) - 0.5,
+          ),
+          reason: tab.label,
+        );
+        expect(label.didExceedMaxLines, isFalse, reason: tab.label);
+        expect(
+          label.size.height,
+          greaterThanOrEqualTo(
+            label.getMaxIntrinsicHeight(label.size.width) - 0.5,
+          ),
+          reason: tab.label,
+        );
+      }
       for (final t in PlanTab.values) {
         expect(
           tester.getSize(find.byKey(t.key)).height,
@@ -306,7 +327,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Bills & reminders'), findsOneWidget);
     expect(
-      find.textContaining('Due soon: unpaid and due today'),
+      find.textContaining('Due by its end: unpaid bills due on or before'),
       findsOneWidget,
     );
     await tester.tapAt(const Offset(20, 20));

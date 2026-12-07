@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/theme/app_colors_extension.dart';
 import '../../domain/validators/expense_validator.dart';
-import '../../../../core/theme/contrast.dart';
+import '../quick_add/add_parts.dart';
 
 /// Allows adding/removing multiple tags as chips. A tag is added with +
 /// or the keyboard's Done; a form that saves calls
@@ -83,19 +82,36 @@ class TagInputFieldState extends State<TagInputField> {
 
   @override
   Widget build(BuildContext context) {
-    final color = context.appColors.tertiary;
-
+    // Tags as removable ink chips ("#work ×"), then the underline field
+    // that adds one (spec: underline fields, ink chips).
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_tags.isNotEmpty) ...[
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final tag in _tags)
+                AddChip(
+                  key: Key('tag_$tag'),
+                  label: '#$tag',
+                  semanticsLabel: 'Remove tag $tag',
+                  icon: null,
+                  trailingIcon: Icons.close_rounded,
+                  onTap: () => _removeTag(tag),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+        ],
         TextFormField(
+          key: const Key('tagInputField'),
           controller: _controller,
           textInputAction: TextInputAction.done,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(
-            labelText: 'Tags (optional)',
-            hintText: 'e.g. Office, Family',
-            prefixIcon: const Icon(Icons.sell_outlined),
+            hintText: 'Add a tag',
             suffixIcon: IconButton(
               icon: const Icon(Icons.add_rounded),
               onPressed: _addTag,
@@ -105,31 +121,6 @@ class TagInputFieldState extends State<TagInputField> {
           ),
           onFieldSubmitted: (_) => _addTag(),
         ),
-        if (_tags.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: _tags.map((tag) {
-              return InputChip(
-                label: Text('#$tag'),
-                onDeleted: () => _removeTag(tag),
-                deleteButtonTooltipMessage: 'Remove $tag',
-                backgroundColor: color.withValues(alpha: 0.1),
-                side: BorderSide(color: color.withValues(alpha: 0.35)),
-                labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Contrast.ensureContrast(
-                    color,
-                    Color.alphaBlend(
-                      color.withValues(alpha: 0.1),
-                      Theme.of(context).colorScheme.surface,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
       ],
     );
   }

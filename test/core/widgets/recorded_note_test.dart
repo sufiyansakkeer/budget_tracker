@@ -394,7 +394,12 @@ void main() {
       currency: 'INR',
     );
     expect(RecordedExpenseSlot.instance.value, isNull);
-    ExpenseUndo.offer(key.currentState!, expense);
+    ExpenseUndo.offer(
+      key.currentState!,
+      expense,
+      title: 'Dinner',
+      currency: 'INR',
+    );
     expect(RecordedExpenseSlot.instance.value, isNull);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();

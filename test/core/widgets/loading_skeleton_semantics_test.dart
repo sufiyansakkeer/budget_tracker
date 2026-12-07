@@ -56,4 +56,26 @@ void main() {
     expect(find.bySemanticsLabel('Loading'), findsOneWidget);
     handle.dispose();
   });
+
+  // Activity measures its loading child in a SliverFillRemaining that sizes
+  // to it; a ListView there threw "RenderViewport does not support
+  // returning intrinsic dimensions" on every cold load.
+  testWidgets('the expense skeleton can be measured by a sliver that sizes '
+      'to it', (tester) async {
+    await tester.pumpWidget(
+      host(
+        const CustomScrollView(
+          slivers: [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: ExpenseListSkeleton(),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SkeletonListTile), findsNWidgets(6));
+  });
 }

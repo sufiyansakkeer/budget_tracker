@@ -76,6 +76,10 @@ class ExpenseState extends Equatable {
   /// payments left out: the preview platform's pieces (spec §2.11).
   final List<ExpenseEntity> quickAddToday;
 
+  /// Quick add: every budget running today (not archived), so the sheet
+  /// can name where it saves and offer the others when there are several.
+  final List<BudgetEntity> quickAddRunning;
+
   const ExpenseState({
     this.status = ExpenseBlocStatus.initial,
     this.categories = const [],
@@ -93,6 +97,7 @@ class ExpenseState extends Equatable {
     this.quickAddInput,
     this.frequentCategories = const [],
     this.quickAddToday = const [],
+    this.quickAddRunning = const [],
   });
 
   bool get isBusy =>
@@ -126,6 +131,7 @@ class ExpenseState extends Equatable {
     bool clearQuickAddInput = false,
     List<ExpenseCategory>? frequentCategories,
     List<ExpenseEntity>? quickAddToday,
+    List<BudgetEntity>? quickAddRunning,
   }) {
     return ExpenseState(
       status: status ?? this.status,
@@ -150,6 +156,7 @@ class ExpenseState extends Equatable {
           : (quickAddInput ?? this.quickAddInput),
       frequentCategories: frequentCategories ?? this.frequentCategories,
       quickAddToday: quickAddToday ?? this.quickAddToday,
+      quickAddRunning: quickAddRunning ?? this.quickAddRunning,
     );
   }
 
@@ -171,5 +178,6 @@ class ExpenseState extends Equatable {
     quickAddInput,
     frequentCategories,
     quickAddToday,
+    quickAddRunning,
   ];
 }

@@ -102,7 +102,7 @@ class TabSelector extends StatelessWidget {
                 Wrap(
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
-                  children: [for (final tab in shown) _chip(tab)],
+                  children: [for (final tab in shown) _chip(context, tab)],
                 ),
                 TextButton.icon(
                   key: const Key('newTabButton'),
@@ -125,13 +125,17 @@ class TabSelector extends StatelessWidget {
     );
   }
 
-  Widget _chip(PayLaterTab tab) {
+  Widget _chip(BuildContext context, PayLaterTab tab) {
     final fits = currency == null || tab.currency == currency;
     return ChoiceChip(
       key: Key('tab_${tab.id}'),
       selected: tab.id == selectedTabId,
       showCheckmark: false,
-      avatar: Icon(tabCategoryIcon(tab.category), size: AppSizes.iconSm + 2),
+      avatar: Icon(
+        tabCategoryIcon(tab.category),
+        size: AppSizes.iconSm + 2,
+        color: AppTheme.chipInk(context, selected: tab.id == selectedTabId),
+      ),
       label: Text(fits ? tab.name : '${tab.name} · In ${tab.currency}'),
       onSelected: fits ? (_) => onSelected(tab.id) : null,
     );

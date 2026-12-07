@@ -15,7 +15,6 @@ import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/presentation/widgets/budget_track.dart';
-import '../line/the_sum.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/empty_state.dart';
@@ -48,32 +47,43 @@ class EveningReviewScreen extends StatefulWidget {
     this.onAddForgotten = QuickAddSheet.show,
   });
 
-  /// The active budget's figures and expenses today; null when it isn't
-  /// running or can't be read.
+  /// The active budget's figures and expenses today; null when none is
+  /// active or it isn't running today. A read that fails throws, so the
+  /// screen says it couldn't load (with Try again) rather than that no
+  /// budget is running.
   static Future<EveningReview?> readActiveToday() async {
     try {
       final id = await getIt<ManageBudgetUseCase>().activeBudgetId();
       if (id == null) return null;
       final result = await getIt<GetSafeToSpendUseCase>()(budgetId: id);
-      if (result case BudgetSuccess(:final data) when data.isRunning) {
-        final day = data.today;
-        final recent = await getIt<GetRecentExpensesUseCase>()(
-          budgetId: id,
-          referenceDate: day,
-          limit: 50,
-        );
-        return (
-          data,
-          [
-            for (final e in recent)
-              if (DateUtils.isSameDay(e.date, day)) e,
-          ],
-        );
+      switch (result) {
+        case BudgetSuccess(:final data) when data.isRunning:
+          final day = data.today;
+          final recent = await getIt<GetRecentExpensesUseCase>()(
+            budgetId: id,
+            referenceDate: day,
+            limit: 50,
+          );
+          return (
+            data,
+            [
+              for (final e in recent)
+                if (DateUtils.isSameDay(e.date, day)) e,
+            ],
+          );
+        case BudgetSuccess():
+          return null;
+        case BudgetError(:final failure)
+            when failure.type == BudgetErrorType.notFound ||
+                failure.type == BudgetErrorType.invalidDate:
+          return null;
+        case BudgetError(:final failure):
+          throw StateError(failure.message);
       }
     } catch (e) {
       debugPrint('[error] Reading today for the evening review: $e');
+      rethrow;
     }
-    return null;
   }
 
   @override
@@ -103,6 +113,17 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
         final Widget child;
         if (loading) {
           child = const FormSkeleton(key: ValueKey('loading'), rows: 3);
+        } else if (snapshot.hasError) {
+          child = ErrorState(
+            key: const ValueKey('error'),
+            title: 'Couldn’t load today',
+            message:
+                'Your budget and expenses are still on this device. Try '
+                'again in a moment.',
+            onRetry: () => setState(() {
+              _review = widget.load();
+            }),
+          );
         } else if (review == null) {
           child = EmptyState(
             key: const ValueKey('none'),
@@ -333,22 +354,15 @@ class _Review extends StatelessWidget {
                 onTap: () => context.pushUnique('/app/expenses/${x.id}'),
               ),
           const SizedBox(height: 28),
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              LineOutlineButton(
-                label: 'Done for today',
-                icon: Icons.check_rounded,
-                onPressed: onDone,
-              ),
-              LineTextLink(
-                label: 'Not now',
-                onTap: onDone,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-            ],
+          // One ending: the review records nothing, so it just closes.
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LineOutlineButton(
+              key: const Key('reviewDone'),
+              label: 'Done',
+              icon: Icons.check_rounded,
+              onPressed: onDone,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
         ],

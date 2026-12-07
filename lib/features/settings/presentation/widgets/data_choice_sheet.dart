@@ -100,14 +100,7 @@ class DataChoiceSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppSheetHeader(
-            title: title,
-            trailing: IconButton(
-              tooltip: 'Close',
-              icon: const Icon(Icons.close_rounded),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ),
+          AppSheetHeader(title: title),
           Padding(
             // Lined up with the sheet's title; the sheet is the surface.
             padding: const EdgeInsetsDirectional.fromSTEB(

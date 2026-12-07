@@ -1,5 +1,4 @@
 import '../../../../core/currency/currency_formatter.dart';
-import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
 import '../../../budget/domain/entities/safe_to_spend/currency_excluded_summary.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_forecast.dart';
@@ -221,7 +220,7 @@ abstract final class SafeToSpendCopy {
     );
     buffer.write(
       e.overToday > 0
-          ? 'over by ${amount(e.overToday, e.currency)}.'
+          ? 'over today ${amount(e.overToday, e.currency)}.'
           : 'left today ${safeAmount(e.remainingToday, e.currency)}.',
     );
     if (e.committedSpentToday > 0) buffer.write(' ${billPaymentsToday(e)}');
@@ -318,55 +317,6 @@ abstract final class SafeToSpendCopy {
     return 'Until ${date(e.endDate)}, $lowered';
   }
 
-  // ── Not running ──────────────────────────────────────────────────────────
-
-  static String notRunningTitle(SafeToSpendEntity e) =>
-      e.status == SafeToSpendStatus.notStarted
-      ? 'This budget starts ${date(e.startDate)}'
-      : 'This budget ended ${date(e.endDate)}';
-
-  /// "Starts 1 Nov. ₹15,000 in bills will be set aside from this budget." /
-  /// "Ended 31 Oct with ₹2,000 left."
-  static String notRunningMessage(SafeToSpendEntity e) {
-    if (e.status == SafeToSpendStatus.notStarted) {
-      final start = 'Starts ${date(e.startDate)}.';
-      if (e.upcomingCommitments > 0) {
-        return '$start ${amount(e.upcomingCommitments, e.currency)} in bills '
-            'will be set aside from this budget.';
-      }
-      return "$start Today's Safe Spending will appear once the period "
-          'begins.';
-    }
-    final ended = 'Ended ${date(e.endDate)}';
-    if (e.availableBalance < 0) {
-      return '$ended, ${amount(-e.availableBalance, e.currency)} over.';
-    }
-    return '$ended with ${amount(e.availableBalance, e.currency)} left.';
-  }
-
-  // ── Breakdown ────────────────────────────────────────────────────────────
-
-  /// "Bills due by 31 Oct (2)".
-  static String billsDueLabel(SafeToSpendEntity e) =>
-      'Bills due by ${date(e.endDate)} (${e.commitments.length})';
-
-  /// "Rent · 28 Oct · ₹12,000".
-  static String occurrenceLine(CommitmentOccurrence o, String currency) =>
-      '${o.title} · ${date(o.dueDate)} · ${amount(o.amount, currency)}';
-
-  static String occurrenceSemantics(CommitmentOccurrence o, String currency) =>
-      '${o.title}, due ${spokenDate(o.dueDate)}, ${amount(o.amount, currency)}'
-      '${o.isOverdue ? ', overdue' : ''}';
-
-  /// "Free to spend until 31 Oct".
-  static String freeToSpendLabel(SafeToSpendEntity e) =>
-      'Free to spend until ${date(e.endDate)}';
-
-  /// The "= Free to spend" value: floored, or "{amt} short".
-  static String freeToSpendValue(SafeToSpendEntity e) => e.shortfall > 0
-      ? '${amount(e.shortfall, e.currency)} short'
-      : safeAmount(e.freeToSpend, e.currency);
-
   // ── Forecast ─────────────────────────────────────────────────────────────
 
   /// Shown under the "Forecast" heading. [SafeToSpendForecast.daysNeeded]
@@ -383,8 +333,4 @@ abstract final class SafeToSpendCopy {
     }
     return n == 1 ? 'Ready tomorrow.' : 'Ready in ${_count(n, 'more day')}.';
   }
-
-  /// "Free money runs out around 24 Oct".
-  static String exhaustion(DateTime d) =>
-      'Free money runs out around ${date(d)}';
 }

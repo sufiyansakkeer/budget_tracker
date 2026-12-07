@@ -12,10 +12,15 @@ import '../../../budget/domain/usecases/get_budget_summary_usecase.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/repository/bill_repository.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
+import '../../../budget/domain/services/budget_calculation_service.dart';
+import '../../../budget/domain/services/safe_to_spend_calculator.dart';
+import '../../../budget/presentation/start_next_period.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/entities/today_expense.dart';
 import '../../domain/services/bill_occurrence_enumerator.dart';
+import '../../domain/services/next_period_planner.dart';
 import '../../domain/services/unlinked_occurrences.dart';
 import '../../domain/usecases/get_day_targets_usecase.dart';
 import '../../domain/usecases/get_recent_expenses_usecase.dart';
@@ -24,6 +29,8 @@ import '../../domain/usecases/get_smart_insights_usecase.dart';
 import '../../domain/usecases/get_spending_targets_usecase.dart';
 import '../../domain/usecases/get_spending_pace_usecase.dart';
 import '../../domain/usecases/get_today_expenses_usecase.dart';
+import '../../domain/usecases/get_repeat_purchases_usecase.dart';
+import '../../domain/entities/repeat_purchase.dart';
 import '../../domain/entities/spending_pace.dart';
 import '../../../pay_later/domain/entities/pay_later_failure.dart';
 import '../../../pay_later/domain/entities/pay_later_overview.dart';
@@ -54,12 +61,22 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   /// The per-day targets ([DashboardLoaded.dayTargets]).
   final GetDayTargetsUseCase? getDayTargetsUseCase;
 
+  /// The days before today that "Record again" is worked out from
+  /// ([DashboardLoaded.repeatPurchases]).
+  final GetRepeatPurchasesUseCase? getRepeatPurchasesUseCase;
+
   /// Pay later, for each today expense's tab name and the settle-up stops
   /// on the line ([DashboardLoaded.lineStops]).
   final GetPayLaterOverviewUseCase? getPayLaterOverviewUseCase;
 
   /// Decides which bill occurrences no budget sets aside (not-linked stops).
   final BillOccurrenceEnumerator billOccurrenceEnumerator;
+
+  /// Works out an ended budget's next period ([DashboardNotRunning.nextPeriod]).
+  final SafeToSpendCalculator safeToSpendCalculator;
+
+  /// The currency a budget created on Home starts in.
+  final String Function() appCurrency;
 
   /// Source of "today" (time of day stripped once per load). Tests inject a
   /// fixed clock.
@@ -76,10 +93,17 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     this.getSpendingPaceUseCase,
     this.getTodayExpensesUseCase,
     this.getDayTargetsUseCase,
+    this.getRepeatPurchasesUseCase,
     this.getPayLaterOverviewUseCase,
     this.billOccurrenceEnumerator = const BillOccurrenceEnumerator(),
+    SafeToSpendCalculator? safeToSpendCalculator,
+    String Function()? appCurrency,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now,
+  }) : safeToSpendCalculator =
+           safeToSpendCalculator ??
+           SafeToSpendCalculator(BudgetCalculationService()),
+       appCurrency = appCurrency ?? _inr,
+       _clock = clock ?? DateTime.now,
        super(const DashboardInitial()) {
     on<DashboardLoadData>(_onLoadData);
     on<DashboardRefresh>(_onRefresh);
@@ -111,6 +135,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       );
     }
   }
+
+  static String _inr() => 'INR';
 
   StreamSubscription<void>? _refreshSubscription;
   StreamSubscription<void>? _budgetSwitchSubscription;
@@ -197,7 +223,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     final activeId = await budgetRepository.getActiveBudgetId();
     if (!isCurrent()) return;
     if (activeId == null) {
-      emit(const DashboardEmpty());
+      final empty = await _empty(today);
+      if (isCurrent()) emit(empty);
       return;
     }
 
@@ -219,7 +246,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           );
           return;
         }
-        emit(_resolveErrorState(failure));
+        final resolved = _resolveErrorState(failure);
+        final shown = resolved is DashboardEmpty
+            ? await _empty(today)
+            : resolved;
+        if (isCurrent()) emit(shown);
         return;
 
       case BudgetSuccess(:final data):
@@ -232,6 +263,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           _todayExpenses(activeId, today),
           _dayTargets(activeId, today),
           _lineInputs(),
+          _daysBefore(activeId, today),
         ]);
         final recentExpenses = loads[0] as List<RecentExpenseEntity>;
         final (upcomingBills, hasBills) = loads[1] as (List<BillEntity>?, bool);
@@ -239,6 +271,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         final todayRows = loads[3] as List<RecentExpenseEntity>;
         final dayTargets = loads[4] as Map<DateTime, DayTarget>;
         final lineInputs = loads[5] as _LineInputs;
+        final daysBefore = loads[6] as List<RecentExpenseEntity>;
 
         // Load per-budget daily spending limits (primary data source).
         List<BudgetDailyLimitEntity> budgetDailyLimits = [];
@@ -253,10 +286,17 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           }
         }
 
-        // Archived budgets get no daily figure. Tell that apart from figures
-        // that failed to compute, which a retry can fix.
-        final activeArchived =
-            activeSafeToSpend == null && await _isArchived(activeId);
+        // Archived budgets get no daily figure: Home sets up a new budget
+        // from it instead. Figures that failed to compute (a retry can fix
+        // them) still show the running budget.
+        final archived = activeSafeToSpend == null
+            ? await _archivedBudget(activeId)
+            : null;
+        if (archived != null) {
+          final empty = await _empty(today, archived: archived);
+          if (isCurrent()) emit(empty);
+          return;
+        }
 
         final spendingPace = await _spendingPace(activeSafeToSpend);
 
@@ -283,7 +323,6 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             hasBills: hasBills,
             budgetDailyLimits: budgetDailyLimits,
             activeBudgetId: activeId,
-            activeBudgetArchived: activeArchived,
             spendingPace: spendingPace,
             todayExpenses: [
               for (final expense in todayRows)
@@ -295,8 +334,35 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             dayTargets: dayTargets,
             lineStops: line?.stops ?? const [],
             unlinkedToday: line?.dueToday ?? const [],
+            repeatPurchases: RepeatPurchase.pick(
+              before: daysBefore,
+              todays: todayRows,
+              tabOf: (id) {
+                final tab = overview?.tabForPurchase(id);
+                return tab == null || tab.isArchived
+                    ? null
+                    : (id: tab.id, name: tab.name);
+              },
+            ),
           ),
         );
+    }
+  }
+
+  /// Budget [budgetId]'s expenses on the days before [today] that "Record
+  /// again" looks at; empty when there is no use case or they cannot be
+  /// read (Home then offers nothing to record again).
+  Future<List<RecentExpenseEntity>> _daysBefore(
+    String budgetId,
+    DateTime today,
+  ) async {
+    final useCase = getRepeatPurchasesUseCase;
+    if (useCase == null) return const [];
+    try {
+      return await useCase(budgetId: budgetId, today: today);
+    } catch (error, stackTrace) {
+      _logRecovered('Could not read the days before today', error, stackTrace);
+      return const [];
     }
   }
 
@@ -452,13 +518,14 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     }
   }
 
-  /// Whether budget [id] is archived; false when it cannot be read.
-  Future<bool> _isArchived(String id) async {
+  /// Budget [id] when it is archived; null when it isn't or cannot be read.
+  Future<BudgetEntity?> _archivedBudget(String id) async {
     try {
-      return (await budgetRepository.getBudgetById(id))?.isArchived ?? false;
+      final budget = await budgetRepository.getBudgetById(id);
+      return budget != null && budget.isArchived ? budget : null;
     } catch (error, stackTrace) {
       _logRecovered('Could not read budget $id', error, stackTrace);
-      return false;
+      return null;
     }
   }
 
@@ -478,7 +545,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
 
     switch (result) {
       case BudgetError(:final failure):
-        emit(_resolveErrorState(failure));
+        final resolved = _resolveErrorState(failure);
+        final shown = resolved is DashboardEmpty
+            ? await _empty(today)
+            : resolved;
+        if (isCurrent()) emit(shown);
       case BudgetSuccess(:final data):
         final recentExpenses = await getRecentExpensesUseCase(
           budgetId: activeId,
@@ -487,8 +558,21 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         final upcomingBills = await _upcomingBills(today);
         final hasBills = await _hasBills(upcomingBills);
         final perBudget = await _perBudgetLimits(today);
+        final inputs = await _lineInputs();
         if (!isCurrent()) return;
 
+        // An archived budget that ended: Home sets up a new one from it.
+        final archived = inputs.budgets
+            ?.where((b) => b.id == activeId && b.isArchived)
+            .firstOrNull;
+        if (archived != null) {
+          final empty = await _empty(today, archived: archived);
+          if (isCurrent()) emit(empty);
+          return;
+        }
+
+        final notStarted = data.status == SafeToSpendStatus.notStarted;
+        final next = notStarted ? null : _nextPeriod(data, activeId, inputs);
         emit(
           DashboardNotRunning(
             activeBudgetId: activeId,
@@ -501,8 +585,106 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
               for (final limit in perBudget?.budgetLimits ?? const [])
                 if (limit.budgetId != activeId) limit,
             ],
+            lineStops: notStarted
+                ? _lineStops(data, activeId, inputs).stops
+                : const [],
+            nextPeriod: next?.plan,
+            nextStops: next?.stops ?? const [],
           ),
         );
+    }
+  }
+
+  /// No active budget, or an archived one: the budgets still running today
+  /// and, for [archived], what a budget set up on Home starts from. Each
+  /// read recovers on its own (empty).
+  Future<DashboardEmpty> _empty(
+    DateTime today, {
+    BudgetEntity? archived,
+  }) async {
+    final reads = await Future.wait<Object?>([
+      _perBudgetLimits(today),
+      if (archived != null) _lineInputs(),
+    ]);
+    final perBudget = reads[0] as PerBudgetSpendingTargetSuccess?;
+    final inputs = archived == null ? null : reads[1] as _LineInputs;
+    final bills = inputs?.bills;
+    final budgets = inputs?.budgets;
+    return DashboardEmpty(
+      today: today,
+      currency: archived?.currency ?? appCurrency(),
+      otherBudgetLimits: perBudget?.budgetLimits ?? const [],
+      carry: archived == null || bills == null || budgets == null
+          ? null
+          : HomeCarry(from: archived, bills: bills, budgets: budgets),
+    );
+  }
+
+  /// The ended budget's next period and its line, or null when the bills or
+  /// budgets could not be read or it could not be worked out.
+  ({NextPeriodPlan plan, List<LineStop> stops})? _nextPeriod(
+    SafeToSpendEntity ended,
+    String activeId,
+    _LineInputs inputs,
+  ) {
+    final bills = inputs.bills;
+    final budgets = inputs.budgets;
+    if (bills == null || budgets == null) return null;
+    try {
+      final budget = budgets.firstWhere((b) => b.id == activeId);
+      final dates = StartNextPeriod.datesAfterPeriod(
+        budget.startDate,
+        budget.endDate,
+      );
+      // As the Budget tab's start sheet does: bills linked to no budget
+      // stay that way. They are drawn as not linked, never set aside, and
+      // Start leaves them alone (CALCULATION_RULES: not linked is
+      // disclosed, never deducted).
+      final plan =
+          NextPeriodPlanner(
+            enumerator: billOccurrenceEnumerator,
+            calculator: safeToSpendCalculator,
+          ).plan(
+            ended: budget,
+            start: dates.start,
+            end: dates.end,
+            bills: [
+              for (final b in bills)
+                if (b.budgetId != null) b,
+            ],
+            budgets: budgets,
+            today: ended.today,
+          );
+      final first = plan.firstDay;
+      final linked = {for (final c in first.commitments) c.billId};
+      final notLinked = unlinkedOccurrences(
+        enumerator: billOccurrenceEnumerator,
+        budget: plan.budget,
+        bills: [
+          for (final b in bills)
+            if (b.budgetId == null) b,
+        ],
+        budgetsById: {
+          for (final b in budgets) b.id: b,
+          plan.budget.id: plan.budget,
+        },
+        today: first.today,
+      );
+      return (
+        plan: plan,
+        stops: buildLineStops(
+          entity: first,
+          billsById: {
+            for (final bill in bills)
+              if (linked.contains(bill.id)) bill.id: bill,
+          },
+          unlinkedOccurrences: notLinked,
+          settleUps: inputs.overview?.upcoming ?? const [],
+        ),
+      );
+    } catch (error, stackTrace) {
+      _logRecovered('Could not plan the next period', error, stackTrace);
+      return null;
     }
   }
 

@@ -302,6 +302,8 @@ class _StartDateSheetState extends State<StartDateSheet>
               const AppSheetHeader(
                 title: 'Start date',
                 subtitle: 'Pick the first day. The end moves with it.',
+                // The calendar takes focus, for its arrow keys.
+                autofocusClose: false,
               ),
               ExcludeSemantics(
                 child: Container(

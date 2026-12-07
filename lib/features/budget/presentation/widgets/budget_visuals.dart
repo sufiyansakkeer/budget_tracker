@@ -20,14 +20,37 @@ class BudgetVisuals {
   ];
 
   /// Colour choices offered in the budget form (stored as `0xAARRGGBB`).
+  ///
+  /// Role-free: none is near tangerine (free to spend), navy (spent),
+  /// cobalt (bills), amber (kept aside), green (savings) or crimson (over),
+  /// so a budget's colour never reads as a kind of money (each at least
+  /// ΔE 30 from all of them, light and dark).
   static const List<(String, String)> colorOptions = [
-    ('0xFF2196F3', 'Blue'),
-    ('0xFF4CAF50', 'Green'),
-    ('0xFFFF9800', 'Orange'),
-    ('0xFFF44336', 'Red'),
-    ('0xFF9C27B0', 'Purple'),
-    ('0xFF009688', 'Teal'),
+    ('0xFF8E3B9E', 'Plum'),
+    ('0xFFB0358C', 'Berry'),
+    ('0xFF7B5A45', 'Brown'),
+    ('0xFF5E6B3A', 'Moss'),
+    ('0xFF1F6F78', 'Petrol'),
+    ('0xFF5F7487', 'Slate'),
   ];
+
+  /// The colours the form used to offer (raw Material blue, green, orange,
+  /// red, purple and teal), each drawn as the role-free choice in its place.
+  static const Map<String, String> _retired = {
+    '0xFF2196F3': '0xFF1F6F78',
+    '0xFF4CAF50': '0xFF5E6B3A',
+    '0xFFFF9800': '0xFF7B5A45',
+    '0xFFF44336': '0xFFB0358C',
+    '0xFF9C27B0': '0xFF8E3B9E',
+    '0xFF009688': '0xFF5F7487',
+  };
+
+  /// [hex] as one of [colorOptions]: a retired colour becomes the choice
+  /// that replaced it, so an old budget still shows as chosen in the form.
+  static String? canonical(String? hex) {
+    if (hex == null) return null;
+    return _retired[hex] ?? hex;
+  }
 
   static IconData iconFor(String? name) {
     for (final option in iconOptions) {
@@ -39,7 +62,7 @@ class BudgetVisuals {
   /// The budget's accent colour, adapted for contrast on the current theme,
   /// falling back to the palette primary.
   static Color colorFor(BuildContext context, BudgetEntity budget) {
-    final hex = budget.color;
+    final hex = canonical(budget.color);
     if (hex == null || hex.isEmpty) {
       return Theme.of(context).colorScheme.primary;
     }
@@ -47,7 +70,8 @@ class BudgetVisuals {
   }
 
   /// Raw (un-adapted) colour for a stored hex, used for swatches.
-  static Color rawColor(String hex) => CategoryVisuals.colorFor(hex);
+  static Color rawColor(String hex) =>
+      CategoryVisuals.colorFor(canonical(hex)!);
 }
 
 /// Lifecycle of a budget relative to today.

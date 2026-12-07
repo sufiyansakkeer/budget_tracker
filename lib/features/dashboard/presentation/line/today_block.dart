@@ -12,6 +12,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../domain/entities/today_expense.dart';
 import '../widgets/safe_to_spend_copy.dart';
+import 'home_copy.dart';
 import 'line_copy.dart';
 import 'line_geometry.dart';
 import 'line_labels.dart';
@@ -38,12 +39,22 @@ class TodayBlock extends StatefulWidget {
   final ValueChanged<String>? onExpense;
   final bool closing;
 
+  /// The figure, its status and "fixed until midnight" are one button that
+  /// opens how it's worked out, next to the number it explains.
+  final VoidCallback? onWorking;
+
+  /// Right under the figure, above the map: a notice that changes what the
+  /// figure means (bills couldn't load).
+  final Widget? notice;
+
   const TodayBlock({
     super.key,
     required this.entity,
     required this.expenses,
     this.onExpense,
     this.closing = false,
+    this.onWorking,
+    this.notice,
   });
 
   /// The row's geometry and words at [width].
@@ -115,7 +126,13 @@ class _TodayBlockState extends State<TodayBlock> {
             ? SafeToSpendCopy.heroExplanation(entity)
             : null;
         final small = LineType.meta.copyWith(color: muted);
-        return Column(
+        final onWorking = widget.onWorking;
+        final fixed = Text(
+          copy.fixedLine,
+          semanticsLabel: copy.fixedLineSpoken,
+          style: small,
+        );
+        final header = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: inReadingOrder([
@@ -140,11 +157,34 @@ class _TodayBlockState extends State<TodayBlock> {
                   ),
               ],
             ),
-            Text(
-              copy.fixedLine,
-              semanticsLabel: copy.fixedLineSpoken,
-              style: small,
-            ),
+            if (onWorking == null)
+              fixed
+            else
+              // The chevron ends the line, inline, so it takes only its own
+              // room and the line wraps no sooner than without it. The
+              // header's button says the line ([_HeaderButton]).
+              ExcludeSemantics(
+                key: const Key('todayWorking'),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: copy.fixedLine),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 2),
+                          child: Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: small,
+                ),
+              ),
             if (explanation != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
@@ -154,6 +194,23 @@ class _TodayBlockState extends State<TodayBlock> {
                   style: small.copyWith(color: theme.colorScheme.onSurface),
                 ),
               ),
+          ]),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: inReadingOrder([
+            if (onWorking == null)
+              header
+            else
+              _HeaderButton(
+                onTap: onWorking,
+                label:
+                    '${copy.fixedLineSpoken ?? copy.fixedLine}. '
+                    '${HomeCopy.howWorkedOut}',
+                child: header,
+              ),
+            ?widget.notice,
             const SizedBox(height: 6),
             AnimatedLineRow(
               geometry: g,
@@ -189,6 +246,52 @@ class _TodayBlockState extends State<TodayBlock> {
           ]),
         );
       },
+    );
+  }
+}
+
+/// The figure's header as one touch target: pressed, a `raised` wash
+/// behind it. For a screen reader it is the figure (and status), then one
+/// button the size of the header: "[label]" ("… fixed until midnight. How
+/// it's worked out"), so its target is as big as the one a finger gets.
+class _HeaderButton extends StatelessWidget {
+  final VoidCallback onTap;
+  final String label;
+  final Widget child;
+
+  const _HeaderButton({
+    required this.onTap,
+    required this.label,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: const Key('todayHeader'),
+            onTap: onTap,
+            excludeFromSemantics: true,
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: context.line.raised,
+            borderRadius: BorderRadius.circular(12),
+            child: child,
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Semantics(
+              button: true,
+              label: label,
+              onTap: onTap,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

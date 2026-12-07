@@ -1,0 +1,428 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/currency/money_math.dart';
+import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/domain/entities/budget_entity.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/line_outline_button.dart';
+import '../../../../core/widgets/money_shape.dart';
+import '../../../dashboard/presentation/line/home_not_started.dart';
+import '../../../dashboard/presentation/line/line_copy.dart';
+import '../../../dashboard/presentation/line/not_running_copy.dart';
+import '../../../plan/presentation/plan_copy.dart';
+import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../domain/services/budget_names.dart';
+import '../start_next_period.dart';
+import 'budget_track.dart';
+
+/// The words of Plan → Budget when the budget isn't running.
+abstract final class NotRunningPlanCopy {
+  static const String startNew = PlanCopy.startNewPeriod;
+  static const String startTodayInstead = 'Start it today instead';
+  static const String underAtClose = ' under at the close';
+  static const String overAtClose = ' over at the close';
+  static const String averageADay = 'Average a day';
+  static const String billsDue = 'Bills due';
+  static const String notLinked = 'Not linked';
+  static const String firstDay = 'Today’s Safe Spending';
+
+  /// "Ran 1 – 30 Nov."
+  static String ran(DateTime start, DateTime end) =>
+      'Ran ${AppDates.span(start, end)}.';
+
+  /// "Starts in 3 days. Runs 31 Dec to 29 Jan."
+  static String startsIn(int days, DateTime start, DateTime end) =>
+      'Starts ${NotRunningCopy.whenIn(days)}. '
+      'Runs ${NotRunningCopy.range(start, end)}.';
+
+  static String overDays(int n) => 'over its ${NotRunningCopy.days(n)}';
+
+  /// "December: ₹30,000, with November’s set-asides and unpaid bills.
+  /// Starts today unless you pick another day."
+  static String nextCaption({
+    required String next,
+    required String amount,
+    required String name,
+    required bool setAsides,
+    required bool startsToday,
+  }) =>
+      '$next: $amount, with ${LineCopy.possessive(name)} '
+      '${setAsides ? 'set-asides and unpaid bills' : 'unpaid bills'}. '
+      '${startsToday ? 'Starts today unless you pick another day.' : 'You pick when it starts.'}';
+
+  /// "₹12,800 free to spend from 31 Dec".
+  static String freeFrom(DateTime start) =>
+      ' free to spend from ${AppDates.dayMonth(start)}';
+  static const String short = ' short';
+
+  /// "December stays active until it ends. Home follows January from Thu
+  /// 31 Dec."
+  static String follows({
+    required String name,
+    required DateTime start,
+    required String? activeName,
+    required bool isActive,
+    required bool successor,
+  }) {
+    final day = AppDates.weekdayMonth(start);
+    if (isActive) return 'Today follows $name from $day.';
+    if (activeName == null) return '$name starts $day.';
+    if (successor) {
+      return '$activeName stays active until it ends. Today follows $name '
+          'from $day.';
+    }
+    return '$activeName stays your active budget.';
+  }
+
+  static String billsSub(SafeToSpendEntity e) => NotRunningCopy.andList([
+    for (final c in e.commitments) '${c.title} ${AppDates.dayMonth(c.dueDate)}',
+  ]);
+
+  static String notLinkedSub(int count) =>
+      '${count == 1 ? '1 bill' : '$count bills'}, not set aside';
+
+  /// "on Thu 31 Dec, if nothing changes before then".
+  static String firstDaySub(DateTime start) =>
+      'on ${AppDates.weekdayMonth(start)}, if nothing changes before then';
+}
+
+/// A budget's total: "₹28,000 budget" (spec §3.5).
+class _BudgetFigure extends StatelessWidget {
+  final SafeToSpendEntity e;
+
+  const _BudgetFigure({required this.e});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text =
+        '${LineCopy.amount(e.budgetAmount, e.currency)}${PlanCopy.budgetWord}';
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: LineCopy.amount(e.budgetAmount, e.currency),
+            style: context.appTypography.sheetFigure.copyWith(
+              color: theme.colorScheme.onSurface,
+              letterSpacing: -0.96,
+            ),
+          ),
+          const TextSpan(text: PlanCopy.budgetWord),
+        ],
+      ),
+      style: TextStyle(fontSize: 15, color: theme.colorScheme.onSurfaceVariant),
+      semanticsLabel: CurrencyFormatter.forSpeech(text),
+    );
+  }
+}
+
+TextStyle _caption(BuildContext context) => TextStyle(
+  fontSize: 14,
+  height: 1.45,
+  color: Theme.of(context).colorScheme.onSurfaceVariant,
+);
+
+/// Descriptions are capped at 34 em (spec §1.3).
+Widget _measure(Widget child) => Align(
+  alignment: AlignmentDirectional.centerStart,
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 34 * 15),
+    child: child,
+  ),
+);
+
+/// Plan → Budget for a budget that has ended (the spec): the closed track
+/// (spent to scale, what was left at the close hatched, the buffer stop),
+/// "₹1,240 under at the close", then "Start new budget period" right
+/// under it, a line on what the next period carries, and the spent and
+/// average a day.
+class BudgetEndedView extends StatelessWidget {
+  final BudgetEntity budget;
+  final SafeToSpendEntity e;
+
+  /// The title row on the tab; a status line under an app bar.
+  final Widget? title;
+  final VoidCallback? onStartNew;
+  final VoidCallback? onOpenSpent;
+  final List<Widget> footer;
+
+  const BudgetEndedView({
+    super.key,
+    required this.budget,
+    required this.e,
+    this.title,
+    this.onStartNew,
+    this.onOpenSpent,
+    this.footer = const [],
+  });
+
+  /// "Today", for whether the next period starts today. Tests pin it.
+  static DateTime Function() clock = DateTime.now;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = e.currency;
+    final left = e.availableBalance;
+    final over = left < 0;
+    final money = MoneyMath.forCurrency(c);
+    final average = e.totalDays < 1
+        ? 0.0
+        : money.toAmount(money.toUnits(e.periodSpent) / e.totalDays);
+    final after = StartNextPeriod.datesAfter(budget);
+    final now = clock();
+    final today = DateTime(now.year, now.month, now.day);
+    final next = BudgetNames.next(budget, after.start, after.end);
+    final sub = _caption(context);
+    final spent = LineCopy.amount(e.periodSpent, c);
+    final leftText = LineCopy.amount(left.abs(), c);
+
+    return Column(
+      key: const Key('budgetEndedView'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?title,
+        Text(NotRunningPlanCopy.ran(e.startDate, e.endDate), style: sub),
+        const SizedBox(height: 14),
+        _BudgetFigure(e: e),
+        const SizedBox(height: 6),
+        BudgetTrack(
+          mode: BudgetTrackMode.closed,
+          budget: e.budgetAmount,
+          spent: e.periodSpent,
+          bills: 0,
+          kept: 0,
+          savings: 0,
+          free: over ? 0 : left,
+          billsAvailable: true,
+          currency: c,
+          left: left,
+          words: over
+              ? NotRunningPlanCopy.overAtClose
+              : NotRunningPlanCopy.underAtClose,
+          semanticsLabel:
+              'Of ${LineCopy.amount(e.budgetAmount, c)}: spent $spent, then '
+              '$leftText ${over ? 'over' : 'left'} when ${e.budgetName} '
+              'closed',
+        ),
+        if (onStartNew != null) ...[
+          const SizedBox(height: 20),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LineOutlineButton(
+              key: const Key('budgetStartNewPeriod'),
+              label: NotRunningPlanCopy.startNew,
+              icon: Icons.keyboard_tab_rounded,
+              onPressed: onStartNew,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _measure(
+            Text(
+              NotRunningPlanCopy.nextCaption(
+                next: next,
+                amount: LineCopy.amount(budget.monthlyAmount, c),
+                name: budget.name,
+                setAsides:
+                    (budget.reservedAmount ?? 0) > 0 ||
+                    (budget.savingsTarget ?? 0) > 0,
+                startsToday: after.start == today,
+              ),
+              semanticsLabel: CurrencyFormatter.forSpeech(
+                NotRunningPlanCopy.nextCaption(
+                  next: next,
+                  amount: LineCopy.amount(budget.monthlyAmount, c),
+                  name: budget.name,
+                  setAsides:
+                      (budget.reservedAmount ?? 0) > 0 ||
+                      (budget.savingsTarget ?? 0) > 0,
+                  startsToday: after.start == today,
+                ),
+              ),
+              style: sub,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        BudgetKey(
+          entries: [
+            BudgetKeyEntry(
+              shape: MoneyShapeKind.spent,
+              label: PlanCopy.spent,
+              value: spent,
+              onTap: onOpenSpent,
+            ),
+            BudgetKeyEntry(
+              shape: MoneyShapeKind.end,
+              id: 'average',
+              label: NotRunningPlanCopy.averageADay,
+              sub: NotRunningPlanCopy.overDays(e.totalDays),
+              value: LineCopy.amount(average, c),
+            ),
+          ],
+        ),
+        ...footer,
+      ],
+    );
+  }
+}
+
+/// Plan → Budget for a budget that hasn't started (the spec): its
+/// set-asides drawn solid and its free money dashed, "₹12,800 free to
+/// spend from 31 Dec", when Today will follow it, "Start it today
+/// instead", and the key with its first day's figure.
+class BudgetNotStartedView extends StatelessWidget {
+  final BudgetEntity budget;
+  final SafeToSpendEntity e;
+  final Widget? title;
+  final bool isActive;
+
+  /// The active budget's name when it is another one.
+  final String? activeName;
+
+  /// Whether the active budget ends the day before this one starts, so
+  /// Today moves on to this one by itself.
+  final bool successor;
+  final VoidCallback? onStartToday;
+  final VoidCallback? onOpenBills;
+  final VoidCallback? onChangeTarget;
+  final VoidCallback? onShowWorking;
+  final List<Widget> footer;
+
+  const BudgetNotStartedView({
+    super.key,
+    required this.budget,
+    required this.e,
+    this.title,
+    required this.isActive,
+    this.activeName,
+    this.successor = false,
+    this.onStartToday,
+    this.onOpenBills,
+    this.onChangeTarget,
+    this.onShowWorking,
+    this.footer = const [],
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = e.currency;
+    final kept = e.reservedAmount ?? 0;
+    final savings = e.remainingSavingsTarget ?? 0;
+    final sub = _caption(context);
+    final short = e.shortfall > 0;
+    String amt(double v) => LineCopy.amount(v, c);
+    final first = LineCopy.safeFull(NotStartedFigures.firstDay(e), c);
+
+    return Column(
+      key: const Key('budgetNotStartedView'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?title,
+        Text(
+          NotRunningPlanCopy.startsIn(e.daysUntilStart, e.startDate, e.endDate),
+          style: sub,
+        ),
+        const SizedBox(height: 14),
+        _BudgetFigure(e: e),
+        const SizedBox(height: 6),
+        BudgetTrack(
+          mode: BudgetTrackMode.future,
+          budget: e.budgetAmount,
+          spent: 0,
+          bills: e.upcomingCommitments,
+          kept: kept,
+          savings: savings,
+          free: e.freeToSpend,
+          shortfall: e.shortfall,
+          billsAvailable: e.commitmentsAvailable,
+          currency: c,
+          left: short ? -e.shortfall : e.freeToSpend,
+          words: short
+              ? NotRunningPlanCopy.short
+              : NotRunningPlanCopy.freeFrom(e.startDate),
+          semanticsLabel:
+              'Of ${amt(e.budgetAmount)}, from '
+              '${AppDates.dayMonth(e.startDate)}: bills due '
+              '${amt(e.upcomingCommitments)}, kept aside ${amt(kept)}, '
+              'savings goal ${amt(savings)}, then '
+              '${LineCopy.safeShort(e.freeToSpend, c)} free to spend, drawn '
+              'dashed because it has not started',
+        ),
+        const SizedBox(height: 10),
+        _measure(
+          Text(
+            NotRunningPlanCopy.follows(
+              name: budget.name,
+              start: e.startDate,
+              activeName: activeName,
+              isActive: isActive,
+              successor: successor,
+            ),
+            style: sub,
+          ),
+        ),
+        if (onStartToday != null) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LineOutlineButton(
+              key: const Key('budgetStartToday'),
+              label: NotRunningPlanCopy.startTodayInstead,
+              icon: Icons.keyboard_tab_rounded,
+              onPressed: onStartToday,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        BudgetKey(
+          entries: [
+            BudgetKeyEntry(
+              shape: MoneyShapeKind.bill,
+              label: NotRunningPlanCopy.billsDue,
+              sub: e.commitments.isEmpty
+                  ? null
+                  : NotRunningPlanCopy.billsSub(e),
+              value: !e.commitmentsAvailable
+                  ? PlanCopy.unavailable
+                  : e.upcomingCommitments > 0
+                  ? amt(e.upcomingCommitments)
+                  : PlanCopy.none,
+              onTap: onOpenBills,
+            ),
+            if (!e.unlinked.isEmpty)
+              BudgetKeyEntry(
+                shape: MoneyShapeKind.branch,
+                id: 'notLinked',
+                label: NotRunningPlanCopy.notLinked,
+                sub: NotRunningPlanCopy.notLinkedSub(e.unlinked.count),
+                value: amt(e.unlinked.total),
+                onTap: onOpenBills,
+              ),
+            BudgetKeyEntry(
+              shape: MoneyShapeKind.kept,
+              label: PlanCopy.keptAside,
+              value: kept > 0 ? amt(kept) : PlanCopy.notSet,
+              onTap: onChangeTarget,
+            ),
+            BudgetKeyEntry(
+              shape: MoneyShapeKind.save,
+              label: PlanCopy.savingsGoal,
+              value: savings > 0 ? amt(savings) : PlanCopy.notSet,
+              onTap: onChangeTarget,
+            ),
+            BudgetKeyEntry(
+              shape: MoneyShapeKind.day,
+              id: 'firstDay',
+              label: NotRunningPlanCopy.firstDay,
+              sub: NotRunningPlanCopy.firstDaySub(e.startDate),
+              value: first,
+              onTap: onShowWorking,
+            ),
+          ],
+        ),
+        ...footer,
+      ],
+    );
+  }
+}

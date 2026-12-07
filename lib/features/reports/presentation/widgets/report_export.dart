@@ -11,7 +11,8 @@ import '../../../../core/errors/user_facing_error.dart';
 /// Shares the report as CSV or PDF through the system sheet, from the
 /// Reports menu, and says how it went. [shareOrigin] is the menu button's
 /// rect, where the sheet points from on iPad; [budgetName] is written into
-/// the file.
+/// the file; [pdf] is the screen's content for the PDF, so it mirrors the
+/// page.
 ///
 /// Only an outcome the platform confirmed is called a success: a closed
 /// sheet is "not shared", and one that can't say is "sent to the share
@@ -23,6 +24,7 @@ abstract final class ReportExport {
     required bool csv,
     Rect? shareOrigin,
     String? budgetName,
+    ReportPdfBuilder? pdf,
     ExportCsvUseCase exportCsv = const ExportCsvUseCase(),
     ExportPdfUseCase exportPdf = const ExportPdfUseCase(),
   }) async {
@@ -40,6 +42,7 @@ abstract final class ReportExport {
               data,
               shareOrigin: shareOrigin,
               budgetName: budgetName,
+              content: pdf,
             );
       switch (result) {
         case ReportSuccess(:final data):

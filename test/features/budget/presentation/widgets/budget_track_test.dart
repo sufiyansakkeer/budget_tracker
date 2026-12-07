@@ -250,7 +250,9 @@ void main() {
       y(find.text('Edit budget')),
       lessThan(y(find.text('Other budgets'))),
     );
-    expect(find.text('Start new budget period'), findsOneWidget);
+    // 22 days left: starting early is in ⋯, said in one line.
+    expect(find.byKey(const Key('budgetPaidEarly')), findsOneWidget);
+    expect(find.byKey(const Key('budgetStartNewPeriod')), findsNothing);
     expect(find.text('Active budget, 1 Dec to 30 Dec'), findsOneWidget);
     expect(find.text('₹6,000, worked out on its own'), findsOneWidget);
     expect(find.text('₹183.87'), findsOneWidget);

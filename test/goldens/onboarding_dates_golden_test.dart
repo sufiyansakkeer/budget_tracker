@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
+import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_event.dart';
+import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
 import 'package:monivo/features/onboarding/presentation/widgets/dates_step_widget.dart';
 import 'package:monivo/features/onboarding/presentation/widgets/onboarding_chrome.dart';
+import 'package:monivo/features/onboarding/presentation/widgets/payday_sheet.dart';
 
 import '../features/onboarding/presentation/onboarding_fakes.dart';
 import 'golden_harness.dart';
@@ -74,5 +77,68 @@ void main() {
       OnboardingPeriodLengthChangedEvent(366),
     ]);
     await expectGoldenMatrix(tester, 'onboarding_dates_year', screen(bloc));
+  }, skip: goldenSkip);
+
+  testWidgets('onboarding dates, a payday set', (tester) async {
+    final bloc = await draft(tester, const [
+      OnboardingPaydaySetEvent(OnboardingPayday.on(28)),
+    ]);
+    await expectGoldenMatrix(tester, 'onboarding_dates_payday', screen(bloc));
+  }, skip: goldenSkip);
+
+  testWidgets('onboarding payday sheet, payday too soon', (tester) async {
+    final bloc = await draft(tester, const []);
+    ({String figure, String word})? figure(DateTime end) {
+      final preview = bloc.state
+          .copyWith(endDate: end, clearDateValidationError: true)
+          .safeToSpendPreview(today);
+      if (preview == null) return null;
+      return (
+        figure: AppMoney.format(
+          preview.dailySafeToSpend,
+          currency: 'INR',
+          floored: true,
+        ),
+        word: 'a day',
+      );
+    }
+
+    await expectGoldenMatrix(
+      tester,
+      'onboarding_payday_sheet',
+      Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          return Scaffold(
+            backgroundColor: theme.bottomSheetTheme.modalBarrierColor,
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: Material(
+                color:
+                    theme.bottomSheetTheme.backgroundColor ??
+                    theme.colorScheme.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 700),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: PaydaySheet(
+                      start: today,
+                      today: today,
+                      minDays: 2,
+                      // Sun 6 Dec is tomorrow: too soon.
+                      initial: const OnboardingPayday.on(6),
+                      figureFor: figure,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }, skip: goldenSkip);
 }

@@ -389,6 +389,17 @@ flutter build appbundle --release
 flutter build ios --release --no-codesign   # macOS only
 ```
 
+**Store builds.** A build for an app store adds `--dart-define=STORE_BUILD=true`
+(read once, in `lib/core/constants/build_flags.dart`). It never checks GitHub for a
+newer release: no check on launch, no update dialog and no "Check for updates" in
+Settings, since the store updates the app. GitHub release builds (`release.yml`) leave
+the flag unset and keep the check.
+
+```bash
+flutter build appbundle --release --dart-define=STORE_BUILD=true
+flutter build ipa --release --dart-define=STORE_BUILD=true   # macOS only
+```
+
 Android release signing reads `android/key.properties` (git-ignored). Without it, release
 builds fall back to the debug key, which is fine for local testing but not for
 distribution.
@@ -422,8 +433,10 @@ request. Coverage is uploaded as a build artifact; no coverage percentage is tra
 
 ## Limitations
 
-- **Not yet distributed.** There is no store listing or published release, and the Android
-  application id is still the template `com.example.monivo`.
+- **Not yet in a store.** There is no store listing. The Android application id is
+  `com.sufiyan.monivo` (it was `com.example.monivo` up to 1.0.3): a copy installed under
+  the old id is a separate app that can't be upgraded in place, so move its data with
+  a backup and restore.
 - **Spending only.** There is no income ledger (topping up means editing the budget
   amount), no recurring *expenses* (recurring *bills* are supported), and no tracking of
   savings contributions: the savings goal is reserved in full. The `recurring_expenses` and
@@ -506,7 +519,8 @@ between fresh and upgraded databases.
 
 | Item | Value |
 | --- | --- |
-| Application id / namespace | `com.example.monivo` |
+| Application id | `com.sufiyan.monivo` (same as the iOS bundle id) |
+| Namespace (Kotlin package, widget provider class) | `com.example.monivo` |
 | `minSdk` | 23 (required by `home_widget`'s WorkManager dependency) |
 | `compileSdk` / `targetSdk` | Flutter defaults |
 | Java / Kotlin target | 11, with core library desugaring |
