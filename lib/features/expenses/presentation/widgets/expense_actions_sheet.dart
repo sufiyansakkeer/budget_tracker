@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
-import 'category_visuals.dart';
 import 'paid_bill.dart';
 import '../../../../core/dates/date_range_format.dart';
 
@@ -57,10 +55,6 @@ class _ExpenseActionsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = category != null
-        ? CategoryVisuals.adaptiveColor(context, category!.colorHex)
-        : theme.colorScheme.onSurfaceVariant;
     final title = (expense.note?.trim().isNotEmpty ?? false)
         ? expense.note!.trim()
         : category?.name ?? 'Expense';
@@ -73,45 +67,7 @@ class _ExpenseActionsBody extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            0,
-            AppSpacing.lg,
-            AppSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              IconTile(
-                icon: CategoryVisuals.iconFor(category?.icon ?? 'category'),
-                color: color,
-                size: AppSizes.avatarMd,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        AppSheetHeader(title: title, subtitle: subtitle),
         const Divider(height: AppSpacing.md),
         _action(
           context,
@@ -146,7 +102,6 @@ class _ExpenseActionsBody extends StatelessWidget {
               ? 'You can undo for a few seconds'
               : PaidBill.deleteHint(billTitle!),
           action: ExpenseRowAction.delete,
-          destructive: true,
         ),
         const SizedBox(height: AppSpacing.sm),
       ],
@@ -160,14 +115,14 @@ class _ExpenseActionsBody extends StatelessWidget {
     required String label,
     String? hint,
     required ExpenseRowAction action,
-    bool destructive = false,
   }) {
-    final theme = Theme.of(context);
-    final color = destructive ? theme.colorScheme.error : null;
+    // Every action in ink, Delete too (with its trash icon): crimson is kept
+    // for over (spec §1.1), as on the details page.
+    final ink = Theme.of(context).colorScheme.onSurface;
     return ListTile(
       key: key,
-      leading: Icon(icon, color: color),
-      title: Text(label, style: TextStyle(color: color)),
+      leading: Icon(icon, color: ink),
+      title: Text(label, style: TextStyle(color: ink)),
       subtitle: hint != null ? Text(hint) : null,
       onTap: () => Navigator.of(context).pop(action),
     );

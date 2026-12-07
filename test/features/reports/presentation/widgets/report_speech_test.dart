@@ -8,7 +8,6 @@ import 'package:monivo/features/expenses/domain/entities/expense_history_filter.
 import 'package:monivo/features/reports/domain/entities/report_data.dart';
 import 'package:monivo/features/reports/domain/entities/report_period.dart';
 import 'package:monivo/features/reports/domain/services/analytics_service.dart';
-import 'package:monivo/features/reports/presentation/widgets/category_comparison_card.dart';
 import 'package:monivo/features/reports/presentation/widgets/report_headline.dart';
 
 import '../../../dashboard/presentation/line/home_harness.dart';
@@ -115,25 +114,22 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the comparison card holds no sign for a screen reader', (
-    tester,
-  ) async {
+  testWidgets('the running change line says OMR', (tester) async {
     final handle = tester.ensureSemantics();
-    final data = omr();
     await pump(
       tester,
-      CategoryComparisonCard(
-        comparison: data.categoryComparison,
-        categories: data.categories,
-        range: data.range,
+      ReportChangeLine(
+        change: ReportChangeFigures.of(omr())!,
         currency: 'OMR',
-        previousStart: data.previousStart,
-        previousEnd: data.previousEnd,
-        previousBudget: true,
+        fellOnly: true,
       ),
     );
 
-    expect(semanticsInOrder(tester), contains('Food: down 38%'));
+    expect(find.textContaining(sign), findsWidgets);
+    expect(
+      semanticsInOrder(tester).join('\n'),
+      contains('OMR 5.250 less than 1 – 9 Nov.'),
+    );
     expectNoSign(tester);
     handle.dispose();
   });

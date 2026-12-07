@@ -90,9 +90,12 @@ void main() {
     expect(find.text('app content'), findsNothing);
     expect(_AppState.mounts, 1);
 
-    // The spinner on the gate animates forever, so settle by hand: the
-    // gate fades out over AppMotion.standard.
+    // Settle by hand: the bloc's new state lands on the first pump, the
+    // gate rebuilds on the next (the lock screen is still, so no frame is
+    // waiting to pick it up sooner), then fades out over
+    // AppMotion.standard.
     Future<void> settle() async {
+      await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
     }
@@ -137,6 +140,10 @@ void main() {
       // prompt's future lives outside the test zone): the button comes back
       // with a plain note.
       bloc.add(const AppAuthFailed());
+      // The state lands on the first pump and builds on the next (the
+      // still lock screen schedules no frame of its own); the button's
+      // colours then settle before contrast is read.
+      await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Unlock to continue'), findsOneWidget);

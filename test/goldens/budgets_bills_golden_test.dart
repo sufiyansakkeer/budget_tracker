@@ -176,98 +176,107 @@ void main() {
   }, skip: goldenSkip);
 
   testWidgets('bills list', (tester) async {
-    // Bills are due relative to the real day ("Due in 3 days"), which is
-    // all the list shows, so the image stays the same.
-    final now = DateTime.now();
-    DateTime day(int offset) => DateTime(now.year, now.month, now.day + offset);
+    // The spec's world: December 1–30, today Wed 9 Dec 2026. The list
+    // reads its own clock, so the image never depends on the real day.
+    final today = DateTime(2026, 12, 9, 10);
+    final previous = BillsListScreen.clock;
+    BillsListScreen.clock = () => today;
+    addTearDown(() => BillsListScreen.clock = previous);
+    DateTime day(int d) => DateTime(2026, 12, d);
     BillEntity bill(
       String id,
       String title,
       double amount,
-      int dueIn,
+      DateTime due,
       BillCategory category, {
-      String currency = 'INR',
       String? budgetId,
-      bool paid = false,
+      DateTime? paidOn,
       bool recurring = false,
     }) => BillEntity(
       id: id,
       title: title,
       amount: amount,
-      currency: currency,
+      currency: 'INR',
       category: category,
-      dueDate: day(dueIn),
+      dueDate: due,
       budgetId: budgetId,
-      isPaid: paid,
-      // A fixed date: the row shows it ("Paid 7 Oct").
-      paidDate: paid ? DateTime(2026, 10, 7) : null,
+      isPaid: paidOn != null,
+      paidDate: paidOn,
       isRecurring: recurring,
       recurrenceType: recurring ? RecurrenceType.monthly : RecurrenceType.none,
       reminderEnabled: false,
-      createdAt: day(-40),
-      updatedAt: day(-40),
+      createdAt: day(1),
+      updatedAt: day(1),
     );
-    // The bills' budget must still be running on the real day too, or each
-    // linked row reads "· ended" once its fixed dates have passed.
-    final running = [
-      for (final b in budgets)
-        b.id == 'household' ? b.copyWith(endDate: day(30)) : b,
-    ];
+    final december = _budget(
+      'december',
+      'December',
+      start: day(1),
+      end: day(30),
+    );
     getIt
       ..unregister<ManageBudgetUseCase>()
       ..registerSingleton<ManageBudgetUseCase>(
         ManageBudgetUseCase(
-          repository: _StatsRepository(running, 'household'),
+          repository: _StatsRepository([december], 'december'),
           reconcileTabs: FakeReconcileTabUseCase(),
         ),
       );
     final bills = SafeSpendFakeBillRepository([
-      bill(
-        'rent',
-        'Rent',
-        18000,
-        -2,
-        BillCategory.rent,
-        budgetId: 'household',
-        recurring: true,
-      ),
-      bill(
-        'visa',
-        'Visa fee',
-        12.5,
-        -1,
-        BillCategory.government,
-        currency: 'USD',
-      ),
+      bill('phone', 'Phone', 399, day(5), BillCategory.phone, recurring: true),
       bill(
         'power',
         'Electricity',
         1850,
-        3,
+        day(15),
         BillCategory.electricity,
-        budgetId: 'household',
+        budgetId: 'december',
         recurring: true,
       ),
       bill(
         'netflix',
         'Netflix',
         649,
-        11,
+        day(18),
         BillCategory.subscription,
         recurring: true,
       ),
-      bill('insurance', 'Car insurance', 12400, 40, BillCategory.insurance),
-      bill('phone', 'Phone', 499, -5, BillCategory.phone, paid: true),
+      bill(
+        'water',
+        'Water',
+        350,
+        day(20),
+        BillCategory.water,
+        budgetId: 'december',
+        recurring: true,
+      ),
+      bill(
+        'rent',
+        'Rent',
+        12000,
+        DateTime(2027, 1, 1),
+        BillCategory.rent,
+        budgetId: 'december',
+        recurring: true,
+      ),
+      bill(
+        'internet',
+        'Internet',
+        999,
+        day(3),
+        BillCategory.internet,
+        paidOn: day(3),
+      ),
     ]);
     await expectGoldenMatrix(
       tester,
       'bills_list',
       BlocProvider<BillBloc>(
         create: (_) => buildTestBillBloc(bills),
-        // As Plan embeds it: "Add bill" at the top, no floating button.
+        // As Plan embeds it: "New bill" at the top, no floating button.
         child: const BillsListScreen(embedded: true),
       ),
-      size: const Size(360, 1300),
+      size: const Size(360, 1100),
     );
   }, skip: goldenSkip);
 
@@ -327,8 +336,8 @@ void main() {
     );
   }, skip: goldenSkip);
 
-  // The Tools tab: the converter at $25 → ₹2,210.50 (88.42, today 12:00
-  // PM), then the widget, app lock, backup and export, none set up yet.
+  // The Tools tab: "Convert a price" (last used: US dollar), then the
+  // widget, app lock, backup and export, none set up yet.
   testWidgets('plan tools', (tester) async {
     ToolsTabScreen.clock = () => toolsNoon;
     addTearDown(() => ToolsTabScreen.clock = DateTime.now);

@@ -278,7 +278,11 @@ class _ComingUpSectionState extends State<ComingUpSection> {
       children: [
         HomeSectionHeading(
           title: HomeCopy.comingUpTitle,
-          aside: dueByEnd == 0 ? null : HomeCopy.comingUpCount(dueByEnd, end),
+          // Bills couldn't load: the rows are tabs only, so a count would
+          // claim to be all that's due.
+          aside: dueByEnd == 0 || !entity.commitmentsAvailable
+              ? null
+              : HomeCopy.comingUpCount(dueByEnd, end),
         ),
         ?notice,
         if (items.isEmpty && notice == null)

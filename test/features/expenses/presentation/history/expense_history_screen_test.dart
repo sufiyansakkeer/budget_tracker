@@ -185,26 +185,26 @@ void main() {
     expect(find.text('Summary'), findsNothing);
   });
 
-  testWidgets('the budget actions are in the header menu (blueprint)', (
+  testWidgets('the budget name in the lead opens the budget menu (spec)', (
     tester,
   ) async {
     seed([_expense('a', 120)]);
     await pump(tester);
 
     expect(find.byType(SegmentedButton<ExpenseViewMode>), findsNothing);
-    await tester.tap(find.byKey(const Key('activityMenu')));
+    expect(find.byKey(const Key('activityMenu')), findsNothing);
+    await tester.tap(find.byKey(const Key('activityBudgetLink')));
     await tester.pumpAndSettle();
     expect(find.text('Switch budget'), findsOneWidget);
-    expect(find.text('Showing Personal'), findsOneWidget);
     expect(find.text('View budgets together'), findsOneWidget);
-    // Fix round 1: sort lives in "Sort and filter", not here.
-    expect(find.text('Sort'), findsNothing);
+    expect(find.text('About this list'), findsOneWidget);
+    // Sort lives in "Sort and filter", not here.
+    expect(find.text('Newest first'), findsOneWidget); // the status line
   });
 
-  test('sorted by amount, the first page is the newest days, so loading more '
-      'only adds rows below', () async {
-    // 25 days, older days spending more: by amount alone the first page
-    // would be the oldest 20 days, and the next page would land above them.
+  test('sorted by amount, one list is ranked across every day (A-06)', () async {
+    // 25 days, older days spending more: the largest come first, whatever
+    // their day, and loading more adds the smaller ones below.
     seed([
       for (var day = 1; day <= 25; day++)
         _expense('e$day', 100.0 - day, day: day),
@@ -224,8 +224,25 @@ void main() {
     );
 
     expect(sorted.loadedExpenses.map((e) => e.date.day), [
-      for (var day = 25; day > 5; day--) day,
+      for (var day = 1; day <= 20; day++) day,
     ]);
+  });
+
+  test('oldest first puts the oldest day first (A-06)', () async {
+    seed([
+      for (var day = 1; day <= 3; day++) _expense('e$day', 10, day: day),
+    ]);
+    final history = bloc();
+    addTearDown(history.close);
+    history.add(const ExpenseHistoryLoad());
+    await history.stream.firstWhere(
+      (s) => s.status == ExpenseHistoryStatus.loaded,
+    );
+    history.add(const ExpenseHistorySortChanged(ExpenseSortOption.oldestFirst));
+    final sorted = await history.stream.firstWhere(
+      (s) => s.sort == ExpenseSortOption.oldestFirst,
+    );
+    expect(sorted.loadedExpenses.map((e) => e.date.day), [1, 2, 3]);
   });
 
   test(
@@ -280,8 +297,8 @@ void main() {
   });
 
   Future<void> chooseViewTogether(WidgetTester tester) async {
-    // Blueprint: the budget actions are in the header's menu.
-    await tester.tap(find.byKey(const Key('activityMenu')));
+    // The budget actions open from the lead's budget name.
+    await tester.tap(find.byKey(const Key('activityBudgetLink')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('View budgets together'));
     // Well under the 3 s the screen used to wait before answering.
@@ -426,14 +443,16 @@ void main() {
     });
   }
 
-  testWidgets('on a tablet the list is centred at the content width, like '
-      'Home (UX-062)', (tester) async {
+  testWidgets('on a tablet held upright the list is centred at the content '
+      'width, like Home (UX-062)', (tester) async {
     seed([_expense('a', 120, note: 'Lunch'), _expense('b', 40, day: 4)]);
-    await pump(tester, size: const Size(1024, 800));
+    // Medium (under 840 dp): one pane. Expanded widths put the list beside
+    // the details (activity_wide_test.dart).
+    await pump(tester, size: const Size(800, 1100));
 
     final header = tester.getRect(find.byType(ActivityHeader));
     expect(header.width, lessThanOrEqualTo(AppSizes.contentMaxWidth));
-    expect(header.center.dx, closeTo(512, 1));
+    expect(header.center.dx, closeTo(400, 1));
     // Spec §3.3: rows sit 60 dp in from the column's edge, past the
     // day line, and 20 dp short of its other edge.
     final row = tester.getRect(find.byType(ExpenseHistoryItem).first);
@@ -516,27 +535,18 @@ void main() {
       ]);
       await pump(tester, size: const Size(400, 1400));
 
-      await tester.ensureVisible(find.byKey(const Key('kindFilter_Pay later')));
-      await tester.tap(find.byKey(const Key('kindFilter_Pay later')));
+      // Pay later is in Sort and filter's Show.
+      await tester.tap(find.byKey(const Key('sortFilterButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sheetKind_payLater')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('applyFilters')));
       await tester.pumpAndSettle();
 
       expect(find.text('Lunch'), findsOneWidget);
       expect(find.text('Taxi'), findsNothing);
       expect(find.text('Paid Cafeteria'), findsOneWidget);
       expect(find.text('Personal started'), findsNothing);
-    });
-
-    testWidgets('Budgets shows the starts and ends only', (tester) async {
-      seed([_expense('a', 390, note: 'Lunch')]);
-      await pump(tester, size: const Size(400, 1400));
-
-      await tester.ensureVisible(find.byKey(const Key('kindFilter_Budgets')));
-      await tester.tap(find.byKey(const Key('kindFilter_Budgets')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Personal started'), findsOneWidget);
-      expect(find.text('Lunch'), findsNothing);
-      expect(find.text('Paid Cafeteria'), findsNothing);
     });
 
     testWidgets('a search shows expenses only', (tester) async {

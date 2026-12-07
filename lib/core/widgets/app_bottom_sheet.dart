@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import '../currency/currency_formatter.dart';
+import '../theme/line_type.dart';
 
 /// Convenience helper for showing a consistent modal bottom sheet.
 ///
@@ -144,58 +145,95 @@ class _GuardedSheetRoute<T> extends ModalBottomSheetRoute<T> {
   }
 }
 
-/// Standard title block at the top of a bottom sheet.
+/// Standard title block at the top of a bottom sheet (spec §3.1 sheets):
+/// a 56 dp header with the title (20/700) and a 48 dp Close (X) that takes
+/// focus when the sheet opens, so every sheet can be closed without a
+/// swipe. Close pops the sheet without a result, so a guarded form still
+/// asks before discarding (see [AppBottomSheet.show]'s `confirmClose`).
 class AppSheetHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
+
+  /// Shown before Close (a "Reset" text button).
   final Widget? trailing;
+
+  /// Whether Close takes focus when the sheet opens. A sheet whose first
+  /// field should take focus (and open the keyboard) passes false.
+  final bool autofocusClose;
+
+  /// Around the header; by default lined up with a sheet whose body has
+  /// [AppSpacing.lg] sides. A sheet that pads its whole body passes less.
+  final EdgeInsetsGeometry padding;
 
   const AppSheetHeader({
     super.key,
     required this.title,
     this.subtitle,
     this.trailing,
+    this.autofocusClose = true,
+    this.padding = const EdgeInsetsDirectional.fromSTEB(
+      AppSpacing.lg,
+      0,
+      AppSpacing.sm,
+      AppSpacing.smd,
+    ),
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        AppSpacing.lg,
-        0,
-        AppSpacing.md,
-        AppSpacing.smd,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(title, style: theme.textTheme.titleLarge),
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    subtitle!,
-                    semanticsLabel: CurrencyFormatter.speechLabel(subtitle!),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+      padding: padding,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      semanticsLabel: CurrencyFormatter.speechLabel(title),
+                      style: LineType.sheetTitle.copyWith(
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      subtitle!,
+                      semanticsLabel: CurrencyFormatter.speechLabel(subtitle!),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: AppSpacing.sm),
-            trailing!,
+            if (trailing != null) ...[
+              const SizedBox(width: AppSpacing.sm),
+              trailing!,
+            ],
+            const SizedBox(width: AppSpacing.xs),
+            IconButton(
+              key: const Key('sheetClose'),
+              autofocus: autofocusClose,
+              tooltip: 'Close',
+              constraints: const BoxConstraints(
+                minWidth: AppSizes.touchTarget,
+                minHeight: AppSizes.touchTarget,
+              ),
+              icon: const Icon(Icons.close_rounded, size: 22),
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
           ],
-        ],
+        ),
       ),
     );
   }

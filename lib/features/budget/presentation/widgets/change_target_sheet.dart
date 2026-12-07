@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/money_input.dart';
 import '../../../../core/theme/app_tone.dart';
@@ -158,14 +159,10 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              'Change your daily target',
-              style: theme.textTheme.titleLarge,
-            ),
+          const AppSheetHeader(
+            title: 'Change your daily target',
+            padding: EdgeInsets.zero,
           ),
-          const SizedBox(height: AppSpacing.sm),
           Text(
             'Each change shows its effect a day. Nothing is saved until you '
             'apply it.',

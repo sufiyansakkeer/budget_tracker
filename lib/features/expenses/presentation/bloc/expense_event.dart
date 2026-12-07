@@ -30,10 +30,14 @@ class ExpenseLoadQuickAdd extends ExpenseEvent {
   /// "Now" for the look-back window; defaults to the device clock.
   final DateTime? now;
 
-  const ExpenseLoadQuickAdd({this.days = 90, this.now});
+  /// The budget to save to, when the person chose another running one;
+  /// null for the active budget.
+  final String? budgetId;
+
+  const ExpenseLoadQuickAdd({this.days = 90, this.now, this.budgetId});
 
   @override
-  List<Object?> get props => [days, now];
+  List<Object?> get props => [days, now, budgetId];
 }
 
 /// Loads a single expense by id (for edit/details).

@@ -4,7 +4,7 @@ import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 
 /// The name a budget gets from its dates when nobody typed one (the spec,
-/// §4.3). Onboarding, Home's "Create budget" and "Start next period" all
+/// §4.3). Onboarding, Home's "Create budget" and "Start new budget period" all
 /// use it, so the same dates always give the same name.
 abstract final class BudgetNames {
   static final DateFormat _month = DateFormat('MMMM');
@@ -30,8 +30,39 @@ abstract final class BudgetNames {
   /// The next period's name: named from its own dates when [budget] still
   /// has the name its dates gave it ("November" → "December"), else the
   /// name it was given ("Household" stays "Household").
-  static String next(BudgetEntity budget, DateTime start, DateTime end) =>
-      budget.name.trim() == forPeriod(budget.startDate, budget.endDate)
-      ? forPeriod(start, end)
-      : budget.name;
+  ///
+  /// A month name rolls on as a month name: when the new dates would give
+  /// two months ("Dec–Jan" for 31 Dec – 29 Jan, or 28 Dec – 27 Jan when a
+  /// period starts early), the period is named for the month that holds
+  /// most of its days ("January"), so December is followed by January,
+  /// never by a second "December" or by "Dec–Jan".
+  static String next(BudgetEntity budget, DateTime start, DateTime end) {
+    final own = forPeriod(budget.startDate, budget.endDate);
+    if (budget.name.trim() != own) return budget.name;
+    final named = forPeriod(start, end);
+    final wasMonth = own != 'Personal' && !own.contains('–');
+    if (!wasMonth || !named.contains('–')) return named;
+    return _month.format(_mostDays(start.dateOnly, end.dateOnly));
+  }
+
+  /// The first day of the month holding most of [start]..[end]'s days (the
+  /// later month on a tie).
+  static DateTime _mostDays(DateTime start, DateTime end) {
+    var best = DateTime(start.year, start.month);
+    var bestDays = 0;
+    var month = DateTime(start.year, start.month);
+    while (!month.isAfter(end)) {
+      final next = DateTime(month.year, month.month + 1);
+      final from = start.isAfter(month) ? start : month;
+      final lastDay = next.addDays(-1);
+      final to = end.isBefore(lastDay) ? end : lastDay;
+      final days = calendarDaysBetween(from, to) + 1;
+      if (days >= bestDays) {
+        best = month;
+        bestDays = days;
+      }
+      month = next;
+    }
+    return best;
+  }
 }

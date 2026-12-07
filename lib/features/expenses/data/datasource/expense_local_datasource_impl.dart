@@ -34,6 +34,7 @@ class ExpenseLocalDataSourceImpl implements ExpenseLocalDataSource {
         note: Value(expense.note),
         date: Value(expense.date),
         time: Value(expense.time),
+        hasTime: Value(expense.hasTime),
         receiptImagePath: Value(expense.receiptImagePath),
         tags: Value(ExpenseModel.encodeTags(expense.tags)),
         updatedAt: Value(expense.updatedAt),

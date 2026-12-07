@@ -343,6 +343,52 @@ void main() {
     );
   }, skip: goldenSkip);
 
+  // The active budget, November (₹28,000), is archived: Home sets up a new
+  // one from it, its two unpaid bills moved over. (28,000 − 2,200) ÷ 23 =
+  // ₹1,121.73.
+  testWidgets('home set up from an archived budget', (tester) async {
+    final november = BudgetEntity(
+      id: 'nov',
+      name: 'November',
+      monthlyAmount: 28000,
+      remainingAmount: 28000,
+      currency: 'INR',
+      startDate: DateTime(2026, 11, 1),
+      endDate: DateTime(2026, 11, 30),
+      createdAt: DateTime(2026, 11, 1),
+      updatedAt: DateTime(2026, 11, 1),
+      isArchived: true,
+    );
+    BillEntity due(String id, double amount, int day) => BillEntity(
+      id: id,
+      title: id[0].toUpperCase() + id.substring(1),
+      amount: amount,
+      currency: 'INR',
+      category: BillCategory.utilities,
+      dueDate: DateTime(2026, 12, day),
+      isRecurring: true,
+      recurrenceType: RecurrenceType.monthly,
+      createdAt: DateTime(2026, 11, 1),
+      updatedAt: DateTime(2026, 11, 1),
+      budgetId: 'nov',
+    );
+    await expectGoldenMatrix(
+      tester,
+      'home_empty_archived',
+      _home(
+        DashboardEmpty(
+          today: DateTime(2026, 12, 9),
+          carry: HomeCarry(
+            from: november,
+            bills: [due('electricity', 1850, 15), due('water', 350, 20)],
+            budgets: [november],
+          ),
+        ),
+      ),
+      size: const Size(360, 900),
+    );
+  }, skip: goldenSkip);
+
   // December (1 to 30 Dec) starts in 3 days; nothing else runs today.
   testWidgets('home before its budget starts', (tester) async {
     final e = safeToSpend(

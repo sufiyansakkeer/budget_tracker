@@ -59,8 +59,8 @@ void main() {
     expect(find.text('3 issues found'), findsOneWidget);
     expect(find.textContaining('Restoring'), findsNothing);
     expect(find.textContaining('restore'), findsNothing);
-    expect(find.textContaining('Fix it from Budgets'), findsOneWidget);
-    expect(find.textContaining('Fix it from Bills'), findsOneWidget);
+    expect(find.textContaining('Fix it in Plan: open the budget'), findsOneWidget);
+    expect(find.textContaining('Fix it in Plan, under Bills'), findsOneWidget);
     // An expense whose budget is gone can't be opened anywhere: no hint.
     expect(find.text('Expense · expense-'), findsOneWidget);
   });

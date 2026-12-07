@@ -44,7 +44,11 @@ class ReportChangeFigures {
     if (!data.trend.hasPreviousPeriod || data.categoryComparison.isEmpty) {
       return null;
     }
-    final previous = ReportCopy.span(data.previousStart, data.previousEnd);
+    // A whole previous budget is named ("October"); part of one, or the
+    // days before, by its dates ("1 – 9 Nov").
+    final previous =
+        data.comparisonName ??
+        ReportCopy.span(data.previousStart, data.previousEnd);
     var current = 0.0;
     var before = 0.0;
     CategoryComparison? fell;
@@ -204,7 +208,7 @@ class ReportHeadline extends StatelessWidget {
         ),
         if (change != null) ...[
           const SizedBox(height: 10),
-          measure(_ChangeLine(change: change, currency: currency)),
+          measure(ReportChangeLine(change: change, currency: currency)),
         ],
       ],
     );
@@ -212,12 +216,19 @@ class ReportHeadline extends StatelessWidget {
 }
 
 /// "[arrow] **₹780 less than 22 – 30 Nov.** Shopping fell the most, ₹360
-/// less. Health rose the most, ₹130 more."
-class _ChangeLine extends StatelessWidget {
+/// less. Health rose the most, ₹130 more." With [fellOnly], only the
+/// category that fell the most follows (a running budget's summary).
+class ReportChangeLine extends StatelessWidget {
   final ReportChangeFigures change;
   final String currency;
+  final bool fellOnly;
 
-  const _ChangeLine({required this.change, required this.currency});
+  const ReportChangeLine({
+    super.key,
+    required this.change,
+    required this.currency,
+    this.fellOnly = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +249,7 @@ class _ChangeLine extends StatelessWidget {
       fell: fell == null
           ? null
           : (name: fell.categoryName, amount: money(fell.difference)),
-      rose: rose == null
+      rose: rose == null || (fellOnly && fell != null)
           ? null
           : (name: rose.categoryName, amount: money(rose.difference)),
     );
@@ -287,7 +298,7 @@ class _ChangeLine extends StatelessWidget {
   }
 }
 
-/// The forecast section (spec §3.4 item 5): "About ₹3,425 free on 30 Dec"
+/// The forecast section (spec §3.4, a running budget): "About ₹3,425 free on 30 Dec"
 /// and "Forecast, a guide only. …". Every figure is the engine's forecast
 /// (its margin at the period's end and its average over the finished
 /// days); it never changes today's amount.

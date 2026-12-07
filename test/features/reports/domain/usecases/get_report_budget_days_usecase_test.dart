@@ -73,12 +73,37 @@ void main() {
     expect(await read('b1', DateTime(2026, 10, 3)), isNull);
   });
 
-  test('none for a budget that is not running', () async {
+  test('none for a budget that has not started', () async {
     final read = GetReportBudgetDaysUseCase(
       safeToSpend: (_, _) async =>
-          BudgetSuccess(entity(today: DateTime(2026, 11, 5))),
-      dayTargets: (_, _) async => {DateTime(2026, 10, 1): day(1, 1, 1)},
+          BudgetSuccess(entity(today: DateTime(2026, 9, 20))),
+      dayTargets: (_, _) async => fail('not read'),
     );
-    expect(await read('b1', DateTime(2026, 11, 5)), isNull);
+    expect(await read('b1', DateTime(2026, 9, 20)), isNull);
+  });
+
+  test('an ended budget is replayed by the engine on its last day, with '
+      'its final result and no forecast', () async {
+    final ended = entity(today: DateTime(2026, 11, 5));
+    final asked = <DateTime>[];
+    final read = GetReportBudgetDaysUseCase(
+      safeToSpend: (_, _) async => BudgetSuccess(ended),
+      dayTargets: (_, at) async {
+        asked.add(at);
+        return {
+          DateTime(2026, 10, 30): day(30, 90, 100),
+          DateTime(2026, 10, 1): day(1, 100, 150),
+        };
+      },
+    );
+    final days = await read('b1', DateTime(2026, 11, 5));
+
+    expect(asked, [DateTime(2026, 10, 30, 12)]);
+    expect(days, isNotNull);
+    expect(days!.ended, isTrue);
+    expect(days.days.map((d) => d.date.day), [1, 30]);
+    expect(days.today, DateTime(2026, 10, 30));
+    expect(days.forecast, isNull);
+    expect(days.safeToSpend, ended);
   });
 }

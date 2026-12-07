@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/core/currency/exact_decimal.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/currency_converter/domain/entities/exchange_rate_failure.dart';
 import 'package:monivo/features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
-import 'package:monivo/features/currency_converter/presentation/widgets/converter_card.dart';
+import 'package:monivo/features/currency_converter/presentation/widgets/convert_sheet.dart';
 import 'package:monivo/features/plan/presentation/pages/tools_tab_screen.dart';
 import 'package:monivo/features/settings/domain/entities/app_settings.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_bloc.dart';
@@ -15,8 +13,8 @@ import 'package:monivo/features/settings/presentation/bloc/settings_state.dart';
 import '../../../currency_converter/helpers/converter_fakes.dart';
 import '../../helpers/tools_tab_fakes.dart';
 
-/// Plan's Tools tab: the converter working in place, then the widget,
-/// app lock, backup and export rows with their states in words.
+/// Plan's Tools tab: "Convert a price" (the converter sheet), then the
+/// widget, app lock, backup and export rows with their states in words.
 void main() {
   setUp(() => ToolsTabScreen.clock = () => toolsNoon);
   tearDown(() => ToolsTabScreen.clock = DateTime.now);
@@ -59,139 +57,29 @@ void main() {
     return bloc;
   }
 
-  group('the converter card', () {
-    testWidgets('with a rate: the answer, the rate and its time, Swap and '
-        '"Add as an expense"', (tester) async {
-      await pump(
-        tester,
-        toolsTab(
-          converter: await converter(tester),
-          settings: toolsSettingsBloc(),
-        ),
-      );
-
-      expect(find.text('Convert'), findsOneWidget);
-      expect(find.text(r'$25 is about ₹2,210.50'), findsOneWidget);
-      expect(
-        find.text('At ₹88.42, today 12:00 PM. Not a bank rate.'),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('toolsConverterSwap')), findsOneWidget);
-      expect(find.text('Add as an expense'), findsOneWidget);
-      expect(find.text('Full converter'), findsOneWidget);
-    });
-
-    testWidgets('after a swap the answer is not in the budget currency, so '
-        '"Add as an expense" goes', (tester) async {
-      await pump(
-        tester,
-        toolsTab(
-          converter: await converter(tester),
-          settings: toolsSettingsBloc(),
-        ),
-      );
-      await tester.tap(find.byKey(const Key('toolsConverterSwap')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Add as an expense'), findsNothing);
-      expect(find.textContaining('is about'), findsOneWidget);
-    });
-
-    testWidgets('a budget in another currency gets no "Add as an expense"', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        toolsTab(
-          converter: await converter(tester),
-          settings: toolsSettingsBloc(),
-          budgetCurrency: 'EUR',
-        ),
-      );
-      expect(find.text('Add as an expense'), findsNothing);
-    });
-
-    testWidgets('an older saved rate, offline, shows its date', (tester) async {
-      await pump(
-        tester,
-        toolsTab(
-          converter: await converter(
-            tester,
-            failWith: ExchangeRateFailure.noConnection,
-            cachedOld: true,
-          ),
-          settings: toolsSettingsBloc(),
-        ),
-      );
-      expect(
-        find.text('Offline. At ₹88.42, 23 Sep. Not a bank rate.'),
-        findsOneWidget,
-      );
-      expect(find.text(r'$25 is about ₹2,210.50'), findsOneWidget);
-    });
-
-    testWidgets('offline with no rate saved: no figure, "Get today\'s rate"', (
-      tester,
-    ) async {
-      final bloc = await converter(
-        tester,
-        failWith: ExchangeRateFailure.noConnection,
-      );
+  group('the Convert row', () {
+    testWidgets('names the last currency used; Convert opens the sheet with '
+        'the budget\'s currency as To', (tester) async {
+      final bloc = await converter(tester);
       await pump(
         tester,
         toolsTab(converter: bloc, settings: toolsSettingsBloc()),
       );
 
-      expect(find.text('No dollar rate on this phone yet'), findsOneWidget);
-      expect(find.textContaining('Connect once'), findsOneWidget);
-      expect(find.textContaining('is about'), findsNothing);
-      expect(find.text('Add as an expense'), findsNothing);
-      expect(find.text("Get today's rate"), findsOneWidget);
-      // The rows below still work.
-      expect(find.text('Back up'), findsWidgets);
-    });
-
-    testWidgets('"Add as an expense" rounds up to the paisa and notes the '
-        'rate as shown', (tester) async {
-      ({double amount, String note, String currency})? added;
-      final bloc = await converter(tester, rate: '88.427', amount: '3');
-      await pump(
-        tester,
-        BlocProvider.value(
-          value: bloc,
-          child: ConverterCard(
-            budgetCurrency: 'INR',
-            clock: () => toolsNoon,
-            onAddExpense: (e) => added = e,
-          ),
-        ),
-      );
-      // On screen: the receipt rounding, ₹265.28.
-      expect(find.text(r'$3 is about ₹265.28'), findsOneWidget);
-
-      await tester.tap(find.text('Add as an expense'));
-      expect(added?.amount, 265.29);
-      expect(added?.note, r'$3 at ₹88.427');
-      expect(added?.currency, 'INR');
-    });
-
-    test('the expense amount is rounded up, never down', () {
+      expect(find.text('Convert a price'), findsOneWidget);
       expect(
-        ConverterCard.expenseAmount(
-          ExactDecimal.parse('3'),
-          ExactDecimal.parse('88.427'),
-          'INR',
-        ).toString(),
-        '265.29',
+        find.text('Any currency. Last used: US dollar.'),
+        findsOneWidget,
       );
-      expect(
-        ConverterCard.expenseAmount(
-          ExactDecimal.parse('25'),
-          ExactDecimal.parse('88.42'),
-          'INR',
-        ).toString(),
-        '2210.5',
-      );
+      // The card and the full screen are gone: converting lives in the
+      // sheet.
+      expect(find.text('Full converter'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('toolsConvertOpen')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConvertSheet), findsOneWidget);
+      expect(find.text('₹2,210.50'), findsOneWidget);
+      expect(find.text('Use ₹2,210.50 in a new expense'), findsOneWidget);
     });
   });
 

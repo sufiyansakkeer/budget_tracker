@@ -199,7 +199,10 @@ void main() {
   ) async {
     await pumpDetails(tester);
     await tester.tap(find.byKey(const Key('deleteExpenseButton')));
-    await tester.pumpAndSettle();
+    // The notice counts down 4 s and then closes: don't settle past it.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(ExpenseDetailsScreen), findsNothing);
@@ -364,7 +367,10 @@ void main() {
   testWidgets('Undo says the expense is back', (tester) async {
     await pumpDetails(tester);
     await tester.tap(find.byKey(const Key('deleteExpenseButton')));
-    await tester.pumpAndSettle();
+    // The notice counts down 4 s and then closes: don't settle past it.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     await tester.tap(find.byKey(const Key('undoDeleteAction')));
     await tester.pumpAndSettle();
@@ -374,7 +380,10 @@ void main() {
   testWidgets('an Undo that fails says so', (tester) async {
     await pumpDetails(tester);
     await tester.tap(find.byKey(const Key('deleteExpenseButton')));
-    await tester.pumpAndSettle();
+    // The notice counts down 4 s and then closes: don't settle past it.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expenses.failWrites = 'disk full';
     await tester.tap(find.byKey(const Key('undoDeleteAction')));

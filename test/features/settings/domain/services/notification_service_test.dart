@@ -25,6 +25,8 @@ import 'package:monivo/features/settings/domain/services/notification_service.da
 
 @GenerateMocks([FlutterLocalNotificationsPlugin, BudgetRepository])
 import '../../../../helpers/safe_to_spend_fakes.dart';
+import '../../../dashboard/presentation/widgets/safe_to_spend_fixtures.dart'
+    show safeToSpend;
 import '../../../../integration/app_harness.dart';
 import 'notification_service_test.mocks.dart';
 
@@ -150,6 +152,7 @@ void main() {
         any,
         any,
         androidScheduleMode: anyNamed('androidScheduleMode'),
+        payload: anyNamed('payload'),
         matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
       ),
     ).thenAnswer((_) async {});
@@ -646,6 +649,7 @@ void main() {
             String body,
             tz.TZDateTime at,
             Object? repeat,
+            String? payload,
           })
         >
         scheduled;
@@ -670,6 +674,7 @@ void main() {
               any,
               any,
               androidScheduleMode: anyNamed('androidScheduleMode'),
+              payload: anyNamed('payload'),
               matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
             ),
           ).thenAnswer((invocation) async {
@@ -680,6 +685,7 @@ void main() {
               body: args[2] as String,
               at: args[3] as tz.TZDateTime,
               repeat: invocation.namedArguments[#matchDateTimeComponents],
+              payload: invocation.namedArguments[#payload] as String?,
             ));
           });
         });
@@ -704,10 +710,25 @@ void main() {
             String body,
             tz.TZDateTime at,
             Object? repeat,
+            String? payload,
           })
         >
         mornings() =>
             scheduled.where((s) => s.title.startsWith('Today')).toList();
+
+        List<
+          ({
+            int id,
+            String title,
+            String body,
+            tz.TZDateTime at,
+            Object? repeat,
+            String? payload,
+          })
+        >
+        evenings() => scheduled
+            .where((s) => s.payload == NotificationService.eveningPayload)
+            .toList();
 
         /// A running "Food" budget whose amount that day is day-of-month × 100.
         PerBudgetSpendingTargetResult foodOn(DateTime? day) {
@@ -752,10 +773,14 @@ void main() {
           await serviceAt(DateTime.utc(2026, 8, 10, 21)).scheduleAll(settings);
 
           const days = NotificationService.morningReminderDays;
-          // The morning before the first, then each morning.
-          expect(fakeSpendingTargetsUseCase.perBudgetReferenceDates, [
-            for (var i = -1; i < days; i++) DateTime(2026, 8, 11 + i),
-          ]);
+          // The morning before the first, then each morning (the evenings
+          // are read after them).
+          expect(
+            fakeSpendingTargetsUseCase.perBudgetReferenceDates.take(days + 1),
+            [
+              for (var i = -1; i < days; i++) DateTime(2026, 8, 11 + i),
+            ],
+          );
           final reminders = mornings();
           expect(reminders.map((r) => r.id), [
             for (var i = 0; i < days; i++)
@@ -802,7 +827,7 @@ void main() {
 
           await serviceAt(DateTime.utc(2026, 8, 29, 21)).scheduleAll(settings);
 
-          expect(fakeSpendingTargetsUseCase.perBudgetReferenceDates, [
+          expect(fakeSpendingTargetsUseCase.perBudgetReferenceDates.take(8), [
             DateTime(2026, 8, 29),
             DateTime(2026, 8, 30),
             DateTime(2026, 8, 31),
@@ -836,22 +861,108 @@ void main() {
           );
         });
 
-        test(
-          'the evening summary, which has no amount, still repeats daily',
-          () async {
-            fakeSpendingTargetsUseCase.perBudgetResultFor = foodOn;
+        test('each evening summary carries its own day\'s result, opens the '
+            'evening review and never repeats', () async {
+          fakeSpendingTargetsUseCase.perBudgetResultFor = foodOn;
 
-            await serviceAt(
-              DateTime.utc(2026, 8, 10, 21),
-            ).scheduleAll(settings);
+          await serviceAt(DateTime.utc(2026, 8, 10, 21)).scheduleAll(settings);
 
-            final evening = scheduled.singleWhere(
-              (s) => s.id == NotificationService.eveningSummaryId,
-            );
-            expect(evening.repeat, DateTimeComponents.time);
-            expect(mornings().map((r) => r.repeat), everyElement(isNull));
-          },
-        );
+          final list = evenings();
+          const days = NotificationService.morningReminderDays;
+          expect(list.map((r) => r.id), [
+            for (var i = 0; i < days; i++)
+              NotificationService.eveningSummaryIdFor(i),
+          ]);
+          // 21:00 is past the 20:00 summary, so the first is tomorrow's.
+          expect(list.first.at, tz.TZDateTime(tz.local, 2026, 8, 11, 20));
+          expect(list.map((r) => r.repeat), everyElement(isNull));
+          String inr(double v) =>
+              CurrencyFormatter.formatFloored(v, code: 'INR');
+          expect(list.first.title, '${inr(1100)} left today');
+          expect(list.first.body, 'Food: nothing spent today.');
+          expect(mornings().map((r) => r.repeat), everyElement(isNull));
+        });
+
+        test('the evening result: spent of today\'s amount, over today, and '
+            'bills unavailable', () {
+          final base =
+              (fakeSpendingTargetsUseCase.perBudgetResultToReturn!
+                      as PerBudgetSpendingTargetSuccess)
+                  .budgetLimits
+                  .single;
+          BudgetDailyLimitEntity limit({
+            required double spent,
+            required double daily,
+            bool billsUnavailable = false,
+          }) => BudgetDailyLimitEntity(
+            budgetId: base.budgetId,
+            budgetName: 'Food',
+            dailyLimit: daily,
+            spentToday: spent,
+            remainingToday: spent > daily ? 0 : daily - spent,
+            exceededToday: spent > daily ? spent - daily : 0,
+            progress: 0,
+            isOverLimit: spent > daily,
+            status: base.status,
+            budgetStatus: base.budgetStatus,
+            budgetUtilization: base.budgetUtilization,
+            monthlyAmount: base.monthlyAmount,
+            totalSpent: base.totalSpent,
+            remainingBudget: base.remainingBudget,
+            remainingDays: base.remainingDays,
+            weeklyTarget: base.weeklyTarget,
+            weeklySpent: base.weeklySpent,
+            weeklyRemaining: base.weeklyRemaining,
+            weeklyExceeded: base.weeklyExceeded,
+            weeklyProgress: base.weeklyProgress,
+            weeklyStatus: base.weeklyStatus,
+            currency: 'INR',
+            startDate: base.startDate,
+            endDate: base.endDate,
+            safeToSpend: billsUnavailable
+                ? safeToSpend(billsUnavailable: true)
+                : null,
+          );
+          String inr(double v) => CurrencyFormatter.format(v, code: 'INR');
+
+          final under = [limit(spent: 300, daily: 868.18)];
+          expect(
+            NotificationService.eveningTitle(under),
+            '${inr(568.18)} left today',
+          );
+          expect(
+            NotificationService.eveningBody(under),
+            'Food: spent ${inr(300)} of ${inr(868.18)}.',
+          );
+
+          final over = [limit(spent: 1000, daily: 868.18)];
+          expect(
+            NotificationService.eveningTitle(over),
+            '${inr(131.82)} over today',
+          );
+
+          final unread = [
+            limit(spent: 300, daily: 868.18, billsUnavailable: true),
+          ];
+          expect(
+            NotificationService.eveningBody(unread),
+            endsWith(NotificationService.billsUnavailableNote),
+          );
+          expect(
+            NotificationService.morningBody(unread),
+            'Food. ${NotificationService.billsUnavailableNote}',
+          );
+          expect(
+            NotificationService.eveningBody([
+              limit(spent: 300, daily: 868.18),
+              ...unread,
+            ]).split('\n'),
+            [
+              'Food: ${inr(568.18)} left today',
+              'Food: ${inr(568.18)} left today (may be high)',
+            ],
+          );
+        });
 
         test('real engine: ₹3,000 over 30 days, ₹500 spent at 9 pm on day 1 → '
             "day 2's reminder says ₹86.20, not day 1's ₹100", () async {

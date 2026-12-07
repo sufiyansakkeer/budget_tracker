@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/dates/calendar_dates.dart';
@@ -7,7 +9,9 @@ import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../bills/domain/repository/bill_repository.dart';
+import '../../../budget/domain/services/new_period_undo.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
+import '../../../expenses/domain/repository/expense_repository.dart';
 import '../../domain/services/next_period_planner.dart';
 import 'not_running_copy.dart';
 
@@ -22,17 +26,44 @@ abstract final class HomeBudgetActions {
   /// A new id, as the budget form makes them.
   static String _newId() => 'budget_${DateTime.now().microsecondsSinceEpoch}';
 
-  /// Creates [draft] under a new id and makes it the active budget. False
-  /// (and said) when it could not be saved.
-  static Future<bool> create(BuildContext context, BudgetEntity draft) async {
+  /// Creates [draft] under a new id and makes it the active budget, with
+  /// Undo ("December budget started."). [links] are the bills it sets aside
+  /// from now, by id, each with the budget it is linked to now, moved in
+  /// the same transaction. Undo puts them back, deletes the budget and
+  /// makes [previousActive] (an archived budget it started from) active
+  /// again. False (and said) when it could not be saved.
+  static Future<bool> create(
+    BuildContext context,
+    BudgetEntity draft, {
+    Map<String, String?> links = const {},
+    String? previousActive,
+  }) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final manage = getIt<ManageBudgetUseCase>();
+    final String id;
     try {
-      final manage = getIt<ManageBudgetUseCase>();
-      final now = DateTime.now();
-      final created = await manage.create(
-        draft.copyWith(id: _newId(), createdAt: now, updatedAt: now),
-      );
-      await manage.setActive(created.id);
+      Future<String> write() async {
+        final now = DateTime.now();
+        final created = await manage.create(
+          draft.copyWith(id: _newId(), createdAt: now, updatedAt: now),
+        );
+        if (links.isNotEmpty) {
+          final bills = getIt<BillRepository>();
+          for (final billId in links.keys) {
+            final bill = await bills.getBillById(billId);
+            if (bill == null) continue;
+            await bills.updateBill(
+              bill.copyWith(budgetId: created.id, updatedAt: now),
+            );
+          }
+        }
+        return created.id;
+      }
+
+      id = links.isEmpty
+          ? await write()
+          : await getIt<BillRepository>().transaction(write);
+      await manage.setActive(id);
     } catch (e) {
       debugPrint('[error] Creating a budget on Home: $e');
       if (messenger != null) {
@@ -42,7 +73,113 @@ abstract final class HomeBudgetActions {
     }
     AppHaptics.confirm();
     RefreshBuses.budgets.notifyChanged();
+    if (links.isNotEmpty) RefreshBuses.bills.notifyChanged();
+    if (messenger != null) {
+      late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
+      bar = AppSnack.presentUndo(
+        messenger,
+        key: const Key('budgetStartedSnack'),
+        actionKey: const Key('undoCreateBudget'),
+        message: TextSpan(text: NotRunningCopy.budgetStarted(draft.name)),
+        undoLabel: NotRunningCopy.undo,
+        onUndo: () => _undoCreate(
+          messenger,
+          bar.closed,
+          id: id,
+          links: links,
+          previousActive: previousActive,
+        ),
+      );
+    }
     return true;
+  }
+
+  static Future<void> _undoCreate(
+    ScaffoldMessengerState messenger,
+    Future<void> undoClosed, {
+    required String id,
+    required Map<String, String?> links,
+    required String? previousActive,
+  }) async {
+    final manage = getIt<ManageBudgetUseCase>();
+    try {
+      final back = previousActive == null
+          ? null
+          : await manage.getById(previousActive);
+      if (!await _putBack(
+        messenger,
+        undoClosed,
+        id: id,
+        links: links,
+        back: back,
+      )) {
+        return;
+      }
+      await manage.delete(id);
+      if (previousActive != null) await manage.setActive(previousActive);
+    } catch (e) {
+      debugPrint('[error] Undoing the budget $id made on Home: $e');
+      AppSnack.showOn(messenger, NotRunningCopy.undoFailed);
+      return;
+    }
+    RefreshBuses.budgets.notifyChanged();
+    RefreshBuses.bills.notifyChanged();
+  }
+
+  /// Before Undo deletes the new budget [id]: puts each bill in [links]
+  /// back, and moves the expenses added to it since (a bill payment
+  /// included) to [back], the budget Undo restores. False, with nothing
+  /// changed and the reason said, when [back] can't take them
+  /// ([NewPeriodUndo]): deleting the budget would delete them. The reason
+  /// shows once the Undo snackbar ([undoClosed]) has gone, so its exit
+  /// can't take the reason with it.
+  static Future<bool> _putBack(
+    ScaffoldMessengerState messenger,
+    Future<void> undoClosed, {
+    required String id,
+    required Map<String, String?> links,
+    required BudgetEntity? back,
+  }) async {
+    final expenses = getIt<ExpenseRepository>();
+    final bills = getIt<BillRepository>();
+    final added = await NewPeriodUndo.addedTo(expenses, id);
+    if (!NewPeriodUndo.fits(added, back)) {
+      unawaited(
+        undoClosed.whenComplete(() {
+          if (messenger.mounted) {
+            AppSnack.showOn(messenger, NewPeriodUndo.refused);
+          }
+        }),
+      );
+      return false;
+    }
+    await bills.transaction(() async {
+      if (links.isNotEmpty) await _unlink(links);
+      if (back != null && added.isNotEmpty) {
+        await NewPeriodUndo.moveTo(expenses, bills, added, back.id);
+      }
+    });
+    if (added.isNotEmpty) RefreshBuses.expenses.notifyChanged();
+    return true;
+  }
+
+  /// Puts each bill in [links] back on the budget it was linked to.
+  static Future<void> _unlink(Map<String, String?> links) {
+    final bills = getIt<BillRepository>();
+    return bills.transaction(() async {
+      final now = DateTime.now();
+      for (final MapEntry(key: billId, value: before) in links.entries) {
+        final bill = await bills.getBillById(billId);
+        if (bill == null) continue;
+        await bills.updateBill(
+          bill.copyWith(
+            budgetId: before,
+            clearBudgetId: before == null,
+            updatedAt: now,
+          ),
+        );
+      }
+    });
   }
 
   /// Moves the not-started budget [budgetId]'s start to today, with Undo.
@@ -122,40 +259,39 @@ abstract final class HomeBudgetActions {
     RefreshBuses.budgets.notifyChanged();
     if (plan.links.isNotEmpty) RefreshBuses.bills.notifyChanged();
     if (messenger == null) return;
-    AppSnack.showOn(
+    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
+    bar = AppSnack.showOn(
       messenger,
       NotRunningCopy.started(plan.budget.name),
       actionLabel: NotRunningCopy.undo,
       actionKey: const Key('undoStartNext'),
-      onAction: () => _undoNext(messenger, plan, id: id, endedId: endedId),
+      onAction: () =>
+          _undoNext(messenger, plan, bar.closed, id: id, endedId: endedId),
     );
   }
 
-  /// Puts each bill back on the budget it was linked to, deletes the new
-  /// budget and makes the ended one active again.
+  /// Puts each bill back on the budget it was linked to, moves anything
+  /// added since to the ended budget (or refuses, [NewPeriodUndo]), deletes
+  /// the new budget and makes the ended one active again.
   static Future<void> _undoNext(
     ScaffoldMessengerState messenger,
-    NextPeriodPlan plan, {
+    NextPeriodPlan plan,
+    Future<void> undoClosed, {
     required String id,
     required String endedId,
   }) async {
     final manage = getIt<ManageBudgetUseCase>();
-    final bills = getIt<BillRepository>();
     try {
-      await bills.transaction(() async {
-        final now = DateTime.now();
-        for (final MapEntry(key: billId, value: before) in plan.links.entries) {
-          final bill = await bills.getBillById(billId);
-          if (bill == null) continue;
-          await bills.updateBill(
-            bill.copyWith(
-              budgetId: before,
-              clearBudgetId: before == null,
-              updatedAt: now,
-            ),
-          );
-        }
-      });
+      final back = await manage.getById(endedId);
+      if (!await _putBack(
+        messenger,
+        undoClosed,
+        id: id,
+        links: plan.links,
+        back: back,
+      )) {
+        return;
+      }
       await manage.delete(id);
       await manage.setActive(endedId);
     } catch (e) {
@@ -164,6 +300,6 @@ abstract final class HomeBudgetActions {
       return;
     }
     RefreshBuses.budgets.notifyChanged();
-    if (plan.links.isNotEmpty) RefreshBuses.bills.notifyChanged();
+    RefreshBuses.bills.notifyChanged();
   }
 }

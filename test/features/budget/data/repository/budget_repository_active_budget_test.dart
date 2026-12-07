@@ -21,6 +21,8 @@ void main() {
   late AppDatabase database;
   late SharedPreferences prefs;
   late BudgetRepositoryImpl repository;
+  // "Today" for the repository; a test can move it on.
+  late DateTime now;
 
   BudgetEntity budget(
     String id, {
@@ -52,14 +54,14 @@ void main() {
     SharedPreferences.setMockInitialValues(prefValues);
     prefs = await SharedPreferences.getInstance();
     database = await createInMemoryDatabase();
-    final clock = today ?? DateTime(2026, 9, 12, 10);
+    now = today ?? DateTime(2026, 9, 12, 10);
     repository = BudgetRepositoryImpl(
       localDataSource: BudgetLocalDataSourceImpl(
         database: database,
         sharedPreferences: prefs,
       ),
       calculationService: BudgetCalculationService(),
-      clock: () => clock,
+      clock: () => now,
     );
   }
 
@@ -123,6 +125,52 @@ void main() {
       await repository.deleteBudget('second');
 
       expect(await repository.getActiveBudgetId(), 'first');
+    });
+
+    group('the period set up to follow the active one', () {
+      Future<void> octoberThenNovember({required DateTime today}) async {
+        await open(today: today);
+        await repository.createBudget(
+          budget(
+            'oct',
+            start: DateTime(2026, 10, 1),
+            end: DateTime(2026, 10, 31),
+          ),
+        );
+        await repository.createBudget(
+          budget(
+            'nov',
+            start: DateTime(2026, 11, 1),
+            end: DateTime(2026, 11, 30),
+          ),
+        );
+      }
+
+      test('takes over on its first day (Today follows November)', () async {
+        await octoberThenNovember(today: DateTime(2026, 10, 20));
+        await repository.setActiveBudgetId('oct');
+        expect(await repository.getActiveBudgetId(), 'oct');
+
+        now = DateTime(2026, 11, 1, 8);
+        expect(await repository.getActiveBudgetId(), 'nov');
+        expect(prefs.getString(PreferenceKeys.activeBudgetId), 'nov');
+      });
+
+      test('does not undo "Make active" on the ended budget', () async {
+        await octoberThenNovember(today: DateTime(2026, 11, 3));
+        expect(await repository.getActiveBudgetId(), 'nov');
+
+        // The user goes back to October on purpose.
+        await repository.setActiveBudgetId('oct');
+        expect(await repository.getActiveBudgetId(), 'oct');
+        now = DateTime(2026, 11, 4);
+        expect(await repository.getActiveBudgetId(), 'oct');
+
+        // Choosing November again unpins October.
+        await repository.setActiveBudgetId('nov');
+        expect(prefs.getString(PreferenceKeys.activeBudgetPinned), isNull);
+        expect(await repository.getActiveBudgetId(), 'nov');
+      });
     });
 
     group('prefers a budget running today (review: restoring on a new '

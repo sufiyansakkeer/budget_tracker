@@ -10,9 +10,7 @@ import '../../../../core/currency/money_input.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/feedback/app_haptics.dart';
-import '../../../../core/widgets/app_amount_field.dart';
-import '../../../../core/widgets/app_animated_size.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/app_form_action_bar.dart';
 import '../../../../core/theme/app_tone.dart';
 import '../../../../core/widgets/app_notice.dart';
@@ -41,16 +39,28 @@ import '../bloc/expense_state.dart';
 import '../../../budget/domain/services/budget_calculation_service.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
 import '../widgets/today_impact.dart';
-import '../widgets/category_picker.dart';
 import '../widgets/expense_date_picker.dart';
 import '../widgets/expense_date_rules.dart';
-import '../widgets/expense_note_field.dart';
 import '../widgets/expense_time_picker.dart';
 import '../widgets/expense_undo.dart';
 import '../widgets/form_field_error.dart';
 import '../widgets/receipt_picker.dart';
 import '../widgets/tag_input_field.dart';
 import '../../../../core/navigation/push_unique.dart';
+import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/app_amount_field.dart';
+import '../../../../core/currency/money_math.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/theme/line_type.dart';
+import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
+import '../../../dashboard/presentation/line/line_copy.dart';
+import '../../../dashboard/presentation/line/the_sum.dart' show LineTextLink;
+import '../quick_add/add_copy.dart';
+import '../quick_add/add_parts.dart';
+import '../widgets/category_chooser_sheet.dart';
 
 /// What quick add hands to the full form ("More details"): the values
 /// entered so far, read from the route's query.
@@ -118,13 +128,16 @@ class ExpensePrefill {
 /// with unsaved input asks first. A save closes the form at once with a
 /// short confirmation.
 ///
-/// Priority order on screen: amount → paid (now or pay later) → category →
-/// date & time → budget, then the optional details (note, tags, receipt).
-/// Date and time are pre-filled by the BLoC for new expenses and stay
-/// editable. The budget picker defaults to the active budget (a duplicate
-/// keeps its source's unless that one doesn't cover today), drives the
-/// currency symbol, and the expense date must fall inside the selected
-/// budget's period; the date picker offers only that period's days.
+/// The spec draws it as the New expense sheet grown to full height, in the
+/// same order: the amount ("was ₹120 · tap to change"), "What was it?", the
+/// most used categories with More, Paid (Now | Pay later and which tab),
+/// then what the expense does: today's platform with it outlined, or for an
+/// earlier day what it takes from the days left. Details follow: Budget as
+/// chips, tags and the receipt. Date and time share the chip at the top; a
+/// day other than today has no time unless one is set. Close is the only
+/// other exit, and the one filled button saves. The budget defaults to the
+/// active one (a duplicate keeps its source's unless that one doesn't cover
+/// today), drives the currency, and the date must fall inside its period.
 ///
 /// "Paid: Now" (the default) saves exactly as before Pay later existed.
 /// "Pay later" puts the purchase on a tab in the budget's currency; an edit
@@ -172,7 +185,16 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   String? _categoryError;
   String? _dateError;
   DateTime? _date;
+
+  /// Null: no time of day (an earlier day's expense, unless one is set).
   TimeOfDay? _time;
+
+  /// The new expense's date and time defaults have been applied.
+  bool _defaultsApplied = false;
+
+  /// The expense being edited as it was saved, for "was ₹120" and what the
+  /// change does to today.
+  ExpenseEntity? _original;
   String? _receiptPath;
 
   List<BudgetEntity> _allBudgets = [];
@@ -257,11 +279,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     final bloc = context.read<ExpenseBloc>();
     bloc.add(const ExpenseLoadCategories());
     // Default date/time are captured once by the BLoC and kept in state.
-    if (!_isEditing) {
-      bloc.add(const ExpenseInitialize());
-      // The engine's input for the active budget, for [_todayImpact].
-      bloc.add(const ExpenseLoadQuickAdd(days: 0));
-    }
+    if (!_isEditing) bloc.add(const ExpenseInitialize());
+    // The engine's input for the active budget (what the expense does) and
+    // the most used categories, as the New expense sheet ranks them.
+    bloc.add(const ExpenseLoadQuickAdd());
     _loadBudgets();
     if (_isEditing) {
       bloc.add(ExpenseLoadById(widget.expenseId!));
@@ -293,9 +314,18 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         _loadTabs();
       }
     }
-    if (!_isEditing) requestFocusAfterTransition(context, _amountFocus);
+    // The keyboard stays folded until the amount is tapped, unless there
+    // is no amount yet.
+    if (!_isEditing && !_isDuplicating && _amountController.text.isEmpty) {
+      requestFocusAfterTransition(context, _amountFocus);
+    }
+    _amountFocus.addListener(_onAmountFocus);
     _noteController.addListener(_onTextChanged);
     _amountController.addListener(_onTextChanged);
+  }
+
+  void _onAmountFocus() {
+    if (mounted) setState(() {});
   }
 
   void _onTextChanged() {
@@ -354,6 +384,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
   @override
   void dispose() {
+    _amountFocus.removeListener(_onAmountFocus);
     _amountFocus.dispose();
     _amountController.dispose();
     _noteController.dispose();
@@ -635,27 +666,6 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
   static final _calculator = SafeToSpendCalculator(BudgetCalculationService());
 
-  /// What a new expense today in the active budget does to today, before
-  /// it is saved; null for anything else (an edit, a tab purchase, another
-  /// day or budget), where the preview would not be today's story.
-  Widget? _todayImpact(ExpenseState state) {
-    final input = state.quickAddInput;
-    if (input == null || _isEditing || _payLater) return null;
-    if (_selectedBudget?.id != input.budgetId) return null;
-    final date = _date ?? state.initialDate;
-    if (date == null || !DateUtils.isSameDay(date, input.today)) return null;
-    final before = _calculator.preview(input, draftToday: 0);
-    if (!before.isRunning) return null;
-    final after = _calculator.preview(
-      input,
-      draftToday: double.tryParse(_amountController.text.trim()) ?? 0,
-    );
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: TodayImpact(before: before, after: after),
-    );
-  }
-
   BudgetEntity? get _selectedBudget {
     for (final b in _budgets) {
       if (b.id == _selectedBudgetId) return b;
@@ -685,7 +695,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       _noteController.text = expense.note ?? '';
       _selectedCategoryId = expense.categoryId;
       _date = expense.date;
-      _time = TimeOfDay(hour: expense.time.hour, minute: expense.time.minute);
+      _time = expense.hasTime
+          ? TimeOfDay(hour: expense.time.hour, minute: expense.time.minute)
+          : null;
+      _original = expense;
       _receiptPath = expense.receiptImagePath;
       _tags = List.of(expense.tags);
       _tagsKey = GlobalKey<TagInputFieldState>();
@@ -806,14 +819,15 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (!await _confirmPaymentImpact(amount)) return;
     if (!mounted) return;
     final now = DateTime.now();
-    final time = _time ?? TimeOfDay.now();
     final expenseDate = _date ?? now;
+    // No time set: the day's midnight, marked as having no time.
+    final time = _time;
     final expenseTime = DateTime(
       expenseDate.year,
       expenseDate.month,
       expenseDate.day,
-      time.hour,
-      time.minute,
+      time?.hour ?? 0,
+      time?.minute ?? 0,
     );
 
     // Built fresh, so a duplicate never inherits the source's billId (a copy
@@ -828,6 +842,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           : _noteController.text.trim(),
       date: expenseDate,
       time: expenseTime,
+      hasTime: time != null,
       receiptImagePath: _receiptPath,
       tags: _tags,
       createdAt: now,
@@ -856,7 +871,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         _populated &&
         _baseline == null &&
         _date != null &&
-        _time != null &&
+        (_isEditing || _defaultsApplied) &&
         (!_isDuplicating || _duplicateBudgetSettled) &&
         (_tabLinkKnown || _tabLinkReadFailed)) {
       _baseline = _signature();
@@ -918,20 +933,23 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   }
 
   Widget _buildScaffold(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          _isEditing
-              ? 'Edit expense'
-              : _isDuplicating
-              ? 'Duplicate expense'
-              : 'Add expense',
-        ),
+        // Duplicate is a new expense, dated today, without the receipt.
+        title: Text(_isEditing ? 'Edit expense' : AddCopy.title),
         leading: IconButton(
-          tooltip: 'Close',
+          tooltip: AddCopy.close,
           icon: const Icon(Icons.close_rounded),
           onPressed: _requestClose,
         ),
+        actions: [
+          if (_date != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
+              child: Center(child: _whenChip()),
+            ),
+        ],
       ),
       body: BlocConsumer<ExpenseBloc, ExpenseState>(
         listener: (context, state) {
@@ -967,16 +985,15 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             _populateAsCopy(state.expense!);
           }
 
-          // Apply the BLoC-provided default date/time for new expenses.
-          final needsDefaults = !_isEditing && (_date == null || _time == null);
-          if (needsDefaults) {
+          // A new expense starts today at the time it was opened; quick
+          // add's earlier day comes without a time (none is invented).
+          if (!_isEditing && !_defaultsApplied && state.initialDate != null) {
             setState(() {
+              _defaultsApplied = true;
               _date ??= state.initialDate;
-              if (_time == null && state.initialTime != null) {
-                _time = TimeOfDay(
-                  hour: state.initialTime!.hour,
-                  minute: state.initialTime!.minute,
-                );
+              final at = state.initialTime;
+              if (at != null && DateUtils.isSameDay(_date, at)) {
+                _time = TimeOfDay(hour: at.hour, minute: at.minute);
               }
               if (!_isDuplicating) {
                 _startDate ??= _date;
@@ -997,95 +1014,53 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             return const FormSkeleton(rows: 5);
           }
 
+          const side = EdgeInsets.symmetric(horizontal: 20);
           return AbsorbPointer(
             absorbing: isSaving || _justSaved,
             child: Form(
               key: _formKey,
               child: AppPageBody(
+                padding: EdgeInsets.zero,
                 builder: (context, padding) => ListView(
-                  padding: padding,
+                  padding: padding.copyWith(bottom: AppSpacing.lg),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   children: [
-                    // 1. Amount
-                    KeyedSubtree(
-                      key: _amountKey,
-                      // No symbol until the budget is known, so no
-                      // stand-in (₹) shows first for another currency.
-                      child: AppAmountField(
-                        hero: true,
-                        controller: _amountController,
-                        focusNode: _amountFocus,
-                        currency: _selectedBudget?.currency,
-                        errorText: _amountError,
-                        // Checked on save; typing only clears the message.
-                        onChanged: (_) => setState(() => _amountError = null),
+                    if (_dateError != null)
+                      Padding(
+                        key: _dateKey,
+                        padding: side,
+                        child: FormFieldError(message: _dateError!),
+                      )
+                    else
+                      SizedBox(key: _dateKey),
+                    // The amount, then "was ₹120 · tap to change".
+                    KeyedSubtree(key: _amountKey, child: _amountField(theme)),
+                    const SizedBox(height: AppSpacing.sm),
+                    Padding(
+                      padding: side,
+                      child: AddNoteField(
+                        controller: _noteController,
+                        fieldKey: const Key('expenseNoteField'),
                       ),
                     ),
-                    ?_todayImpact(state),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // Paid: now or pay later.
-                    KeyedSubtree(key: _paidKey, child: _buildPaidChoice()),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // 2. Category
                     KeyedSubtree(
                       key: _categoryKey,
-                      child: CategoryPicker(
-                        categories: state.categories,
-                        failed: state.categoriesFailed,
-                        onRetry: () => context.read<ExpenseBloc>().add(
-                          const ExpenseLoadCategories(),
-                        ),
-                        selectedCategoryId: _selectedCategoryId,
-                        errorText: _categoryError,
-                        onSelected: (id) {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          setState(() {
-                            _selectedCategoryId = id;
-                            _categoryError = null;
-                          });
-                        },
-                        // Back from managing, the chips show any new or
-                        // renamed category.
-                        onManage: () async {
-                          final bloc = context.read<ExpenseBloc>();
-                          await context.pushUnique(AppRouter.categoriesPath);
-                          bloc.add(const ExpenseLoadCategories());
-                        },
+                      child: _categoryChoice(context, state),
+                    ),
+                    KeyedSubtree(
+                      key: _paidKey,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                        child: _buildPaidChoice(),
                       ),
                     ),
+                    ?_effect(state),
                     const SizedBox(height: AppSpacing.lg),
-
-                    // 3. Date & time, and the budget they must fall in.
-                    KeyedSubtree(key: _dateKey, child: _buildDateTimeRow()),
-                    const SizedBox(height: AppSpacing.md),
-                    KeyedSubtree(key: _budgetKey, child: _buildBudgetPicker()),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // 4. Optional details
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Details',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
+                    Padding(
+                      padding: side,
+                      child: _details(theme),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    ExpenseNoteField(controller: _noteController),
-                    const SizedBox(height: AppSpacing.md),
-                    TagInputField(
-                      key: _tagsKey,
-                      initialTags: _tags,
-                      onTagsChanged: (tags) => setState(() => _tags = tags),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    ReceiptPicker(
-                      receiptPath: _receiptPath,
-                      onChanged: (path) => setState(() => _receiptPath = path),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
                   ],
                 ),
               ),
@@ -1093,112 +1068,510 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           );
         },
       ),
-      // Sticky action bar, lifted above the keyboard while it is open.
+      // One filled button, lifted above the keyboard while it is open.
       bottomNavigationBar: BlocBuilder<ExpenseBloc, ExpenseState>(
         buildWhen: (a, b) => a.isBusy != b.isBusy,
         builder: (context, state) => AppFormActionBar(
-          // Blueprint: Cancel (outlined) beside the filled save, 1 : 2.
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  key: const Key('cancelExpenseButton'),
-                  onPressed: state.isBusy
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
-                  child: const Text('Cancel'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.smd),
-              Expanded(
-                flex: 2,
-                // A spinner while saving and a brief check mark once
-                // saved, so the confirmation shows without a dialog.
-                child: PrimaryButton(
-                  buttonKey: const Key('saveExpenseButton'),
-                  onPressed: _save,
-                  isLoading: state.isBusy,
-                  isDone: _justSaved,
-                  label: _isEditing ? 'Save changes' : 'Add expense',
-                ),
-              ),
-            ],
+          // A spinner while saving and a brief check mark once saved, so
+          // the confirmation shows without a dialog.
+          child: ListenableBuilder(
+            listenable: _amountController,
+            builder: (context, _) => PrimaryButton(
+              buttonKey: const Key('saveExpenseButton'),
+              onPressed: _save,
+              isLoading: state.isBusy,
+              isDone: _justSaved,
+              label: _isEditing
+                  ? 'Save changes'
+                  : AddCopy.save(
+                      double.tryParse(_amountController.text.trim()) ?? 0,
+                      _selectedBudget?.currency,
+                    ),
+            ),
           ),
         ),
       ),
     );
   }
 
+  /// The date chip at the top: "Today, 1:10 PM", or "Mon 7 Dec" for an
+  /// earlier day without a time. It opens the date and time.
+  Widget _whenChip() {
+    final date = _date!;
+    final now = DateTime.now();
+    final day = AddCopy.dateChip(date, now);
+    final time = _time;
+    final at = time == null
+        ? null
+        : AppDates.time(
+            context,
+            DateTime(date.year, date.month, date.day, time.hour, time.minute),
+          );
+    final label = at == null ? day : '$day, $at';
+    return AddChip(
+      key: const Key('expenseWhenChip'),
+      label: label,
+      semanticsLabel: at == null
+          ? '${AddCopy.dateChipLabel(date, now).replaceFirst('. Change date', '')}'
+                ', no time. Change'
+          : 'Date and time: ${label.toLowerCase()}. Change',
+      icon: Icons.calendar_today_outlined,
+      compact: true,
+      onTap: _pickWhen,
+    );
+  }
+
+  /// The date and the time in one sheet. Another day than today drops the
+  /// clock time (none is invented); today starts at now.
+  Future<void> _pickWhen() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await AppBottomSheet.show<void>(
+      context: context,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheet) {
+          void update(VoidCallback change) {
+            setState(change);
+            setSheet(() {});
+          }
+
+          final today = DateUtils.isSameDay(_date, DateTime.now());
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const AppSheetHeader(title: 'Date and time'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ExpenseDatePicker(
+                      date: _date,
+                      budget: _selectedBudget,
+                      errorText: _dateError,
+                      onChanged: (date) => update(() {
+                        final wasToday = DateUtils.isSameDay(
+                          _date,
+                          DateTime.now(),
+                        );
+                        _date = date;
+                        _dateError = null;
+                        final isToday = DateUtils.isSameDay(
+                          date,
+                          DateTime.now(),
+                        );
+                        if (!isToday && wasToday) _time = null;
+                        if (isToday && _time == null) {
+                          _time = TimeOfDay.now();
+                        }
+                      }),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    ExpenseTimePicker(
+                      time: _time,
+                      onChanged: (t) => update(() => _time = t),
+                    ),
+                    if (_time != null && !today)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: LineTextLink(
+                          key: const Key('clearExpenseTime'),
+                          label: 'No time',
+                          onTap: () => update(() => _time = null),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// The big amount: the keyboard stays folded until it is tapped. An edit
+  /// says what it was.
+  Widget _amountField(ThemeData theme) {
+    final typography = context.appTypography;
+    final currency = _selectedBudget?.currency;
+    final hasError = _amountError != null;
+    final color = hasError
+        ? context.tone(AppTone.critical).accent
+        : theme.colorScheme.onSurface;
+    final figure = typography.addAmount.copyWith(
+      color: color,
+      letterSpacing: -1.56,
+    );
+    final original = _original;
+    final focused = _amountFocus.hasFocus;
+    final String? under;
+    if (focused) {
+      under = null;
+    } else if (_isEditing && original != null && currency != null) {
+      final was = AppMoney.format(original.amount, currency: currency);
+      final now = double.tryParse(_amountController.text.trim());
+      under = now == original.amount ? 'tap to change' : 'was $was · tap to change';
+    } else {
+      under = _amountController.text.trim().isEmpty ? null : 'tap to change';
+    }
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: AppAmountField(
+            key: const Key('expenseAmountField'),
+            controller: _amountController,
+            focusNode: _amountFocus,
+            currency: currency,
+            hintText: '0',
+            bare: (
+              figure: figure,
+              symbol: AppTypography.figureAt(
+                typography.addAmount,
+                size: 26,
+              ).copyWith(color: color),
+            ),
+            errorText: _amountError,
+            // Checked on save; typing only clears the message.
+            onChanged: (_) => setState(() => _amountError = null),
+          ),
+        ),
+        if (under != null)
+          // "tap to change" does what it says; the field itself is only as
+          // wide as the figure.
+          ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _amountFocus.requestFocus,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                child: Text(
+                  under,
+                  key: const Key('expenseAmountWas'),
+                  style: LineType.meta.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The most used categories as ink chips with More, as the New expense
+  /// sheet draws them.
+  Widget _categoryChoice(BuildContext context, ExpenseState state) {
+    final theme = Theme.of(context);
+    final bloc = context.read<ExpenseBloc>();
+    final loaded = state.categories.isNotEmpty;
+    final usable = [
+      for (final c in state.categories)
+        if (!c.isArchived || c.id == _selectedCategoryId) c,
+    ];
+    final ranked = state.frequentCategories.isNotEmpty
+        ? [
+            for (final c in state.frequentCategories)
+              if (!c.isArchived) c,
+          ]
+        : usable;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.categoriesFailed && !loaded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    "Couldn't load categories.",
+                    style: LineType.body.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                LineTextLink(
+                  label: 'Retry',
+                  onTap: () => bloc.add(const ExpenseLoadCategories()),
+                ),
+              ],
+            ),
+          )
+        else
+          AddCategoryChoice(
+            keyPrefix: 'form',
+            loaded: loaded,
+            frequent: ranked,
+            all: usable,
+            selectedId: _selectedCategoryId,
+            onSelected: (id) {
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() {
+                _selectedCategoryId = id;
+                _categoryError = null;
+              });
+            },
+            onMore: () async {
+              final id = await CategoryChooserSheet.show(
+                context,
+                categories: ranked,
+                selectedId: _selectedCategoryId,
+              );
+              if (id == null || !mounted) return;
+              setState(() {
+                _selectedCategoryId = id;
+                _categoryError = null;
+              });
+            },
+          ),
+        if (_categoryError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: FormFieldError(message: _categoryError!),
+          ),
+      ],
+    );
+  }
+
+  /// What the expense does, before it is saved, when it is in the budget
+  /// the engine has open: today's platform with it outlined (an edit moves
+  /// today by new − old), or for an earlier day what it takes from the
+  /// days left. Null for a bill payment, another budget, or a future day.
+  Widget? _effect(ExpenseState state) {
+    final input = state.quickAddInput;
+    if (input == null || _isBillPayment) return null;
+    if (_selectedBudget?.id != input.budgetId) return null;
+    final date = _date ?? state.initialDate;
+    if (date == null) return null;
+    final today = DateUtils.dateOnly(input.today);
+    final day = DateUtils.dateOnly(date);
+    if (day.isAfter(today)) return null;
+    final before = _calculator.calculate(input);
+    if (!before.isRunning) return null;
+
+    final money = MoneyMath.forCurrency(input.currency);
+    final amount = double.tryParse(_amountController.text.trim()) ?? 0;
+    // What the edited expense already counts in this budget.
+    var oldToday = 0.0;
+    var oldEarlier = 0.0;
+    final original = _original;
+    if (_isEditing &&
+        original != null &&
+        original.budgetId == input.budgetId &&
+        original.billId == null) {
+      final was = DateUtils.dateOnly(original.date);
+      if (was == today) {
+        oldToday = original.amount;
+      } else if (!was.isAfter(today) &&
+          !was.isBefore(DateUtils.dateOnly(input.startDate))) {
+        oldEarlier = original.amount;
+      }
+    }
+    final isToday = day == today;
+    final newToday = isToday ? amount : 0.0;
+    final newEarlier = isToday ? 0.0 : amount;
+    final todayChange = money.subtract(newToday, oldToday);
+
+    if (isToday && oldEarlier == 0) {
+      final after = _calculator.preview(input, draftToday: todayChange);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+        child: TodayImpact(
+          before: before,
+          after: after,
+          draft: _isEditing ? todayChange : amount,
+        ),
+      );
+    }
+    final earlierChange = money.subtract(newEarlier, oldEarlier);
+    final after = _calculator.calculate(
+      _withSpending(
+        input,
+        period: money.toAmount(money.toUnits(todayChange) + money.toUnits(earlierChange)),
+        today: todayChange,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      child: _EarlierDay(
+        day: day,
+        today: today,
+        change: earlierChange,
+        before: before,
+        after: after,
+      ),
+    );
+  }
+
+  /// [input] with [period] more spent in the period, [today] of it today.
+  static SafeToSpendInput _withSpending(
+    SafeToSpendInput input, {
+    required double period,
+    required double today,
+  }) {
+    final money = MoneyMath.forCurrency(input.currency);
+    return SafeToSpendInput(
+      budgetId: input.budgetId,
+      budgetName: input.budgetName,
+      currency: input.currency,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      today: input.today,
+      budgetAmount: input.budgetAmount,
+      periodSpent: money.toAmount(money.toUnits(input.periodSpent) + money.toUnits(period)),
+      todaySpent: money.toAmount(money.toUnits(input.todaySpent) + money.toUnits(today)),
+      committedSpentInPeriod: input.committedSpentInPeriod,
+      committedSpentToday: input.committedSpentToday,
+      commitments: input.commitments,
+      currencyExcluded: input.currencyExcluded,
+      unlinked: input.unlinked,
+      reservedAmount: input.reservedAmount,
+      savingsTarget: input.savingsTarget,
+      thresholds: input.thresholds,
+    );
+  }
+
+  /// "Details": Budget as chips, tags and the receipt.
+  Widget _details(ThemeData theme) {
+    final muted = theme.colorScheme.onSurfaceVariant;
+    Widget label(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Text(
+        text,
+        style: LineType.meta.copyWith(
+          fontWeight: FontWeight.w600,
+          color: muted,
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'Details',
+            style: LineType.heading.copyWith(
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        label('Budget'),
+        KeyedSubtree(key: _budgetKey, child: _buildBudgetPicker()),
+        const SizedBox(height: AppSpacing.lg),
+        label('Tags'),
+        TagInputField(
+          key: _tagsKey,
+          initialTags: _tags,
+          onTagsChanged: (tags) => setState(() => _tags = tags),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        ReceiptPicker(
+          receiptPath: _receiptPath,
+          onChanged: (path) => setState(() => _receiptPath = path),
+        ),
+      ],
+    );
+  }
+
+  void _chooseBudget(String id) {
+    if (id == _selectedBudgetId) return;
+    setState(() {
+      _selectedBudgetId = id;
+      _budgetError = null;
+      _dateError = null;
+    });
+    // What the expense does follows the chosen budget.
+    context.read<ExpenseBloc>().add(ExpenseLoadQuickAdd(budgetId: id));
+  }
+
   Widget _buildBudgetPicker() {
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     if (_loadingBudgets) {
-      return const Shimmer(
+      return Shimmer(
         semanticsLabel: 'Loading budgets',
-        child: SkeletonBox(height: 56, radius: AppSpacing.radiusMd),
+        child: Wrap(
+          spacing: AppSpacing.sm,
+          children: [
+            for (final w in [112.0, 96.0])
+              SkeletonBox(width: w, height: 48, radius: LineShapes.round),
+          ],
+        ),
       );
     }
     if (_budgetsFailed) {
-      return StatusCard(
-        color: theme.colorScheme.error,
-        icon: Icons.error_outline_rounded,
-        message: "Couldn't load your budgets.",
-        trailing: TextButton(
-          onPressed: _loadBudgets,
-          child: const Text('Retry'),
-        ),
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              "Couldn't load your budgets.",
+              style: LineType.body.copyWith(color: muted),
+            ),
+          ),
+          LineTextLink(label: 'Retry', onTap: _loadBudgets),
+        ],
       );
     }
     if (_budgets.isEmpty) {
-      return AppNotice(
-        tone: AppTone.caution,
-        icon: Icons.account_balance_wallet_outlined,
-        title: 'No budget yet',
-        message: 'Create a budget before adding expenses.',
-        action: TextButton(
-          onPressed: () async {
-            await context.pushUnique('/app/budgets/create');
-            if (mounted) _loadBudgets();
-          },
-          child: const Text('Create'),
-        ),
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Create a budget before adding expenses.',
+              style: LineType.body.copyWith(color: muted),
+            ),
+          ),
+          LineTextLink(
+            label: 'Create',
+            onTap: () async {
+              await context.pushUnique('/app/budgets/create');
+              if (mounted) _loadBudgets();
+            },
+          ),
+        ],
       );
     }
     // With budgets in more than one currency, each says which it uses.
     final showCurrency = _budgets.map((b) => b.currency).toSet().length > 1;
-    final picker = DropdownButtonFormField<String>(
-      value: _budgets.any((b) => b.id == _selectedBudgetId)
-          ? _selectedBudgetId
-          : null,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: 'Budget',
-        prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
-        errorText: _budgetError,
-      ),
-      items: [
-        for (final b in _budgets)
-          DropdownMenuItem(
-            value: b.id,
-            child: Text(
-              '${b.name} · ${AppDates.span(b.startDate, b.endDate)}'
-              '${showCurrency ? ' · ${b.currency}' : ''}',
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-      ],
-      onChanged: (id) => setState(() {
-        _selectedBudgetId = id;
-        _budgetError = null;
-        _dateError = null;
-      }),
-    );
-    // One structure either way, so showing the note never rebuilds the
-    // picker from scratch.
     final budget = _selectedBudget;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        picker,
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: 'Budget',
+          child: Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final b in _budgets)
+                AddChip(
+                  key: Key('formBudget_${b.id}'),
+                  label: showCurrency ? '${b.name} · ${b.currency}' : b.name,
+                  selected: b.id == _selectedBudgetId,
+                  onTap: () => _chooseBudget(b.id),
+                ),
+            ],
+          ),
+        ),
+        if (budget != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(
+              '${AppDates.span(budget.startDate, budget.endDate)}. '
+              'Each budget is worked out on its own.',
+              style: LineType.meta.copyWith(color: muted),
+            ),
+          ),
+        if (_budgetError != null) FormFieldError(message: _budgetError!),
         if (_tabCurrencyError case final error?)
           FormFieldError(
             key: const ValueKey('tabCurrencyError'),
@@ -1220,78 +1593,60 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     );
   }
 
-  /// "Paid": Now (default) or Pay later, which reveals the tab selector.
+  /// "Paid": Now (default) or Pay later, which reveals "Which tab".
   Widget _buildPaidChoice() {
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Blueprint: the label above a full-width segmented control.
-        Text(
-          'Paid',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            Expanded(
-              child: SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: [
-                  const ButtonSegment(
-                    value: false,
-                    label: Text('Now', key: Key('paidNowSegment')),
-                  ),
-                  ButtonSegment(
-                    value: true,
-                    enabled: !_isBillPayment,
-                    label: const Text(
-                      'Pay later',
-                      key: Key('paidLaterSegment'),
-                    ),
-                  ),
-                ],
-                selected: {_payLater},
-                onSelectionChanged: (choice) => _setPayLater(choice.first),
-              ),
-            ),
-          ],
+        AddPaidChoice(
+          keyPrefix: 'form',
+          payLater: _payLater,
+          laterEnabled: !_isBillPayment,
+          onChanged: _setPayLater,
         ),
         if (_isBillPayment)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: Text(
               "Bill payments can't go on a tab.",
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: LineType.meta.copyWith(color: muted),
             ),
           ),
-        AppAnimatedSize(
-          duration: AppMotion.respectReducedMotion(context, AppMotion.medium),
-          curve: AppMotion.standardCurve,
-          alignment: Alignment.topCenter,
+        AppFadeSwap(
           child: _payLater
               ? Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.md),
-                  child: TabSelector(
-                    key: const Key('tabSelector'),
-                    tabs: _loadingTabs ? null : _tabs,
-                    failed: _tabsFailed,
-                    onRetry: _loadTabs,
-                    currency: _selectedBudget?.currency,
-                    selectedTabId: _tabId,
-                    keepTabId: _originalTabId,
-                    errorText: _tabError,
-                    onSelected: (id) => setState(() {
-                      _tabId = id;
-                      _tabError = null;
-                    }),
-                    onCreateTab: _createTab,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          'Which tab',
+                          style: LineType.meta.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: muted,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      TabSelector(
+                        key: const Key('tabSelector'),
+                        tabs: _loadingTabs ? null : _tabs,
+                        failed: _tabsFailed,
+                        onRetry: _loadTabs,
+                        currency: _selectedBudget?.currency,
+                        selectedTabId: _tabId,
+                        keepTabId: _originalTabId,
+                        errorText: _tabError,
+                        onSelected: (id) => setState(() {
+                          _tabId = id;
+                          _tabError = null;
+                        }),
+                        onCreateTab: _createTab,
+                      ),
+                    ],
                   ),
                 )
               : const SizedBox(width: double.infinity),
@@ -1299,42 +1654,155 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       ],
     );
   }
+}
 
-  Widget _buildDateTimeRow() {
-    final datePicker = ExpenseDatePicker(
-      date: _date,
-      budget: _selectedBudget,
-      errorText: _dateError,
-      onChanged: (date) => setState(() {
-        _date = date;
-        _dateError = null;
-      }),
-    );
-    final timePicker = ExpenseTimePicker(
-      time: _time,
-      onChanged: (t) => setState(() => _time = t),
-    );
+/// An earlier day's expense: it comes out of what is left for the rest of
+/// the period, so today's amount moves now. Says how much and why, then
+/// today's amount (was → now), what is left today, and tomorrow.
+class _EarlierDay extends StatelessWidget {
+  final DateTime day;
+  final DateTime today;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 340) {
-          return Column(
+  /// How much more the earlier day now spends (less when negative).
+  final double change;
+  final SafeToSpendEntity before;
+  final SafeToSpendEntity after;
+
+  const _EarlierDay({
+    required this.day,
+    required this.today,
+    required this.change,
+    required this.before,
+    required this.after,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final code = after.currency;
+    final dayName = AppDates.weekday(day, now: today);
+    final money = MoneyMath.forCurrency(code);
+    final drop = money.subtract(
+      before.dailySafeToSpend,
+      after.dailySafeToSpend,
+    );
+    final days = before.remainingDays;
+    final String why;
+    if (change == 0 || drop == 0) {
+      why =
+          'Spending on $dayName comes out of what’s left for the rest of '
+          '${before.budgetName}, so today’s amount stays '
+          '${LineCopy.safeFull(after.dailySafeToSpend, code)}.';
+    } else {
+      final moved = drop > 0 ? 'drops' : 'rises';
+      why =
+          'Spending on $dayName comes out of what’s left for the rest of '
+          '${before.budgetName}, so today’s amount $moved by '
+          '${CurrencyFormatter.format(
+            drop.abs(),
+            code: code,
+            decimalDigits: CurrencyFormatter.decimalDigitsFor(code),
+          )} '
+          '(${LineCopy.amount(change.abs(), code)} over the $days '
+          '${days == 1 ? 'day' : 'days'} left).';
+    }
+    final tomorrow = AddCopy.tomorrowFigure(after);
+    final rows = <(String, String?, String)>[
+      (
+        'Today’s amount',
+        drop == 0 ? null : LineCopy.safeFull(before.dailySafeToSpend, code),
+        LineCopy.safeFull(after.dailySafeToSpend, code),
+      ),
+      (
+        after.overToday > 0 ? 'Over today' : 'Left today',
+        null,
+        AddCopy.figure(after),
+      ),
+      if (tomorrow != null) (AddCopy.tomorrow, null, tomorrow),
+    ];
+    return Semantics(
+      key: const Key('earlierDayEffect'),
+      container: true,
+      explicitChildNodes: true,
+      label: AddCopy.previewLabel,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.line.raised,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              datePicker,
-              const SizedBox(height: AppSpacing.md),
-              timePicker,
+              Semantics(
+                header: true,
+                child: Text(
+                  'An earlier day',
+                  style: LineType.rowTitle.copyWith(color: ink),
+                ),
+              ),
+              const SizedBox(height: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 34 * 15),
+                child: Text(
+                  why,
+                  style: LineType.body.copyWith(color: muted),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              for (final (i, (k, was, now)) in rows.indexed)
+                MergeSemantics(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: i == 0
+                          ? null
+                          : Border(top: BorderSide(color: context.line.hair)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              k,
+                              style: LineType.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: ink,
+                              ),
+                            ),
+                          ),
+                          if (was != null) ...[
+                            Text(
+                              '$was →',
+                              semanticsLabel: 'was $was, now',
+                              style: LineType.meta.copyWith(color: muted),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Text(
+                            now,
+                            style: LineType.body.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(flex: 3, child: datePicker),
-            const SizedBox(width: AppSpacing.smd),
-            Expanded(flex: 2, child: timePicker),
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
 }

@@ -135,4 +135,37 @@ void main() {
     final household = november.copyWith(name: 'Household');
     expect(plan(ended: household).budget.name, 'Household');
   });
+
+  test('set up while the current budget runs, a bill it still sets aside '
+      'this period stays linked to it', () {
+    // December runs 1 to 30 Dec; January is set up on 20 Dec for 31 Dec.
+    final december = _budget(
+      'dec',
+      'December',
+      DateTime(2026, 12, 1),
+      DateTime(2026, 12, 30),
+    );
+    final p = planner.plan(
+      ended: december,
+      start: DateTime(2026, 12, 31),
+      end: DateTime(2027, 1, 29),
+      bills: [
+        // 25 Dec, unpaid: December still deducts it.
+        _bill('rent', 12000, DateTime(2026, 12, 25), budgetId: 'dec'),
+        // Next due 2 Jan, after December: January takes it.
+        _bill('water', 350, DateTime(2027, 1, 2), budgetId: 'dec'),
+      ],
+      budgets: [december],
+      today: DateTime(2026, 12, 20),
+    );
+    expect(p.links, {'water': 'dec'});
+    expect(
+      BillOccurrenceEnumerator.setsAsideCurrentOccurrence(
+        _bill('rent', 12000, DateTime(2026, 12, 25), budgetId: 'dec'),
+        december,
+        DateTime(2026, 12, 20),
+      ),
+      isTrue,
+    );
+  });
 }

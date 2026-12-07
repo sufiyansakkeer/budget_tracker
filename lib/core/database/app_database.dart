@@ -79,6 +79,11 @@ class Expenses extends Table {
   /// import brings in expenses without their bills.
   TextColumn get billId => text().nullable()();
 
+  /// False when no clock time was given: an expense added for an earlier
+  /// day has a date but no time, and [time] then holds that day's midnight
+  /// only so it sorts. True for every row written before v11.
+  BoolColumn get hasTime => boolean().withDefault(const Constant(true))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -313,7 +318,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration {
@@ -469,6 +474,16 @@ class AppDatabase extends _$AppDatabase {
           // only, no schema change.
           await _recolourDefaultCategories();
         }
+        if (from < 11) {
+          // An expense may have no clock time (one added for an earlier
+          // day), and built-in Shopping draws a bag so it no longer shares
+          // Grocery's cart. A nullable-free column with a default: every
+          // existing row keeps its time.
+          if (!(await _columnNames('expenses')).contains('has_time')) {
+            await m.addColumn(expenses, expenses.hasTime);
+          }
+          await _bagForShopping();
+        }
       },
       beforeOpen: (details) async {
         developer.log(
@@ -553,6 +568,17 @@ class AppDatabase extends _$AppDatabase {
         updates: {categories},
       );
     }
+  }
+
+  /// Built-in Shopping moves from the cart (Grocery's icon) to the bag,
+  /// only while it still has the cart v10 shipped: an icon the user picked
+  /// stays. Idempotent.
+  Future<void> _bagForShopping() async {
+    await customUpdate(
+      "UPDATE categories SET icon = 'shopping_bag' "
+      "WHERE id = 'shopping' AND is_system = 1 AND icon = 'shopping_cart'",
+      updates: {categories},
+    );
   }
 
   /// Points expenses at a real budget/category when their reference is

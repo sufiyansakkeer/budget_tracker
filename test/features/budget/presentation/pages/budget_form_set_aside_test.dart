@@ -118,7 +118,8 @@ void main() {
       find.widgetWithText(TextFormField, label, skipOffstage: false);
 
   Future<void> enter(WidgetTester tester, String label, String text) async {
-    // A new budget opens "By day" (blueprint); these tests enter a total.
+    // A new budget opens "By total"; a test that left it "By day" switches
+    // back before entering a total.
     if (label == 'Budget amount' && field(label).evaluate().isEmpty) {
       await tester.ensureVisible(find.text('By total', skipOffstage: false));
       await tester.pumpAndSettle();
@@ -151,7 +152,7 @@ void main() {
         find.text('Set aside (optional)', skipOffstage: false),
         findsOneWidget,
       );
-      expect(field('Keep aside'), findsOneWidget);
+      expect(field('Kept aside'), findsOneWidget);
       expect(field('Savings goal'), findsOneWidget);
       expect(
         find.text(
@@ -175,7 +176,7 @@ void main() {
       await pumpForm(tester);
       await enter(tester, 'Budget name', 'Trip');
       await enter(tester, 'Budget amount', '1000');
-      await enter(tester, 'Keep aside', '1500');
+      await enter(tester, 'Kept aside', '1500');
 
       expect(
         find.text(
@@ -212,7 +213,7 @@ void main() {
       await pumpForm(tester);
       await enter(tester, 'Budget name', 'Trip');
       await enter(tester, 'Budget amount', '1000');
-      await enter(tester, 'Keep aside', '600');
+      await enter(tester, 'Kept aside', '600');
       await enter(tester, 'Savings goal', '400');
 
       final total = CurrencyFormatter.format(1000, code: 'INR');
@@ -259,10 +260,10 @@ void main() {
       await pumpForm(tester, budgetId: 'aug');
 
       expect(
-        tester.widget<TextFormField>(field('Keep aside')).controller!.text,
+        tester.widget<TextFormField>(field('Kept aside')).controller!.text,
         '250',
       );
-      await enter(tester, 'Keep aside', '');
+      await enter(tester, 'Kept aside', '');
       await enter(tester, 'Savings goal', '0');
 
       await save(tester, 'Save changes');
@@ -543,9 +544,9 @@ void main() {
     // its content and the theme, so it grows with large text.
     final currency = tester.getSize(find.byType(CurrencyPickerField));
     expect(currency.height, greaterThanOrEqualTo(56));
-    // A new budget opens by the day (blueprint).
+    // A new budget opens by the total.
     final amount = tester.getSize(
-      find.widgetWithText(TextFormField, 'Daily target'),
+      find.widgetWithText(TextFormField, 'Budget amount'),
     );
     expect(currency.height, lessThanOrEqualTo(amount.height));
   });
@@ -606,13 +607,21 @@ void main() {
   });
 
   group('By day (blueprint)', () {
-    testWidgets('a new budget starts by the day: the total follows', (
-      tester,
-    ) async {
+    Future<void> byDay(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('By day', skipOffstage: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('By day'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a new budget starts by the total; by the day, the total '
+        'follows', (tester) async {
       await pumpForm(tester);
 
+      expect(field('Budget amount'), findsOneWidget);
+      expect(field('Daily target'), findsNothing);
+      await byDay(tester);
       expect(field('Daily target'), findsOneWidget);
-      expect(field('Budget amount'), findsNothing);
       await enter(tester, 'Budget name', 'Household');
       await enter(tester, 'Daily target', '100');
       await enter(tester, 'Savings goal', '300');
@@ -638,6 +647,7 @@ void main() {
       tester,
     ) async {
       await pumpForm(tester);
+      await byDay(tester);
       await enter(tester, 'Daily target', '100');
       await tester.ensureVisible(find.text('By total', skipOffstage: false));
       await tester.pumpAndSettle();

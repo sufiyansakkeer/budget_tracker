@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/theme/line_tokens.dart';
 import '../../domain/entities/theme_mode_entity.dart';
 import '../../../../core/feedback/app_haptics.dart';
 
-/// The theme mode as one segmented control (blueprint .sg): System, Light
-/// and Dark on the inset tone, the chosen one raised to the card tone. What
-/// each does is read out, not shown.
+/// The theme mode as one segmented control (spec §1.4): System, Light and
+/// Dark inside a `track` outline, the chosen one filled `fg` with `bg`
+/// words. What each does is read out, not shown. From 1.5× text the
+/// segments stack into three rows, so no word touches the pill's edge.
 class ThemeSelector extends StatelessWidget {
   final AppThemeMode selectedMode;
   final ValueChanged<AppThemeMode> onChanged;
@@ -21,14 +22,34 @@ class ThemeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final line = context.line;
     final selected = themeOptions.indexWhere((o) => o.mode == selectedMode);
     final last = themeOptions.length - 1;
-    // The track is a Material so the segments' ink shows on it.
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    final segments = [
+      for (var i = 0; i < themeOptions.length; i++)
+        _Segment(
+          option: themeOptions[i],
+          selected: i == selected,
+          stacked: stacked,
+          onTap: () {
+            if (i != selected) AppHaptics.selection();
+            onChanged(themeOptions[i].mode);
+          },
+        ),
+    ];
+    // Stacked, the rows keep the pill's look with a gentler corner.
+    final radius = stacked ? 18.0 : LineShapes.round;
+    final position = last == 0 ? 0.0 : -1 + 2 * selected / last;
+    // Spec §1.4 segments (base .seg): a 1.5 dp `track` outline, 3 dp
+    // inside it the chosen segment is filled `fg`. The track is a Material
+    // so the segments' ink shows on it.
     return Material(
-      color: scheme.surfaceContainer,
-      shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadiusSmd),
+      type: MaterialType.transparency,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(radius)),
+        side: BorderSide(color: line.track, width: LineShapes.border),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(3),
@@ -38,47 +59,40 @@ class ThemeSelector extends StatelessWidget {
               if (selected >= 0)
                 Positioned.fill(
                   child: AnimatedAlign(
-                    alignment: AlignmentDirectional(
-                      last == 0 ? 0 : -1 + 2 * selected / last,
-                      0,
-                    ),
+                    alignment: stacked
+                        ? AlignmentDirectional(0, position)
+                        : AlignmentDirectional(position, 0),
                     duration: AppMotion.respectReducedMotion(
                       context,
-                      AppMotion.standard,
+                      AppMotion.move,
                     ),
-                    curve: AppMotion.emphasizedCurve,
+                    curve: AppMotion.lineOut,
                     child: FractionallySizedBox(
-                      widthFactor: 1 / themeOptions.length,
-                      heightFactor: 1,
+                      widthFactor: stacked ? 1 : 1 / themeOptions.length,
+                      heightFactor: stacked ? 1 / themeOptions.length : 1,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Theme.of(context).cardTheme.color,
-                          borderRadius: AppSpacing.borderRadiusSm,
-                          boxShadow: dark ? null : AppCard.lift,
-                          border: dark
-                              ? Border.all(color: scheme.outlineVariant)
-                              : null,
+                          color: Theme.of(context).colorScheme.onSurface,
+                          borderRadius: BorderRadius.all(
+                            Radius.circular(radius - 3),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < themeOptions.length; i++)
-                    Expanded(
-                      child: _Segment(
-                        option: themeOptions[i],
-                        selected: i == selected,
-                        onTap: () {
-                          if (i != selected) AppHaptics.selection();
-                          onChanged(themeOptions[i].mode);
-                        },
-                      ),
-                    ),
-                ],
-              ),
+              if (stacked)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: segments,
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final segment in segments) Expanded(child: segment),
+                  ],
+                ),
             ],
           ),
         ),
@@ -90,11 +104,15 @@ class ThemeSelector extends StatelessWidget {
 class _Segment extends StatelessWidget {
   final ThemeOption option;
   final bool selected;
+
+  /// One of three rows (large text): the word starts the row.
+  final bool stacked;
   final VoidCallback onTap;
 
   const _Segment({
     required this.option,
     required this.selected,
+    this.stacked = false,
     required this.onTap,
   });
 
@@ -102,7 +120,11 @@ class _Segment extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final strong = selected ? scheme.onSurface : scheme.onSurfaceVariant;
+    // `bg` words on the `fg` fill; `fg` words on no fill (spec §1.2
+    // "Selected chip, segment and snackbar text").
+    final strong = selected
+        ? theme.scaffoldBackgroundColor
+        : scheme.onSurface;
     return Semantics(
       button: true,
       selected: selected,
@@ -112,19 +134,30 @@ class _Segment extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: AppSpacing.borderRadiusSm,
+        borderRadius: BorderRadius.all(
+          Radius.circular(stacked ? 15 : LineShapes.round - 3),
+        ),
+        highlightColor: context.line.raised,
+        splashFactory: NoSplash.splashFactory,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
+          padding: EdgeInsets.symmetric(
+            horizontal: stacked ? AppSpacing.md : AppSpacing.xs,
             vertical: AppSpacing.sm,
           ),
           // A 48 dp target; the label sits centred in it.
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 32),
-            child: Center(
+            child: Align(
+              alignment: stacked
+                  ? AlignmentDirectional.centerStart
+                  : Alignment.center,
               // The colour changes at once (spec §5); the pill moves.
               child: DefaultTextStyle(
-                style: theme.textTheme.labelLarge!.copyWith(color: strong),
+                style: theme.textTheme.labelLarge!.copyWith(
+                  fontSize: 15,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: strong,
+                ),
                 textAlign: TextAlign.center,
                 // One word: shrinks to fit at large text sizes rather than
                 // losing letters.

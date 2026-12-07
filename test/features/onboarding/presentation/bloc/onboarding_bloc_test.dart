@@ -661,4 +661,89 @@ void main() {
       ],
     );
   });
+
+  group('named ends (the spec, T-04): a pick sets a real end', () {
+    test('a new draft is "A month": 31 days', () {
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+      expect(bloc.state.endPick, OnboardingEnd.month);
+      expect(bloc.state.periodDays, 31);
+    });
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      '"Three months" ends Thu 4 Mar 2027; − / + clears the pick',
+      build: buildBloc,
+      act: (bloc) => bloc
+        ..add(const OnboardingEndPickedEvent(OnboardingEnd.threeMonths))
+        ..add(const OnboardingPeriodLengthChangedEvent(91)),
+      expect: () => [
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', DateTime(2027, 3, 4))
+            .having((s) => s.periodDays, 'days', 90)
+            .having((s) => s.endPick, 'pick', OnboardingEnd.threeMonths),
+        isA<OnboardingState>()
+            .having((s) => s.periodDays, 'days', 91)
+            .having((s) => s.endPick, 'pick', isNull),
+      ],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'a payday keeps the draft\'s payday and ends the day before it',
+      build: buildBloc,
+      act: (bloc) =>
+          bloc.add(const OnboardingPaydaySetEvent(OnboardingPayday.on(7))),
+      expect: () => [
+        isA<OnboardingState>()
+            .having((s) => s.payday, 'payday', const OnboardingPayday.on(7))
+            .having((s) => s.endPick, 'pick', OnboardingEnd.payday)
+            .having((s) => s.endDate, 'end', DateTime(2026, 12, 6))
+            .having((s) => s.periodDays, 'days', 2),
+      ],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      '"Day before payday" without a payday does nothing',
+      build: buildBloc,
+      act: (bloc) =>
+          bloc.add(const OnboardingEndPickedEvent(OnboardingEnd.payday)),
+      expect: () => <OnboardingState>[],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'a new start keeps a named end named: "End of December" stays 31 Dec',
+      build: buildBloc,
+      act: (bloc) => bloc
+        ..add(const OnboardingEndPickedEvent(OnboardingEnd.monthEnd))
+        ..add(OnboardingStartDateChangedEvent(DateTime(2026, 12, 10))),
+      expect: () => [
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', DateTime(2026, 12, 31))
+            .having((s) => s.endPick, 'pick', OnboardingEnd.monthEnd),
+        isA<OnboardingState>()
+            .having((s) => s.startDate, 'start', DateTime(2026, 12, 10))
+            .having((s) => s.endDate, 'end', DateTime(2026, 12, 31))
+            .having((s) => s.endPick, 'pick', OnboardingEnd.monthEnd),
+      ],
+    );
+
+    blocTest<OnboardingBloc, OnboardingState>(
+      'an end set by date keeps the pick only when it is the pick\'s end',
+      build: buildBloc,
+      act: (bloc) => bloc
+        ..add(const OnboardingEndPickedEvent(OnboardingEnd.monthEnd))
+        ..add(OnboardingEndDateChangedEvent(DateTime(2027, 1, 4)))
+        ..add(OnboardingEndDateChangedEvent(DateTime(2026, 12, 31))),
+      expect: () => [
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', DateTime(2026, 12, 31))
+            .having((s) => s.endPick, 'pick', OnboardingEnd.monthEnd),
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', DateTime(2027, 1, 4))
+            .having((s) => s.endPick, 'pick', isNull),
+        isA<OnboardingState>()
+            .having((s) => s.endDate, 'end', DateTime(2026, 12, 31))
+            .having((s) => s.endPick, 'pick', isNull),
+      ],
+    );
+  });
 }

@@ -128,12 +128,12 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
     }
   }
 
-  /// Expenses per custom category, so the screen never offers a delete
-  /// that would be refused. One that can't be counted is left out.
+  /// Expenses per category: every row says how many use it, and the
+  /// screen never offers a delete that would be refused. One that can't be
+  /// counted is left out.
   Future<Map<String, int>> _usage(List<ExpenseCategory> categories) async {
     final usage = <String, int>{};
     for (final c in categories) {
-      if (c.isSystem) continue;
       try {
         usage[c.id] = await deleteCategory.usage(c.id);
       } catch (e) {

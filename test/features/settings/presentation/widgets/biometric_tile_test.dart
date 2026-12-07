@@ -112,7 +112,7 @@ void main() {
         );
 
         expect(
-          find.textContaining('Locks again when you leave.'),
+          find.textContaining('Locks after 30 seconds away.'),
           findsOneWidget,
         );
         expect(find.text(note), findsOneWidget);
@@ -139,7 +139,7 @@ void main() {
 
       expect(
         find.text(
-          'Fingerprint, face or screen lock. Locks again when you leave.',
+          'Fingerprint, face or screen lock. Locks after 30 seconds away.',
         ),
         findsOneWidget,
       );

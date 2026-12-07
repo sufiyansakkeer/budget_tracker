@@ -13,6 +13,7 @@ import 'reports_state.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../budget/domain/repository/budget_repository.dart';
 import '../../domain/entities/report_period.dart';
+import '../../domain/services/report_budgets.dart';
 
 /// Manages the reports screen: loading, refreshing, period changes, and
 /// filters. All calculations happen in [GetReportDataUseCase] /
@@ -107,23 +108,40 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     );
     if (event.followBudget) {
       final before = _loadToken;
-      final follows = await _hasActiveBudget();
+      final opening = await _openingBudget();
       // A period chosen meanwhile wins over the opening default.
       if (_loadToken != before) return;
-      if (follows) emit(state.copyWith(followsBudget: true));
+      if (opening != null) {
+        emit(
+          state.copyWith(
+            followsBudget: true,
+            followedBudgetId: opening.id,
+            clearFollowed: opening.id == null,
+          ),
+        );
+      }
     }
     await _load(emit, showLoading: false);
   }
 
-  /// Whether an active budget can be read, for opening on "This budget".
-  Future<bool> _hasActiveBudget() async {
+  /// The budget to open on: in a new budget's first days the one that
+  /// ended before it (`id`), else the active one (`id` null). Null when no
+  /// budget is active or it can't be read.
+  Future<({String? id})?> _openingBudget() async {
     final repository = budgetRepository;
-    if (repository == null) return false;
+    if (repository == null) return null;
     try {
-      return await repository.getActiveBudget() != null;
+      final active = await repository.getActiveBudget();
+      if (active == null) return null;
+      final review = ReportBudgets.openOn(
+        active,
+        await repository.getAllBudgets(),
+        clock(),
+      );
+      return (id: review?.id);
     } catch (e) {
       debugPrint('[error] Reading the active budget for reports: $e');
-      return false;
+      return null;
     }
   }
 
@@ -146,6 +164,7 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
         status: ReportsStatus.loading,
         clearError: true,
         followsBudget: false,
+        clearFollowed: true,
         clearBudget: true,
       ),
     );
@@ -159,6 +178,8 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     emit(
       state.copyWith(
         followsBudget: true,
+        followedBudgetId: event.budgetId,
+        clearFollowed: event.budgetId == null,
         status: ReportsStatus.loading,
         clearError: true,
       ),
@@ -166,15 +187,18 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     await _load(emit, showLoading: false);
   }
 
-  /// The active budget's period as a custom range: from its start to today,
-  /// or to its end once it has ended. Days after today are left out, so the
-  /// daily average is over days that have happened. Null when there is no
-  /// active budget; throws when it cannot be read.
-  Future<(BudgetEntity, DateTime, DateTime)?> _budgetRange() async {
-    final repository = budgetRepository;
-    if (repository == null) return null;
-    final budget = await repository.getActiveBudget();
-    if (budget == null) return null;
+  /// The followed budget's period as a custom range: from its start to
+  /// today, or to its end once it has ended. Days after today are left
+  /// out, so the daily average is over days that have happened. The
+  /// followed budget is [ReportsState.followedBudgetId], or the active one
+  /// when that is null or gone. Null when there is no active budget.
+  (BudgetEntity, DateTime, DateTime)? _budgetRange(_Budgets budgets) {
+    final active = budgets.active;
+    if (active == null) return null;
+    final id = state.followedBudgetId;
+    final budget = id == null
+        ? active
+        : budgets.all.where((b) => b.id == id).firstOrNull ?? active;
     final now = clock();
     final today = DateTime(now.year, now.month, now.day);
     final start = DateTime(
@@ -189,6 +213,16 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     );
     final last = end.isBefore(today) ? end : today;
     return (budget, start, last.isBefore(start) ? start : last);
+  }
+
+  /// The active budget and every budget, read once per load. Throws when
+  /// they can't be read.
+  Future<_Budgets> _readBudgets() async {
+    final repository = budgetRepository;
+    if (repository == null) return const _Budgets(null, []);
+    final active = await repository.getActiveBudget();
+    final all = await repository.getAllBudgets();
+    return _Budgets(active, all);
   }
 
   Future<void> _onFilterChanged(
@@ -214,12 +248,19 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
       emit(state.copyWith(status: ReportsStatus.refreshing, clearError: true));
     }
 
-    // "This budget" follows the active budget: its range is read again on
-    // every load, so a budget switch or an edit to its dates moves it.
+    // A budget period is read again on every load, so an edit to its dates
+    // moves it. Switching the active budget follows the new one: the
+    // budget reviewed before belonged to the old one.
+    var budgets = const _Budgets(null, []);
     if (state.followsBudget) {
       final (BudgetEntity, DateTime, DateTime)? resolved;
       try {
-        resolved = await _budgetRange();
+        budgets = await _readBudgets();
+        final switched =
+            state.activeBudget != null &&
+            budgets.active?.id != state.activeBudget?.id;
+        if (switched) emit(state.copyWith(clearFollowed: true));
+        resolved = _budgetRange(budgets);
         if (token != _loadToken) return;
       } catch (e) {
         if (token != _loadToken) return;
@@ -241,6 +282,7 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
             status: ReportsStatus.error,
             errorMessage: noBudgetMessage,
             followsBudget: false,
+            clearFollowed: true,
             clearBudget: true,
             // Any reload (a budget chosen, a new day) starts from the
             // calendar month, not the lost budget's dates.
@@ -253,33 +295,55 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
         return;
       }
       final (budget, start, end) = resolved;
+      final isActive = budget.id == budgets.active?.id;
       emit(
         state.copyWith(
           period: ReportPeriod.custom,
           customStart: start,
           customEnd: end,
           budget: budget,
+          // A followed budget that is gone falls back to the active one.
+          followedBudgetId: isActive ? null : budget.id,
+          clearFollowed: isActive,
         ),
       );
+    } else {
+      budgets = await _readBudgetsQuietly();
+      if (token != _loadToken) return;
     }
 
-    // Read alongside the report: the screen names the budget the report
-    // is limited to.
-    final activeBudget = state.followsBudget
-        ? Future.value(state.budget)
-        : _activeBudget();
+    final active = budgets.active;
     final result = await getReportDataUseCase(
       period: state.period,
       filter: state.filter,
       customStart: state.customStart,
       customEnd: state.customEnd,
       referenceDate: clock(),
-      // "This budget" is compared with the start of the previous budget.
+      // A budget's own period is compared with the previous budget.
       budget: state.followsBudget ? state.budget : null,
+      // Calendar stretches count every budget they touch.
+      acrossBudgets: !state.followsBudget,
     );
-    final active = await activeBudget;
-    final days = await _budgetDays(active);
+    final followed = state.followsBudget ? state.budget : active;
+    final days = await _budgetDays(followed);
+    // Following an ended budget, the running one is handed over to.
+    final activeDays =
+        active != null && followed != null && followed.id != active.id
+        ? await _budgetDays(active)
+        : null;
     if (token != _loadToken) return;
+    final now = clock();
+    final previous = active == null
+        ? null
+        : ReportBudgets.previous(active, budgets.all);
+    final earlier = previous == null
+        ? const <BudgetEntity>[]
+        : ReportBudgets.before(previous, budgets.all);
+    final others = [
+      for (final b in budgets.all)
+        if (b.id != active?.id && !b.isArchived && ReportBudgets.runsOn(b, now))
+          b,
+    ];
 
     switch (result) {
       case ReportError(:final failure):
@@ -311,8 +375,40 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
             clearActiveBudget: active == null,
             budgetDays: days,
             clearBudgetDays: days == null,
+            activeDays: activeDays,
+            clearActiveDays: activeDays == null,
+            previousBudget: previous,
+            clearPreviousBudget: previous == null,
+            earlierBudgets: earlier,
+            otherBudgets: others,
           ),
         );
+    }
+  }
+
+  /// [period]'s dates as of the bloc's clock, for "Other dates".
+  ReportRange rangeOf(ReportPeriod period) =>
+      getReportDataUseCase.repository.resolveRange(
+        period,
+        referenceDate: clock(),
+      );
+
+  /// What was spent in [period] across the budgets it touches, for "Other
+  /// dates"; null when it can't be read.
+  Future<double?> spentIn(ReportPeriod period) async {
+    try {
+      final result = await getReportDataUseCase(
+        period: period,
+        referenceDate: clock(),
+        acrossBudgets: true,
+      );
+      return switch (result) {
+        ReportSuccess(:final data) => data.overview.totalSpending,
+        ReportError() => null,
+      };
+    } catch (e) {
+      debugPrint('[error] Reading a stretch for reports: $e');
+      return null;
     }
   }
 
@@ -329,14 +425,22 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     }
   }
 
-  /// The active budget, or null when there is none or it can't be read:
-  /// the report loads without it.
-  Future<BudgetEntity?> _activeBudget() async {
+  /// The budgets, or none when they can't be read: the report loads
+  /// without them.
+  Future<_Budgets> _readBudgetsQuietly() async {
     try {
-      return await budgetRepository?.getActiveBudget();
+      return await _readBudgets();
     } catch (e) {
-      debugPrint('[error] Reading the active budget for reports: $e');
-      return null;
+      debugPrint('[error] Reading the budgets for reports: $e');
+      return const _Budgets(null, []);
     }
   }
+}
+
+/// The active budget and every budget, as read for one load.
+class _Budgets {
+  final BudgetEntity? active;
+  final List<BudgetEntity> all;
+
+  const _Budgets(this.active, this.all);
 }

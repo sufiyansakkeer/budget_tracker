@@ -114,7 +114,8 @@ class ReportInsightGenerator {
     insights.add(
       SmartInsight(
         id: 'highest_spending_day',
-        message: 'You spent the most on ${names[day - 1]}s during this period.',
+        message:
+            '${names[day - 1]}s cost the most on average during this period.',
         type: InsightType.info,
       ),
     );

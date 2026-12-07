@@ -42,45 +42,6 @@ class SafeSpendingUnavailableCard extends StatelessWidget {
   }
 }
 
-/// Shown in place of the hero when the active budget is archived. Archived
-/// budgets get no daily figure (nothing is worked out for them), so this
-/// points to switching budget or the budget's details (to restore it)
-/// rather than to a retry.
-class SafeSpendingArchivedCard extends StatelessWidget {
-  final VoidCallback onSwitch;
-  final VoidCallback? onOpenBudget;
-
-  const SafeSpendingArchivedCard({
-    super.key,
-    required this.onSwitch,
-    this.onOpenBudget,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _HeroMessageCard(
-      icon: Icons.archive_outlined,
-      color: context.appColors.primary,
-      title: 'This budget is archived',
-      message:
-          "Today's Safe Spending is only worked out for budgets in use. "
-          'Switch to another budget, or restore this one from its details.',
-      actions: [
-        FilledButton.tonal(
-          style: AppTheme.tonal(context),
-          onPressed: onSwitch,
-          child: const Text('Switch budget'),
-        ),
-        if (onOpenBudget != null)
-          TextButton(
-            onPressed: onOpenBudget,
-            child: const Text('Budget details'),
-          ),
-      ],
-    );
-  }
-}
-
 class _HeroMessageCard extends StatelessWidget {
   final IconData icon;
   final Color color;

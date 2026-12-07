@@ -1,57 +1,58 @@
+import 'package:flutter/cupertino.dart' show CupertinoRouteTransitionMixin;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../constants/app_motion.dart';
 
-/// The kinds of screen change the app makes, each with its own motion.
+/// How a page arrives.
 ///
-/// * [sharedAxisHorizontal] — drilling into a detail or list screen: the new
-///   page slides in a little from the right while the old one eases left.
-/// * [sharedAxisVertical] — a step "down" in a flow: slides up slightly.
-/// * [fadeScale] — a modal-like screen (add/edit forms): fades and scales in
-///   over the current screen, which stays put.
-/// * [fadeThrough] — switching between peers (bottom-navigation tabs).
-enum AppTransition {
-  sharedAxisHorizontal,
-  sharedAxisVertical,
-  fadeScale,
-  fadeThrough,
-}
+/// * [platform] — every screen there is a way back from: the platform's own
+///   page transition, with its back gesture. On iOS the page slides in from
+///   the edge and can be swiped back from it; on Android it zooms in and
+///   follows the predictive back gesture.
+/// * [fadeThrough] — a swap with nothing to go back to (onboarding and the
+///   app shell): the new page fades and settles in after the old one fades.
+enum AppTransition { platform, fadeThrough }
 
 /// Builds go_router pages and imperative routes with the app's transitions.
 ///
-/// Durations are short ([AppMotion.page] in, [AppMotion.standard] out),
-/// pages shift [AppMotion.navShift] dp on the spec's curves, and
-/// every transition collapses to an instant switch when the platform asks
-/// for reduced motion.
+/// Pages arrive over [AppMotion.page] (300 ms) and leave over
+/// [AppMotion.standard] (200 ms), the spec's limits, whatever the platform
+/// transition would take on its own. Only transform and opacity change.
+/// With reduced motion every page swaps at once; a back gesture still
+/// follows the finger, since that motion is the user's own.
 class AppPageTransitions {
   AppPageTransitions._();
+
+  /// The platform transitions [AppTransition.platform] uses, with their back
+  /// gestures: predictive back on Android (it zooms like Android's own pages
+  /// when Back is a button), the edge swipe on iOS and macOS.
+  static const PageTransitionsTheme platformTransitions = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.linux: ZoomPageTransitionsBuilder(),
+      TargetPlatform.windows: ZoomPageTransitionsBuilder(),
+      TargetPlatform.fuchsia: ZoomPageTransitionsBuilder(),
+    },
+  );
 
   /// A [Page] for a [GoRoute.pageBuilder].
   static Page<T> page<T>({
     required BuildContext context,
     required GoRouterState state,
     required Widget child,
-    AppTransition transition = AppTransition.sharedAxisHorizontal,
+    AppTransition transition = AppTransition.platform,
   }) {
-    final reduce = AppMotion.isReduced(context);
-    return CustomTransitionPage<T>(
+    return AppPage<T>(
       key: state.pageKey,
       name: state.name ?? state.path,
       arguments: state.pathParameters,
       restorationId: state.pageKey.value,
+      transition: transition,
+      reduceMotion: AppMotion.isReduced(context),
       child: child,
-      transitionDuration: reduce ? Duration.zero : AppMotion.page,
-      reverseTransitionDuration: reduce ? Duration.zero : AppMotion.standard,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (reduce) return child;
-        return buildTransition(
-          transition,
-          animation,
-          secondaryAnimation,
-          child,
-        );
-      },
     );
   }
 
@@ -59,135 +60,170 @@ class AppPageTransitions {
   static PageRoute<T> route<T>({
     required BuildContext context,
     required WidgetBuilder builder,
-    AppTransition transition = AppTransition.sharedAxisHorizontal,
+    AppTransition transition = AppTransition.platform,
   }) {
-    final reduce = AppMotion.isReduced(context);
-    return PageRouteBuilder<T>(
-      pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-      transitionDuration: reduce ? Duration.zero : AppMotion.page,
-      reverseTransitionDuration: reduce ? Duration.zero : AppMotion.standard,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (reduce) return child;
-        return buildTransition(
-          transition,
-          animation,
-          secondaryAnimation,
-          child,
-        );
-      },
+    return AppPageRoute<T>(
+      builder: builder,
+      transition: transition,
+      reduceMotion: AppMotion.isReduced(context),
     );
   }
 
-  /// Applies [transition] to [child].
-  ///
-  /// [animation] drives this page entering/leaving; [secondaryAnimation]
-  /// drives this page being covered/uncovered by the next one.
-  static Widget buildTransition(
-    AppTransition transition,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    switch (transition) {
-      case AppTransition.sharedAxisHorizontal:
-        return _sharedAxis(
-          animation,
-          secondaryAnimation,
-          child,
-          enterFrom: const Offset(AppMotion.navShift, 0),
-          exitTo: const Offset(-AppMotion.navShift, 0),
-        );
-      case AppTransition.sharedAxisVertical:
-        return _sharedAxis(
-          animation,
-          secondaryAnimation,
-          child,
-          enterFrom: const Offset(0, AppMotion.navShift),
-          exitTo: const Offset(0, -AppMotion.navShift / 2),
-        );
-      case AppTransition.fadeScale:
-        final eased = animation.drive(CurveTween(curve: AppMotion.lineOut));
-        return FadeTransition(
-          opacity: animation.drive(
-            CurveTween(curve: const Interval(0, 0.7, curve: AppMotion.lineOut)),
-          ),
-          child: ScaleTransition(
-            scale: eased.drive(Tween<double>(begin: 0.94, end: 1)),
-            child: child,
-          ),
-        );
-      case AppTransition.fadeThrough:
-        // Outgoing fades first, incoming fades and settles in after it.
-        final incoming = animation.drive(
-          CurveTween(curve: const Interval(0.3, 1, curve: AppMotion.lineOut)),
-        );
-        final outgoing = ReverseAnimation(
-          secondaryAnimation.drive(
-            CurveTween(curve: const Interval(0, 0.3, curve: AppMotion.lineIn)),
-          ),
-        );
-        return FadeTransition(
-          opacity: outgoing,
-          child: FadeTransition(
-            opacity: incoming,
-            child: ScaleTransition(
-              scale: incoming.drive(Tween<double>(begin: 0.96, end: 1)),
-              child: child,
-            ),
-          ),
-        );
-    }
-  }
-
-  static Widget _sharedAxis(
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child, {
-    required Offset enterFrom,
-    required Offset exitTo,
-  }) {
-    final enter = animation.drive(CurveTween(curve: AppMotion.lineOut));
-    final enterFade = animation.drive(
-      CurveTween(curve: const Interval(0, 0.6, curve: AppMotion.lineOut)),
+  /// The fade-through arrival: the incoming page waits out the first 30 %
+  /// of [animation], then fades in and settles from 96 % on the ease-out
+  /// curve.
+  static Widget fadeThroughIn(Animation<double> animation, Widget child) {
+    final incoming = animation.drive(
+      CurveTween(curve: const Interval(0.3, 1, curve: AppMotion.lineOut)),
     );
-    final cover = secondaryAnimation.drive(CurveTween(curve: AppMotion.lineIn));
-    final coverFade = ReverseAnimation(
-      secondaryAnimation.drive(
-        CurveTween(curve: const Interval(0, 0.6, curve: AppMotion.lineIn)),
-      ),
-    );
-
-    return _Shift(
-      animation: cover.drive(Tween<Offset>(begin: Offset.zero, end: exitTo)),
-      child: FadeTransition(
-        opacity: coverFade,
-        child: _Shift(
-          animation: enter.drive(
-            Tween<Offset>(begin: enterFrom, end: Offset.zero),
-          ),
-          child: FadeTransition(opacity: enterFade, child: child),
-        ),
+    return FadeTransition(
+      opacity: incoming,
+      child: ScaleTransition(
+        scale: incoming.drive(Tween<double>(begin: 0.96, end: 1)),
+        child: child,
       ),
     );
   }
 }
 
-/// Moves [child] by a fixed distance in logical pixels (spec §5: pages
-/// shift 16 dp whatever the screen width), mirrored in right-to-left
-/// layouts. Transform only.
-class _Shift extends AnimatedWidget {
+/// A page shown with [AppPageRoute]: the platform's transition and back
+/// gesture, or a fade-through ([AppTransition]).
+class AppPage<T> extends Page<T> {
   final Widget child;
+  final AppTransition transition;
 
-  const _Shift({required Animation<Offset> animation, required this.child})
-    : super(listenable: animation);
+  /// Whether the platform asked for reduced motion when the page was built.
+  final bool reduceMotion;
+
+  const AppPage({
+    required this.child,
+    this.transition = AppTransition.platform,
+    this.reduceMotion = false,
+    super.key,
+    super.name,
+    super.arguments,
+    super.restorationId,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    final o = (listenable as Animation<Offset>).value;
-    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
-    return Transform.translate(
-      offset: Offset(rtl ? -o.dx : o.dx, o.dy),
-      child: child,
+  Route<T> createRoute(BuildContext context) => AppPageRoute<T>._page(this);
+}
+
+/// The app's page route (see [AppPageTransitions]).
+///
+/// A [AppTransition.platform] route uses
+/// [AppPageTransitions.platformTransitions], so the iOS edge swipe and
+/// Android's predictive back work on it, on the app's own durations. A
+/// [AppTransition.fadeThrough] route fades in; once on screen it is covered
+/// and uncovered with the same platform motion as any other page, so a back
+/// gesture on the page above it reveals it as the platform does.
+class AppPageRoute<T> extends PageRoute<T> {
+  final WidgetBuilder? _builder;
+  final AppTransition _transition;
+  final bool _reduceMotion;
+
+  AppPageRoute({
+    required WidgetBuilder builder,
+    AppTransition transition = AppTransition.platform,
+    bool reduceMotion = false,
+    super.settings,
+  }) : _builder = builder,
+       _transition = transition,
+       _reduceMotion = reduceMotion;
+
+  AppPageRoute._page(AppPage<T> page)
+    : _builder = null,
+      _transition = page.transition,
+      _reduceMotion = page.reduceMotion,
+      super(settings: page);
+
+  AppPage<T>? get _page {
+    final s = settings;
+    return s is AppPage<T> ? s : null;
+  }
+
+  /// How this route arrives.
+  AppTransition get transition => _page?.transition ?? _transition;
+
+  @override
+  Duration get transitionDuration =>
+      _reduceMotion ? Duration.zero : AppMotion.page;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _reduceMotion ? Duration.zero : AppMotion.standard;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  bool get opaque => true;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  String get debugLabel => '${super.debugLabel}(${settings.name})';
+
+  /// Moves aside only for another page that moves with the platform;
+  /// dialogs and sheets open over a page that stays still.
+  @override
+  bool canTransitionTo(TransitionRoute<dynamic> nextRoute) {
+    return switch (nextRoute) {
+      AppPageRoute(:final transition) => transition == AppTransition.platform,
+      MaterialRouteTransitionMixin(:final fullscreenDialog) ||
+      CupertinoRouteTransitionMixin(
+        :final fullscreenDialog,
+      ) => !fullscreenDialog,
+      _ => false,
+    };
+  }
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final page = _page;
+    final content = page != null ? page.child : _builder!(context);
+    return Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      child: content,
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (transition == AppTransition.platform) {
+      return AppPageTransitions.platformTransitions.buildTransitions<T>(
+        this,
+        context,
+        animation,
+        secondaryAnimation,
+        child,
+      );
+    }
+    // Fade-through: arrives on its own fade, then is covered with the
+    // platform's motion (its own arrival counts as done for that).
+    final arriving = _reduceMotion
+        ? child
+        : AppPageTransitions.fadeThroughIn(animation, child);
+    return AppPageTransitions.platformTransitions.buildTransitions<T>(
+      this,
+      context,
+      kAlwaysCompleteAnimation,
+      secondaryAnimation,
+      arriving,
     );
   }
 }

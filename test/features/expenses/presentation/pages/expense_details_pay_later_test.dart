@@ -211,7 +211,10 @@ void main() {
     await pumpDetails(tester);
 
     await tester.tap(find.byKey(const Key('deleteExpenseButton')));
-    await tester.pumpAndSettle();
+    // The notice counts down 4 s and then closes: don't settle past it.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byType(AlertDialog), findsNothing);
     expect(purchases.calls, contains('delete:e1'));
 

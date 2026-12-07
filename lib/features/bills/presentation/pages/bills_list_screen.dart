@@ -8,9 +8,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/feedback/app_haptics.dart';
-import '../../../../core/widgets/app_list.dart';
 import '../../../../core/widgets/app_page_body.dart';
-import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/empty_state.dart';
@@ -21,25 +19,54 @@ import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
 import '../../domain/entities/bill_entity.dart';
-import '../../domain/entities/bill_enums.dart';
+import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/theme/line_type.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
+import '../../../../core/widgets/app_money.dart';
+import '../../../dashboard/domain/services/bill_occurrence_enumerator.dart';
+import '../pay/bill_pay_sheet.dart';
+import '../widgets/bill_parts.dart';
 import '../bloc/bill_bloc.dart';
 import '../bloc/bill_event.dart';
 import '../bloc/bill_state.dart';
-import 'bill_budget_link.dart';
 import 'bill_payment_dialogs.dart';
 import 'bill_widgets.dart';
 import '../../../../core/widgets/app_fab.dart';
+import '../../../../core/widgets/app_window.dart';
+import '../../../../core/theme/line_tokens.dart';
+import 'bill_details_screen.dart';
 import '../../../../core/navigation/push_unique.dart';
 
 /// Bills & reminders as one list: overdue, due soon (the next
 /// [BillVisuals.dueSoonDays] days), later and paid. Each group says how many
 /// and what they add up to per currency, so amounts in different currencies
 /// are never summed.
+///
+/// On a wide window (the spec's list and details): from 840 dp at under
+/// 1.5× text the list is a 400 dp pane and the picked bill's details fill
+/// the pane beside it; the first bill (overdue first) is picked on
+/// arrival, and tapping a row picks it instead of opening a screen. Beside
+/// the rail at other widths and text sizes there is one pane, and a tapped
+/// row's details replace the list in it, with Back. On a phone a row opens
+/// the bill's screen, as before.
 class BillsListScreen extends StatefulWidget {
   /// Inside Plan, whose app bar heads it: no app bar of its own.
   final bool embedded;
 
-  const BillsListScreen({super.key, this.embedded = false});
+  /// The details pane's own bloc; the app's by default.
+  final BillBloc Function()? createDetailsBloc;
+
+  const BillsListScreen({
+    super.key,
+    this.embedded = false,
+    this.createDetailsBloc,
+  });
+
+  /// "Now", for what is overdue and due soon; replaced in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
 
   /// What the bills list shows and how its groups and totals work. Shown
   /// from the list's own app bar, or from Plan's while the Bills tab is
@@ -51,27 +78,26 @@ class BillsListScreen extends StatefulWidget {
         'subscriptions. Link a bill to a budget and its amount is set aside '
         "from that budget until it's paid.",
     howIsItCalculated:
-        'Bills are grouped by their due date and whether they are paid, and '
-        'the filters use the same groups:\n'
-        'Overdue: unpaid and due before today.\n'
-        'Due soon: unpaid and due today or in the next 6 days.\n'
-        'Later: unpaid and due after that.\n'
-        'Paid: marked as paid.\n\n'
-        'Overdue, Due soon and Later each show the unpaid total per '
-        'currency. Where paid and unpaid bills are listed together '
-        '(Recurring, Not linked), each total says which it is.',
+        'Bills are listed by when they are due against your active budget:\n'
+        'Due by its end: unpaid bills due on or before the day it ends, '
+        'overdue ones first. The line under the heading adds up what is set '
+        "aside and what isn't, per currency.\n"
+        'After it: unpaid bills due after it ends. A budget only sets aside '
+        'what is due within its dates, so these are not set aside yet.\n'
+        'Paid: bills marked paid.\n\n'
+        'Each bill says in words whether it is set aside, linked or not '
+        'linked.',
     additionalNotes:
         '• A bill due today is not overdue; it becomes overdue from the next '
         'day\n'
-        '• Marking a one-time bill as paid moves it to Paid. Marking a '
-        'recurring bill as paid moves its due date to the next occurrence\n'
+        '• Bills due within the next 7 days, and overdue ones, carry Mark '
+        'paid. Paying a bill records it as an expense, like adding one: '
+        'paid from the budget that set it aside, today\'s amount stays as '
+        'it was unless you paid a different amount\n'
+        '• Marking a recurring bill as paid moves its due date to the next '
+        'occurrence\n'
         '• Right after a bill is marked paid or deleted, Undo puts it back '
-        'as it was, and removes an expense the payment recorded\n'
-        '• Bills linked to a budget are set aside from it until paid, so '
-        "Today's Safe Spending already leaves room for them. "
-        '"Mark paid & record expense" records the payment in that budget\n'
-        "• Bills that aren't linked don't affect any budget. Use the "
-        '"Not linked" filter to find them\n'
+        'as it was, and removes the expense the payment recorded\n'
         '• Reminders are optional per bill: a notification on the due date or '
         'a set number of days before. Notifications must be allowed on your '
         'device',
@@ -83,11 +109,78 @@ class BillsListScreen extends StatefulWidget {
 
 class _BillsListScreenState extends State<BillsListScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+
+  /// Search replaces the tools row while it is open.
+  bool _searching = false;
+
+  /// Paid shows its first [_paidShown] bills until "Show all" is tapped.
+  bool _allPaid = false;
+  static const _paidShown = 5;
 
   /// Folds the add button to its icon while the list scrolls down.
   final AppFabCollapse _fabCollapse = AppFabCollapse();
 
+  // ── Wide windows: the list and the picked bill's details ──────────────
+
+  /// The bill the details pane shows; the first row when none is picked or
+  /// the picked one is no longer listed.
+  String? _pickedId;
+
+  /// The row drawn as picked in this build (two panes only).
+  String? _shownPickId;
+
+  /// A bill the pane let go of (deleted) while the list may still show it:
+  /// never picked again until it leaves the list.
+  String? _goneId;
+
+  /// While a tapped row's details replace the list in a single pane: Back
+  /// (the system's too) takes this entry off the route and the list
+  /// returns.
+  LocalHistoryEntry? _detailsEntry;
+
+  /// The list keeps its state (scroll, search) when the layout changes
+  /// around it.
+  final GlobalKey _listKey = GlobalKey(debugLabel: 'billsList');
+
+  /// A row was tapped: a phone opens its screen; a wide window picks it.
+  void _openBill(String id) {
+    if (AppWindow.widthOf(context) == WindowWidth.compact) {
+      context.pushUnique('/app/bills/$id');
+      return;
+    }
+    setState(() => _pickedId = id);
+    if (!AppWindow.listAndDetails(context)) _showDetailsAlone();
+  }
+
+  void _showDetailsAlone() {
+    if (_detailsEntry != null) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    final entry = LocalHistoryEntry(
+      onRemove: () {
+        _detailsEntry = null;
+        if (mounted) setState(() {});
+      },
+    );
+    _detailsEntry = entry;
+    route.addLocalHistoryEntry(entry);
+  }
+
+  /// Back from the details to the list.
+  void _closeDetailsAlone() => _detailsEntry?.remove();
+
+  /// The details pane let go of its bill (deleted, or gone).
+  void _onDetailsClosed(String id) {
+    setState(() {
+      _pickedId = null;
+      _goneId = id;
+    });
+    _closeDetailsAlone();
+  }
+
   Map<String, BudgetEntity> _budgetsById = const {};
+  BudgetEntity? _active;
   StreamSubscription<void>? _budgetSubscription;
 
   @override
@@ -104,20 +197,25 @@ class _BillsListScreenState extends State<BillsListScreen> {
   void dispose() {
     _budgetSubscription?.cancel();
     _searchController.dispose();
+    _searchFocus.dispose();
     _fabCollapse.dispose();
     super.dispose();
   }
 
-  /// Budget names for the cards' "Paid from" line. A failure only hides
-  /// that line.
+  /// The budgets, for each bill's set-aside state, and the active one,
+  /// whose end splits the list. A failure keeps what we had.
   Future<void> _loadBudgets() async {
     try {
-      final budgets = await getIt<ManageBudgetUseCase>().getAll();
+      final useCase = getIt<ManageBudgetUseCase>();
+      final budgets = await useCase.getAll();
+      final active = await useCase.getActive();
       if (!mounted) return;
-      setState(() => _budgetsById = {for (final b in budgets) b.id: b});
+      setState(() {
+        _budgetsById = {for (final b in budgets) b.id: b};
+        _active = active;
+      });
     } catch (e) {
-      // Keep what we had.
-      debugPrint('[error] Loading budget names for bills: $e');
+      debugPrint('[error] Loading budgets for bills: $e');
     }
   }
 
@@ -132,6 +230,17 @@ class _BillsListScreenState extends State<BillsListScreen> {
         .timeout(const Duration(seconds: 8), onTimeout: () => bloc.state);
     bloc.add(const BillRefresh());
     await done;
+  }
+
+  void _openSearch() {
+    setState(() => _searching = true);
+    _searchFocus.requestFocus();
+  }
+
+  void _closeSearch() {
+    _searchController.clear();
+    context.read<BillBloc>().add(const BillSearchChanged(''));
+    setState(() => _searching = false);
   }
 
   @override
@@ -161,17 +270,16 @@ class _BillsListScreenState extends State<BillsListScreen> {
           final bloc = context.read<BillBloc>();
           final messenger = ScaffoldMessenger.of(context);
           final undo = state.undo;
-          AppSnack.present(
-            messenger,
-            undo == null
-                ? AppSnack.bar(state.message!)
-                : BillPaymentDialogs.undoSnackBar(
-                    message: state.message!,
-                    bloc: bloc,
-                    undo: undo,
-                    messenger: messenger,
-                  ),
-          );
+          if (undo == null) {
+            AppSnack.present(messenger, AppSnack.bar(state.message!));
+          } else {
+            BillPaymentDialogs.presentUndo(
+              message: state.message!,
+              bloc: bloc,
+              undo: undo,
+              messenger: messenger,
+            );
+          }
           bloc.add(const BillClearMessage());
         },
         builder: (context, state) {
@@ -195,23 +303,28 @@ class _BillsListScreenState extends State<BillsListScreen> {
               icon: Icons.receipt_long_rounded,
               title: 'No bills yet',
               message:
-                  'Add rent, utilities, subscriptions and other payments to '
-                  'get reminded before they are due.',
-              actionLabel: 'Add bill',
+                  'Add rent, utilities, subscriptions and other payments. '
+                  'New bills are linked to your active budget, so they are '
+                  "set aside before today's amount is worked out.",
+              actionLabel: 'New bill',
               actionIcon: Icons.add_rounded,
               onAction: () => context.pushUnique('/app/bills/add'),
               // Inside Plan the dock's + stays the one filled action.
-              outlineAction: widget.embedded,
             );
           } else {
-            child = _buildContent(context, state);
+            // One wrapper for every layout, so the switcher never runs
+            // two of them (and the list's key) at once.
+            child = KeyedSubtree(
+              key: const ValueKey('panes'),
+              child: _buildPanes(context, state),
+            );
           }
           // The list's scrolling folds the add button.
           return _fabCollapse.listen(child: AppStateSwitcher(child: child));
         },
       ),
       // Inside Plan the dock's + is the screen's one filled action, so
-      // "Add bill" is an outline button at the top of the list instead.
+      // "New bill" is an outline button at the top of the list instead.
       floatingActionButton: widget.embedded
           ? null
           : AppFab(
@@ -225,8 +338,112 @@ class _BillsListScreenState extends State<BillsListScreen> {
     );
   }
 
+  /// The list alone, the list beside the picked bill's details, or (in a
+  /// single pane beside the rail) a tapped bill's details.
+  Widget _buildPanes(BuildContext context, BillState state) {
+    final window = AppWindow.widthOf(context);
+    final twoPanes = AppWindow.listAndDetails(context);
+    // Details alone make sense only in a single pane beside the rail.
+    final alone = window != WindowWidth.compact && !twoPanes;
+    if (!alone && _detailsEntry != null) {
+      // The list is on screen again (turned, or text made smaller).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _closeDetailsAlone();
+      });
+    }
+
+    if (alone && _detailsEntry != null && _pickedId != null) {
+      _shownPickId = null;
+      return Stack(
+        children: [
+          // Kept, out of sight, so the list comes back where it was.
+          Offstage(
+            child: TickerMode(
+              enabled: false,
+              child: _list(context, state),
+            ),
+          ),
+          _detailsPane(_pickedId!, onBack: _closeDetailsAlone),
+        ],
+      );
+    }
+    if (!twoPanes) {
+      _shownPickId = null;
+      return _list(context, state);
+    }
+
+    // The rows in the order the list draws them: overdue first.
+    final now = BillsListScreen.clock();
+    final shown = [
+      for (final section in _sections(state.filteredBills, now))
+        ...section.paid && !_allPaid
+            ? section.bills.take(_paidShown)
+            : section.bills,
+    ];
+    if (_goneId != null && !shown.any((b) => b.id == _goneId)) _goneId = null;
+    String? pick;
+    for (final b in shown) {
+      if (b.id == _goneId) continue;
+      pick ??= b.id;
+      if (b.id == _pickedId) {
+        pick = b.id;
+        break;
+      }
+    }
+    _shownPickId = pick;
+    final width = MediaQuery.sizeOf(context).width;
+    const listWidth = AppWindow.listPaneWidth;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: listWidth,
+          child: AppPaneMedia(
+            width: listWidth,
+            atEnd: false,
+            child: _list(context, state),
+          ),
+        ),
+        ColoredBox(color: context.line.hair, child: const SizedBox(width: 1)),
+        Expanded(
+          child: AppPaneMedia(
+            width: width - listWidth - 1,
+            atStart: false,
+            // Nothing listed (a search with no match): the pane stays
+            // empty.
+            child: pick == null
+                ? const SizedBox.expand()
+                : _detailsPane(pick),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _list(BuildContext context, BillState state) =>
+      KeyedSubtree(key: _listKey, child: _buildContent(context, state));
+
+  /// The details of [id] in a pane, with their own bloc; Back when they
+  /// replace the list.
+  Widget _detailsPane(String id, {VoidCallback? onBack}) {
+    return BlocProvider<BillBloc>(
+      key: ValueKey(onBack == null ? 'billDetailsBeside' : 'billDetailsAlone'),
+      create: (_) => (widget.createDetailsBloc ?? getIt.call<BillBloc>)(),
+      child: BillDetailsScreen(
+        billId: id,
+        pane: BillDetailsPane(
+          onBack: onBack,
+          onClosed: () => _onDetailsClosed(id),
+        ),
+      ),
+    );
+  }
+
   Widget _buildContent(BuildContext context, BillState state) {
-    final filtered = state.filteredBills;
+    final now = BillsListScreen.clock();
+    final shown = state.filteredBills;
+    final sections = _sections(shown, now);
+    final query = state.searchQuery.trim();
     var index = 0;
 
     return RefreshIndicator(
@@ -240,257 +457,402 @@ class _BillsListScreenState extends State<BillsListScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: padding,
           children: [
-            if (widget.embedded) ...[
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: LineOutlineButton(
-                  key: const Key('billsAddButton'),
-                  label: 'Add bill',
-                  icon: Icons.add_rounded,
-                  onPressed: () => context.pushUnique('/app/bills/add'),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            TextField(
-              controller: _searchController,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: 'Search bills',
-                prefixIcon: const Icon(Icons.search_rounded),
-                isDense: true,
-                suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: _searchController,
-                  builder: (context, value, _) => value.text.isEmpty
-                      ? const SizedBox.shrink()
-                      : IconButton(
-                          tooltip: 'Clear search',
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () {
-                            _searchController.clear();
-                            context.read<BillBloc>().add(
-                              const BillSearchChanged(''),
-                            );
-                          },
-                        ),
-                ),
-              ),
-              onChanged: (query) =>
-                  context.read<BillBloc>().add(BillSearchChanged(query)),
+            AppFadeSwap(
+              alignment: AlignmentDirectional.topStart,
+              child: _searching
+                  ? _searchField(context, state, shown, query)
+                  : _tools(context),
             ),
             const SizedBox(height: AppSpacing.sm),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final filter in BillFilter.values)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        end: AppSpacing.sm,
-                      ),
-                      child: FilterChip(
-                        label: Text(filter.label),
-                        selected: state.filter == filter,
-                        // The theme hides checkmarks; here the tick says
-                        // which filter is on without relying on colour.
-                        showCheckmark: true,
-                        onSelected: (_) => context.read<BillBloc>().add(
-                          BillFilterChanged(filter),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-
-            if (filtered.isEmpty)
-              _buildEmptyFilter(context, state)
-            else if (state.filter == BillFilter.all)
-              for (final section in _sections(filtered)) ...[
-                FadeSlideIn(
-                  key: ValueKey('section_${section.title}'),
-                  index: index++,
-                  child: AppSection(
-                    title: section.title,
-                    subtitle: section.summary,
-                    child: AppGroupedList(
-                      dividerIndent: AppSizes.avatarSm + AppSpacing.md,
-                      children: [
-                        for (final bill in section.bills)
-                          KeyedSubtree(
-                            key: ValueKey('bill_${bill.id}'),
-                            child: _card(context, bill),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-              ]
+            if (shown.isEmpty && query.isNotEmpty)
+              EmptyState.compact(
+                icon: Icons.search_off_rounded,
+                title: 'No matching bills',
+                message: 'Nothing matches "$query".',
+                actionLabel: 'Clear search',
+                actionIcon: Icons.clear_all_rounded,
+                onAction: _closeSearch,
+              )
             else
-              FadeSlideIn(
-                index: index++,
-                child: AppSection(
-                  title: state.filter.label,
-                  subtitle: BillVisuals.groupSummary(
-                    filtered,
-                    labelled:
-                        state.filter == BillFilter.recurring ||
-                        state.filter == BillFilter.notLinked,
-                  ),
-                  child: AppGroupedList(
-                    dividerIndent: AppSizes.avatarSm + AppSpacing.md,
-                    children: [
-                      for (final bill in filtered)
-                        KeyedSubtree(
-                          key: ValueKey('bill_${bill.id}'),
-                          child: _card(context, bill),
-                        ),
-                    ],
-                  ),
+              for (final section in sections)
+                FadeSlideIn(
+                  key: ValueKey('section_${section.id}'),
+                  index: index++,
+                  child: _section(context, section, now),
                 ),
-              ),
           ],
         ),
       ),
     );
   }
 
-  /// Overdue, due soon (within [BillVisuals.dueSoonDays]), later and paid,
-  /// each in due-date order. Empty sections are left out. Titled like the
-  /// filter chips that show each one on its own.
-  /// The All view (blueprint): overdue first, then the unpaid bills by
-  /// whether they hold money back (linked to a budget, so set aside) or
-  /// not, then the paid ones.
-  List<_BillSection> _sections(List<BillEntity> bills) {
-    List<BillEntity> sorted(Iterable<BillEntity> list) =>
-        list.toList()..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    final overdue = sorted(bills.where((b) => b.status == BillStatus.overdue));
-    final open = bills.where(
-      (b) => !b.isPaid && b.status != BillStatus.overdue,
+  /// "New bill" and Search, above the list.
+  Widget _tools(BuildContext context) {
+    return Row(
+      key: const ValueKey('billsTools'),
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        if (widget.embedded)
+          // Flexible, so at large text its words wrap instead of pushing
+          // Search off the edge.
+          Flexible(
+            child: LineOutlineButton(
+              key: const Key('billsAddButton'),
+              label: 'New bill',
+              icon: Icons.add_rounded,
+              onPressed: () => context.pushUnique('/app/bills/add'),
+            ),
+          )
+        else
+          const SizedBox.shrink(),
+        IconButton(
+          key: const Key('billsSearchButton'),
+          tooltip: 'Search bills',
+          icon: const Icon(Icons.search_rounded),
+          onPressed: _openSearch,
+        ),
+      ],
     );
-    final setAside = sorted(open.where((b) => b.budgetId != null));
-    final notLinked = sorted(open.where((b) => b.budgetId == null));
+  }
+
+  /// One underline field in place of the tools, and a spoken count.
+  Widget _searchField(
+    BuildContext context,
+    BillState state,
+    List<BillEntity> shown,
+    String query,
+  ) {
+    final theme = Theme.of(context);
+    final total = state.allBills.length;
+    final toPay = shown.where((b) => !b.isPaid).length;
+    final paid = shown.length - toPay;
+    final count = query.isEmpty
+        ? null
+        : '${shown.length} of $total ${total == 1 ? 'bill matches' : 'bills match'} '
+              '“$query”'
+              '${shown.isEmpty ? '' : ': $toPay to pay, $paid already paid'}';
+    return Column(
+      key: const ValueKey('billsSearch'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('billsSearchField'),
+          controller: _searchController,
+          focusNode: _searchFocus,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            labelText: 'Search bills',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: IconButton(
+              key: const Key('billsSearchClose'),
+              tooltip: 'Close search',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: _closeSearch,
+            ),
+          ),
+          onChanged: (q) => context.read<BillBloc>().add(BillSearchChanged(q)),
+        ),
+        if (count != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                count,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Due by the active budget's end (overdue first), after it, and paid;
+  /// with no running active budget, unpaid then paid. Empty sections are
+  /// left out.
+  List<_BillSection> _sections(List<BillEntity> bills, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    List<BillEntity> byDue(Iterable<BillEntity> list) =>
+        list.toList()..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    final unpaid = bills.where((b) => !b.isPaid);
     final paid = bills.where((b) => b.isPaid).toList()
       ..sort(
         (a, b) => (b.paidDate ?? b.dueDate).compareTo(a.paidDate ?? a.dueDate),
       );
-    String count(List<BillEntity> list) =>
-        '${list.length} ${list.length == 1 ? 'bill' : 'bills'}';
+
+    final active = _active;
+    final running =
+        active != null && !active.isArchived && active.isActiveOn(today);
+    if (!running) {
+      final open = byDue(unpaid);
+      return [
+        if (open.isNotEmpty)
+          _BillSection(
+            id: 'unpaid',
+            title: 'Unpaid',
+            bills: open,
+            summary: _totals(open, today),
+            linkOf: (b) => _dueLink(b, today),
+          ),
+        if (paid.isNotEmpty)
+          _BillSection(
+            id: 'paid',
+            title: 'Paid',
+            bills: paid,
+            linkOf: (_) => BillRowLink.linked,
+            paid: true,
+          ),
+      ];
+    }
+
+    final end = DateTime(
+      active.endDate.year,
+      active.endDate.month,
+      active.endDate.day,
+    );
+    final start = DateTime(
+      active.startDate.year,
+      active.startDate.month,
+      active.startDate.day,
+    );
+    final endText = AppDates.day(end, now: today);
+    bool dueBy(BillEntity b) => !DateTime(
+      b.dueDate.year,
+      b.dueDate.month,
+      b.dueDate.day,
+    ).isAfter(end);
+    final dueSoon = byDue(unpaid.where(dueBy));
+    final after = byDue(unpaid.where((b) => !dueBy(b)));
+    bool paidInPeriod(BillEntity b) {
+      final d = b.paidDate;
+      if (d == null) return false;
+      final day = DateTime(d.year, d.month, d.day);
+      return !day.isBefore(start) && !day.isAfter(end);
+    }
+
+    final paidIn = paid.where(paidInPeriod).toList();
+    final paidBefore = paid.where((b) => !paidInPeriod(b)).toList();
+    final allLinked = after.every((b) => b.budgetId != null);
     return [
-      if (overdue.isNotEmpty)
+      if (dueSoon.isNotEmpty)
         _BillSection(
-          BillFilter.overdue.label,
-          overdue,
-          BillVisuals.groupSummary(overdue),
+          id: 'due',
+          title: 'Due by $endText',
+          bills: dueSoon,
+          summary: _totals(dueSoon, today),
+          linkOf: (b) => _dueLink(b, today),
         ),
-      if (setAside.isNotEmpty)
+      if (after.isNotEmpty)
         _BillSection(
-          'Set aside',
-          setAside,
-          '${BillVisuals.groupSummary(setAside)} held back',
+          id: 'after',
+          title: 'After ${active.name}',
+          bills: after,
+          plain: allLinked
+              ? 'Linked, but due after $endText, so not set aside yet.'
+              : 'Due after $endText, so not set aside yet.',
+          linkOf: (b) =>
+              b.budgetId != null ? BillRowLink.linked : BillRowLink.notLinked,
         ),
-      if (notLinked.isNotEmpty)
+      if (paidIn.isNotEmpty)
         _BillSection(
-          'Not linked',
-          notLinked,
-          '${count(notLinked)} · nothing held back',
+          id: 'paid',
+          title: 'Paid in ${active.name}',
+          bills: paidIn,
+          linkOf: (_) => BillRowLink.linked,
+          paid: true,
         ),
-      if (paid.isNotEmpty)
+      if (paidBefore.isNotEmpty)
         _BillSection(
-          BillFilter.paid.label,
-          paid,
-          BillVisuals.groupSummary(paid),
+          id: 'paidBefore',
+          title: paidIn.isEmpty ? 'Paid' : 'Paid before',
+          bills: paidBefore,
+          linkOf: (_) => BillRowLink.linked,
+          paid: true,
         ),
     ];
   }
 
-  Widget _card(BuildContext context, BillEntity bill) {
-    final budget = bill.budgetId == null ? null : _budgetsById[bill.budgetId];
-    // A linked bill's quick action records the payment in its budget; a
-    // plain "paid" would release the money set aside without spending it.
-    final linked = bill.budgetId != null;
-    return BillCard(
-      bill: bill,
-      onTap: () => context.pushUnique('/app/bills/${bill.id}'),
-      onMarkPaid: bill.isPaid
-          ? null
-          : linked
-          ? () => BillPaymentDialogs.payWithExpense(context, bill)
-          : () => BillPaymentDialogs.markPaid(context, bill),
-      markPaidLabel: linked ? 'Mark paid & record expense' : 'Mark as paid',
-      showBudgetLink: true,
-      budgetName: budget == null
-          ? null
-          : BillBudgetLink.budgetLabel(budget, DateTime.now()),
+  static bool _isOverdue(BillEntity bill, DateTime today) =>
+      !bill.isPaid && calendarDaysBetween(today, bill.dueDate) < 0;
+
+  /// Whether [bill]'s own budget sets its current occurrence aside today.
+  BillRowLink _dueLink(BillEntity bill, DateTime today) {
+    final id = bill.budgetId;
+    if (id == null) return BillRowLink.notLinked;
+    return BillOccurrenceEnumerator.setsAsideCurrentOccurrence(
+          bill,
+          _budgetsById[id],
+          today,
+        )
+        ? BillRowLink.setAside
+        : BillRowLink.notSetAside;
+  }
+
+  /// "**₹2,200** set aside · **₹1,048** not linked" and, under it, "**₹399**
+  /// overdue": sums of the rows below, per currency, never added across
+  /// currencies.
+  _Totals _totals(List<BillEntity> bills, DateTime today) {
+    final held = bills
+        .where((b) => _dueLink(b, today) == BillRowLink.setAside)
+        .toList();
+    final open = bills
+        .where((b) => _dueLink(b, today) != BillRowLink.setAside)
+        .toList();
+    final overdue = bills.where((b) => _isOverdue(b, today)).toList();
+    final openWord = open.every((b) => b.budgetId == null)
+        ? 'not linked'
+        : 'not set aside';
+    return _Totals(
+      parts: [
+        if (held.isNotEmpty) (_sum(held), 'set aside'),
+        if (open.isNotEmpty) (_sum(open), openWord),
+      ],
+      overdue: overdue.isEmpty ? null : _sum(overdue),
     );
   }
 
-  Widget _buildEmptyFilter(BuildContext context, BillState state) {
-    if (state.searchQuery.trim().isNotEmpty) {
-      return EmptyState.compact(
-        icon: Icons.search_off_rounded,
-        title: 'No matching bills',
-        message: 'Nothing matches "${state.searchQuery.trim()}".',
-        actionLabel: 'Clear search',
-        actionIcon: Icons.clear_all_rounded,
-        onAction: () {
-          _searchController.clear();
-          context.read<BillBloc>().add(const BillSearchChanged(''));
-        },
-      );
-    }
-    final (icon, title, message) = switch (state.filter) {
-      BillFilter.overdue => (
-        Icons.check_circle_rounded,
-        'Nothing overdue',
-        'Every bill is paid or still ahead of its due date.',
+  static String _sum(List<BillEntity> bills) => [
+    for (final MapEntry(key: code, value: amount)
+        in BillVisuals.totalsByCurrency(bills).entries)
+      AppMoney.format(amount, currency: code),
+  ].join(' + ');
+
+  Widget _section(BuildContext context, _BillSection section, DateTime now) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final meta = LineType.meta.copyWith(color: muted, fontSize: 14);
+    final strong = TextStyle(color: ink, fontWeight: FontWeight.w700);
+    final rows = section.paid && !_allPaid
+        ? section.bills.take(_paidShown).toList()
+        : section.bills;
+    final totals = section.summary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              section.title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: ink,
+              ),
+            ),
+          ),
+          if (totals != null)
+            Text.rich(
+              TextSpan(
+                children: [
+                  for (final (i, (amount, word)) in totals.parts.indexed) ...[
+                    if (i > 0) const TextSpan(text: ' · '),
+                    TextSpan(text: amount, style: strong),
+                    TextSpan(text: ' $word'),
+                  ],
+                  if (totals.overdue != null) ...[
+                    const TextSpan(text: '\n'),
+                    TextSpan(text: totals.overdue, style: strong),
+                    const TextSpan(text: ' of it overdue'),
+                  ],
+                ],
+              ),
+              key: ValueKey('billsTotals_${section.id}'),
+              semanticsLabel: CurrencyFormatter.forSpeech(
+                [
+                  for (final (amount, word) in totals.parts) '$amount $word',
+                  if (totals.overdue != null)
+                    '${totals.overdue} of it overdue',
+                ].join(', '),
+              ),
+              style: meta,
+            ),
+          if (section.plain != null) Text(section.plain!, style: meta),
+          const SizedBox(height: AppSpacing.xs),
+          for (final bill in rows)
+            KeyedSubtree(
+              key: ValueKey('bill_${bill.id}'),
+              child: _row(context, bill, section.linkOf(bill), now),
+            ),
+          if (section.paid && section.bills.length > _paidShown)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: BillTextLink(
+                key: const Key('billsShowAllPaid'),
+                label: _allPaid
+                    ? 'Show fewer'
+                    : 'Show all ${section.bills.length} paid',
+                onPressed: () => setState(() => _allPaid = !_allPaid),
+              ),
+            ),
+        ],
       ),
-      BillFilter.dueSoon => (
-        Icons.event_available_rounded,
-        'Nothing due soon',
-        'No unpaid bills are due today or in the next 6 days.',
-      ),
-      BillFilter.later => (
-        Icons.event_available_rounded,
-        'Nothing due later',
-        'No unpaid bills are due more than 6 days from now.',
-      ),
-      BillFilter.paid => (
-        Icons.receipt_long_outlined,
-        'No paid bills yet',
-        'Bills you mark as paid appear here.',
-      ),
-      BillFilter.recurring => (
-        Icons.repeat_rounded,
-        'No recurring bills',
-        'Turn on "Repeat" when adding a bill to see it here.',
-      ),
-      BillFilter.notLinked => (
-        Icons.link_rounded,
-        'Every bill is linked',
-        'Each bill has a budget it is paid from.',
-      ),
-      BillFilter.all => (
-        Icons.receipt_long_outlined,
-        'No bills',
-        'Add a bill to get started.',
-      ),
-    };
-    return EmptyState.compact(icon: icon, title: title, message: message);
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    BillEntity bill,
+    BillRowLink link,
+    DateTime now,
+  ) {
+    // Mark paid only where it's next: overdue, or due within 7 days.
+    final today = DateTime(now.year, now.month, now.day);
+    final payable =
+        !bill.isPaid &&
+        calendarDaysBetween(today, bill.dueDate) < BillVisuals.dueSoonDays;
+    // Beside the details, paying is the pane's: the rows only pick.
+    final picking = _shownPickId != null;
+    return BillListRow(
+      bill: bill,
+      link: link,
+      now: now,
+      selected: picking ? bill.id == _shownPickId : null,
+      onTap: () => _openBill(bill.id),
+      onPay: payable && !picking ? () => BillPaySheet.show(context, bill) : null,
+    );
   }
 }
 
-/// One group of the bills list.
+/// A section's totals line: each part an amount and its word, then the
+/// overdue part.
+class _Totals {
+  final List<(String, String)> parts;
+  final String? overdue;
+
+  const _Totals({required this.parts, this.overdue});
+}
+
+/// One section of the bills list.
 class _BillSection {
+  final String id;
   final String title;
   final List<BillEntity> bills;
 
-  /// Count and per-currency totals, under the title.
-  final String summary;
+  /// The totals line under the title (sums of its rows).
+  final _Totals? summary;
 
-  const _BillSection(this.title, this.bills, this.summary);
+  /// One plain sentence under the title instead.
+  final String? plain;
+
+  /// The word each row carries.
+  final BillRowLink Function(BillEntity) linkOf;
+
+  /// Paid bills: collapsed after five.
+  final bool paid;
+
+  const _BillSection({
+    required this.id,
+    required this.title,
+    required this.bills,
+    required this.linkOf,
+    this.summary,
+    this.plain,
+    this.paid = false,
+  });
 }
 
 class _BillsSkeleton extends StatelessWidget {

@@ -4,11 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:monivo/core/navigation/animated_bottom_navigation.dart';
 import 'package:monivo/core/navigation/app_nav_destinations.dart';
+import 'package:monivo/core/navigation/app_nav_rail.dart';
+import 'package:monivo/core/navigation/nav_add_button.dart';
 import 'package:monivo/core/router/app_page_transitions.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/router/app_shell.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/line_tokens.dart';
+import 'package:monivo/core/widgets/app_window.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
 
@@ -102,7 +105,16 @@ void main() {
       );
     }
 
-    Future<void> pumpApp(WidgetTester tester, {bool reduce = false}) async {
+    /// The dock is the phone's: under 600 dp the rail takes its place.
+    Future<void> pumpApp(
+      WidgetTester tester, {
+      bool reduce = false,
+      // Compact, and wide enough for Plan's three tabs in the test font.
+      Size size = const Size(599, 900),
+    }) async {
+      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = size * 3;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(buildApp(reduceMotion: reduce));
       await tester.pumpAndSettle();
     }
@@ -117,8 +129,14 @@ void main() {
       matching: find.byKey(const Key('nav_pill')),
     );
 
-    TabController planTabs(WidgetTester tester) =>
-        tester.widget<TabBar>(find.byType(TabBar)).controller!;
+    /// Plan's tabs: a tab bar, or the grid when the labels don't fit.
+    TabController planTabs(WidgetTester tester) {
+      final bar = find.byType(TabBar);
+      if (bar.evaluate().isNotEmpty) {
+        return tester.widget<TabBar>(bar).controller!;
+      }
+      return tester.widget<PlanTabGrid>(find.byType(PlanTabGrid)).controller;
+    }
 
     testWidgets('dock_order: Today, Activity, +, Reports, Plan', (
       tester,
@@ -356,7 +374,7 @@ void main() {
       });
     }
 
-    testWidgets('tapping + adds; holding it does nothing more (D4)', (
+    testWidgets('tapping + adds; holding it is the converter shortcut', (
       tester,
     ) async {
       await pumpApp(tester);
@@ -364,12 +382,15 @@ void main() {
       await tester.tap(find.byKey(const Key('nav_add')));
       await tester.pump();
       expect(adds, 1);
-
-      // No press-and-hold any more: a long press is just a press.
-      await tester.longPress(find.byKey(const Key('nav_add')));
-      await tester.pumpAndSettle();
-      expect(adds, 1);
       expect(bar(tester).selectedIndex, 0);
+
+      // Holding opens "Convert a price" (the converter sheet), never a
+      // second add; the sheet itself is tested with the converter.
+      final add = tester.widget<NavAddButton>(
+        find.byKey(const Key('nav_add')),
+      );
+      expect(add.onLongPress, isNotNull);
+      expect(add.longPressHint, 'Convert a price');
     });
 
     testWidgets('reduced motion: the mark and page swap at once', (
@@ -381,6 +402,97 @@ void main() {
       expect(pillOf('plan'), findsOneWidget);
       expect(tester.hasRunningAnimations, isFalse);
       expect(find.text('budget body'), findsOneWidget);
+    });
+
+    // ── From 600 dp: the navigation rail (X-03) ──────────────────────────
+
+    testWidgets('from 600 dp the rail takes the dock\'s place', (tester) async {
+      for (final size in const [Size(800, 1280), Size(1280, 800)]) {
+        await pumpApp(tester, size: size);
+        expect(find.byType(AnimatedBottomNavigation), findsNothing);
+        expect(find.byType(AppNavRail), findsOneWidget, reason: '$size');
+        final rail = tester.getRect(find.byType(AppNavRail));
+        expect(rail.left, 0);
+        expect(rail.width, AppWindow.railWidth);
+        // Full height, in nav-bg, whatever the tabs need.
+        expect(rail.height, size.height);
+        // The + is on top, the tabs under it in dock order.
+        final add = tester.getCenter(find.byKey(const Key('nav_add')));
+        final tops = [
+          for (final d in appNavDestinations)
+            tester.getCenter(find.byKey(d.key)).dy,
+        ];
+        expect(add.dy, lessThan(tops.first));
+        expect(tops, orderedEquals([...tops]..sort()));
+        // The page beside the rail sees only the room it has.
+        final page = tester.element(find.text('home'));
+        expect(MediaQuery.sizeOf(page).width, size.width - 80);
+      }
+    });
+
+    testWidgets('under 600 dp, a phone keeps the dock', (tester) async {
+      await pumpApp(tester, size: const Size(599, 900));
+      expect(find.byType(AppNavRail), findsNothing);
+      expect(find.byType(AnimatedBottomNavigation), findsOneWidget);
+    });
+
+    testWidgets('the rail is "Main"; its tabs say their place; + adds', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, size: const Size(800, 1280));
+      expect(find.bySemanticsLabel('Activity\nTab 2 of 4'), findsOneWidget);
+      expect(find.bySemanticsLabel('Main'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^Add expense$')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('nav_add')));
+      await tester.pumpAndSettle();
+      expect(adds, 1);
+
+      await tester.tap(find.byKey(const Key('nav_plan')));
+      await tester.pumpAndSettle();
+      expect(find.text('budget body'), findsOneWidget);
+      expect(pillOf('plan'), findsOneWidget);
+      expect(pillOf('today'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('turning the device keeps the tab and its scroll', (
+      tester,
+    ) async {
+      await pumpApp(tester, size: const Size(360, 780));
+      await tester.tap(find.byKey(const Key('nav_activity')));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('activity_list')),
+        const Offset(0, -600),
+      );
+      await tester.pumpAndSettle();
+      final list = find.descendant(
+        of: find.byKey(const Key('activity_list')),
+        matching: find.byType(Scrollable),
+      );
+      final before = tester.state<ScrollableState>(list).position.pixels;
+      expect(before, greaterThan(0));
+
+      tester.view.physicalSize = const Size(780, 360) * 3;
+      await tester.pumpAndSettle();
+      expect(find.byType(AppNavRail), findsOneWidget);
+      expect(pillOf('activity'), findsOneWidget);
+      expect(tester.state<ScrollableState>(list).position.pixels, before);
+    });
+
+    testWidgets('a phone turned sideways fits the rail, even at 200 % text', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, size: const Size(780, 360));
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AppNavRail), findsOneWidget);
+      // The last tab is within the window: nothing to scroll to.
+      final plan = tester.getRect(find.byKey(const Key('nav_plan')));
+      expect(plan.bottom, lessThanOrEqualTo(360));
     });
   });
 }

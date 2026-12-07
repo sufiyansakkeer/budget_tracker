@@ -404,7 +404,7 @@ class NextPeriodFallback extends StatelessWidget {
         key: const Key('changeNextPeriod'),
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
         onPressed: () => StartNextPeriod.open(context, ended.budgetId),
-        child: const Text('Start next period'),
+        child: const Text('Start new budget period'),
       ),
     );
   }

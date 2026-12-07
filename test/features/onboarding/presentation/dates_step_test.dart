@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_event.dart';
+import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
 import 'package:monivo/features/onboarding/presentation/widgets/dates_step_widget.dart';
 import 'package:monivo/features/onboarding/presentation/widgets/end_ruler.dart';
 
@@ -148,6 +149,7 @@ void main() {
           .hasFlag(SemanticsFlag.isEnabled),
       isFalse,
     );
+    await tester.ensureVisible(find.byKey(const Key('datesEarlier')));
     await tester.tap(find.byKey(const Key('datesEarlier')));
     await tester.pumpAndSettle();
     expect(bloc.state.periodDays, 2);
@@ -163,31 +165,194 @@ void main() {
       events: const [OnboardingPeriodLengthChangedEvent(366)],
     );
     expect(find.text('A year is the longest.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('datesLater')));
     await tester.tap(find.byKey(const Key('datesLater')));
     await tester.pumpAndSettle();
     expect(bloc.state.periodDays, 366);
     expect(announced, contains('A year is the longest.'));
   });
 
-  testWidgets('changing the view never changes the end', (tester) async {
+  testWidgets('named ends: "A month" is picked, each row shows its end; '
+      'the payday row opens a sheet', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpDates(tester);
+    Finder row(String name) => find.byKey(Key('datesEnd_$name'));
+    expect(find.text('Pick an end, or drag the line'), findsOneWidget);
+    expect(
+      tester.getSemantics(row('monthEnd')),
+      containsSemantics(
+        label: 'End of December, Thu 31 Dec, 27 days',
+        isChecked: false,
+        isInMutuallyExclusiveGroup: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(row('month')),
+      containsSemantics(
+        label: 'A month, Mon 4 Jan, 31 days',
+        isChecked: true,
+        isInMutuallyExclusiveGroup: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(row('threeMonths')),
+      containsSemantics(label: 'Three months, Thu 4 Mar, 90 days'),
+    );
+    expect(row('payday'), findsNothing);
+    expect(
+      tester.getSemantics(find.byKey(const Key('datesSetPayday'))),
+      containsSemantics(
+        label: 'Day before payday, set your payday',
+        hint: 'Opens a sheet',
+        isButton: true,
+      ),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('a pick moves the end and fits the view; − / + clears it', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     final bloc = await pumpDates(tester);
-    final end = bloc.state.endDate;
-    for (final i in [2, 1, 0]) {
-      await tester.tap(find.byKey(Key('datesScale_$i')));
-      await tester.pumpAndSettle();
-      expect(bloc.state.endDate, end);
-      expect(bloc.state.periodDays, 31);
+    await tester.ensureVisible(find.byKey(const Key('datesEnd_threeMonths')));
+    await tester.tap(find.byKey(const Key('datesEnd_threeMonths')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.endDate, DateTime(2027, 3, 4));
+    expect(bloc.state.periodDays, 90);
+    expect(tester.widget<EndRuler>(find.byType(EndRuler)).daysInView, 98);
+    expect(
+      tester.getSemantics(knob()),
+      containsSemantics(value: 'Thu 4 Mar 2027, 90 days'),
+    );
+    expect(
+      tester.getSemantics(find.byKey(const Key('datesEnd_threeMonths'))),
+      containsSemantics(isChecked: true),
+    );
+    // Back to the end of the month: the view narrows to fit.
+    await tester.tap(find.byKey(const Key('datesEnd_monthEnd')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.endDate, DateTime(2026, 12, 31));
+    expect(tester.widget<EndRuler>(find.byType(EndRuler)).daysInView, 42);
+    expect(find.text('End of December'), findsWidgets);
+    await tester.ensureVisible(find.byKey(const Key('datesLater')));
+    await tester.tap(find.byKey(const Key('datesLater')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.periodDays, 28);
+    expect(bloc.state.endPick, isNull);
+    for (final k in ['monthEnd', 'month', 'threeMonths']) {
       expect(
-        tester.getSemantics(knob()),
-        containsSemantics(value: 'Mon 4 Jan 2027, 31 days'),
-      );
-      expect(
-        tester.getSemantics(find.byKey(Key('datesScale_$i'))),
-        containsSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
+        tester.getSemantics(find.byKey(Key('datesEnd_$k'))),
+        containsSemantics(isChecked: false),
       );
     }
     handle.dispose();
+  });
+
+  testWidgets('a pick glides the knob there in 200 ms', (tester) async {
+    final bloc = await pumpDates(tester);
+    final ruler = tester.state<EndRulerState>(find.byType(EndRuler));
+    await tester.ensureVisible(find.byKey(const Key('datesEnd_monthEnd')));
+    await tester.tap(find.byKey(const Key('datesEnd_monthEnd')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(bloc.state.periodDays, 27);
+    expect(ruler.debugKnobX, lessThan(31 * trackW / 42));
+    expect(ruler.debugKnobX, greaterThan(27 * trackW / 42));
+    await tester.pump(const Duration(milliseconds: 101));
+    expect(ruler.debugKnobX, closeTo(27 * trackW / 42, 0.01));
+  });
+
+  testWidgets('payday: tomorrow is too soon, so it runs to the payday after; '
+      'once set, the row is picked and names the rule', (tester) async {
+    final bloc = await pumpDates(tester);
+    await tester.ensureVisible(find.byKey(const Key('datesSetPayday')));
+    await tester.tap(find.byKey(const Key('datesSetPayday')));
+    await tester.pumpAndSettle();
+    expect(find.text('Day before payday'), findsWidgets);
+    // Paid on the 6th: Sun 6 Dec is tomorrow.
+    await tester.tap(find.byKey(const Key('paydayDay_6')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        'is tomorrow, too soon for a budget, so it runs to the payday '
+        'after: ends',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('32\u00a0days, ₹937.50 a day.', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('End on Tue 5 Jan'), findsOneWidget);
+    // The last working day: Thu 31 Dec, so it ends Wed 30 Dec.
+    await tester.tap(find.byKey(const Key('paydayLastWorkingDay')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        'the last working day of December',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Holidays aren’t known', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('End on Wed 30 Dec'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('paydayDay_6')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('paydaySheetConfirm')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.payday, const OnboardingPayday.on(6));
+    expect(bloc.state.endPick, OnboardingEnd.payday);
+    expect(bloc.state.endDate, DateTime(2027, 1, 5));
+    expect(bloc.state.periodDays, 32);
+    expect(find.text('Paid on the 6th'), findsOneWidget);
+    expect(find.byKey(const Key('datesSetPayday')), findsNothing);
+    expect(find.byKey(const Key('datesChangePayday')), findsOneWidget);
+    // A drag or − / + clears the pick; the payday stays a choice.
+    await tester.ensureVisible(find.byKey(const Key('datesEarlier')));
+    await tester.tap(find.byKey(const Key('datesEarlier')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.endPick, isNull);
+    expect(bloc.state.payday, const OnboardingPayday.on(6));
+    await tester.ensureVisible(find.byKey(const Key('datesEnd_payday')));
+    await tester.tap(find.byKey(const Key('datesEnd_payday')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.endPick, OnboardingEnd.payday);
+    expect(bloc.state.periodDays, 32);
+  });
+
+  testWidgets('the payday sheet\'s Close keeps the draft as it was', (
+    tester,
+  ) async {
+    final bloc = await pumpDates(tester);
+    await tester.ensureVisible(find.byKey(const Key('datesSetPayday')));
+    await tester.tap(find.byKey(const Key('datesSetPayday')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('paydayDay_20')));
+    await tester.tap(find.byKey(const Key('sheetClose')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.payday, isNull);
+    expect(bloc.state.endPick, OnboardingEnd.month);
+    expect(bloc.state.periodDays, 31);
+  });
+
+  testWidgets('a drag let go at the edge of the view widens it', (
+    tester,
+  ) async {
+    final bloc = await pumpDates(tester);
+    const p = trackW / 42;
+    await tester.drag(knob(), const Offset(14 * p, 0));
+    await tester.pumpAndSettle();
+    expect(bloc.state.periodDays, 42);
+    expect(bloc.state.endPick, isNull);
+    expect(tester.widget<EndRuler>(find.byType(EndRuler)).daysInView, 98);
+    final ruler = tester.state<EndRulerState>(find.byType(EndRuler));
+    expect(ruler.debugKnobX, closeTo(42 * trackW / 98, 0.01));
   });
 
   testWidgets('a past start shows "spread over the 27 days left"', (
@@ -216,7 +381,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(bloc.state.periodDays, 27);
     expect(bloc.state.endDate, DateTime(2026, 12, 31));
-    expect(find.text('End of December'), findsOneWidget);
+    // The note between − and +, and the row's name (not picked: a drag).
+    expect(find.text('End of December'), findsNWidgets(2));
+    expect(bloc.state.endPick, isNull);
   });
 
   testWidgets('the result digits follow the length, from the engine', (
@@ -231,6 +398,7 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.ensureVisible(find.byKey(const Key('datesLater')));
     await tester.tap(find.byKey(const Key('datesLater')));
     await tester.pumpAndSettle();
     // ₹30,000 over 32 days.
@@ -252,6 +420,7 @@ void main() {
   ) async {
     await pumpDates(tester);
     announced.clear();
+    await tester.ensureVisible(find.byKey(const Key('datesLater')));
     await tester.tap(find.byKey(const Key('datesLater')));
     await tester.pump(const Duration(milliseconds: 600));
     expect(announced, isEmpty);
@@ -265,6 +434,8 @@ void main() {
 
   testWidgets('held, + speeds up: days, then weeks', (tester) async {
     final bloc = await pumpDates(tester);
+    await tester.ensureVisible(find.byKey(const Key('datesLater')));
+    await tester.pumpAndSettle();
     final g = await tester.startGesture(
       tester.getCenter(find.byKey(const Key('datesLater'))),
     );
@@ -306,6 +477,7 @@ void main() {
     final bloc = await pumpDates(tester, playEntrance: true);
     final ruler = tester.state<EndRulerState>(find.byType(EndRuler));
     expect(ruler.debugKnobX, closeTo(31 * trackW / 42, 0.01));
+    await tester.ensureVisible(find.byKey(const Key('datesLater')));
     await tester.tap(find.byKey(const Key('datesLater')));
     await tester.pump();
     await tester.pump();
@@ -331,7 +503,7 @@ void main() {
     expect(find.textContaining('spread over'), findsNothing);
     // The controls are reachable by scrolling.
     await tester.scrollUntilVisible(
-      find.byKey(const Key('datesScale_2')),
+      find.byKey(const Key('datesSetPayday')),
       200,
       scrollable: find.byType(Scrollable).first,
     );

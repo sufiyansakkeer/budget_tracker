@@ -96,7 +96,7 @@ void main() {
       'overflowing (blueprint: no inline glyphs)', (tester) async {
     await pump(tester, [bill('rent', 3, recurring: true)], textScale: 2);
     expect(
-      find.textContaining('Due in 3 days', findRichText: true),
+      find.textContaining(', in 3 days', findRichText: true),
       findsOneWidget,
     );
     expect(find.byIcon(Icons.repeat_rounded), findsNothing);

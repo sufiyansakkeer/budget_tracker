@@ -36,6 +36,7 @@ void main() {
     double spentToday = 0,
     String currency = 'INR',
     String name = 'Food',
+    bool billsUnavailable = false,
   }) => calculator.calculate(
     SafeToSpendInput(
       budgetId: 'b1',
@@ -47,7 +48,8 @@ void main() {
       budgetAmount: amount,
       periodSpent: spentBefore + spentToday,
       todaySpent: spentToday,
-      commitments: const [],
+      // Null: bills couldn't be read.
+      commitments: billsUnavailable ? null : const [],
     ),
   );
 
@@ -159,10 +161,30 @@ void main() {
       final p = ready(e);
 
       expect(section(p, 'status')['tone'], 'caution');
-      expect(section(p, 'today'), containsPair('restLabel', 'Over by'));
+      expect(section(p, 'today'), containsPair('restLabel', 'Over today'));
       expect(section(p, 'today'), containsPair('rest', '₹250.40'));
       expect(section(p, 'today'), containsPair('restTone', 'caution'));
       expect(section(p, 'today')['progress'], 1.0);
+    });
+
+    test('bills unavailable: the status says the amount may be high, as '
+        'Home does, and the spoken summary says why', () {
+      final p = ready(engine(billsUnavailable: true));
+
+      expect(section(p, 'status'), {
+        'label': HomeWidgetPayload.mayBeHighLabel,
+        'tone': 'caution',
+      });
+      expect(HomeWidgetPayload.mayBeHighLabel, 'Amount may be high');
+      expect(
+        p['summary'],
+        endsWith(HomeWidgetPayload.billsUnavailableSentence),
+      );
+      // With bills read, the usual status.
+      expect(
+        section(ready(engine()), 'status')['label'],
+        isNot(HomeWidgetPayload.mayBeHighLabel),
+      );
     });
 
     test('over budget is critical on the status and the budget line', () {

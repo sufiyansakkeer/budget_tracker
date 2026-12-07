@@ -36,39 +36,6 @@ abstract final class ConverterCopy {
   static String failureTitle(ExchangeRateFailure failure) =>
       failure.isOffline ? "You're offline" : "Couldn't get the rate";
 
-  /// Short label for the source chip.
-  static String sourceLabel(RateLookup lookup) {
-    if (lookup.fallbackReason != null) {
-      return lookup.fallbackReason!.isOffline ? 'Offline' : "Couldn't update";
-    }
-    switch (lookup.origin) {
-      case RateOrigin.online:
-        return 'Online rate';
-      case RateOrigin.cached:
-        return 'Saved rate';
-      case RateOrigin.identity:
-        return 'Same currency';
-    }
-  }
-
-  /// The sentence under the rate that says how it was obtained.
-  static String sourceDetail(RateLookup lookup, DateTime now) {
-    final rateDay = rateDateLabel(lookup.rate.rateDate, now);
-    if (lookup.fallbackReason != null) {
-      return lookup.fallbackReason!.isOffline
-          ? 'Offline — using saved rate from $rateDay'
-          : "Couldn't update. Using saved rate from $rateDay";
-    }
-    switch (lookup.origin) {
-      case RateOrigin.online:
-        return 'Updated ${_relativeDay(lookup.rate.rateDate, now) ?? rateDay}';
-      case RateOrigin.cached:
-        return 'Saved rate from $rateDay';
-      case RateOrigin.identity:
-        return 'No conversion needed';
-    }
-  }
-
   /// "Fetched today, 10:42 AM" / "Saved 25 Sep 2025, 18:03": the time in
   /// the device's 12/24-hour format, the year only outside this year.
   static String fetchedLabel(
@@ -113,23 +80,67 @@ abstract final class ConverterCopy {
     return last.isEmpty ? code : last.toLowerCase();
   }
 
+  /// The currency in a word, for more than one: "rupees", "dollars"; a
+  /// word that keeps its form ("yen", "baht") stays as it is.
+  static String currencyWords(String name, String code) {
+    final word = currencyWord(name, code);
+    if (word == code || _sameInPlural.contains(word) || word.endsWith('s')) {
+      return word;
+    }
+    return '${word}s';
+  }
+
+  static const Set<String> _sameInPlural = {
+    'yen',
+    'yuan',
+    'won',
+    'baht',
+    'rand',
+    'kip',
+    'renminbi',
+  };
+
+  /// The rate line under the answer (spec: the rate's own date, when it
+  /// was checked, never a bank rate). [rate] is "₹88.42 for $1".
+  ///
+  /// A fresh rate: "₹88.42 for $1. Reference rate of Tue 8 Dec, checked
+  /// today 12:00 PM. Not a bank rate." A saved one used because the
+  /// provider couldn't be reached: "Offline. Saved rate of Mon 7 Dec, 2
+  /// days old: ₹88.15 for $1. Not a bank rate." [short] is the large-text
+  /// form: "Rate of Tue 8 Dec. Not a bank rate." / "Saved rate, Mon 7
+  /// Dec, 2 days old."
+  static String rateLine(
+    BuildContext context,
+    RateLookup lookup, {
+    required String rate,
+    required DateTime now,
+    bool short = false,
+  }) {
+    if (lookup.origin == RateOrigin.identity) return 'Same currency.';
+    final local = now.toLocal();
+    final today = DateTime(local.year, local.month, local.day);
+    final rd = lookup.rate.rateDate;
+    final rateDay = DateTime(rd.year, rd.month, rd.day);
+    final day = AppDates.weekday(rateDay, now: local);
+    final reason = lookup.fallbackReason;
+    if (reason != null) {
+      final age = calendarDaysBetween(rateDay, today);
+      final old = age <= 0 ? '' : ', ${age == 1 ? '1 day' : '$age days'} old';
+      if (short) return 'Saved rate, $day$old.';
+      final lead = reason.isOffline ? 'Offline' : "Couldn't update";
+      return '$lead. Saved rate of $day$old: $rate. Not a bank rate.';
+    }
+    if (short) return 'Rate of $day. Not a bank rate.';
+    return '$rate. Reference rate of $day, checked '
+        '${fetchedWhen(context, lookup, now)}. Not a bank rate.';
+  }
+
   static String noRateTitle(String name, String code) =>
       'No ${currencyWord(name, code)} rate on this phone yet';
 
   static const String noRateBody =
       "Connect once to get today's rate. It is kept for when you are "
       'offline; an older rate shows its date.';
-
-  static String derivedNote(RateLookup lookup) =>
-      'Calculated from the ${lookup.rate.quoteCurrency} → '
-      '${lookup.rate.baseCurrency} rate';
-
-  static const String disclaimer =
-      'Daily reference rates from central banks and official sources via '
-      'Frankfurter. Not a live market or bank rate.';
-
-  static const String refreshFailed = "Couldn't update. Using saved rate.";
-  static const String refreshSucceeded = 'Rate updated';
 
   /// "today" / "yesterday" relative to the user's calendar day, reading
   /// [day]'s own calendar fields (a UTC reference day keeps its date).

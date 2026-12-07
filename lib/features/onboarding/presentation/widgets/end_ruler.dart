@@ -125,7 +125,8 @@ class EndRuler extends StatefulWidget {
     this.playEntrance = false,
   });
 
-  /// Days in view: 1 month, 3 months, 1 year.
+  /// Days in view: six weeks, fourteen weeks, a year and a bit; the
+  /// parent picks the one that fits the length ([scaleFor]).
   static const List<int> scales = [42, 98, 380];
 
   /// The view that fits [days].
@@ -204,6 +205,9 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
 
   bool _ready = false;
   double _knobX = 0;
+
+  /// The next settle glides (a picked end, see [glideNext]).
+  bool _glide = false;
   late double _win = widget.daysInView.toDouble();
 
   // Dragging.
@@ -290,9 +294,10 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
     }
     if (_dragging) return;
     if (old.days != widget.days && widget.days == _dragN) {
-      // The drag's last length has arrived: its settle is already running.
+      // The drag's last length has arrived: its settle is already running,
+      // unless the view widens with it (let go at the edge).
       _dragN = null;
-      return;
+      if (old.daysInView == widget.daysInView) return;
     }
     if (widget.days != _dragN) _dragN = null;
     if (old.days != widget.days ||
@@ -487,13 +492,21 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
     );
   }
 
+  /// The next change of [EndRuler.days] glides there: 200 ms ease-out,
+  /// view and all (a picked end moves the knob, the line and the flag
+  /// together). Instant under reduced motion.
+  void glideNext() => _glide = true;
+
   /// Moves the knob to its day, and the view to [EndRuler.daysInView],
-  /// on one in-out curve: 160 ms, or 240 ms when the view changes.
+  /// on one in-out curve: 160 ms, or 240 ms when the view changes (a
+  /// glide: 200 ms ease-out).
   void _settle() {
     final w0 = _win;
     final w1 = widget.daysInView.toDouble();
     final x0 = _knobX;
     final changing = w0 != w1;
+    final glide = _glide;
+    _glide = false;
     if (AppMotion.isReduced(context)) {
       _move.stop();
       _frame = null;
@@ -512,8 +525,12 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
       };
     }
     _run(
-      changing ? AppMotion.medium : AppMotion.crossFade,
-      AppMotion.lineInOut,
+      glide
+          ? AppMotion.standard
+          : changing
+          ? AppMotion.medium
+          : AppMotion.crossFade,
+      glide ? AppMotion.lineOut : AppMotion.lineInOut,
       (t) {
         _win = w0 + (w1 - w0) * t;
         _knobX = x0 + (_n * (_trackW / _win) - x0) * t;

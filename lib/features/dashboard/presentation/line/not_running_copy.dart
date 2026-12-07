@@ -1,5 +1,3 @@
-import 'package:intl/intl.dart';
-
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/date_range_format.dart';
 import 'line_copy.dart';
@@ -64,52 +62,55 @@ abstract final class NotRunningCopy {
   static String noneActiveSpoken(List<String> running) =>
       'No active budget. ${andList(running)} '
       '${running.length == 1 ? 'runs' : 'run'} today. Switch budget';
-  static const String howMuch = 'How much is your budget?';
-  static const String amountIs = 'The amount is';
-  static const String inTotal = 'In total';
-  static const String perDay = 'A day';
-  static const String hintTotal = 'Type the whole amount for the budget.';
-  static const String hintDay = 'Type what you can spend each day.';
-  static const String whenEnds = 'When does it end?';
-  static String endOfMonth(DateTime end) => 'End of ${_monthLong.format(end)}';
-  static String endSub(DateTime end, int days) =>
-      '${AppDates.weekdayMonth(end)}, ${NotRunningCopy.days(days)}';
-  static const String thirtyDays = '30 days';
-  static String toDay(DateTime end) => 'to ${AppDates.weekdayMonth(end)}';
-  static const String otherDate = 'Other date';
-  static const String chooseLastDay = 'Choose the last day';
-  static const String yourHome = 'Your Home, once it’s created';
-  static const String asYouType = 'Today’s amount appears here as you type.';
-  static const String create = 'Create budget';
+  static const String wouldBeKicker = 'Today’s Safe Spending would be';
+  static const String kicker = 'Today’s Safe Spending';
+  static const String enterAmount =
+      'Enter an amount to see Today’s Safe Spending here.';
+  static const String workedOutFrom =
+      'Worked out from what you have and the days until your next pay.';
+  static const String howMuch = 'How much do you have until your next pay?';
+  static const String amountLabel = 'Amount';
+  static const String amountHint = 'Money you have now';
+  static const String addMoneyFirst = 'Add the money you have first';
+  static const String nextPay = 'Next pay arrives';
+  static const String pickDate = 'Pick a date';
+  static const String whenPaid = 'When does your next pay arrive?';
+  static const String startBudget = 'Start budget';
   static const String moreOptions = 'More options';
+  static const String restore = 'Restore from a backup';
+  static const String restoreFailed = 'Couldn’t restore that backup.';
   static const String useOne = 'Or use a budget you have';
-  static const String billsFromBefore = 'Bills from before.';
-  static const String beforeBills = 'Before bills.';
 
-  static String savedAs(String name) =>
-      'Saved as “$name”, starting today. The name, currency, kept aside and '
-      'savings goal are in More options.';
-
+  /// "₹20,000 over 23 days, today to Thu 31 Dec. Bills, …"
   static String overDays(String total, int days, DateTime end) =>
-      '$total over ${NotRunningCopy.days(days)}, to '
-      '${AppDates.weekdayMonth(end)}.';
+      '$total over ${NotRunningCopy.days(days)}, today to '
+      '${AppDates.weekdayMonth(end)}. Bills, money kept aside and a savings '
+      'goal can be added next.';
 
-  static String perDayTimes(String perDay, int days, String total) =>
-      '$perDay a day × ${NotRunningCopy.days(days)} = $total, the budget '
-      'amount.';
+  /// "₹28,000 less ₹2,200 of bills, over 23 days, today to Thu 31 Dec."
+  static String lessBills(String total, String bills, int days, DateTime end) =>
+      '$total less $bills of bills, over ${NotRunningCopy.days(days)}, today '
+      'to ${AppDates.weekdayMonth(end)}.';
+
+  /// Under the amount when it comes from an archived budget: the bills
+  /// linked to it move over; [notLinked] ones (linked to no budget that
+  /// sets them aside) are disclosed, never set aside.
+  static String fromArchived(
+    String name,
+    List<String> bills, {
+    List<String> notLinked = const [],
+  }) {
+    final one = notLinked.length == 1;
+    return 'From $name, now archived.'
+        '${bills.isEmpty ? '' : ' Its unpaid bills move to the new budget: ${andList(bills)}.'}'
+        '${notLinked.isEmpty ? '' : ' ${andList(notLinked)} ${one ? 'isn’t' : 'aren’t'} linked, so ${one ? 'it isn’t' : 'they aren’t'} set aside.'}';
+  }
 
   static String wouldBe(String figure) =>
       'Today’s Safe Spending would be $figure, fixed until midnight.';
 
-  static String looseBefore(List<String> names, String sum, DateTime by) =>
-      ' ${andList(names)} ($sum, due by ${AppDates.dayMonth(by)}) '
-      '${names.length == 1 ? 'isn’t' : 'aren’t'} in any budget yet. Once '
-      'it’s created, one tap sets ${names.length == 1 ? 'it' : 'them'} aside.';
-
-  static String looseAfter(List<String> names, String sum, String today) =>
-      ' ${andList(names)} ($sum) ${names.length == 1 ? 'isn’t' : 'aren’t'} '
-      'set aside yet. Set ${names.length == 1 ? 'it' : 'them'} aside once '
-      'it’s created and today becomes $today.';
+  /// After Start: "December budget started."
+  static String budgetStarted(String name) => '$name budget started.';
 
   // ── Hasn't started ───────────────────────────────────────────────────────
 
@@ -198,5 +199,4 @@ abstract final class NotRunningCopy {
   static const String changeAmountFirst = 'Change the amount first';
   static String started(String name) => '$name started.';
 
-  static final DateFormat _monthLong = DateFormat('MMMM');
 }

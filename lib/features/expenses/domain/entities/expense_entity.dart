@@ -8,7 +8,14 @@ class ExpenseEntity extends Equatable {
   final String categoryId;
   final String? note;
   final DateTime date;
+
+  /// The clock time; when [hasTime] is false, [date]'s midnight, kept only
+  /// so the expense sorts.
   final DateTime time;
+
+  /// False when no clock time was given (an expense added for an earlier
+  /// day): screens then show the day alone, never an invented time.
+  final bool hasTime;
   final String? receiptImagePath;
   final List<String> tags;
   final DateTime createdAt;
@@ -29,6 +36,7 @@ class ExpenseEntity extends Equatable {
     this.note,
     required this.date,
     required this.time,
+    this.hasTime = true,
     this.receiptImagePath,
     this.tags = const [],
     required this.createdAt,
@@ -45,6 +53,7 @@ class ExpenseEntity extends Equatable {
     bool clearNote = false,
     DateTime? date,
     DateTime? time,
+    bool? hasTime,
     String? receiptImagePath,
     bool clearReceiptImagePath = false,
     List<String>? tags,
@@ -61,6 +70,7 @@ class ExpenseEntity extends Equatable {
       note: clearNote ? null : (note ?? this.note),
       date: date ?? this.date,
       time: time ?? this.time,
+      hasTime: hasTime ?? this.hasTime,
       receiptImagePath: clearReceiptImagePath
           ? null
           : (receiptImagePath ?? this.receiptImagePath),
@@ -80,6 +90,7 @@ class ExpenseEntity extends Equatable {
     note,
     date,
     time,
+    hasTime,
     receiptImagePath,
     tags,
     createdAt,

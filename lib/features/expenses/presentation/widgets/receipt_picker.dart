@@ -5,6 +5,8 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_snack.dart';
+import '../../../../core/widgets/line_outline_button.dart';
+import '../../../../core/theme/line_type.dart';
 import '../../data/services/receipt_storage_service.dart';
 import 'receipt_photo.dart';
 
@@ -125,7 +127,13 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
       children: [
         Semantics(
           header: true,
-          child: Text('Receipt (optional)', style: theme.textTheme.titleSmall),
+          child: Text(
+            'Receipt',
+            style: LineType.meta.copyWith(
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         AnimatedSwitcher(
@@ -136,49 +144,28 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
     );
   }
 
+  /// The outline "Add photo" and where the photo is kept (spec: one
+  /// filled button per screen, so attaching is an outline action).
   Widget _buildEmpty(ThemeData theme, {Key? key}) {
-    return AppCard(
+    return Wrap(
       key: key,
-      onTap: _showPicker,
-      color: theme.colorScheme.surfaceContainer,
-      showBorder: false,
-      borderRadius: AppSpacing.borderRadiusMd,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.smd,
-      ),
-      child: Row(
-        key: const Key('receiptPicker'),
-        children: [
-          IconTile(
-            icon: Icons.receipt_long_rounded,
-            color: theme.colorScheme.primary,
-            size: AppSizes.avatarSm,
-          ),
-          const SizedBox(width: AppSpacing.smd),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Tap to attach a receipt',
-                  style: theme.textTheme.titleSmall,
-                ),
-                Text(
-                  'Photo or image from your gallery',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.add_a_photo_outlined,
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        LineOutlineButton(
+          key: const Key('receiptPicker'),
+          label: 'Add photo',
+          icon: Icons.photo_camera_outlined,
+          onPressed: _showPicker,
+        ),
+        Text(
+          'Kept on this phone only.',
+          style: LineType.meta.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

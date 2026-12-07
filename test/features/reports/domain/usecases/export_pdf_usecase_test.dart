@@ -8,7 +8,7 @@ import 'package:monivo/features/expenses/domain/entities/expense_history_filter.
 import 'package:monivo/features/reports/domain/entities/report_data.dart';
 import 'package:monivo/features/reports/domain/entities/report_period.dart';
 import 'package:monivo/features/reports/domain/services/analytics_service.dart';
-import 'package:monivo/features/reports/domain/services/report_insight_generator.dart';
+import 'package:monivo/features/reports/domain/entities/report_pdf_content.dart';
 import 'package:monivo/features/reports/domain/usecases/export_pdf_usecase.dart';
 
 /// UX-010: the PDF printed ₹ for any period outside the current month
@@ -116,83 +116,53 @@ void main() {
     });
   }
 
-  group('trends and insights', () {
-    test('no spending in the period before: no "Growth 0.0%"', () {
+  group('what the PDF holds (R-03)', () {
+    test('titled with the product in ink, not a teal "Expense Report"', () {
+      expect(ExportPdfUseCase.title, 'Monivo report');
+    });
+
+    test('without the screen\'s content: the total and Where it went, in '
+        'the report\'s money', () {
       final data = report('OMR');
-      expect(data.trend.hasPreviousPeriod, isFalse);
-
-      final lines = ExportPdfUseCase.trendLines(data, (v) => money(v, 'OMR'));
-
-      expect(lines.where((l) => l.startsWith('Growth')), isEmpty);
+      final page = ExportPdfUseCase.fallback(
+        data,
+        (v) => money(v, 'OMR'),
+        budgetName: 'October',
+      );
+      expect(page.subtitle, startsWith('October · '));
+      final lead = page.blocks.first as ReportPdfHeading;
+      expect(lead.lead, isTrue);
+      expect(lead.text, endsWith(' spent'));
+      expect(
+        page.blocks.whereType<ReportPdfHeading>().map((h) => h.text),
+        contains('Where it went'),
+      );
+      expect(
+        page.blocks.map((b) => b is ReportPdfLine ? b.text : ''),
+        isNot(contains(contains('Consistency score'))),
+      );
     });
 
-    test('spending in the period before: growth is printed', () {
-      final range = ReportRange(
-        start: DateTime(2026, 9, 1),
-        end: DateTime(2026, 9, 30),
-        period: ReportPeriod.lastMonth,
-      );
-      ExpenseEntity spent(String id, double amount, DateTime day) =>
-          ExpenseEntity(
-            id: id,
-            budgetId: 'b1',
-            amount: amount,
-            categoryId: 'food',
-            date: day,
-            time: day,
-            createdAt: day,
-            updatedAt: day,
-          );
-      final data = const AnalyticsService().buildReportData(
-        range: range,
-        filteredExpenses: [spent('e1', 15, DateTime(2026, 9, 10))],
-        comparisonExpenses: [spent('e0', 10, DateTime(2026, 8, 10))],
-        categories: defaultCategories,
-        filter: const ExpenseHistoryFilter(),
-        currency: 'OMR',
-      );
-      expect(data.trend.hasPreviousPeriod, isTrue);
-
-      final lines = ExportPdfUseCase.trendLines(data, (v) => money(v, 'OMR'));
-
-      // The 30 days before 1 – 30 Sep.
-      expect(lines, contains('Growth vs previous period (2 – 31 Aug): 50.0%'));
-    });
-
-    test('"This budget": growth names the start of the previous budget it '
-        'compared with', () {
-      ExpenseEntity spent(String id, double amount, DateTime day) =>
-          ExpenseEntity(
-            id: id,
-            budgetId: 'b1',
-            amount: amount,
-            categoryId: 'food',
-            date: day,
-            time: day,
-            createdAt: day,
-            updatedAt: day,
-          );
-      final data = const AnalyticsService().buildReportData(
-        range: ReportRange(
-          start: DateTime(2026, 3, 1),
-          end: DateTime(2026, 3, 31),
-          period: ReportPeriod.custom,
+    test('the screen\'s content is what the PDF draws', () async {
+      final data = report('INR');
+      final document = const ExportPdfUseCase().buildDocument(
+        data,
+        fonts,
+        content: (money) => ReportPdfContent(
+          subtitle: 'December budget · 1 – 9 Dec 2026',
+          blocks: [
+            ReportPdfHeading('${money(6000)} spent of ₹30,000 so far', lead: true),
+            const ReportPdfTable(headers: ['Day', 'Result'], rows: [
+              ['Wed 9 Dec', '₹568.18 left'],
+            ]),
+          ],
         ),
-        filteredExpenses: [spent('e1', 15, DateTime(2026, 3, 10))],
-        comparisonExpenses: [spent('e0', 10, DateTime(2026, 2, 10))],
-        comparisonStart: DateTime(2026, 2, 1),
-        comparisonEnd: DateTime(2026, 2, 28),
-        categories: defaultCategories,
-        filter: const ExpenseHistoryFilter(),
-        currency: 'OMR',
       );
-
-      final lines = ExportPdfUseCase.trendLines(data, (v) => money(v, 'OMR'));
-
-      expect(lines, contains('Growth vs previous period (1 – 28 Feb): 50.0%'));
+      final bytes = await document.save();
+      expect(latin1.decode(bytes.sublist(0, 8)), startsWith('%PDF'));
     });
 
-    test('a previous stretch in another year keeps its year', () {
+    test('the subtitle states the year', () {
       ExpenseEntity spent(String id, double amount, DateTime day) =>
           ExpenseEntity(
             id: id,
@@ -211,32 +181,13 @@ void main() {
           period: ReportPeriod.custom,
         ),
         filteredExpenses: [spent('e1', 15, DateTime(2027, 1, 10))],
-        comparisonExpenses: [spent('e0', 10, DateTime(2026, 12, 10))],
         categories: defaultCategories,
         filter: const ExpenseHistoryFilter(),
         currency: 'OMR',
       );
-
       expect(
         ExportPdfUseCase.subtitle(data, budgetName: 'January'),
         'January · 1 – 31 Jan 2027',
-      );
-      expect(
-        ExportPdfUseCase.trendLines(data, (v) => money(v, 'OMR')),
-        contains('Growth vs previous period (1 – 31 Dec 2026): 50.0%'),
-      );
-    });
-
-    test('the PDF lists the same insights as the report, in its own money', () {
-      final data = report('AED');
-      String pdf(double v) => money(v, 'AED');
-
-      expect(
-        ExportPdfUseCase.insightLines(data, pdf),
-        const ReportInsightGenerator()
-            .generate(data, money: pdf)
-            .map((i) => i.message)
-            .toList(),
       );
     });
   });

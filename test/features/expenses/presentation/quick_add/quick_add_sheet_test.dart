@@ -882,6 +882,8 @@ void main() {
     // The chips scroll sideways; More comes last.
     await tapCategory(tester, 'all');
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('allCategory_health')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('allCategory_health')));
     await tester.pumpAndSettle();
 
@@ -889,6 +891,64 @@ void main() {
       find.byKey(const Key('quickCategory_health')),
     );
     expect(chip.getSemanticsData().hasFlag(SemanticsFlag.isSelected), isTrue);
+  });
+
+  testWidgets('an expense for an earlier day gets no clock time (T-14)', (
+    tester,
+  ) async {
+    await open(tester);
+    await typeAmount(tester, '220');
+    await tapCategory(tester, 'food');
+    await pickDate(tester, 7);
+    await tapAdd(tester);
+
+    final saved = expenses.store.values.single;
+    expect(saved.date, DateTime(2026, 10, 7));
+    expect(saved.hasTime, isFalse);
+    expect(saved.time, DateTime(2026, 10, 7));
+  });
+
+  testWidgets('today keeps the clock time', (tester) async {
+    await open(tester);
+    await typeAmount(tester, '90');
+    await tapCategory(tester, 'food');
+    await tapAdd(tester);
+
+    final saved = expenses.store.values.single;
+    expect(saved.hasTime, isTrue);
+    expect(saved.time, DateTime(2026, 10, 8, 14, 30));
+  });
+
+  testWidgets('it names the budget it saves to (T-07)', (tester) async {
+    await open(tester);
+    expect(rich('To Personal'), findsOneWidget);
+    // One budget runs: the line only says it.
+    expect(find.byKey(const Key('quickAddBudgetLine')), findsNothing);
+  });
+
+  testWidgets('with two running budgets, the other can be chosen', (
+    tester,
+  ) async {
+    budgets.budgets['trip'] = testBudget(
+      id: 'trip',
+      name: 'Goa trip',
+      start: DateTime(2026, 10, 5),
+      end: DateTime(2026, 10, 12),
+    );
+    await open(tester);
+    final line = find.byKey(const Key('quickAddBudgetLine'));
+    await tester.ensureVisible(line);
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(find.text('Save to which budget?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quickAddBudget_trip')));
+    await tester.pumpAndSettle();
+    expect(rich('To Goa trip'), findsOneWidget);
+
+    await typeAmount(tester, '90');
+    await tapCategory(tester, 'food');
+    await tapAdd(tester);
+    expect(expenses.store.values.single.budgetId, 'trip');
   });
 
   testWidgets('the date picker keeps to the budget period', (tester) async {
@@ -911,10 +971,8 @@ void main() {
     budgets.activeId = null;
     await open(tester);
 
-    expect(
-      find.text('Create a budget before adding expenses.'),
-      findsOneWidget,
-    );
+    expect(find.text('Expenses are saved to a budget'), findsOneWidget);
+    expect(find.byKey(const Key('setUpOnToday')), findsOneWidget);
     final add = tester.widget<FilledButton>(
       find.byKey(const Key('quickAddSave')),
     );

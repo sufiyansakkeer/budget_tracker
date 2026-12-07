@@ -23,17 +23,33 @@ import 'add_success_signal.dart';
 class NavAddButton extends StatefulWidget {
   final VoidCallback onPressed;
 
+  /// Press and hold: a shortcut ("Convert a price"), never the only way
+  /// to it. Announced with [longPressHint].
+  final VoidCallback? onLongPress;
+  final String? longPressHint;
+
   /// What the button listens to for a success; the app's own by default.
   final AddSuccessSignal? signal;
+
+  /// In the dock: 60 dp, rising out of it in a `nav-bg` ring with a soft
+  /// shadow. On the navigation rail (false) it is the rail's one filled
+  /// action: a plain 56 dp circle at the top.
+  final bool docked;
 
   const NavAddButton({
     super.key = const Key('nav_add'),
     required this.onPressed,
+    this.onLongPress,
+    this.longPressHint,
     this.signal,
+    this.docked = true,
   });
 
-  /// The circle's diameter.
+  /// The circle's diameter in the dock.
   static const double size = 60;
+
+  /// The circle's diameter on the rail.
+  static const double railSize = 56;
 
   /// The `nav-bg` ring around it.
   static const double ring = 5;
@@ -152,6 +168,9 @@ class _NavAddButtonState extends State<NavAddButton>
     return Semantics(
       button: true,
       label: 'Add expense',
+      onLongPressHint: widget.onLongPress == null
+          ? null
+          : widget.longPressHint,
       child: Tooltip(
         message: 'Add expense',
         excludeFromSemantics: true,
@@ -178,14 +197,18 @@ class _NavAddButtonState extends State<NavAddButton>
                 boxShadow: [
                   // CSS lists the ring first (on top); Flutter paints the
                   // list in order, so the shadow goes first.
-                  if (!dark)
+                  if (widget.docked && !dark)
                     BoxShadow(
                       color: line.scrim,
                       offset: const Offset(0, 6),
                       blurRadius: 14,
                       spreadRadius: -6,
                     ),
-                  BoxShadow(color: line.navBg, spreadRadius: NavAddButton.ring),
+                  if (widget.docked)
+                    BoxShadow(
+                      color: line.navBg,
+                      spreadRadius: NavAddButton.ring,
+                    ),
                 ],
               ),
               child: Material(
@@ -194,6 +217,7 @@ class _NavAddButtonState extends State<NavAddButton>
                 child: InkWell(
                   customBorder: shape,
                   onTap: widget.onPressed,
+                  onLongPress: widget.onLongPress,
                   onHighlightChanged: (value) =>
                       setState(() => _pressed = value),
                   onFocusChange: (value) => setState(() => _focused = value),
@@ -202,7 +226,9 @@ class _NavAddButtonState extends State<NavAddButton>
                   focusColor: Colors.transparent,
                   hoverColor: Colors.transparent,
                   child: SizedBox.square(
-                    dimension: NavAddButton.size,
+                    dimension: widget.docked
+                        ? NavAddButton.size
+                        : NavAddButton.railSize,
                     child: ExcludeSemantics(child: icons),
                   ),
                 ),

@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/currency/currency_formatter.dart';
-import '../../../../../core/widgets/empty_state.dart';
+import '../../../../../core/widgets/line_outline_button.dart';
 import '../activity_copy.dart';
 import 'day_marker.dart';
 import 'expense_group_header.dart';
 
 /// Activity's empty states.
 ///
-/// * No expenses at all: encourages adding the first one.
+/// * No expenses at all: on the day line, "No expenses yet" and an outline
+///   "Add your first expense".
 /// * A search or filters that match nothing (spec §3.3 empty state): on the
 ///   day line, a dashed ring, "Nothing matches these filters", a sentence
 ///   naming them and what they hide, and "Clear filters".
@@ -30,6 +30,10 @@ class ExpenseHistoryEmptyState extends StatelessWidget {
   /// was paid later this week. These filters hide …").
   final String? message;
 
+  /// Replaces the generated heading ("Nothing matches “chai” with these
+  /// filters").
+  final String? title;
+
   final VoidCallback? onAddFirst;
   final VoidCallback? onClearFilters;
 
@@ -40,6 +44,7 @@ class ExpenseHistoryEmptyState extends StatelessWidget {
     required this.hasActiveFilters,
     this.filterCount,
     this.message,
+    this.title,
     this.onAddFirst,
     this.onClearFilters,
   });
@@ -47,29 +52,60 @@ class ExpenseHistoryEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!hasAnyExpenses) {
-      return EmptyState(
-        icon: Icons.receipt_long_rounded,
+      return _DayLineEmpty(
         title: 'No expenses yet',
         message:
             'Record what you spend and it will show up here, grouped '
             'by day.',
-        actionLabel: 'Add your first expense',
-        actionIcon: Icons.add_rounded,
-        onAction: onAddFirst,
+        action: onAddFirst == null
+            ? null
+            : LineOutlineButton(
+                key: const Key('emptyAddFirst'),
+                label: 'Add your first expense',
+                icon: Icons.add_rounded,
+                onPressed: onAddFirst,
+              ),
       );
     }
     if (!hasSearchQuery && !hasActiveFilters) {
-      return const EmptyState(
-        icon: Icons.receipt_long_rounded,
+      return const _DayLineEmpty(
         title: 'Nothing to show',
         message: 'Your expenses will appear here.',
       );
     }
 
-    final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
     final filters = filterCount ?? (hasActiveFilters ? 2 : 0);
     final searchOnly = filters == 0;
+    return _DayLineEmpty(
+      title:
+          title ??
+          ActivityCopy.emptyTitle(filters: filters, search: hasSearchQuery),
+      message: message,
+      action: LineOutlineButton(
+        key: const Key('emptyClearFilters'),
+        label: searchOnly ? ActivityCopy.clearSearch : ActivityCopy.clearFilters,
+        icon: Icons.close_rounded,
+        onPressed: onClearFilters,
+      ),
+    );
+  }
+}
+
+/// An empty Activity on its day line (spec §3.3): a dashed ring in the
+/// markers' column, a 20/700 title, a `muted` sentence capped at 34 em,
+/// and at most one outline button. No tinted disc, no filled action (the
+/// dock's + is the screen's one).
+class _DayLineEmpty extends StatelessWidget {
+  final String title;
+  final String? message;
+  final Widget? action;
+
+  const _DayLineEmpty({required this.title, this.message, this.action});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
     return Align(
       alignment: AlignmentDirectional.topStart,
       child: Padding(
@@ -98,10 +134,7 @@ class ExpenseHistoryEmptyState extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        ActivityCopy.emptyTitle(
-                          filters: filters,
-                          search: hasSearchQuery,
-                        ),
+                        title,
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontSize: 20,
                           height: 1.3,
@@ -130,28 +163,10 @@ class ExpenseHistoryEmptyState extends StatelessWidget {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 14),
-                    OutlinedButton.icon(
-                      key: const Key('emptyClearFilters'),
-                      onPressed: onClearFilters,
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      label: Text(
-                        searchOnly
-                            ? ActivityCopy.clearSearch
-                            : ActivityCopy.clearFilters,
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: ink,
-                        minimumSize: const Size(0, AppSizes.touchTarget),
-                        side: BorderSide(color: ink, width: 1.5),
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        textStyle: theme.textTheme.labelLarge?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
+                    if (action != null) ...[
+                      const SizedBox(height: 14),
+                      action!,
+                    ],
                   ],
                 ),
               ),

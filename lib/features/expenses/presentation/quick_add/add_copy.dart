@@ -9,6 +9,13 @@ import '../../../dashboard/presentation/line/line_copy.dart';
 /// the words; pure presentation: figures come formatted from what the
 /// engine ([SafeToSpendEntity]) worked out.
 abstract final class AddCopy {
+  // With no budget: Home sets one up ("Set up on Today").
+  static const String needsBudgetTitle = 'Expenses are saved to a budget';
+  static const String needsBudget =
+      'That’s how Monivo takes them off Today’s Safe Spending. Set one up on '
+      'Today first: the money you have and when you’re paid next.';
+  static const String setUpOnToday = 'Set up on Today';
+
   static const title = 'New expense';
   static const close = 'Close';
 
@@ -141,6 +148,27 @@ abstract final class AddCopy {
       tail: null,
     );
   }
+
+  /// The notice after a delete, worded like [added]: "Lunch ₹120
+  /// deleted". [title] is the note, or the category's name.
+  static String deleted({
+    required String title,
+    required double amount,
+    required String? currency,
+  }) =>
+      '${title.isEmpty ? '' : '$title '}'
+      '${AppMoney.format(amount, currency: currency)} deleted';
+
+  /// Where the Add sheet saves: "To December, 1–30 Dec", the name bold.
+  static ({String lead, String tail, String spoken}) savesTo(
+    String budget,
+    String dates,
+  ) => (lead: 'To ', tail: ', $dates', spoken: 'Saves to $budget, $dates');
+
+  static const changeBudget = 'Choose another budget';
+  static const budgetSheetTitle = 'Save to which budget?';
+  static const budgetSheetSub =
+      'Each budget is worked out on its own. These run today.';
 
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;

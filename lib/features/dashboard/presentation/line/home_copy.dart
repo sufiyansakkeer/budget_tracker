@@ -81,7 +81,7 @@ abstract final class HomeCopy {
     decimalDigits: CurrencyFormatter.decimalDigitsFor(code),
   );
 
-  // ── Coming up (option A) ─────────────────────────────────────────────────
+  // ── Coming up ────────────────────────────────────────────────────────────
 
   static const String comingUpTitle = 'Coming up';
   static const String todayTitle = 'Today';

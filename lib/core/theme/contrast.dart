@@ -31,6 +31,35 @@ abstract final class Contrast {
     return (lighter + 0.05) / (darker + 0.05);
   }
 
+  /// Below this CIE76 distance a person can mistake two marks' colours at a
+  /// glance: the line is held this far from every money colour.
+  static const double distinct = 35;
+
+  /// CIE76 colour difference (CIELAB, D65) between two opaque colours. About
+  /// 2 is just noticeable; at [distinct] or more two marks read as different
+  /// colours at a glance, whatever their lightness.
+  static double deltaE(Color a, Color b) {
+    final p = _lab(a), q = _lab(b);
+    return math.sqrt(
+      math.pow(p.$1 - q.$1, 2) +
+          math.pow(p.$2 - q.$2, 2) +
+          math.pow(p.$3 - q.$3, 2),
+    );
+  }
+
+  static (double, double, double) _lab(Color c) {
+    double linear(double v) => v <= 0.04045
+        ? v / 12.92
+        : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    final r = linear(c.r), g = linear(c.g), b = linear(c.b);
+    final x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+    final y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    final z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+    double f(double t) =>
+        t > 0.008856 ? math.pow(t, 1 / 3).toDouble() : 7.787 * t + 16 / 116;
+    return (116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z)));
+  }
+
   /// Returns [color], or the nearest variant of it that reaches [minRatio]
   /// against [background], by moving lightness away from the background.
   ///

@@ -107,5 +107,35 @@ void main() {
       expect(find.byIcon(Icons.light_mode), findsNothing);
       expect(find.byIcon(Icons.dark_mode), findsNothing);
     });
+
+    testWidgets('from 1.5x text the segments stack into three rows', (
+      tester,
+    ) async {
+      AppThemeMode? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Scaffold(
+              body: ThemeSelector(
+                selectedMode: AppThemeMode.light,
+                onChanged: (m) => picked = m,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final system = tester.getRect(find.text('System'));
+      final light = tester.getRect(find.text('Light'));
+      final dark = tester.getRect(find.text('Dark'));
+      expect(light.top, greaterThan(system.bottom));
+      expect(dark.top, greaterThan(light.bottom));
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Dark'));
+      expect(picked, AppThemeMode.dark);
+    });
   });
 }

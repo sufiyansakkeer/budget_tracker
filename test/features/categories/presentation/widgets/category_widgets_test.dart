@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/database/default_categories.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/categories/domain/entities/category_catalog.dart';
 import 'package:monivo/features/categories/domain/usecases/archive_category_usecase.dart';
 import 'package:monivo/features/categories/domain/usecases/delete_category_usecase.dart';
 import 'package:monivo/features/categories/domain/usecases/load_categories_usecase.dart';
@@ -17,12 +19,13 @@ import '../../domain/usecases/category_usecases_test.dart'
 void main() {
   group('CategoryFormSheet', () {
     /// Opens the sheet and returns a getter for the value it popped with.
-    Future<CategoryDraft? Function()> openSheet(
+    Future<CategorySheetResult? Function()> openSheet(
       WidgetTester tester, {
       ExpenseCategory? category,
       List<ExpenseCategory> existing = const [],
+      int? usage,
     }) async {
-      CategoryDraft? result;
+      CategorySheetResult? result;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
@@ -34,6 +37,7 @@ void main() {
                     context,
                     category: category,
                     existing: existing,
+                    usage: usage,
                   );
                 },
                 child: const Text('open'),
@@ -85,7 +89,7 @@ void main() {
       );
     });
 
-    testWidgets('returns the draft with chosen icon and colour', (
+    testWidgets('returns the draft with the chosen icon, no colour asked', (
       tester,
     ) async {
       final result = await openSheet(tester);
@@ -97,35 +101,98 @@ void main() {
       final icon = find.byKey(const Key('categoryIcon_fitness_center'));
       await tester.ensureVisible(icon);
       await tester.tap(icon);
-      final color = find.byKey(const Key('categoryColor_#10AC84'));
-      await tester.ensureVisible(color);
-      await tester.tap(color);
       await tester.pumpAndSettle();
-      expect(find.text('Gym'), findsOneWidget, reason: 'live preview');
+      // Colour is never asked for (spec: categories are ink).
+      expect(find.textContaining('Colour'), findsNothing);
 
       await tapSave(tester);
 
-      final draft = result();
+      final draft = result() as CategoryDraft?;
       expect(draft, isNotNull);
       expect(draft!.id, isNull);
       expect(draft.name, 'Gym');
       expect(draft.icon, 'fitness_center');
-      expect(draft.colorHex, '#10AC84');
+      expect(draft.colorHex, fallbackCategoryColorHex);
     });
 
-    testWidgets('editing pre-fills and keeps the id', (tester) async {
+    testWidgets('Show all icons opens every catalogue icon, by theme', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      expect(find.byKey(const Key('categoryIcon_pets')), findsNothing);
+      final all = find.byKey(const Key('showAllIcons'));
+      await tester.ensureVisible(all);
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      for (final name in CategoryCatalog.iconNames) {
+        expect(
+          find.byKey(Key('categoryIcon_$name')),
+          findsOneWidget,
+          reason: name,
+        );
+      }
+      expect(find.text('Getting around'), findsOneWidget);
+    });
+
+    test('every catalogue icon is in exactly one group', () {
+      final grouped = [
+        for (final (_, names) in CategoryIconGroups.groups) ...names,
+      ];
+      expect(grouped.toSet().length, grouped.length);
+      expect(grouped.toSet(), CategoryCatalog.iconNames.toSet());
+    });
+
+    testWidgets('editing pre-fills, keeps the id and the stored colour', (
+      tester,
+    ) async {
       final result = await openSheet(
         tester,
         category: cat('food', name: 'Food'),
       );
       expect(find.text('Edit category'), findsOneWidget);
+      // A built-in is never deleted: its way out is Archive, said once.
+      expect(find.text('Archive Food'), findsOneWidget);
+      expect(find.textContaining('Delete'), findsNothing);
+      await tapSave(tester);
+      final draft = result() as CategoryDraft;
+      expect(draft.id, 'food');
+      expect(draft.name, 'Food');
+      expect(draft.colorHex, cat('food', name: 'Food').colorHex);
+    });
+
+    testWidgets('a custom category no expense uses offers Delete', (
+      tester,
+    ) async {
+      final result = await openSheet(
+        tester,
+        category: cat('c', name: 'Coffee', isSystem: false),
+        usage: 0,
+      );
+      expect(find.text('Archive Coffee'), findsNothing);
+      final delete = find.text('Delete Coffee');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      expect(result(), isA<CategoryDeleteRequest>());
+    });
+
+    testWidgets('a used custom category offers Archive and says why', (
+      tester,
+    ) async {
+      final result = await openSheet(
+        tester,
+        category: cat('c', name: 'Coffee', isSystem: false),
+        usage: 4,
+      );
       expect(
-        find.text('Built-in category · can be renamed and restyled'),
+        find.textContaining('Coffee has 4 expenses, so it can’t be deleted.'),
         findsOneWidget,
       );
-      await tapSave(tester);
-      expect(result()!.id, 'food');
-      expect(result()!.name, 'Food');
+      final archive = find.text('Archive Coffee');
+      await tester.ensureVisible(archive);
+      await tester.tap(archive);
+      await tester.pumpAndSettle();
+      expect(result(), isA<CategoryArchiveRequest>());
     });
 
     group('closing without saving', () {
@@ -206,9 +273,9 @@ void main() {
 
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
-        final color = find.byKey(const Key('categoryColor_#10AC84'));
-        await tester.ensureVisible(color);
-        await tester.tap(color);
+        final icon = find.byKey(const Key('categoryIcon_fitness_center'));
+        await tester.ensureVisible(icon);
+        await tester.tap(icon);
         await tester.pumpAndSettle();
         await swipeDown(tester);
         expect(find.text('Discard changes?'), findsOneWidget);
@@ -243,7 +310,9 @@ void main() {
       ),
     );
 
-    testWidgets('lists available and archived categories', (tester) async {
+    testWidgets('lists available and archived categories in ink', (
+      tester,
+    ) async {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
 
@@ -252,33 +321,34 @@ void main() {
       expect(find.text('Food'), findsOneWidget);
       expect(find.text('Coffee'), findsOneWidget);
       expect(find.text('Old'), findsOneWidget);
-      expect(find.text('Built-in · Archived'), findsOneWidget);
+      // Only a category the person made is tagged; no ⋮ menus.
+      expect(find.text('Custom'), findsOneWidget);
+      expect(find.byType(PopupMenuButton<Object>), findsNothing);
+      expect(find.byKey(const Key('restore_old')), findsOneWidget);
     });
 
-    testWidgets('system categories have no delete action', (tester) async {
-      await tester.pumpWidget(harness());
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('category_menu_food')));
-      await tester.pumpAndSettle();
-      expect(find.text('Edit'), findsOneWidget);
-      expect(find.text('Archive'), findsOneWidget);
-      expect(find.text('Delete'), findsNothing);
-    });
-
-    testWidgets('archive from the menu moves the row and shows feedback', (
+    testWidgets('archive from the sheet moves the row and offers Undo', (
       tester,
     ) async {
+      repo.usage['custom'] = 3;
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('category_menu_custom')));
+      await tester.tap(find.byKey(const Key('category_row_custom')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Archive'));
-      await tester.pumpAndSettle();
+      final archive = find.text('Archive Coffee');
+      await tester.ensureVisible(archive);
+      await tester.tap(archive);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('"Coffee" archived'), findsOneWidget);
-      expect(find.text('Custom · Archived'), findsOneWidget);
+      expect(repo.store['custom']!.isArchived, isTrue);
+      expect(find.text('Coffee archived'), findsOneWidget);
+      expect(find.byKey(const Key('restore_custom')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('undoAddAction')));
+      await tester.pumpAndSettle();
+      expect(repo.store['custom']!.isArchived, isFalse);
     });
 
     testWidgets('delete of an unused custom category asks first', (
@@ -287,11 +357,13 @@ void main() {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('category_menu_custom')));
+      await tester.tap(find.byKey(const Key('category_row_custom')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      final delete = find.text('Delete Coffee');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
       await tester.pumpAndSettle();
-      expect(find.text('Delete category?'), findsOneWidget);
+      expect(find.text('Delete Coffee?'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pumpAndSettle();
 
@@ -299,70 +371,43 @@ void main() {
       expect(find.text('Category deleted'), findsOneWidget);
     });
 
-    group('UX-066 · a category in use', () {
-      setUp(() {
-        repo.usage['custom'] = 3;
-        repo.store['gone'] = cat(
-          'gone',
-          name: 'Gone',
-          isSystem: false,
-          isArchived: true,
-        );
-        repo.usage['gone'] = 1;
-      });
+    testWidgets('every row says how many expenses use it', (tester) async {
+      repo.usage['custom'] = 3;
+      repo.usage['food'] = 1;
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
 
-      testWidgets('its row says how many expenses use it', (tester) async {
-        await tester.pumpWidget(harness());
-        await tester.pumpAndSettle();
-
-        expect(find.text('Custom · Used by 3 expenses'), findsOneWidget);
-        expect(find.text('Custom · Archived · Used by 1 expense'), findsOne);
-      });
-
-      testWidgets('delete offers to archive instead, and never fails', (
-        tester,
-      ) async {
-        await tester.pumpWidget(harness());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const Key('category_menu_custom')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Delete'));
-        await tester.pumpAndSettle();
-        expect(find.text('Delete category?'), findsNothing);
-        expect(find.text('Archive "Coffee" instead?'), findsOneWidget);
-
-        await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
-        await tester.pumpAndSettle();
-        expect(repo.store['custom']!.isArchived, isTrue);
-        expect(find.text('"Coffee" archived'), findsOneWidget);
-      });
-
-      testWidgets('an archived one in use offers no delete', (tester) async {
-        await tester.pumpWidget(harness());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const Key('category_menu_gone')));
-        await tester.pumpAndSettle();
-        expect(find.text('Restore'), findsOneWidget);
-        expect(find.text('Delete'), findsNothing);
-      });
-
-      testWidgets('an error uses the default snackbar', (tester) async {
-        await tester.pumpWidget(harness());
-        await tester.pumpAndSettle();
-        repo.failNext = true;
-        await tester.tap(find.byKey(const Key('category_menu_food')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Archive'));
-        await tester.pumpAndSettle();
-
-        final bar = tester.widget<SnackBar>(find.byType(SnackBar));
-        expect(bar.backgroundColor, isNull);
-      });
+      expect(find.text('Used by 3 expenses'), findsOneWidget);
+      expect(find.text('Used by 1 expense'), findsOneWidget);
+      expect(find.text('Not used yet'), findsOneWidget);
     });
 
-    testWidgets('FAB opens the new-category sheet', (tester) async {
+    testWidgets('Restore brings an archived category back', (tester) async {
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('restore_old')));
+      await tester.pumpAndSettle();
+      expect(repo.store['old']!.isArchived, isFalse);
+    });
+
+    testWidgets('an error uses the default snackbar', (tester) async {
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
+      repo.failNext = true;
+      await tester.tap(find.byKey(const Key('category_row_food')));
+      await tester.pumpAndSettle();
+      final archive = find.text('Archive Food');
+      await tester.ensureVisible(archive);
+      await tester.tap(archive);
+      await tester.pumpAndSettle();
+
+      final bar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(bar.backgroundColor, isNull);
+    });
+
+    testWidgets('New category opens the sheet with the name focused', (
+      tester,
+    ) async {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
       await tester.tap(find.text('New category'));

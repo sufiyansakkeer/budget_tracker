@@ -12,7 +12,6 @@ import '../../domain/entities/bill_entity.dart';
 import '../../domain/entities/bill_enums.dart';
 import '../../domain/entities/bill_failure.dart';
 import '../../domain/usecases/mark_bill_unpaid_usecase.dart';
-import '../../domain/usecases/pay_bill_usecase.dart';
 import '../bloc/bill_bloc.dart';
 import '../bloc/bill_event.dart';
 import '../bloc/bill_state.dart';
@@ -26,76 +25,25 @@ import '../../../../core/dates/date_range_format.dart';
 class BillPaymentDialogs {
   BillPaymentDialogs._();
 
-  /// "Mark paid & record expense": names the budget the expense will go to,
-  /// says what that does to today's amount, and records payment, bill update
-  /// and expense in one step. When no budget can take the payment (none
-  /// running in the bill's currency), it says so instead of asking.
-  static Future<void> payWithExpense(
-    BuildContext context,
-    BillEntity bill,
-  ) async {
-    final bloc = context.read<BillBloc>();
-    final messenger = ScaffoldMessenger.of(context);
-
-    BudgetEntity? budget;
-    try {
-      final target = await getIt<PayBillUseCase>().targetBudgetFor(bill.id);
-      switch (target) {
-        case BillSuccess(:final data):
-          budget = data;
-        case BillError(:final failure):
-          if (failure.type == BillErrorType.invalidInput) {
-            AppSnack.showOn(messenger, failure.message);
-            return;
-          }
-      }
-    } catch (e) {
-      // Fall back to the generic wording; the payment itself still checks.
-      debugPrint('[error] Finding the budget a bill is paid from: $e');
-    }
-    if (!context.mounted) return;
-
-    final amount = CurrencyFormatter.format(bill.amount, code: bill.currency);
-    final where =
-        budget?.name ?? 'the budget it is paid from, or your active budget';
-    // The payment is committed spending only when the budget it goes to set
-    // this occurrence aside (PayBillUseCase's rule); otherwise it is plain
-    // spending today. Unknown budget: no claim either way.
-    final effect = budget == null
-        ? ''
-        : BillOccurrenceEnumerator.setsAsideCurrentOccurrence(
-            bill,
-            budget,
-            DateTime.now(),
-          )
-        ? " $amount was already set aside, so Today's Safe Spending "
-              "doesn't change."
-        : " ${budget.name} didn't set it aside, so it counts as today's "
-              'spending.';
-    final confirmed = await ConfirmationDialog.show(
-      context: context,
-      title: 'Mark paid & record expense?',
-      message:
-          '"${bill.title}" will be marked paid and an expense of $amount '
-          'will be recorded in $where.$effect${_nextOccurrence(bill)}',
-      confirmLabel: 'Pay & record',
-      icon: Icons.receipt_long_rounded,
-    );
-    if (confirmed) bloc.add(BillPayWithExpense(bill.id));
-  }
-
   /// Plain "Mark as paid" for a bill that isn't linked to a budget: no
   /// expense, no budget affected.
-  static Future<void> markPaid(BuildContext context, BillEntity bill) async {
+  ///
+  /// [reason] says first why there is no expense (no budget can take one).
+  static Future<void> markPaid(
+    BuildContext context,
+    BillEntity bill, {
+    String? reason,
+  }) async {
     final bloc = context.read<BillBloc>();
+    final lead = reason == null ? '' : '$reason ';
     final confirmed = await ConfirmationDialog.show(
       context: context,
       title: 'Mark as paid?',
       message: bill.isRecurring
-          ? '"${bill.title}" will be marked paid and its due date moves to '
-                'the next ${bill.recurrenceType.label.toLowerCase()} '
+          ? '$lead"${bill.title}" will be marked paid and its due date moves '
+                'to the next ${bill.recurrenceType.label.toLowerCase()} '
                 'occurrence.'
-          : '"${bill.title}" will be marked as paid.',
+          : '$lead"${bill.title}" will be marked as paid.',
       confirmLabel: 'Mark paid',
       icon: Icons.check_circle_rounded,
     );
@@ -222,6 +170,47 @@ class BillPaymentDialogs {
     actionLabel: 'Undo',
     onAction: () => _undo(bloc, undo, messenger),
   );
+
+  /// Shows what a bill change did with its Undo on [messenger]: a payment
+  /// from the pay sheet as the spec's Undo notice ("Phone paid, ₹399.
+  /// **₹169.18** left today.", a 4 s countdown); anything else as
+  /// [undoSnackBar].
+  static void presentUndo({
+    required String message,
+    required BillBloc bloc,
+    required BillUndo undo,
+    required ScaffoldMessengerState messenger,
+  }) {
+    final notice = undo.notice;
+    if (notice == null || undo.deleted) {
+      AppSnack.present(
+        messenger,
+        undoSnackBar(
+          message: message,
+          bloc: bloc,
+          undo: undo,
+          messenger: messenger,
+        ),
+      );
+      return;
+    }
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('billPaidUndoSnackBar'),
+      actionKey: const Key('billPaidUndoAction'),
+      message: TextSpan(
+        children: [
+          TextSpan(text: message),
+          TextSpan(
+            text: notice.figure,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          TextSpan(text: notice.words),
+        ],
+      ),
+      onUndo: () => _undo(bloc, undo, messenger),
+    );
+  }
 
   /// Builds the bloc an undo runs on once the screen's own has closed;
   /// replaced in tests.

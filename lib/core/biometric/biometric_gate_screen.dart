@@ -10,7 +10,8 @@ import '../constants/app_spacing.dart';
 import '../platform/system_ui_session.dart';
 import '../router/app_router.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_animated_size.dart';
+import '../theme/line_type.dart';
+import '../widgets/app_fade_swap.dart';
 import 'app_lock_bloc.dart';
 import 'app_lock_event.dart';
 import 'app_lock_state.dart';
@@ -71,6 +72,23 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
   /// Covers the app while it is away with the lock on, so the app-switcher
   /// snapshot shows no figures even inside the grace period.
   bool _covered = false;
+
+  /// Whether the gate covers the app (locked, or away with the lock on).
+  bool get _hidden =>
+      context.read<AppLockBloc>().state.status != AppLockStatus.unlocked ||
+      _covered;
+
+  // While the gate covers the app, Back and the predictive back gesture end
+  // here. The gate observes the binding before the app below it (it is
+  // created first), so neither ever reaches the hidden app's routes: they
+  // would pop pages nobody can see.
+
+  @override
+  Future<bool> didPopRoute() => Future<bool>.value(mounted && _hidden);
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) =>
+      mounted && _hidden;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -171,12 +189,8 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
                 switchInCurve: const Threshold(0),
                 switchOutCurve: AppMotion.exit,
                 child: hidden
-                    ? PopScope(
+                    ? KeyedSubtree(
                         key: const ValueKey('lock_gate'),
-                        // Intercept the system back button so the user cannot
-                        // navigate away from the gate and bypass
-                        // authentication.
-                        canPop: false,
                         child: MaterialApp(
                           debugShowCheckedModeBanner: false,
                           theme: themeState == null
@@ -188,12 +202,8 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
                           themeMode:
                               themeState?.mode.toThemeMode() ??
                               ThemeMode.system,
-                          themeAnimationDuration:
-                              AppMotion.respectReducedMotion(
-                                context,
-                                AppMotion.medium,
-                              ),
-                          themeAnimationCurve: AppMotion.emphasizedCurve,
+                          // Colours change instantly (the spec).
+                          themeAnimationDuration: Duration.zero,
                           // The lock screen has no AppBar either, so it needs
                           // the same status-bar annotation the main app
                           // applies.
@@ -204,18 +214,26 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
                                 ),
                                 child: child ?? const SizedBox.shrink(),
                               ),
-                          // Away inside the grace period: a plain surface,
-                          // no lock screen to flash on a quick return.
-                          home: locked
-                              ? _LockScreenBody(
-                                  state: state,
-                                  onRetry: () {
-                                    context.read<AppLockBloc>().add(
-                                      const AppUnlockRequested(),
-                                    );
-                                  },
-                                )
-                              : const Scaffold(body: SizedBox.expand()),
+                          // Back stays on the gate: the guard sits on the
+                          // gate's own route, so the gate's navigator tells
+                          // the system it handles Back (predictive back
+                          // included) and nothing pops.
+                          home: PopScope(
+                            key: const Key('lockGateBackGuard'),
+                            canPop: false,
+                            // Away inside the grace period: a plain surface,
+                            // no lock screen to flash on a quick return.
+                            child: locked
+                                ? _LockScreenBody(
+                                    state: state,
+                                    onRetry: () {
+                                      context.read<AppLockBloc>().add(
+                                        const AppUnlockRequested(),
+                                      );
+                                    },
+                                  )
+                                : const Scaffold(body: SizedBox.expand()),
+                          ),
                         ),
                       )
                     : const SizedBox.shrink(key: ValueKey('unlocked')),
@@ -238,8 +256,9 @@ class _LockScreenBody extends StatelessWidget {
   Widget build(BuildContext context) {
     // This context is *inside* the gate's MaterialApp, so Theme resolves to
     // the user's palette.
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final ink = colorScheme.onSurface;
+    final muted = colorScheme.onSurfaceVariant;
     final isAuthenticating = state.isAuthenticating;
     final isChecking = state.status == AppLockStatus.checking;
 
@@ -267,25 +286,17 @@ class _LockScreenBody extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    width: AppSizes.avatarXl,
-                    height: AppSizes.avatarXl,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.fingerprint_rounded,
-                      size: AppSizes.iconHero,
-                      color: colorScheme.onPrimaryContainer,
-                      semanticLabel: 'Biometric lock',
-                    ),
+                  // The spec's plain mark: the icon in ink, no tinted disc.
+                  Icon(
+                    Icons.fingerprint_rounded,
+                    size: AppSizes.iconHero,
+                    color: ink,
+                    semanticLabel: 'App lock',
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     'Monivo',
-                    style: theme.textTheme.headlineSmall,
+                    style: LineType.heading.copyWith(color: ink),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -299,23 +310,22 @@ class _LockScreenBody extends StatelessWidget {
                       child: Text(
                         message,
                         key: ValueKey(message),
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                        style: LineType.body.copyWith(color: muted),
                         textAlign: TextAlign.center,
                       ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
-                  AppAnimatedSize(
-                    duration: AppMotion.respectReducedMotion(
-                      context,
-                      AppMotion.standard,
-                    ),
-                    alignment: Alignment.topCenter,
+                  // The error fades in its own space (spec §5: opacity, not
+                  // size), in ink: crimson is only for over.
+                  AppFadeSwap(
                     child: state.errorMessage == null || isAuthenticating
-                        ? const SizedBox(width: double.infinity)
+                        ? const SizedBox(
+                            key: ValueKey('noLockError'),
+                            width: double.infinity,
+                          )
                         : Padding(
+                            key: const ValueKey('lockError'),
                             padding: const EdgeInsets.only(
                               bottom: AppSpacing.md,
                             ),
@@ -337,15 +347,16 @@ class _LockScreenBody extends StatelessWidget {
                                         child: Icon(
                                           Icons.error_outline_rounded,
                                           size: AppSizes.iconSm,
-                                          color: colorScheme.error,
+                                          color: ink,
                                         ),
                                       ),
                                     ),
                                     TextSpan(text: state.errorMessage),
                                   ],
                                 ),
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colorScheme.error,
+                                style: LineType.body.copyWith(
+                                  color: ink,
+                                  fontWeight: FontWeight.w700,
                                 ),
                                 textAlign: TextAlign.center,
                               ),

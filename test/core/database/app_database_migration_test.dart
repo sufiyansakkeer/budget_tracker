@@ -479,8 +479,8 @@ void main() {
 
     test('moves the user version to the current schema', () async {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(row.data['user_version'], 10);
-      expect(db.schemaVersion, 10);
+      expect(row.data['user_version'], 11);
+      expect(db.schemaVersion, 11);
     });
 
     test('creates the exchange-rate and currency cache tables', () async {
@@ -580,10 +580,10 @@ void main() {
 
     tearDown(() => db.close());
 
-    test('moves the user version to the current schema (10)', () async {
+    test('moves the user version to the current schema (11)', () async {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(row.data['user_version'], 10);
-      expect(db.schemaVersion, 10);
+      expect(row.data['user_version'], 11);
+      expect(db.schemaVersion, 11);
     });
 
     test('adds the new columns, all null on existing rows', () async {
@@ -770,14 +770,26 @@ void main() {
         // beforeOpen may seed missing default categories; seeded rows are
         // additions, so compare only the rows that existed before.
         final ids = expected[t]!.map((r) => r.values.first).toSet();
+        // Later steps add columns (v11: expenses.has_time); only the v8
+        // columns are compared.
+        final columns = expected[t]!.isEmpty
+            ? const <String>{}
+            : expected[t]!.first.keys.toSet();
         expect(
-          actual.where((r) => ids.contains(r.values.first)).toList(),
+          [
+            for (final r in actual)
+              if (ids.contains(r.values.first))
+                {
+                  for (final e in r.entries)
+                    if (columns.contains(e.key)) e.key: e.value,
+                },
+          ],
           expected[t],
           reason: t,
         );
       }
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 10);
+      expect(version.data['user_version'], 11);
       for (final t in payLaterTables) {
         final c = await db
             .customSelect('SELECT COUNT(*) AS c FROM $t')
@@ -955,7 +967,7 @@ void main() {
         expect(colours[c.id], c.colorHex, reason: c.id);
       }
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 10);
+      expect(version.data['user_version'], 11);
     });
 
     test('a built-in category the user recoloured keeps its colour', () async {
@@ -1025,6 +1037,74 @@ void main() {
       raw.dispose();
 
       expect(second, {...first, 'education': '#FF6B6B'});
+    });
+  });
+
+  group('schema v10 → v11 migration (expense time flag, Shopping bag)', () {
+    // v10 changed data only, so the v9 fixture is v10's shape.
+    Future<AppDatabase> openV10(void Function(sqlite.Database raw) seed) =>
+        openUpgradedFrom('schema_v9.sql', 10, seed);
+
+    void seedRows(sqlite.Database raw) {
+      raw.execute('''
+        INSERT INTO categories (id, name, icon, color_hex, is_system,
+          is_archived)
+        VALUES ('shopping', 'Shopping', 'shopping_cart', '#F1C40F', 1, 0),
+               ('food', 'Food', 'restaurant', '#FF6B6B', 1, 0),
+               ('mine', 'Mine', 'shopping_cart', '#F1C40F', 0, 0);
+        INSERT INTO budgets (id, name, monthly_amount, remaining_amount,
+          currency, start_date, end_date)
+        VALUES ('b', 'B', 1000, 1000, 'INR', 1, 4000000000);
+        INSERT INTO expenses (id, budget_id, amount, category_id, date, time,
+          created_at, updated_at)
+        VALUES ('e', 'b', 10, 'food', 100, 100, 100, 100);
+      ''');
+    }
+
+    test('existing expenses keep their time', () async {
+      final db = await openV10(seedRows);
+      addTearDown(db.close);
+      final row = await db.select(db.expenses).getSingle();
+      expect(row.hasTime, isTrue);
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.data['user_version'], 11);
+    });
+
+    test('built-in Shopping gets the bag; a picked icon stays', () async {
+      final db = await openV10((raw) {
+        seedRows(raw);
+      });
+      addTearDown(db.close);
+      final icons = {
+        for (final c in await db.select(db.categories).get()) c.id: c.icon,
+      };
+      expect(icons['shopping'], 'shopping_bag');
+      expect(icons['food'], 'restaurant');
+      // A category the user made keeps the cart.
+      expect(icons['mine'], 'shopping_cart');
+    });
+
+    test('a built-in Shopping the user re-iconed keeps its icon', () async {
+      final db = await openV10((raw) {
+        seedRows(raw);
+        raw.execute(
+          "UPDATE categories SET icon = 'checkroom' WHERE id = 'shopping'",
+        );
+      });
+      addTearDown(db.close);
+      final shopping = await (db.select(
+        db.categories,
+      )..where((c) => c.id.equals('shopping'))).getSingle();
+      expect(shopping.icon, 'checkroom');
+    });
+
+    test('upgrading from v10 yields the fresh-install schema', () async {
+      final fresh = AppDatabase(executor: NativeDatabase.memory());
+      addTearDown(fresh.close);
+      await fresh.customSelect('SELECT 1').get();
+      final db = await openV10((_) {});
+      addTearDown(db.close);
+      expect(await schemaOf(db), await schemaOf(fresh));
     });
   });
 

@@ -31,8 +31,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.monivo"
+        // The store id, matching the iOS bundle id. The namespace (and so the
+        // Kotlin package and the widget provider's class name) stays
+        // com.example.monivo: only the installed id changed. A copy installed
+        // under the old id is a different app and can't be upgraded in place.
+        applicationId = "com.sufiyan.monivo"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 23

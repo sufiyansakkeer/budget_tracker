@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -5,6 +7,7 @@ import 'app_lock_event.dart';
 import 'app_lock_state.dart';
 import 'biometric_initializer.dart';
 import 'lock_auth_result.dart';
+import 'recents_privacy.dart';
 
 /// Owns the authoritative application lock state machine.
 ///
@@ -56,9 +59,15 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
   /// Whether the app lock is on, as far as the bloc knows.
   bool get lockEnabled => _biometricEnabled;
 
-  AppLockBloc({required BiometricInitializer biometricInitializer})
-    : _biometricInitializer = biometricInitializer,
-      super(const AppLockState()) {
+  /// Hides the app from the recent-apps screen while the lock is on.
+  final RecentsPrivacy _recentsPrivacy;
+
+  AppLockBloc({
+    required BiometricInitializer biometricInitializer,
+    RecentsPrivacy recentsPrivacy = const RecentsPrivacy(),
+  }) : _biometricInitializer = biometricInitializer,
+       _recentsPrivacy = recentsPrivacy,
+       super(const AppLockState()) {
     on<AppStartLockCheck>(_onStartLockCheck);
     on<AppLockRequested>(_onLockRequested);
     on<AppUnlockRequested>(_onUnlockRequested);
@@ -80,6 +89,7 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
     final enabled = await _biometricInitializer.isLockEnabled() ?? false;
     if (!isClosed) {
       _biometricEnabled = enabled;
+      _syncRecentsPrivacy();
     }
 
     if (!enabled) {
@@ -200,6 +210,7 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
   ) {
     debugPrint('[AppLockBloc] Lock turned ${event.enabled ? 'on' : 'off'}');
     _biometricEnabled = event.enabled;
+    _syncRecentsPrivacy();
     if (!event.enabled && state.status != AppLockStatus.unlocked) {
       emit(const AppLockState(status: AppLockStatus.unlocked));
     }
@@ -213,6 +224,26 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
     Emitter<AppLockState> emit,
   ) async {
     final enabled = await _biometricInitializer.isLockEnabled();
-    if (enabled != null && !isClosed) _biometricEnabled = enabled;
+    if (enabled != null && !isClosed) {
+      _biometricEnabled = enabled;
+      _syncRecentsPrivacy();
+    }
+  }
+
+  @override
+  void onChange(Change<AppLockState> change) {
+    super.onChange(change);
+    _syncRecentsPrivacy(change.nextState);
+  }
+
+  /// The recents thumbnail is hidden whenever the lock is on, unlocked or
+  /// not: the app can be left inside the grace period.
+  void _syncRecentsPrivacy([AppLockState? next]) {
+    unawaited(
+      _recentsPrivacy.update(
+        protect: _biometricEnabled,
+        authenticating: (next ?? state).isAuthenticating,
+      ),
+    );
   }
 }

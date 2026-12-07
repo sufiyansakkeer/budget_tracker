@@ -20,7 +20,8 @@ class NextPeriodPlan extends Equatable {
   /// The bills it sets aside once started, by id, each with the budget it is
   /// linked to now (null: none), so starting can be undone. In its currency,
   /// due in its period, set aside by no budget: the ended budget's bills
-  /// and any linked to none.
+  /// and any linked to none. A bill whose current occurrence the budget it
+  /// is linked to still sets aside today is left where it is.
   final Map<String, String?> links;
 
   /// The engine's result for its first day (today, when the period has
@@ -81,7 +82,16 @@ class NextPeriodPlanner {
         budgetsById: budgetsById,
         today: day,
       ))
-        if (bill.currency == draft.currency) bill.id: bill.budgetId,
+        // A bill whose current occurrence is still set aside where it is
+        // linked today (December's 15 Dec, unpaid, while December runs)
+        // stays there: linking it now would stop that budget deducting it.
+        if (bill.currency == draft.currency &&
+            !BillOccurrenceEnumerator.setsAsideCurrentOccurrence(
+              bill,
+              budgetsById[bill.budgetId],
+              today,
+            ))
+          bill.id: bill.budgetId,
     };
     final linked = [
       for (final bill in bills)

@@ -85,8 +85,21 @@ void main() {
   }
 
   testWidgets('lead_line', (tester) async {
+    final handle = tester.ensureSemantics();
     await pump(tester);
-    expect(find.text('December, ₹6,000 spent in 9 days'), findsOneWidget);
+    // "December" is the link to the budget menu.
+    expect(
+      find.textContaining(', ₹6,000 spent in 9 days', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSemantics(find.byKey(const Key('activityBudgetLink'))),
+      containsSemantics(
+        label: 'Budget shown: December. Change budget',
+        isButton: true,
+      ),
+    );
+    handle.dispose();
   });
 
   testWidgets('app bar: Search expenses and Sort and filter (spec §3.3)', (
@@ -95,42 +108,32 @@ void main() {
     await pump(tester);
     expect(find.byTooltip('Search expenses'), findsOneWidget);
     expect(find.byTooltip('Sort and filter'), findsOneWidget);
-    expect(find.byTooltip('More options'), findsOneWidget);
+    expect(find.byTooltip('More options'), findsNothing);
   });
 
-  testWidgets('Sort and filter holds Filter and Sort only; More options the '
-      'budget and the info (fix round 1)', (tester) async {
+  testWidgets('the app bar holds Search and Sort and filter only; the '
+      'budget name opens the budget menu', (tester) async {
     await pump(tester);
-    final sortFilter = find.byKey(const Key('sortFilterMenu'));
-    final more = find.byKey(const Key('activityMenu'));
-    // Sort and filter comes first, More options after it, both ≥ 48 dp.
-    expect(
-      tester.getTopLeft(more).dx,
-      greaterThan(tester.getTopLeft(sortFilter).dx),
-    );
-    for (final button in [sortFilter, more]) {
-      final size = tester.getSize(button);
-      expect(size.width, greaterThanOrEqualTo(48));
-      expect(size.height, greaterThanOrEqualTo(48));
-    }
+    final sortFilter = find.byKey(const Key('sortFilterButton'));
+    expect(find.byKey(const Key('searchButton')), findsOneWidget);
+    expect(find.byKey(const Key('activityMenu')), findsNothing);
+    final size = tester.getSize(sortFilter);
+    expect(size.width, greaterThanOrEqualTo(48));
+    expect(size.height, greaterThanOrEqualTo(48));
 
     await tester.tap(sortFilter);
     await tester.pumpAndSettle();
-    expect(find.text('Filter'), findsOneWidget);
-    expect(find.text('Sort'), findsOneWidget);
+    expect(find.text('Sort and filter'), findsWidgets);
+    expect(find.text('Newest first'), findsWidgets);
     expect(find.text('Switch budget'), findsNothing);
-    expect(find.text('View budgets together'), findsNothing);
-    expect(find.text('About this list'), findsNothing);
-    await tester.tapAt(const Offset(5, 2000));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
-    await tester.tap(more);
+    await tester.tap(find.byKey(const Key('activityBudgetLink')));
     await tester.pumpAndSettle();
     expect(find.text('Switch budget'), findsOneWidget);
     expect(find.text('View budgets together'), findsOneWidget);
     expect(find.text('About this list'), findsOneWidget);
-    expect(find.text('Filter'), findsNothing);
-    expect(find.text('Sort'), findsNothing);
   });
 
   testWidgets('filter chips: All, then the top five categories by spend', (
@@ -308,9 +311,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Clear filters'), findsOneWidget);
-    // The active filters replace the shortcuts, each removable.
-    expect(find.bySemanticsLabel('Filter by category'), findsNothing);
-    expect(find.bySemanticsLabel('Remove filter: Fuel'), findsOneWidget);
+    // The category chips stay; the sheet's filters are removable chips
+    // under the status line, never a repeat of a category chip.
+    expect(find.bySemanticsLabel('Filter by category'), findsOneWidget);
+    expect(find.text('0 of 21 expenses'), findsOneWidget);
+    expect(find.bySemanticsLabel('Remove filter: Fuel'), findsNothing);
     expect(find.bySemanticsLabel('Remove filter: Pay later'), findsOneWidget);
     expect(find.bySemanticsLabel('Remove filter: This week'), findsOneWidget);
     expect(
@@ -322,10 +327,10 @@ void main() {
     final title = tester.getRect(find.text('Nothing matches these filters'));
     expect(ring, inInclusiveRange(title.top, title.top + 24));
 
-    await tester.tap(find.bySemanticsLabel('Remove filter: Fuel'));
+    await tester.tap(find.bySemanticsLabel('Remove filter: Pay later'));
     await tester.pump();
-    expect(history.state.filter.categoryId, isNull);
-    expect(history.state.filter.kind, ExpenseKind.payLater);
+    expect(history.state.filter.categoryId, 'fuel');
+    expect(history.state.filter.kind, ExpenseKind.all);
     handle.dispose();
   });
 

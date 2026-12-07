@@ -158,8 +158,8 @@ void main() {
     bills.payments.add(earlierPayment);
     await pumpApp(tester, original);
 
-    await tapButton(tester, 'Mark as paid');
-    await tester.tap(find.text('Mark paid'));
+    await tapButton(tester, 'Mark paid without an expense');
+    await tester.tap(find.text('Mark paid').last);
     await tester.pumpAndSettle();
     expect(bills.store['rent']!.dueDate, original.nextDueDate);
     expect(bills.payments, hasLength(2));
@@ -185,14 +185,19 @@ void main() {
   });
 
   // Failed on the old code: plain spending offered no Undo anywhere.
-  testWidgets('details: pay & record as plain spending offers Undo, which '
-      'deletes that expense and restores the bill', (tester) async {
+  testWidgets('details: paying in the sheet adds the expense and offers '
+      'Undo, which deletes that expense and restores the bill', (
+    tester,
+  ) async {
     final original = rent();
     await pumpApp(tester, original);
 
-    await tapButton(tester, 'Mark paid & record expense');
-    await tester.tap(find.text('Pay & record'));
+    await tester.tap(onDetails(find.byKey(const Key('billDetailsMarkPaid'))));
     await tester.pumpAndSettle();
+    expect(find.text('Pay Rent'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('billPaySave')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pay Rent'), findsNothing);
     expect(bills.store['rent']!.isPaid, isTrue);
     expect(expenses.store.values.single.billId, isNull);
     final recorded = expenses.store.keys.single;

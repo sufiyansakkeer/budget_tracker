@@ -86,6 +86,7 @@ abstract final class DataCodec {
     'createdAt': e.createdAt.toIso8601String(),
     'updatedAt': e.updatedAt.toIso8601String(),
     'billId': e.billId,
+    'hasTime': e.hasTime,
   };
 
   /// [budgetId] is the budget the expense goes to: the caller decides what
@@ -107,6 +108,8 @@ abstract final class DataCodec {
         billId: map.containsKey('billId')
             ? Value(map['billId'] as String?)
             : const Value.absent(),
+        // Older backups have no flag: every expense in them has a time.
+        hasTime: Value((map['hasTime'] as bool?) ?? true),
       );
 
   static Map<String, Object?> encodeRecurringExpense(RecurringExpense r) => {

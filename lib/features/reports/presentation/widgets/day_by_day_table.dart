@@ -17,97 +17,36 @@ import 'report_copy.dart';
 ///
 /// Each row is keyed by its date (`dayRow_2026-12-09`) and its cells are
 /// separate widgets, so today's cells can cross-fade when it changes.
-class DayByDayTable extends StatelessWidget {
+///
+/// With [limit] only the latest days show, then "Show all 30 days"; with
+/// [onOpenDay] each row opens its day (a chevron says so).
+class DayByDayTable extends StatefulWidget {
+  /// Oldest first; shown newest first unless [newestFirst] is false (then
+  /// in the order given).
   final List<DayFigures> days;
   final String currency;
+  final int? limit;
+  final ValueChanged<DateTime>? onOpenDay;
+  final bool newestFirst;
 
-  const DayByDayTable({super.key, required this.days, required this.currency});
+  /// The "Day | Spent of that day’s amount | Result" row.
+  final bool header;
+
+  const DayByDayTable({
+    super.key,
+    required this.days,
+    required this.currency,
+    this.limit,
+    this.onOpenDay,
+    this.newestFirst = true,
+    this.header = true,
+  });
+
+  /// "Show all 30 days".
+  static const Key showAllKey = ValueKey('dayByDayShowAll');
 
   @override
-  Widget build(BuildContext context) {
-    // Stacked from 150 % text (spec §6), or on a row too narrow for the
-    // day, an 80 dp platform and the result side by side.
-    final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          _build(context, stacked: stacked || constraints.maxWidth < 260),
-    );
-  }
-
-  Widget _build(BuildContext context, {required bool stacked}) {
-    final theme = Theme.of(context);
-    final hair = context.line.hair;
-    final header = TextStyle(
-      fontFamily: AppTypography.fontFamily,
-      fontFamilyFallback: AppTypography.fontFamilyFallback,
-      fontSize: 13,
-      fontWeight: FontWeight.w600,
-      height: 1.3,
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final border = Border(bottom: BorderSide(color: hair));
-    return Semantics(
-      role: SemanticsRole.table,
-      container: true,
-      explicitChildNodes: true,
-      label: ReportCopy.tableLabel,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: hair)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              role: SemanticsRole.row,
-              container: true,
-              explicitChildNodes: true,
-              child: DecoratedBox(
-                decoration: BoxDecoration(border: border),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      _cell(
-                        stacked ? null : 58,
-                        Text(ReportCopy.tableDay, style: header),
-                        header: true,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _cell(
-                          null,
-                          Text(ReportCopy.tableSpentOf, style: header),
-                          header: true,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      _cell(
-                        null,
-                        Text(
-                          ReportCopy.tableResult,
-                          style: header,
-                          textAlign: TextAlign.end,
-                        ),
-                        header: true,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            for (final day in days.reversed)
-              DecoratedBox(
-                key: ValueKey('dayRow_${_iso(day.date)}'),
-                decoration: BoxDecoration(border: border),
-                child: _DayRow(day: day, currency: currency, stacked: stacked),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  State<DayByDayTable> createState() => _DayByDayTableState();
 
   static Widget _cell(double? width, Widget child, {bool header = false}) {
     final cell = Semantics(
@@ -124,9 +63,136 @@ class DayByDayTable extends StatelessWidget {
       '${d.day.toString().padLeft(2, '0')}';
 }
 
+class _DayByDayTableState extends State<DayByDayTable> {
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    // Stacked from 150 % text (spec §6), or on a row too narrow for the
+    // day, an 80 dp platform and the result side by side.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _build(context, stacked: stacked || constraints.maxWidth < 260),
+    );
+  }
+
+  Widget _build(BuildContext context, {required bool stacked}) {
+    final days = widget.days;
+    final currency = widget.currency;
+    final ordered = widget.newestFirst ? days.reversed.toList() : days;
+    final limit = widget.limit;
+    final cut = !_all && limit != null && ordered.length > limit;
+    final shown = cut ? ordered.take(limit).toList() : ordered;
+    final theme = Theme.of(context);
+    final hair = context.line.hair;
+    final header = TextStyle(
+      fontFamily: AppTypography.fontFamily,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final border = Border(bottom: BorderSide(color: hair));
+    // "Show all" sits after the table: a table's children are its rows.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+    Semantics(
+      role: SemanticsRole.table,
+      container: true,
+      explicitChildNodes: true,
+      label: ReportCopy.tableLabel,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: hair)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.header)
+            Semantics(
+              role: SemanticsRole.row,
+              container: true,
+              explicitChildNodes: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(border: border),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      DayByDayTable._cell(
+                        stacked ? null : 58,
+                        Text(ReportCopy.tableDay, style: header),
+                        header: true,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DayByDayTable._cell(
+                          null,
+                          Text(ReportCopy.tableSpentOf, style: header),
+                          header: true,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      DayByDayTable._cell(
+                        null,
+                        Text(
+                          ReportCopy.tableResult,
+                          style: header,
+                          textAlign: TextAlign.end,
+                        ),
+                        header: true,
+                      ),
+                      if (widget.onOpenDay != null)
+                        const SizedBox(width: _DayRow.chevronSlot),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            for (final day in shown)
+              DecoratedBox(
+                key: ValueKey('dayRow_${DayByDayTable._iso(day.date)}'),
+                decoration: BoxDecoration(border: border),
+                child: _DayRow(
+                  day: day,
+                  currency: currency,
+                  stacked: stacked,
+                  onOpen: widget.onOpenDay == null
+                      ? null
+                      : () => widget.onOpenDay!(day.date),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+        if (cut)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: DayByDayTable.showAllKey,
+              onPressed: () => setState(() => _all = true),
+              child: Text(ReportCopy.showAllDays(ordered.length)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _DayRow extends StatelessWidget {
   final DayFigures day;
   final String currency;
+
+  /// Opens the day; null leaves the row still.
+  final VoidCallback? onOpen;
+
+  /// The chevron's slot at the row's end, when it opens.
+  static const double chevronSlot = 24;
 
   /// At 150 % text and more the cells stack: the day and its result on one
   /// line (wrapping if they must), the platform and amounts under them.
@@ -136,6 +202,7 @@ class _DayRow extends StatelessWidget {
     required this.day,
     required this.currency,
     required this.stacked,
+    this.onOpen,
   });
 
   @override
@@ -268,49 +335,106 @@ class _DayRow extends StatelessWidget {
           )
         : result;
 
-    final Widget body;
+    final Widget cells;
     if (stacked) {
-      body = Semantics(
-        role: SemanticsRole.row,
-        container: true,
-        explicitChildNodes: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 10,
-              runSpacing: 2,
-              children: [
-                DayByDayTable._cell(null, dayText),
-                DayByDayTable._cell(null, resultCell),
-              ],
-            ),
-            const SizedBox(height: 4),
-            DayByDayTable._cell(null, platform),
-          ],
-        ),
+      cells = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 10,
+            runSpacing: 2,
+            children: [
+              DayByDayTable._cell(null, dayText),
+              DayByDayTable._cell(null, resultCell),
+            ],
+          ),
+          const SizedBox(height: 4),
+          DayByDayTable._cell(null, platform),
+        ],
       );
     } else {
-      body = Semantics(
-        role: SemanticsRole.row,
-        container: true,
-        explicitChildNodes: true,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            DayByDayTable._cell(58, dayText),
-            const SizedBox(width: 10),
-            Expanded(child: DayByDayTable._cell(null, platform)),
-            const SizedBox(width: 10),
-            DayByDayTable._cell(null, resultCell),
-          ],
-        ),
+      cells = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DayByDayTable._cell(58, dayText),
+          const SizedBox(width: 10),
+          Expanded(child: DayByDayTable._cell(null, platform)),
+          const SizedBox(width: 10),
+          DayByDayTable._cell(null, resultCell),
+          if (onOpen != null)
+            SizedBox(
+              width: chevronSlot,
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
       );
     }
-    return Padding(
+    final padded = Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: body,
+      child: cells,
+    );
+    final open = onOpen;
+    // The row is the table's row node; when it opens its day, the tap is
+    // the row's own action, said with its hint.
+    return Semantics(
+      role: SemanticsRole.row,
+      container: true,
+      explicitChildNodes: true,
+      onTap: open,
+      onTapHint: open == null ? null : ReportCopy.openDayHint,
+      child: open == null
+          ? padded
+          : _Pressable(
+              onTap: open,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: padded,
+              ),
+            ),
     );
   }
+}
+
+/// A row that opens on tap and shows `raised` while pressed. It adds no
+/// semantics node of its own: the table row carries the tap, and a row's
+/// children must be its cells.
+class _Pressable extends StatefulWidget {
+  final VoidCallback onTap;
+  final Widget child;
+
+  const _Pressable({required this.onTap, required this.child});
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _down = false;
+
+  void _set(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onTapDown: (_) => _set(true),
+    onTapCancel: () => _set(false),
+    onTapUp: (_) => _set(false),
+    onTap: widget.onTap,
+    // Colours change at once (spec §5).
+    child: ColoredBox(
+      color: _down ? context.line.raised : Colors.transparent,
+      child: widget.child,
+    ),
+  );
 }

@@ -319,6 +319,110 @@ void main() {
     });
   });
 
+  group('PayBillUseCase — the pay sheet\'s choices', () {
+    test('a different amount is both the payment and the expense, and '
+        'still settles the set-aside occurrence', () async {
+      await august();
+      await addBill(amount: 1850, budgetId: 'aug');
+
+      final outcome = paid(await payBill('rent', amount: 1912));
+
+      expect(outcome.expense.amount, 1912);
+      expect(outcome.expense.billId, 'rent');
+      final payments = await app.billRepository.getBillPayments('rent');
+      expect(payments.single.amount, 1912);
+    });
+
+    test('an amount of zero or less is refused, writing nothing', () async {
+      await august();
+      await addBill(budgetId: 'aug');
+
+      final failure = failed(await payBill('rent', amount: 0));
+
+      expect(failure.type, BillErrorType.invalidInput);
+      expect(failure.message, 'Enter an amount above zero');
+      expect(await expensesOf('aug'), isEmpty);
+    });
+
+    test('a past day is the expense\'s date, at the time it was recorded; '
+        'a future day is refused', () async {
+      await august();
+      await addBill(budgetId: 'aug');
+
+      final outcome = paid(
+        await payBill('rent', date: DateTime(2026, 8, 7)),
+      );
+      expect(outcome.expense.date, DateTime(2026, 8, 7));
+      expect(outcome.expense.time, DateTime(2026, 8, 7, 9, 30));
+
+      await addBill(id: 'water', budgetId: 'aug');
+      final failure = failed(
+        await payBill('water', date: DateTime(2026, 8, 11)),
+      );
+      expect(failure.message, "A payment can't be dated after today");
+    });
+
+    test('a chosen budget takes the payment; paid from a budget it isn\'t '
+        'linked to, it is plain spending', () async {
+      await august(id: 'linked', makeActive: false);
+      await august();
+      await addBill(budgetId: 'linked');
+
+      final outcome = paid(await payBill('rent', budgetId: 'aug'));
+
+      expect(outcome.budget.id, 'aug');
+      expect(outcome.expense.billId, isNull);
+      expect(await expensesOf('linked'), isEmpty);
+    });
+
+    test('a chosen category is the expense\'s category', () async {
+      await august();
+      await addBill(budgetId: 'aug');
+
+      final outcome = paid(await payBill('rent', categoryId: 'food'));
+
+      expect(outcome.expense.categoryId, 'food');
+    });
+
+    test('recordAsExpense adds a plain expense and leaves the bill unpaid '
+        'and set aside', () async {
+      await august();
+      final bill = await addBill(budgetId: 'aug');
+
+      final outcome = paid(await payBill.recordAsExpense('rent', amount: 500));
+
+      expect(outcome.expense.amount, 500);
+      expect(outcome.expense.billId, isNull);
+      expect(outcome.bill, bill);
+      expect(await app.billRepository.getBillPayments('rent'), isEmpty);
+      expect(
+        (await app.billRepository.getBillById('rent'))!.dueDate,
+        DateTime(2026, 8, 15),
+      );
+    });
+
+    test('budgetsFor lists the running budgets in the bill\'s currency on '
+        'that day', () async {
+      await august(id: 'linked', makeActive: false);
+      await august();
+      await august(id: 'usd', currency: 'USD', makeActive: false);
+      await app.addBudget(
+        id: 'jul',
+        startDate: DateTime(2026, 7, 1),
+        endDate: DateTime(2026, 7, 31),
+        makeActive: false,
+      );
+      final bill = await addBill(budgetId: 'linked');
+
+      final ids = (await payBill.budgetsFor(bill, today)).map((b) => b.id);
+      expect(ids, unorderedEquals(['linked', 'aug']));
+
+      final july = (await payBill.budgetsFor(bill, DateTime(2026, 7, 20)))
+          .map((b) => b.id);
+      expect(july, ['jul']);
+    });
+  });
+
   group('MarkBillUnpaidUseCase', () {
     test('undoes a set-aside payment: payment record and expense deleted, '
         'remaining restored', () async {

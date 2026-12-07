@@ -11,6 +11,9 @@ import '../../../budget/domain/services/budget_names.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../settings/domain/entities/currency_entity.dart';
+import 'onboarding_ends.dart';
+
+export 'onboarding_ends.dart';
 
 enum OnboardingStatus { initial, loading, success, failure }
 
@@ -72,6 +75,14 @@ class OnboardingState extends Equatable {
   /// total.
   final bool amountByDay;
 
+  /// The named end the dates came from (the Dates step's rows), or null
+  /// once a drag or − / + moved the end off it.
+  final OnboardingEnd? endPick;
+
+  /// The day pay usually arrives, once set on the Dates step (the draft
+  /// only; nothing stores it).
+  final OnboardingPayday? payday;
+
   /// The longest name Ready takes (the spec's cap).
   static const int nameMaxLength = 40;
 
@@ -100,6 +111,8 @@ class OnboardingState extends Equatable {
     this.status = OnboardingStatus.initial,
     this.errorMessage,
     this.amountByDay = false,
+    this.endPick,
+    this.payday,
   });
 
   /// Days in the period, both ends counted.
@@ -208,6 +221,9 @@ class OnboardingState extends Equatable {
     String? errorMessage,
     bool? amountByDay,
     bool clearErrorMessage = false,
+    OnboardingEnd? endPick,
+    bool clearEndPick = false,
+    OnboardingPayday? payday,
   }) {
     return OnboardingState(
       currentPageIndex: currentPageIndex ?? this.currentPageIndex,
@@ -227,6 +243,8 @@ class OnboardingState extends Equatable {
       endDate: endDate ?? this.endDate,
       status: status ?? this.status,
       amountByDay: amountByDay ?? this.amountByDay,
+      endPick: clearEndPick ? null : (endPick ?? this.endPick),
+      payday: payday ?? this.payday,
       errorMessage: clearErrorMessage
           ? null
           : (errorMessage ?? this.errorMessage),
@@ -247,5 +265,7 @@ class OnboardingState extends Equatable {
     status,
     errorMessage,
     amountByDay,
+    endPick,
+    payday,
   ];
 }

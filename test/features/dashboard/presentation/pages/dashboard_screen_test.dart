@@ -172,7 +172,7 @@ void main() {
     expect(find.byKey(const Key('noBudgetToday')), findsOneWidget);
     expect(find.text('Start it today instead?'), findsOneWidget);
     // The old card and breakdown are gone.
-    expect(find.text("Couldn't load your dashboard"), findsNothing);
+    expect(find.text('Couldn’t load Today'), findsNothing);
   });
 
   testWidgets('on a tablet Coming up moves into a second column', (
@@ -206,7 +206,7 @@ void main() {
 
     expect(find.text('Groceries ended Mon 31 Aug'), findsOneWidget);
     expect(find.text('₹2,000 left'), findsOneWidget);
-    expect(find.text('Start next period'), findsOneWidget);
+    expect(find.text('Start new budget period'), findsOneWidget);
   });
 
   // A bill no budget sets aside is a stop on the line (with "Link bills"
@@ -339,27 +339,6 @@ void main() {
     await tester.pump();
     expect(bloc.received.single, isA<DashboardRefresh>());
   });
-  testWidgets('an archived active budget says so instead of offering a retry '
-      'that can never succeed (review)', (tester) async {
-    await pump(
-      tester,
-      DashboardLoaded(
-        budgetSummary: summaryFor('INR'),
-        recentExpenses: const [],
-        insights: const [],
-        activeBudgetId: 'b1',
-        activeBudgetArchived: true,
-      ),
-    );
-
-    expect(find.byKey(const ValueKey('archived_b1')), findsOneWidget);
-    expect(find.text('This budget is archived'), findsOneWidget);
-    expect(find.text('Switch budget'), findsOneWidget);
-    expect(find.text('Budget details'), findsOneWidget);
-    expect(find.text('Try again'), findsNothing);
-    expect(find.text("Today's Safe Spending isn't available"), findsNothing);
-  });
-
   group('first load and the add button (UX-105, UX-073)', () {
     DashboardLoaded loaded() => DashboardLoaded(
       budgetSummary: summaryFor('INR'),
@@ -547,17 +526,22 @@ void main() {
     });
   });
 
-  testWidgets('no budget: Home asks how much and until when', (
+  testWidgets('no budget: Home asks how much and when the next pay arrives', (
     tester,
   ) async {
     await pump(tester, DashboardEmpty(today: DateTime(2026, 12, 9)));
 
-    expect(find.text('No budget yet'), findsOneWidget);
-    expect(find.text('How much is your budget?'), findsOneWidget);
-    expect(find.text('When does it end?'), findsOneWidget);
-    final create = find.widgetWithText(FilledButton, 'Create budget');
-    expect(create, findsOneWidget);
-    expect(tester.widget<FilledButton>(create).onPressed, isNull);
+    expect(find.text('Today’s Safe Spending'), findsOneWidget);
+    expect(
+      find.text('How much do you have until your next pay?'),
+      findsOneWidget,
+    );
+    expect(find.text('Next pay arrives'), findsOneWidget);
+    expect(find.text('Fri 1 Jan'), findsOneWidget);
+    expect(find.text('Thu 31 Dec'), findsOneWidget);
+    expect(find.text('Pick a date'), findsOneWidget);
+    expect(find.text('Start budget'), findsOneWidget);
     expect(find.text('More options'), findsOneWidget);
+    expect(find.text('Restore from a backup'), findsOneWidget);
   });
 }

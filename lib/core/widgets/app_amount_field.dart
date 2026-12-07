@@ -59,6 +59,12 @@ class AppAmountField extends StatefulWidget {
   final IconData? prefixIcon;
   final bool hero;
 
+  /// The Add sheet's big figure, for a screen that draws no field around
+  /// it (the full expense form): no box and no label, the amount centred
+  /// in [bare]'s figure style, the symbol before it in its symbol style.
+  /// Typing and errors work as in the other looks.
+  final ({TextStyle figure, TextStyle symbol})? bare;
+
   const AppAmountField({
     super.key,
     required this.controller,
@@ -78,6 +84,7 @@ class AppAmountField extends StatefulWidget {
     this.textInputAction = TextInputAction.done,
     this.prefixIcon,
     this.hero = false,
+    this.bare,
   });
 
   /// The prefix for [currency], or null while it is unknown.
@@ -146,6 +153,16 @@ class _AppAmountFieldState extends State<AppAmountField> {
             );
     final symbol = widget.symbol ?? AppAmountField.symbolFor(widget.currency);
     final decimals = widget.decimals ?? MoneyInput.maxDecimals(widget.currency);
+    final bare = widget.bare;
+    if (bare != null) {
+      // As wide as what is typed, so the symbol and the figure are centred
+      // together ("₹220"), never the symbol pinned to the start.
+      return Center(
+        child: IntrinsicWidth(
+          child: _bareField(bare, symbol, decimals, scheme),
+        ),
+      );
+    }
 
     final field = TextFormField(
       controller: widget.controller,
@@ -215,6 +232,43 @@ class _AppAmountFieldState extends State<AppAmountField> {
         ),
         field,
       ],
+    );
+  }
+
+  Widget _bareField(
+    ({TextStyle figure, TextStyle symbol}) bare,
+    String? symbol,
+    int decimals,
+    ColorScheme scheme,
+  ) {
+    return TextFormField(
+      controller: widget.controller,
+      focusNode: _node,
+      autofocus: widget.autofocus,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: widget.textInputAction,
+      onTapOutside: (_) => _node.unfocus(),
+      inputFormatters: [MoneyInputFormatter(decimals)],
+      style: bare.figure,
+      decoration: InputDecoration(
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        errorBorder: InputBorder.none,
+        focusedErrorBorder: InputBorder.none,
+        hintText: widget.hintText ?? AppAmountField.zeroFor(widget.currency),
+        hintStyle: bare.figure.copyWith(color: scheme.onSurfaceVariant),
+        prefixText: symbol == null || symbol.isEmpty ? null : symbol,
+        prefixStyle: bare.symbol,
+        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+        errorText: widget.errorText,
+        errorMaxLines: 2,
+      ),
+      autovalidateMode: widget.autovalidateMode,
+      validator: widget.validator ?? (_) => widget.errorText,
+      onChanged: widget.onChanged,
+      onFieldSubmitted: widget.onSubmitted,
     );
   }
 

@@ -8,37 +8,59 @@ import 'package:monivo/features/expenses/presentation/history/widgets/activity_c
 import 'package:monivo/features/expenses/presentation/history/widgets/quick_filter_chips.dart';
 
 void main() {
-  testWidgets('All leads; the kinds come before the date shortcuts', (
-    tester,
-  ) async {
+  ExpenseCategory category(String id, String name) =>
+      ExpenseCategory(id: id, name: name, icon: 'tag', colorHex: '#000000');
+
+  testWidgets('All leads, then the top five categories by spend; a chip '
+      'changes only the category (spec)', (tester) async {
     final picked = <ExpenseHistoryFilter>[];
+    final current = const ExpenseHistoryFilter().copyWithKind(
+      ExpenseKind.bills,
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(
           body: QuickFilterChips(
-            current: const ExpenseHistoryFilter(),
+            current: current,
             onSelected: picked.add,
+            categories: [
+              for (final (id, name) in [
+                ('a', 'Food'),
+                ('b', 'Fuel'),
+                ('c', 'Rent'),
+                ('d', 'Gifts'),
+                ('e', 'Books'),
+                ('f', 'Toys'),
+              ])
+                category(id, name),
+            ],
+            spentByCategory: const {'f': 90, 'a': 50, 'c': 40, 'b': 1},
           ),
         ),
       ),
     );
 
-    for (final label in ['All', 'Expenses', 'Bills']) {
-      expect(find.byKey(Key('kindFilter_$label')), findsOneWidget);
-    }
     final all = tester.widget<ActivityChip>(
       find.byKey(const Key('kindFilter_All')),
     );
     expect(all.selected, isTrue);
+    // No kind or date chips: those live in Sort and filter.
+    expect(find.byKey(const Key('kindFilter_Bills')), findsNothing);
+    expect(find.byKey(const Key('quickFilter_Today')), findsNothing);
+    // Toys spent most and leads; Books is sixth and left out.
     expect(
-      tester.getTopLeft(find.byKey(const Key('kindFilter_Bills'))).dx,
-      lessThan(
-        tester.getTopLeft(find.byKey(const Key('quickFilter_Today'))).dx,
-      ),
+      tester.getTopLeft(find.byKey(const Key('kindFilter_All'))).dx,
+      lessThan(tester.getTopLeft(find.byKey(const Key('quickFilter_Toys'))).dx),
     );
+    expect(
+      tester.getTopLeft(find.byKey(const Key('quickFilter_Toys'))).dx,
+      lessThan(tester.getTopLeft(find.byKey(const Key('quickFilter_Food'))).dx),
+    );
+    expect(find.byKey(const Key('quickFilter_Books')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('kindFilter_Bills')));
+    await tester.tap(find.byKey(const Key('quickFilter_Toys')));
+    expect(picked.single.categoryId, 'f');
     expect(picked.single.kind, ExpenseKind.bills);
   });
 

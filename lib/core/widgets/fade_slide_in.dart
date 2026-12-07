@@ -16,7 +16,7 @@ class FadeSlideIn extends StatefulWidget {
   final Widget child;
 
   /// Position in a list — each step adds [AppMotion.staggerStep] of delay.
-  /// Clamped so long lists never wait on a slow cascade.
+  /// Clamped at [AppMotion.staggerMaxSteps] so a cascade ends within 300 ms.
   final int index;
 
   /// Vertical offset the child travels, in logical pixels.
@@ -57,8 +57,12 @@ class _FadeSlideInState extends State<FadeSlideIn> {
   Widget build(BuildContext context) {
     if (_animate != true) return widget.child;
 
-    final delay = AppMotion.staggerStep * widget.index.clamp(0, 8);
-    final total = AppMotion.medium + delay;
+    // Each item moves over 200 ms; the cascade adds at most 100 ms, so the
+    // last item lands within 300 ms (spec §5).
+    final delay =
+        AppMotion.staggerStep *
+        widget.index.clamp(0, AppMotion.staggerMaxSteps);
+    final total = AppMotion.move + delay;
     final startFraction = delay.inMilliseconds / total.inMilliseconds;
 
     return TweenAnimationBuilder<double>(

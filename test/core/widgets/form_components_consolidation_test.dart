@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/currency/currency_formatter.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/core/widgets/app_amount_field.dart';
 import 'package:monivo/core/widgets/primary_button.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_picker_sheet.dart';
@@ -137,7 +138,7 @@ void main() {
         ?.backgroundColor
         ?.resolve({WidgetState.disabled});
 
-    testWidgets('busy: primary, a spinner, and taps do nothing', (
+    testWidgets('busy: the action fill, a spinner, and taps do nothing', (
       tester,
     ) async {
       var taps = 0;
@@ -156,13 +157,13 @@ void main() {
         tester.widget<FilledButton>(find.byKey(const Key('save'))).onPressed,
         isNull,
       );
-      expect(background(tester), AppTheme.lightTheme.colorScheme.primary);
+      expect(background(tester), LineTokens.light.action);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       await tester.tap(find.byKey(const Key('save')), warnIfMissed: false);
       expect(taps, 0);
     });
 
-    testWidgets('saved: a check mark and "Saved", still primary', (
+    testWidgets('saved: a check mark and "Saved", still the action fill', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -178,7 +179,7 @@ void main() {
       );
       expect(find.text('Saved'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
-      expect(background(tester), AppTheme.lightTheme.colorScheme.primary);
+      expect(background(tester), LineTokens.light.action);
     });
 
     testWidgets('the icon comes before the label', (tester) async {

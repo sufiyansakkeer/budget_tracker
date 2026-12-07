@@ -14,7 +14,7 @@ import 'package:monivo/features/reports/domain/services/analytics_service.dart';
 import 'package:monivo/features/reports/domain/services/report_insight_generator.dart';
 import 'package:monivo/features/reports/domain/usecases/get_report_data_usecase.dart';
 import 'package:monivo/features/reports/presentation/bloc/reports_bloc.dart';
-import 'package:monivo/features/reports/presentation/bloc/reports_event.dart';
+import 'package:monivo/features/reports/domain/entities/report_budget_days.dart';
 import 'package:monivo/features/reports/presentation/pages/reports_screen.dart';
 
 import '../features/expenses/presentation/expense_test_fakes.dart';
@@ -46,24 +46,33 @@ void main() {
   });
   tearDown(() => getIt.reset());
 
-  testWidgets('reports', (tester) async {
-    final reports = ReportsBloc(
-      getReportDataUseCase: GetReportDataUseCase(
-        repository: ReportsRepositoryImpl(
-          getExpensesUseCase: GetExpensesUseCase(repository: expenses),
-          getCategoriesUseCase: GetCategoriesUseCase(repository: expenses),
-          filterExpensesUseCase: const FilterExpensesUseCase(),
-          budgetRepository: budgets,
-        ),
-        analyticsService: const AnalyticsService(),
+  ReportsBloc bloc({
+    required DateTime now,
+    required Future<ReportBudgetDays?> Function(String id) days,
+  }) => ReportsBloc(
+    getReportDataUseCase: GetReportDataUseCase(
+      repository: ReportsRepositoryImpl(
+        getExpensesUseCase: GetExpensesUseCase(repository: expenses),
+        getCategoriesUseCase: GetCategoriesUseCase(repository: expenses),
+        filterExpensesUseCase: const FilterExpensesUseCase(),
+        budgetRepository: budgets,
       ),
-      insightGenerator: const ReportInsightGenerator(),
-      budgetRepository: budgets,
-      budgetDays: (_, _) async => ReportsDemo.budgetDays(),
-      clock: () => ReportsDemo.now,
+      analyticsService: const AnalyticsService(),
+    ),
+    insightGenerator: const ReportInsightGenerator(),
+    budgetRepository: budgets,
+    budgetDays: (id, _) => days(id),
+    clock: () => now,
+  );
+
+  // December running, Wed 9 Dec: the money so far, Day by day, Where it
+  // went.
+  testWidgets('reports', (tester) async {
+    final reports = bloc(
+      now: ReportsDemo.now,
+      days: (_) async => ReportsDemo.budgetDays(),
     );
     addTearDown(reports.close);
-    reports.add(const ReportsBudgetPeriodSelected());
     await expectGoldenMatrix(
       tester,
       'reports',
@@ -71,7 +80,33 @@ void main() {
         value: reports,
         child: const ReportsScreen(),
       ),
-      size: const Size(360, 3200),
+      size: const Size(360, 2000),
+    );
+  }, skip: goldenSkip);
+
+  // Tue 1 Dec, the morning after: Reports opens on November, its outcome
+  // first, the days it went over, Where it went, the hand-over.
+  testWidgets('reports_ended', (tester) async {
+    budgets = ListBudgetRepository(ReportsDemo.endedBudgets(), 'december');
+    expenses.store.clear();
+    for (final e in ReportsDemo.endedExpenses()) {
+      expenses.store[e.id] = e;
+    }
+    final reports = bloc(
+      now: ReportsDemo.dayOne,
+      days: (id) async => id == 'november'
+          ? ReportsDemo.novemberBudgetDays()
+          : ReportsDemo.decemberDayOne(),
+    );
+    addTearDown(reports.close);
+    await expectGoldenMatrix(
+      tester,
+      'reports_ended',
+      BlocProvider<ReportsBloc>.value(
+        value: reports,
+        child: const ReportsScreen(),
+      ),
+      size: const Size(360, 1700),
     );
   }, skip: goldenSkip);
 }

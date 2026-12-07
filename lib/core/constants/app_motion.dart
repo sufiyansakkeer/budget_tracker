@@ -47,8 +47,9 @@ class AppMotion {
   static const Duration page = Duration(milliseconds: 300);
 
   /// Modal bottom sheet entrance; [sheetExit] is used when dismissing.
-  static const Duration sheet = Duration(milliseconds: 300);
-  static const Duration sheetExit = Duration(milliseconds: 220);
+  /// Sheets open often, so they keep to the 200 ms budget (spec §5 demo 2).
+  static const Duration sheet = Duration(milliseconds: 200);
+  static const Duration sheetExit = Duration(milliseconds: 160);
 
   /// New expense (spec §5 demo 2): rises over [addSheet], drops over
   /// [addSheetExit].
@@ -69,8 +70,11 @@ class AppMotion {
   /// How far a page moves sideways while changing tabs.
   static const double navShift = 16;
 
-  /// Entrance stagger step between consecutive list items.
-  static const Duration staggerStep = Duration(milliseconds: 40);
+  /// Entrance stagger step between consecutive list items, and how many
+  /// steps a cascade may take: an item moves over [move], so the last one
+  /// lands within the 300 ms ceiling (200 + 4 × 25).
+  static const Duration staggerStep = Duration(milliseconds: 25);
+  static const int staggerMaxSteps = 4;
 
   /// Skeleton shimmer sweep.
   static const Duration shimmer = Duration(milliseconds: 1400);

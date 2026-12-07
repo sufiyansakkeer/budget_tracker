@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 
 /// What changed against the stretch before: the bold sentence and the rest.
@@ -10,6 +11,163 @@ typedef ReportChange = ({String lead, String rest, bool less});
 /// §3.4 and §6; curly quotes are deliberate (the chart and table labels
 /// keep the spec's straight apostrophe).
 abstract final class ReportCopy {
+  // ── Budget periods (spec §3.4 items 2–3) ──────────────────────────────
+
+  /// "December budget", under the title.
+  static String budgetLine(String name) => '$name budget';
+
+  /// "Switch to Personal" (the one other running budget), else "Switch
+  /// budget".
+  static String switchTo(String? name) =>
+      name == null ? 'Switch budget' : 'Switch to $name';
+
+  static const String budgetPeriods = 'Budget period';
+
+  /// Under a budget period's name: "Ended 30 Nov", "Day 9 of 30",
+  /// "Starts 1 Jan".
+  static String periodMeta({
+    required DateTime start,
+    required DateTime end,
+    required DateTime today,
+  }) {
+    final day = today.dateOnly;
+    if (day.isAfter(end.dateOnly)) return 'Ended ${AppDates.dayMonth(end)}';
+    if (day.isBefore(start.dateOnly)) {
+      return 'Starts ${AppDates.dayMonth(start)}';
+    }
+    final n = calendarDaysBetween(start.dateOnly, day) + 1;
+    final total = calendarDaysBetween(start.dateOnly, end.dateOnly) + 1;
+    return 'Day $n of $total';
+  }
+
+  static const String otherDates = 'Other dates';
+
+  /// The link when a calendar stretch is shown: "Other dates: This week".
+  static String otherDatesShowing(String what) => 'Other dates: $what';
+  static const String otherDatesIntro =
+      'Reports follow your budgets. Pick any other stretch of days here.';
+  static const String thisWeek = 'This week';
+  static const String last30Days = 'Last 30 days';
+  static const String earlierBudgets = 'Earlier budgets';
+
+  /// "October and before, one at a time".
+  static String earlierBudgetsSub(String newest) =>
+      '$newest and before, one at a time';
+  static const String customDates = 'Custom dates…';
+  static const String customDatesSub = 'Any start and end';
+  static const String customShort = 'Custom dates';
+
+  /// "Mon 7 – Wed 9 Dec · ₹1,560 spent".
+  static String stretchSub(String dates, String? spent) =>
+      spent == null ? dates : '$dates · $spent spent';
+
+  // ── An ended budget (its outcome first) ───────────────────────────────
+
+  /// "November closed " + "₹1,240" + " under".
+  static String closed(String name) => '$name closed ';
+  static String closedWord({required bool over}) => over ? ' over' : ' under';
+
+  /// "Spent ₹26,760", the track's left label.
+  static String spentLabel(String amount) => 'Spent $amount';
+
+  /// "₹1,240 under", the track's right label.
+  static String leftLabel(String amount, {required bool over}) =>
+      '$amount ${over ? 'over' : 'under'}';
+
+  /// "Spent of ₹28,000".
+  static String spentOf(String budget) => 'Spent of $budget';
+  static const String days = 'Days';
+
+  /// "24 under, 6 over".
+  static String daysSplit(int under, int over) => '$under under, $over over';
+
+  /// "bills set aside (₹2,070) not counted".
+  static String averageWithoutBills(String bills) =>
+      'bills set aside ($bills) not counted';
+
+  /// "₹1,140 less than October".
+  static String budgetChange(
+    String amount, {
+    required bool less,
+    required bool same,
+    required String previous,
+  }) => rankChange(amount, less: less, same: same, previous: previous);
+
+  static const String daysItWentOver = 'The days it went over';
+  static const String noDayOver = 'No day went over';
+
+  /// "6 of 30 days went over; these three by the most. Tap one to see
+  /// what was bought."
+  static String daysOverIntro(int over, int total, int shown) =>
+      over == 0
+      ? 'Every one of the $total days stayed within its Safe Spending.'
+      : '$over of $total ${total == 1 ? 'day' : 'days'} went over'
+            '${over > shown ? '; these ${_count(shown)} by the most' : ''}. '
+            'Tap one to see what was bought.';
+
+  /// "See all 30 days".
+  static String seeAllDays(int total) => 'See all $total days';
+
+  static String _count(int n) => switch (n) {
+    2 => 'two',
+    3 => 'three',
+    _ => '$n',
+  };
+
+  /// "December is running".
+  static String isRunning(String name) => '$name is running';
+
+  /// "₹30,000 to 30 Dec. Today’s Safe Spending is ₹826.66, worked out from
+  /// December alone; November’s ₹1,240 isn’t added."
+  static String handOver({
+    required String amount,
+    required DateTime end,
+    required String? today,
+    required String active,
+    required String ended,
+    required String result,
+    required bool over,
+  }) =>
+      '$amount to ${AppDates.dayMonth(end)}.'
+      '${today == null ? '' : ' Today’s Safe Spending is $today, worked out '
+                'from $active alone; $ended’s $result '
+                '${over ? 'over isn’t taken off' : 'isn’t added'}.'}';
+
+  /// "See December".
+  static String see(String name) => 'See $name';
+
+  // ── A running budget ──────────────────────────────────────────────────
+
+  /// "₹6,000" + " spent of ₹30,000 so far".
+  static String spentOfSoFar(String budget) => ' spent of $budget so far';
+
+  // ── A day, opened from its row ────────────────────────────────────────
+
+  /// Said after a day row's figures.
+  static const String openDayHint = 'Opens the day’s expenses';
+
+  /// "Show all 9 days".
+  static String showAllDays(int n) => 'Show all $n days';
+
+  /// "Wed 9 Dec".
+  static String dayTitle(DateTime d) =>
+      '${shortWeekday(d.weekday)} ${AppDates.dayMonth(d)}';
+
+  /// "₹300 of ₹868.18 · ₹568.18 left".
+  static String daySub(String spent, String target, String result) =>
+      '$spent of $target · $result';
+  static const String nothingThatDay = 'Nothing was recorded that day.';
+
+  // ── Export and empty ──────────────────────────────────────────────────
+
+  /// "Making the PDF…", while an export is being made.
+  static String making(String kind) => 'Making the $kind…';
+
+  /// "No expenses in 1 – 9 Dec".
+  static String emptyTitle(String span) => 'No expenses in $span';
+  static const String emptyMessage =
+      'Day by day and Where it went fill in as you add expenses.';
+
   // ── Recorded note (spec §5 demo 5) ────────────────────────────────────
 
   /// Said once an added expense lands in today: "Dinner out ₹700
@@ -187,24 +345,8 @@ abstract final class ReportCopy {
       ? 'The same as $previous'
       : '$amount ${less ? 'less' : 'more'} than $previous';
 
-  // ── Kept sections (decision D5) and the app bar ───────────────────────
+  // ── The app bar ─────────────────────────────────────────────────────
 
-  /// "Categories vs previous period" explained when "This budget" is
-  /// compared with the start of the previous budget (invented copy).
-  /// It doesn't say "the same number of days": when the previous budget
-  /// was shorter, the stretch is shorter too.
-  static const String comparisonWhatPreviousBudget =
-      'Which categories you spent more or less on than at the start of your '
-      'previous budget.';
-  static const String comparisonHowPreviousBudget =
-      'For every category: Change = This period − Previous period. The '
-      'previous period is the start of your previous budget in the same '
-      'currency, as many days as this one, or fewer if that budget was '
-      'shorter. Categories are ordered by the size of the change, biggest '
-      'first.';
-
-  /// The category shares as areas, kept below "Where it went".
-  static const String shares = 'Share of spending';
   static const String export = 'Export CSV or PDF';
   static const String exportCsv = 'Export CSV';
   static const String exportPdf = 'Export PDF';

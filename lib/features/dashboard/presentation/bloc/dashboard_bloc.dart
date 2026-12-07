@@ -286,10 +286,17 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           }
         }
 
-        // Archived budgets get no daily figure. Tell that apart from figures
-        // that failed to compute, which a retry can fix.
-        final activeArchived =
-            activeSafeToSpend == null && await _isArchived(activeId);
+        // Archived budgets get no daily figure: Home sets up a new budget
+        // from it instead. Figures that failed to compute (a retry can fix
+        // them) still show the running budget.
+        final archived = activeSafeToSpend == null
+            ? await _archivedBudget(activeId)
+            : null;
+        if (archived != null) {
+          final empty = await _empty(today, archived: archived);
+          if (isCurrent()) emit(empty);
+          return;
+        }
 
         final spendingPace = await _spendingPace(activeSafeToSpend);
 
@@ -316,7 +323,6 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             hasBills: hasBills,
             budgetDailyLimits: budgetDailyLimits,
             activeBudgetId: activeId,
-            activeBudgetArchived: activeArchived,
             spendingPace: spendingPace,
             todayExpenses: [
               for (final expense in todayRows)
@@ -512,13 +518,14 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     }
   }
 
-  /// Whether budget [id] is archived; false when it cannot be read.
-  Future<bool> _isArchived(String id) async {
+  /// Budget [id] when it is archived; null when it isn't or cannot be read.
+  Future<BudgetEntity?> _archivedBudget(String id) async {
     try {
-      return (await budgetRepository.getBudgetById(id))?.isArchived ?? false;
+      final budget = await budgetRepository.getBudgetById(id);
+      return budget != null && budget.isArchived ? budget : null;
     } catch (error, stackTrace) {
       _logRecovered('Could not read budget $id', error, stackTrace);
-      return false;
+      return null;
     }
   }
 
@@ -554,6 +561,16 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         final inputs = await _lineInputs();
         if (!isCurrent()) return;
 
+        // An archived budget that ended: Home sets up a new one from it.
+        final archived = inputs.budgets
+            ?.where((b) => b.id == activeId && b.isArchived)
+            .firstOrNull;
+        if (archived != null) {
+          final empty = await _empty(today, archived: archived);
+          if (isCurrent()) emit(empty);
+          return;
+        }
+
         final notStarted = data.status == SafeToSpendStatus.notStarted;
         final next = notStarted ? null : _nextPeriod(data, activeId, inputs);
         emit(
@@ -578,51 +595,28 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     }
   }
 
-  /// No active budget: the budgets still running today and the bills no
-  /// budget sets aside, for Home's "Create budget". Each read recovers on
-  /// its own (empty).
-  Future<DashboardEmpty> _empty(DateTime today) async {
+  /// No active budget, or an archived one: the budgets still running today
+  /// and, for [archived], what a budget set up on Home starts from. Each
+  /// read recovers on its own (empty).
+  Future<DashboardEmpty> _empty(
+    DateTime today, {
+    BudgetEntity? archived,
+  }) async {
     final reads = await Future.wait<Object?>([
       _perBudgetLimits(today),
-      _lineInputs(),
+      if (archived != null) _lineInputs(),
     ]);
     final perBudget = reads[0] as PerBudgetSpendingTargetSuccess?;
-    final inputs = reads[1] as _LineInputs;
-    final currency = appCurrency();
-    var loose = const <(DateTime, BillEntity)>[];
-    final bills = inputs.bills;
-    final budgets = inputs.budgets;
-    if (bills != null && budgets != null) {
-      try {
-        // A stand-in budget over the days a new one could run: the bills
-        // it would find not set aside are the ones no budget covers.
-        final window = BudgetEntity(
-          id: NextPeriodPlan.draftId,
-          name: '',
-          monthlyAmount: 0,
-          remainingAmount: 0,
-          currency: currency,
-          startDate: today,
-          endDate: today.addDays(DashboardEmpty.looseDays),
-          createdAt: today,
-          updatedAt: today,
-        );
-        loose = unlinkedOccurrences(
-          enumerator: billOccurrenceEnumerator,
-          budget: window,
-          bills: bills,
-          budgetsById: {for (final b in budgets) b.id: b},
-          today: today,
-        )..sort((a, b) => a.$1.compareTo(b.$1));
-      } catch (error, stackTrace) {
-        _logRecovered('Could not find bills in no budget', error, stackTrace);
-      }
-    }
+    final inputs = archived == null ? null : reads[1] as _LineInputs;
+    final bills = inputs?.bills;
+    final budgets = inputs?.budgets;
     return DashboardEmpty(
       today: today,
-      currency: currency,
+      currency: archived?.currency ?? appCurrency(),
       otherBudgetLimits: perBudget?.budgetLimits ?? const [],
-      looseBills: loose,
+      carry: archived == null || bills == null || budgets == null
+          ? null
+          : HomeCarry(from: archived, bills: bills, budgets: budgets),
     );
   }
 

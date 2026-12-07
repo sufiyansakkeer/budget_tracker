@@ -13,11 +13,12 @@ import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/features/budget/domain/entities/budget_filter.dart';
 import 'package:monivo/core/theme/app_theme.dart';
-import 'package:monivo/core/widgets/app_amount_field.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/presentation/bloc/expense_bloc.dart';
 import 'package:monivo/features/expenses/presentation/pages/expense_form_screen.dart';
+import 'package:monivo/features/expenses/presentation/quick_add/add_copy.dart';
+import 'package:monivo/features/expenses/presentation/quick_add/add_parts.dart';
 import 'package:monivo/features/expenses/presentation/widgets/expense_undo.dart';
 
 import '../expense_test_fakes.dart';
@@ -186,10 +187,13 @@ void main() {
     );
 
     expect(find.text('42'), findsOneWidget);
-    final fuel = tester.widget<ChoiceChip>(
-      find.byKey(const Key('category_fuel')),
+    final fuel = tester.widget<AddChip>(
+      find.byKey(const Key('formCategory_fuel')),
     );
     expect(fuel.selected, isTrue);
+    // An earlier day has no clock time (none is invented); the chip says
+    // only the day.
+    expect(find.text(AddCopy.dateChip(day, DateTime.now())), findsOneWidget);
 
     await tapSave(tester);
     final saved = expenses.store.values.single;
@@ -198,6 +202,7 @@ void main() {
     expect(saved.categoryId, 'fuel');
     expect(saved.date, day);
     expect(saved.budgetId, 'personal');
+    expect(saved.hasTime, isFalse);
   });
 
   testWidgets('the amount is checked on save, not while typing', (
@@ -223,7 +228,7 @@ void main() {
   ) async {
     await pumpForm(tester);
     await tester.enterText(amountField(), '120');
-    await tester.tap(find.byKey(const Key('category_food')));
+    await tester.tap(find.byKey(const Key('formCategory_food')));
     await tester.pump();
     await tapSaveKeepNote(tester);
 
@@ -243,7 +248,7 @@ void main() {
     addTearDown(() => ExpenseUndo.blocFactory = () => getIt<ExpenseBloc>());
     await pumpForm(tester);
     await tester.enterText(amountField(), '120');
-    await tester.tap(find.byKey(const Key('category_food')));
+    await tester.tap(find.byKey(const Key('formCategory_food')));
     await tester.pump();
     await tapSaveKeepNote(tester);
     expect(expenses.store, hasLength(1));
@@ -295,11 +300,11 @@ void main() {
       addTearDown(tester.view.reset);
       await pumpForm(tester);
       await tester.showKeyboard(
-        find.widgetWithText(TextField, 'Note (optional)'),
+        find.byKey(const Key('expenseNoteField')),
       );
       expect(tester.testTextInput.isVisible, isTrue);
 
-      await tester.tap(find.byKey(const Key('category_food')));
+      await tester.tap(find.byKey(const Key('formCategory_food')));
       await tester.pump();
       expect(tester.testTextInput.isVisible, isFalse);
     });
@@ -332,7 +337,7 @@ void main() {
   ) async {
     await pumpForm(tester);
     // The note sits below the fold of a lazily built list.
-    final note = find.widgetWithText(TextField, 'Note (optional)');
+    final note = find.byKey(const Key('expenseNoteField'));
     await tester.scrollUntilVisible(
       note,
       200,
@@ -403,9 +408,10 @@ void main() {
     });
 
     Future<void> pickTrip(WidgetTester tester) async {
-      // The "Paid" row pushed the picker below the first screen.
+      // Budget is under Details, below the first screen.
+      final trip = find.byKey(const Key('formBudget_trip'));
       await tester.scrollUntilVisible(
-        find.byType(DropdownButtonFormField<String>),
+        trip,
         200,
         scrollable: find
             .descendant(
@@ -414,9 +420,7 @@ void main() {
             )
             .first,
       );
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Trip').last);
+      await tester.tap(trip);
       await tester.pumpAndSettle();
     }
 
@@ -453,22 +457,9 @@ void main() {
       tester,
     ) async {
       await pumpForm(tester, expenseId: 'e1');
-      // The "Paid" row pushed the picker below the first screen.
-      await tester.scrollUntilVisible(
-        find.byType(DropdownButtonFormField<String>),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
 
-      expect(find.textContaining('· USD'), findsWidgets);
-      expect(find.textContaining('· INR'), findsWidgets);
+      expect(find.text('Trip · USD'), findsOneWidget);
+      expect(find.text('Personal · INR'), findsOneWidget);
     });
   });
 
@@ -489,7 +480,7 @@ void main() {
       await tester.pump();
       // The field stops at three decimals.
       expect(find.text('7.125'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('category_food')));
+      await tester.tap(find.byKey(const Key('formCategory_food')));
       await tester.pump();
       await tapSave(tester);
 
@@ -582,9 +573,9 @@ void main() {
     ) async {
       await pumpForm(tester);
       await tester.enterText(amountField(), '80');
-      await tester.tap(find.byKey(const Key('category_food')));
+      await tester.tap(find.byKey(const Key('formCategory_food')));
       await tester.pump();
-      final tags = find.widgetWithText(TextField, 'Tags (optional)');
+      final tags = find.widgetWithText(TextField, 'Add a tag');
       await scrollTo(tester, tags);
       await tester.enterText(tags, 'Office');
       await tester.pump();
@@ -605,11 +596,9 @@ void main() {
         end: DateTime(today.year, today.month, today.day + 10),
       );
       await pumpForm(tester);
-      final picker = find.byType(DropdownButtonFormField<String>);
-      await scrollTo(tester, picker);
-      await tester.tap(picker);
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Trip').last);
+      final trip = find.byKey(const Key('formBudget_trip'));
+      await scrollTo(tester, trip);
+      await tester.tap(trip);
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Close'));
@@ -624,7 +613,9 @@ void main() {
       tall(tester);
       await pumpForm(tester);
       final budget = budgets.budgets['personal']!;
-      await tester.ensureVisible(find.byKey(const Key('expenseDatePicker')));
+      // The date chip at the top opens the date and the time.
+      await tester.tap(find.byKey(const Key('expenseWhenChip')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('expenseDatePicker')));
       await tester.pumpAndSettle();
 
@@ -656,7 +647,7 @@ void main() {
       expenses.failCategories = null;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('category_food')), findsOneWidget);
+      expect(find.byKey(const Key('formCategory_food')), findsOneWidget);
       expect(find.text("Couldn't load categories."), findsNothing);
     });
 
@@ -669,7 +660,7 @@ void main() {
         if (!gated.gate.isCompleted) gated.gate.complete();
       });
       await tester.enterText(amountField(), '60');
-      await tester.tap(find.byKey(const Key('category_food')));
+      await tester.tap(find.byKey(const Key('formCategory_food')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('saveExpenseButton')));
       await tester.pump();
@@ -689,12 +680,14 @@ void main() {
     });
 
     // UX-081: the section titles weren't headings.
-    testWidgets('Category and Details are headings', (tester) async {
+    testWidgets('the category row is a named group; Details is a heading', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
       await pumpForm(tester);
       expect(
-        tester.getSemantics(find.text('Category')),
-        containsSemantics(isHeader: true),
+        find.bySemanticsLabel('Category, most used first'),
+        findsOneWidget,
       );
       await scrollTo(tester, find.text('Details'));
       expect(
@@ -726,42 +719,45 @@ void main() {
       String? prefix() => tester
           .widget<TextField>(
             find.descendant(
-              of: find.byType(AppAmountField),
+              of: find.byKey(const Key('expenseAmountField')),
               matching: find.byType(TextField),
             ),
           )
           .decoration!
           .prefixText;
-      expect(
-        tester.widget<AppAmountField>(find.byType(AppAmountField)).currency,
-        isNull,
-      );
       expect(prefix(), isNull);
 
       gated.gate.complete();
       await tester.pumpAndSettle();
-      expect(prefix(), '${CurrencyFormatter.symbolFor('OMR')} ');
+      expect(prefix(), CurrencyFormatter.symbolFor('OMR'));
     });
 
-    // UX-084: Budget sat under "Details" with the optional fields.
-    testWidgets('Budget sits with the date; the details say they are '
-        'optional', (tester) async {
+    // The spec: the New expense sheet's order, then Details (Budget as
+    // chips, tags, the receipt as an outline "Add photo").
+    testWidgets('the form keeps the New expense order, then Details', (
+      tester,
+    ) async {
       tall(tester);
       await pumpForm(tester);
 
-      final budgetTop = tester
-          .getTopLeft(find.byType(DropdownButtonFormField<String>))
-          .dy;
-      expect(budgetTop, lessThan(tester.getTopLeft(find.text('Details')).dy));
-      expect(
-        budgetTop,
-        greaterThan(
-          tester.getTopLeft(find.byKey(const Key('expenseDatePicker'))).dy,
-        ),
-      );
-      expect(find.widgetWithText(TextField, 'Note (optional)'), findsOneWidget);
-      expect(find.widgetWithText(TextField, 'Tags (optional)'), findsOneWidget);
-      expect(find.text('Receipt (optional)'), findsOneWidget);
+      double top(Finder f) => tester.getTopLeft(f).dy;
+      final amount = top(find.byKey(const Key('expenseAmountField')));
+      final note = top(find.byKey(const Key('expenseNoteField')));
+      final food = top(find.byKey(const Key('formCategory_food')));
+      final paid = top(find.byKey(const Key('formPaid_now')));
+      final details = top(find.text('Details'));
+      final budget = top(find.byKey(const Key('formBudget_personal')));
+      expect(amount, lessThan(note));
+      expect(note, lessThan(food));
+      expect(food, lessThan(paid));
+      expect(paid, lessThan(details));
+      expect(details, lessThan(budget));
+      expect(find.widgetWithText(TextField, 'Add a tag'), findsOneWidget);
+      expect(find.text('Add photo'), findsOneWidget);
+      expect(find.text('Kept on this phone only.'), findsOneWidget);
+      // One filled button; Close is the only other exit.
+      expect(find.text('Cancel'), findsNothing);
+      expect(find.text('New expense'), findsOneWidget);
     });
 
     // UX-084: a duplicate kept a budget that had ended, then failed on save.
@@ -788,10 +784,12 @@ void main() {
       tall(tester);
       await pumpForm(tester, copyFromId: 'src');
 
-      final picker = tester.widget<DropdownButton<String>>(
-        find.byType(DropdownButton<String>),
+      expect(
+        tester
+            .widget<AddChip>(find.byKey(const Key('formBudget_personal')))
+            .selected,
+        isTrue,
       );
-      expect(picker.value, 'personal');
 
       // That choice is where the duplicate starts, not an edit to ask about.
       await tester.tap(find.byTooltip('Close'));
@@ -823,10 +821,10 @@ void main() {
       tall(tester);
       await pumpForm(tester, copyFromId: 'src');
 
-      final picker = tester.widget<DropdownButton<String>>(
-        find.byType(DropdownButton<String>),
+      expect(
+        tester.widget<AddChip>(find.byKey(const Key('formBudget_trip'))).selected,
+        isTrue,
       );
-      expect(picker.value, 'trip');
     });
   });
 
@@ -871,7 +869,9 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('editing an expense shows nothing', (tester) async {
+    testWidgets('editing an expense today previews the change (new − old)', (
+      tester,
+    ) async {
       final today = DateTime.now();
       final day = DateTime(today.year, today.month, today.day);
       expenses.store['e1'] = ExpenseEntity(
@@ -885,7 +885,43 @@ void main() {
         updatedAt: day,
       );
       await pumpForm(tester, expenseId: 'e1', safeToSpend: _TodayInput());
+      expect(find.byKey(const Key('todayImpact')), findsOneWidget);
+      expect(find.text('tap to change'), findsOneWidget);
+
+      await tester.enterText(amountField(), '50');
+      await tester.pump();
+      // 20 more than it was: 100 − 20 left today.
+      expect(
+        find.textContaining('₹80.00 left today', findRichText: true),
+        findsOneWidget,
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      expect(find.text('was ₹30 · tap to change'), findsOneWidget);
+    });
+
+    testWidgets('an earlier day says what it takes from the days left', (
+      tester,
+    ) async {
+      final yesterday = DateTime.now().addDays(-1);
+      await pumpForm(
+        tester,
+        safeToSpend: _TodayInput(),
+        prefill: ExpensePrefill(
+          amount: '110',
+          categoryId: 'food',
+          date: DateTime(yesterday.year, yesterday.month, yesterday.day),
+          budgetId: 'personal',
+        ),
+      );
       expect(find.byKey(const Key('todayImpact')), findsNothing);
+      expect(find.byKey(const Key('earlierDayEffect')), findsOneWidget);
+      expect(find.text('An earlier day'), findsOneWidget);
+      // 1,100 over 11 days was 100 a day; 990 over 11 is 90.
+      expect(find.textContaining('drops by ₹10.00'), findsOneWidget);
+      expect(find.text('₹100.00 →'), findsOneWidget);
+      // Today's amount and, with nothing spent, what is left today.
+      expect(find.text('₹90.00'), findsNWidgets(2));
     });
   });
 }

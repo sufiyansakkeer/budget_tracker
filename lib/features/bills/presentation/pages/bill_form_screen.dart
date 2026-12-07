@@ -46,33 +46,55 @@ import '../bloc/bill_event.dart';
 import '../bloc/bill_state.dart';
 import 'bill_budget_link.dart';
 import 'bill_widgets.dart';
-import '../../../../core/widgets/app_animated_size.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/app_disclosure.dart';
 import '../../../../core/currency/money_input.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/notifications/notification_permission_notice.dart';
 import '../../../../core/constants/app_copy.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/money_shape.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../dashboard/domain/services/bill_occurrence_enumerator.dart';
+import '../../../dashboard/presentation/line/line_copy.dart';
+import '../widgets/bill_parts.dart';
 
-/// Add/Edit bill form screen.
+/// Add/Edit bill (the spec's short form with safe defaults).
 ///
-/// Order: what and how much → which budget pays it → when it is due, then
-/// "More options" (category, repeat, reminder, note), folded on a new bill.
+/// Everything a bill needs on one screen, in reading order: the name (with
+/// common bills as chips that also set the category), the amount and the
+/// due date side by side (stacked from 1.5× text), Repeats (Monthly on a
+/// new bill), Set aside from (the active budget on a new bill), and under
+/// them what the bill does to Today's Safe Spending. Reminder, category,
+/// time and note fold into one row that states its values.
 ///
-/// The budget picker is optional and starts at "Not linked". A bill is only
-/// set aside from a budget in its own currency, so picking a budget in
-/// another currency switches the bill to it: silently on create (with a
-/// helper saying so), after a confirmation on edit, where the amount was
-/// entered in the old currency.
-/// The save button is pinned to the bottom, above the keyboard. Closing
-/// with unsaved input asks first.
+/// A new bill has no due date until one is picked, so a blank form never
+/// warns that its reminder has passed. A budget can only set a bill aside
+/// when it is due within its dates, so budgets that end before the due
+/// date can't be picked for a new bill (the reason is said under them).
+///
+/// A bill is only set aside from a budget in its own currency, so picking
+/// a budget in another currency switches the bill to it: silently on
+/// create (with a helper saying so), after a confirmation on edit, where
+/// the amount was entered in the old currency. The save button is pinned
+/// to the bottom, above the keyboard. Closing with unsaved input asks
+/// first.
 class BillFormScreen extends StatefulWidget {
   final String? billId;
 
   const BillFormScreen({super.key, this.billId});
 
+  /// "Now", for the due date's defaults, the reminder and today's amount;
+  /// replaced in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   @override
   State<BillFormScreen> createState() => _BillFormScreenState();
 }
+
+/// A common bill: the chip's words, its icon and the category it sets.
+typedef _CommonBill = (String name, IconData icon, BillCategory category);
 
 class _BillFormScreenState extends State<BillFormScreen> {
   final _titleController = TextEditingController();
@@ -81,6 +103,14 @@ class _BillFormScreenState extends State<BillFormScreen> {
   final _intervalController = TextEditingController(text: '1');
   final _dueDateKey = GlobalKey();
 
+  static const List<_CommonBill> _commonBills = [
+    ('Rent', Icons.home_rounded, BillCategory.rent),
+    ('Electricity', Icons.bolt_rounded, BillCategory.electricity),
+    ('Internet', Icons.wifi_rounded, BillCategory.internet),
+    ('Phone', Icons.phone_iphone_rounded, BillCategory.phone),
+    ('Insurance', Icons.shield_outlined, BillCategory.insurance),
+  ];
+
   String? _titleError;
   String? _amountError;
   String? _dueDateError;
@@ -88,7 +118,13 @@ class _BillFormScreenState extends State<BillFormScreen> {
   DateTime? _dueDate;
   TimeOfDay? _dueTime;
   BillCategory _selectedCategory = BillCategory.other;
-  bool _isRecurring = false;
+
+  /// The category was picked by hand (or by a common bill), so the name no
+  /// longer guesses it.
+  bool _categoryChosen = false;
+
+  /// New bills repeat monthly by default: rent saved untouched comes back.
+  bool _isRecurring = true;
   RecurrenceType _recurrenceType = RecurrenceType.monthly;
   int _recurrenceInterval = 1;
   bool _reminderEnabled = true;
@@ -103,156 +139,19 @@ class _BillFormScreenState extends State<BillFormScreen> {
   bool _justSaved = false;
 
   List<BudgetEntity> _budgets = const [];
+  String? _activeBudgetId;
   bool _loadingBudgets = true;
   bool _budgetsFailed = false;
   String? _budgetId;
 
-  /// The engine's input for the picked budget, for the effect line under
-  /// it (blueprint); a new bill only.
-  SafeToSpendInput? _linkInput;
+  /// The budget was picked by hand, so the default no longer follows the
+  /// due date.
+  bool _budgetChosen = false;
+
+  /// The engine's input per budget, for the effect under the choices.
+  final Map<String, SafeToSpendInput?> _inputs = {};
   static final _calculator = SafeToSpendCalculator(BudgetCalculationService());
-
-  Future<void> _loadLinkInput(String? budgetId) async {
-    if (_isEditing || budgetId == null) {
-      setState(() => _linkInput = null);
-      return;
-    }
-    if (!getIt.isRegistered<GetSafeToSpendUseCase>()) return;
-    try {
-      final input = await getIt<GetSafeToSpendUseCase>().inputFor(
-        budgetId: budgetId,
-      );
-      if (mounted && _budgetId == budgetId) {
-        setState(() => _linkInput = input);
-      }
-    } catch (e) {
-      debugPrint('[error] Reading the daily target for a bill: $e');
-    }
-  }
-
-  /// "Daily target ₹880.57 → ₹862.31": what linking this new bill does to
-  /// the picked budget today; null when it would not be set aside there.
-  Widget? _linkEffect(ThemeData theme) {
-    final input = _linkInput;
-    final due = _dueDate;
-    final amount = double.tryParse(_amountController.text.trim()) ?? 0;
-    if (_isEditing ||
-        input == null ||
-        input.budgetId != _budgetId ||
-        input.currency != _currency ||
-        due == null ||
-        amount <= 0) {
-      return null;
-    }
-    final day = DateTime(due.year, due.month, due.day);
-    if (day.isAfter(input.endDate)) return null;
-    final before = _calculator.calculate(input);
-    if (!before.isRunning) return null;
-    final after = _calculator.calculate(
-      SafeToSpendInput(
-        budgetId: input.budgetId,
-        budgetName: input.budgetName,
-        currency: input.currency,
-        startDate: input.startDate,
-        endDate: input.endDate,
-        today: input.today,
-        budgetAmount: input.budgetAmount,
-        periodSpent: input.periodSpent,
-        todaySpent: input.todaySpent,
-        committedSpentInPeriod: input.committedSpentInPeriod,
-        committedSpentToday: input.committedSpentToday,
-        commitments: [
-          ...?input.commitments,
-          CommitmentOccurrence(
-            billId: '_new',
-            title: _titleController.text.trim(),
-            amount: amount,
-            dueDate: day,
-            isOverdue: day.isBefore(input.today),
-          ),
-        ],
-        currencyExcluded: input.currencyExcluded,
-        unlinked: input.unlinked,
-        reservedAmount: input.reservedAmount,
-        savingsTarget: input.savingsTarget,
-        thresholds: input.thresholds,
-      ),
-    );
-    final scheme = theme.colorScheme;
-    final figure = theme.textTheme.titleSmall?.copyWith(
-      fontSize: 15,
-      fontWeight: FontWeight.w800,
-    );
-    final from = AppMoney.format(
-      before.dailySafeToSpend,
-      currency: _currency,
-      floored: true,
-    );
-    final to = AppMoney.format(
-      after.dailySafeToSpend,
-      currency: _currency,
-      floored: true,
-    );
-    final holds = AppMoney.format(amount, currency: _currency);
-    return Semantics(
-      container: true,
-      label: CurrencyFormatter.forSpeech(
-        'Daily target, $from, becomes $to. Linking holds $holds back until '
-        "it's paid.",
-      ),
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Daily target',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Text(from, style: figure),
-                const SizedBox(width: AppSpacing.sm),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 16,
-                  color: scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  to,
-                  style: figure?.copyWith(
-                    color: context.tone(AppTone.caution).accent,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 0, 0),
-            child: Text(
-              "Linking holds $holds back until it's paid.",
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  static const _enumerator = BillOccurrenceEnumerator();
 
   /// Set when picking a budget switched the bill's currency.
   String? _currencyNote;
@@ -261,13 +160,14 @@ class _BillFormScreenState extends State<BillFormScreen> {
   /// settings currency no longer replaces it.
   bool _currencyChosen = false;
 
-  /// Bumped to rebuild the picker when a currency change is cancelled, so
-  /// it shows the budget that is still selected.
-  int _pickerResets = 0;
-
   final FocusNode _titleFocus = FocusNode();
 
   bool get _isEditing => widget.billId != null;
+
+  DateTime get _today {
+    final now = BillFormScreen.clock();
+    return DateTime(now.year, now.month, now.day);
+  }
 
   @override
   void initState() {
@@ -277,9 +177,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
     if (_isEditing) {
       context.read<BillBloc>().add(BillLoadById(widget.billId!));
     } else {
-      // New bills default to being due today so the form saves in one tap.
-      final now = DateTime.now();
-      _dueDate = DateTime(now.year, now.month, now.day);
+      // No due date until one is picked: a blank form has no reminder to
+      // warn about.
       _baseline = _signature();
       // Keyboard after the page has settled, not during the transition.
       requestFocusAfterTransition(context, _titleFocus);
@@ -292,11 +191,22 @@ class _BillFormScreenState extends State<BillFormScreen> {
     ]) {
       c.addListener(_onTextChanged);
     }
+    _titleController.addListener(_guessCategory);
   }
 
   void _onTextChanged() {
     final dirty = _isDirty;
     if (dirty != _lastDirty && mounted) setState(() => _lastDirty = dirty);
+  }
+
+  /// The category from a common name ("Electricity bill" → Electricity),
+  /// until one is picked by hand.
+  void _guessCategory() {
+    if (_categoryChosen) return;
+    final guess = guessBillCategory(_titleController.text);
+    if (guess != _selectedCategory && mounted) {
+      setState(() => _selectedCategory = guess);
+    }
   }
 
   // The currency counts only when chosen by hand: otherwise it follows the
@@ -309,12 +219,12 @@ class _BillFormScreenState extends State<BillFormScreen> {
     _intervalController.text.trim(),
     _dueDate?.toIso8601String(),
     _dueTime == null ? null : '${_dueTime!.hour}:${_dueTime!.minute}',
-    _selectedCategory.name,
+    if (_categoryChosen || _isEditing) _selectedCategory.name,
     _isRecurring,
     _recurrenceType.name,
     _reminderEnabled,
     _reminderOffsetDays,
-    _budgetId,
+    if (_budgetChosen || _isEditing) _budgetId,
   ].join('|');
 
   /// Whether leaving now would lose something the person entered. An edit
@@ -363,12 +273,23 @@ class _BillFormScreenState extends State<BillFormScreen> {
       _budgetsFailed = false;
     });
     try {
-      final budgets = await getIt<ManageBudgetUseCase>().getAll();
+      final useCase = getIt<ManageBudgetUseCase>();
+      final budgets = await useCase.getAll();
+      String? activeId;
+      try {
+        activeId = await useCase.activeBudgetId();
+      } catch (e) {
+        debugPrint('[error] Reading the active budget for a bill: $e');
+      }
       if (!mounted) return;
       setState(() {
         _budgets = budgets;
+        _activeBudgetId = activeId;
         _loadingBudgets = false;
       });
+      _applyDefaultBudget();
+      final active = activeId;
+      if (active != null) unawaited(_loadInput(active));
     } catch (e) {
       debugPrint('[error] Loading budgets for the bill form: $e');
       if (!mounted) return;
@@ -377,6 +298,49 @@ class _BillFormScreenState extends State<BillFormScreen> {
         _budgetsFailed = true;
       });
     }
+  }
+
+  /// The engine's input for [budgetId], once.
+  Future<void> _loadInput(String budgetId) async {
+    if (_inputs.containsKey(budgetId)) return;
+    if (!getIt.isRegistered<GetSafeToSpendUseCase>()) return;
+    _inputs[budgetId] = null;
+    try {
+      final input = await getIt<GetSafeToSpendUseCase>().inputFor(
+        budgetId: budgetId,
+        referenceDate: BillFormScreen.clock(),
+      );
+      if (mounted) setState(() => _inputs[budgetId] = input);
+    } catch (e) {
+      debugPrint('[error] Reading today’s amount for a bill: $e');
+    }
+  }
+
+  /// The budgets offered under "Set aside from".
+  List<BudgetEntity> get _options => BillBudgetLink.pickerOptions(
+    _budgets,
+    currentId: _original?.budgetId,
+    today: _today,
+  );
+
+  /// Whether [budget] can't set this bill aside: it ends before the due
+  /// date. The bill's saved link is never disabled.
+  bool _endsBeforeDue(BudgetEntity budget) {
+    final due = _dueDate;
+    if (due == null || budget.id == _original?.budgetId) return false;
+    return due.dateOnly.isAfter(budget.endDate.dateOnly);
+  }
+
+  /// A new bill is linked to the active budget, unless it ends before the
+  /// bill is due; until the budget is picked by hand.
+  void _applyDefaultBudget() {
+    if (_isEditing || _budgetChosen || _loadingBudgets) return;
+    final active = _options.where((b) => b.id == _activeBudgetId);
+    final target = active.isNotEmpty && !_endsBeforeDue(active.first)
+        ? active.first.id
+        : null;
+    if (target == _budgetId) return;
+    _onBudgetPicked(target, byHand: false);
   }
 
   /// The budget id to save. While budgets are unknown (loading or failed)
@@ -389,8 +353,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
     return _budgets.any((b) => b.id == _budgetId) ? _budgetId : null;
   }
 
-  Future<void> _onBudgetPicked(String? id) async {
-    unawaited(_loadLinkInput(id));
+  Future<void> _onBudgetPicked(String? id, {bool byHand = true}) async {
+    if (byHand) _budgetChosen = true;
+    if (id != null) unawaited(_loadInput(id));
     if (id == null) {
       setState(() {
         _budgetId = null;
@@ -430,15 +395,15 @@ class _BillFormScreenState extends State<BillFormScreen> {
       icon: Icons.currency_exchange_rounded,
     );
     if (!mounted) return;
-    setState(() {
-      if (confirmed) {
+    if (confirmed) {
+      setState(() {
         _budgetId = id;
         _currency = budget.currency;
         _currencyNote = note;
-      } else {
-        _pickerResets++;
-      }
-    });
+      });
+    } else {
+      setState(() {});
+    }
   }
 
   @override
@@ -455,6 +420,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
     setState(() {
       _original = bill;
       _populated = true;
+      _categoryChosen = true;
+      _budgetChosen = true;
       _titleController.text = bill.title;
       // Every saved decimal, so OMR 12.125 is not edited back as 12.13.
       _amountController.text = MoneyInput.forInput(bill.amount);
@@ -479,6 +446,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
       _budgetId = bill.budgetId;
       _baseline = _signature();
     });
+    final effect = bill.budgetId ?? _activeBudgetId;
+    if (effect != null) unawaited(_loadInput(effect));
   }
 
   String? _validateTitle() {
@@ -541,23 +510,34 @@ class _BillFormScreenState extends State<BillFormScreen> {
       return;
     }
 
-    final now = DateTime.now();
-    final bill = BillEntity(
-      id: _isEditing ? widget.billId! : const Uuid().v4(),
+    context.read<BillBloc>().add(
+      _isEditing ? BillUpdate(_draft()!) : BillCreate(_draft()!),
+    );
+  }
+
+  /// The bill as the form stands, or null without a due date or a valid
+  /// amount.
+  BillEntity? _draft() {
+    final due = _dueDate;
+    final amount = double.tryParse(_amountController.text.trim());
+    if (due == null || amount == null || amount <= 0) return null;
+    final now = BillFormScreen.clock();
+    return BillEntity(
+      id: _isEditing ? widget.billId! : _newBillId,
       title: _titleController.text.trim(),
       note: _noteController.text.trim().isEmpty
           ? null
           : _noteController.text.trim(),
-      amount: double.parse(_amountController.text.trim()),
+      amount: amount,
       currency: _currency,
       category: _selectedCategory,
       budgetId: _budgetIdToSave,
-      dueDate: _dueDate!,
+      dueDate: due,
       dueTime: _dueTime != null
           ? DateTime(
-              _dueDate!.year,
-              _dueDate!.month,
-              _dueDate!.day,
+              due.year,
+              due.month,
+              due.day,
               _dueTime!.hour,
               _dueTime!.minute,
             )
@@ -573,14 +553,12 @@ class _BillFormScreenState extends State<BillFormScreen> {
       createdAt: _original?.createdAt ?? now,
       updatedAt: now,
     );
-
-    context.read<BillBloc>().add(
-      _isEditing ? BillUpdate(bill) : BillCreate(bill),
-    );
   }
 
+  late final String _newBillId = const Uuid().v4();
+
   Future<void> _pickDueDate() async {
-    final now = DateTime.now();
+    final now = BillFormScreen.clock();
     final initial = _dueDate ?? now;
     final lastYear = DateTime(now.year - 1);
     final picked = await showDatePicker(
@@ -596,6 +574,24 @@ class _BillFormScreenState extends State<BillFormScreen> {
         _dueDate = picked;
         _dueDateError = null;
       });
+      _afterDueChanged();
+    }
+  }
+
+  /// A new due date can put the linked budget out of reach: a new bill
+  /// then falls back to "Not linked" (or back to the active budget while
+  /// the link wasn't picked by hand).
+  void _afterDueChanged() {
+    if (_isEditing) return;
+    if (!_budgetChosen) {
+      _applyDefaultBudget();
+      return;
+    }
+    final id = _budgetId;
+    if (id == null) return;
+    final picked = _budgets.where((b) => b.id == id);
+    if (picked.isNotEmpty && _endsBeforeDue(picked.first)) {
+      _onBudgetPicked(null, byHand: false);
     }
   }
 
@@ -606,6 +602,17 @@ class _BillFormScreenState extends State<BillFormScreen> {
       helpText: 'Due time',
     );
     if (picked != null && mounted) setState(() => _dueTime = picked);
+  }
+
+  void _pickCommonBill(_CommonBill bill) {
+    final (name, _, category) = bill;
+    _titleController.text = name;
+    _titleController.selection = TextSelection.collapsed(offset: name.length);
+    setState(() {
+      _selectedCategory = category;
+      _categoryChosen = true;
+      _titleError = null;
+    });
   }
 
   void _close() => context.canPop() ? context.pop() : context.go('/app/bills');
@@ -625,7 +632,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Edit bill' : 'Add bill'),
+        title: Text(_isEditing ? 'Edit bill' : 'New bill'),
         leading: IconButton(
           tooltip: 'Close',
           icon: const Icon(Icons.close_rounded),
@@ -683,16 +690,15 @@ class _BillFormScreenState extends State<BillFormScreen> {
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
-                  // What
                   TextFormField(
+                    key: const Key('billNameField'),
                     controller: _titleController,
                     focusNode: _titleFocus,
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: 'Bill name',
-                      hintText: 'e.g. Rent, Electricity, Netflix',
-                      prefixIcon: const Icon(Icons.receipt_long_outlined),
+                      hintText: 'Rent, internet…',
                       errorText: _titleError,
                     ),
                     onChanged: (_) {
@@ -701,210 +707,40 @@ class _BillFormScreenState extends State<BillFormScreen> {
                       }
                     },
                   ),
+                  _commonBillChips(),
                   const SizedBox(height: AppSpacing.md),
-
-                  // How much, and in which currency while not linked: a
-                  // linked bill is in its budget's currency.
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: AppAmountField(
-                          controller: _amountController,
-                          currency: _currency,
-                          errorText: _amountError,
-                          onChanged: (_) {
-                            if (_amountError != null) {
-                              setState(() => _amountError = null);
-                            }
-                          },
-                        ),
+                  _amountAndDue(context),
+                  if (_budgetId == null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: CurrencyPickerField(
+                        key: const Key('billCurrencyPicker'),
+                        value: availableCurrencies.any((c) => c.code == _currency)
+                            ? _currency
+                            : null,
+                        sheetSubtitle: 'The currency of this bill',
+                        onChanged: (code) => setState(() {
+                          _currency = code;
+                          _currencyChosen = true;
+                          _amountError = null;
+                        }),
                       ),
-                      if (_budgetId == null) ...[
-                        const SizedBox(width: AppSpacing.sm),
-                        CurrencyPickerField(
-                          key: const Key('billCurrencyPicker'),
-                          value:
-                              availableCurrencies.any(
-                                (c) => c.code == _currency,
-                              )
-                              ? _currency
-                              : null,
-                          sheetSubtitle: 'The currency of this bill',
-                          onChanged: (code) => setState(() {
-                            _currency = code;
-                            _currencyChosen = true;
-                            _amountError = null;
-                          }),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  // Which budget pays it, and what linking does today.
-                  _buildBudgetPicker(theme),
-                  ?_linkEffect(theme),
-                  const SizedBox(height: AppSpacing.md),
-
-                  // When
-                  Text('Due', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: AppSpacing.sm),
-                  KeyedSubtree(
-                    key: _dueDateKey,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: _PickerField(
-                            label: 'Date',
-                            icon: Icons.calendar_today_outlined,
-                            value: _dueDate == null
-                                ? 'Select date'
-                                : _dueLabel(_dueDate!),
-                            errorText: _dueDateError,
-                            onTap: _pickDueDate,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.smd),
-                        Expanded(
-                          flex: 2,
-                          child: _PickerField(
-                            label: 'Time',
-                            icon: Icons.access_time_rounded,
-                            value: _dueTime == null
-                                ? BillVisuals.defaultDueTime.format(context)
-                                : _dueTime!.format(context),
-                            hint: _dueTime == null ? 'Default' : null,
-                            onTap: _pickDueTime,
-                            onClear: _dueTime == null
-                                ? null
-                                : () => setState(() => _dueTime = null),
-                          ),
-                        ),
-                      ],
                     ),
-                  ),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
-
-                  // Category, repeat, reminder and note: folded on a new
-                  // bill, open when editing one.
+                  _repeats(theme),
+                  const SizedBox(height: AppSpacing.lg),
+                  _setAsideFrom(theme),
+                  const SizedBox(height: AppSpacing.md),
+                  _effect(theme),
+                  const SizedBox(height: AppSpacing.md),
                   AppDisclosure(
                     key: const ValueKey('billMoreOptions'),
-                    title: 'More options',
-                    summary: _moreOptionsSummary(),
-                    initiallyExpanded: _isEditing,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Category
-                        DropdownButtonFormField<BillCategory>(
-                          value: _selectedCategory,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'Category',
-                            prefixIcon: Icon(
-                              BillVisuals.iconFor(_selectedCategory),
-                            ),
-                          ),
-                          items: [
-                            for (final cat in BillCategory.values)
-                              DropdownMenuItem(
-                                value: cat,
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      BillVisuals.iconFor(cat),
-                                      size: AppSizes.iconMd,
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: AppSpacing.smd),
-                                    Text(cat.label),
-                                  ],
-                                ),
-                              ),
-                          ],
-                          selectedItemBuilder: (context) => [
-                            for (final cat in BillCategory.values)
-                              Text(cat.label),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() => _selectedCategory = value);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-
-                        _ToggleSection(
-                          icon: Icons.repeat_rounded,
-                          title: 'Repeat this bill',
-                          subtitle: _isRecurring
-                              ? _recurrenceSummary()
-                              : 'One-time bill',
-                          value: _isRecurring,
-                          onChanged: (value) =>
-                              setState(() => _isRecurring = value),
-                          child: _RepeatOptions(
-                            type: _recurrenceType,
-                            onTypeChanged: (type) =>
-                                setState(() => _recurrenceType = type),
-                            intervalController: _intervalController,
-                            onIntervalChanged: (value) {
-                              final n = int.tryParse(value);
-                              setState(() {
-                                if (n != null && n >= 1) {
-                                  _recurrenceInterval = n;
-                                }
-                                // 0 is wrong as typed; empty waits for save.
-                                _intervalError = n != null && n < 1
-                                    ? 'Enter how often it repeats, 1 or more.'
-                                    : null;
-                              });
-                            },
-                            unitLabel: _unitLabel(),
-                            intervalError: _intervalError,
-                          ),
-                        ),
-                        _ToggleSection(
-                          icon: Icons.notifications_outlined,
-                          title: 'Remind me',
-                          subtitle: _reminderEnabled
-                              ? _reminderSummary()
-                              : 'No reminder',
-                          value: _reminderEnabled,
-                          onChanged: (value) =>
-                              setState(() => _reminderEnabled = value),
-                          child: _ReminderOffsets(
-                            selected: _reminderOffsetDays,
-                            hasPassed: _reminderHasPassed,
-                            onSelected: (days) =>
-                                setState(() => _reminderOffsetDays = days),
-                          ),
-                        ),
-                        NotificationPermissionNotice(
-                          remindersOn: _reminderEnabled,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-
-                        // Note
-                        TextFormField(
-                          controller: _noteController,
-                          maxLines: 3,
-                          minLines: 1,
-                          keyboardType: TextInputType.multiline,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: const InputDecoration(
-                            labelText: 'Note',
-                            hintText:
-                                'Account number, provider, anything useful',
-                            alignLabelWithHint: true,
-                            prefixIcon: Icon(Icons.notes_rounded),
-                          ),
-                        ),
-                      ],
-                    ),
+                    title: 'Reminder, category and note',
+                    summary: _foldSummary(),
+                    initiallyExpanded: false,
+                    child: _foldBody(theme),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                 ],
@@ -927,39 +763,210 @@ class _BillFormScreenState extends State<BillFormScreen> {
     );
   }
 
-  /// What "More options" holds, as its current values.
-  String _moreOptionsSummary() => [
-    _selectedCategory.label,
-    _isRecurring ? _recurrenceSummary() : 'One-time',
-    !_reminderEnabled
-        ? 'No reminder'
-        : _reminderHasPassed
-        ? 'Reminder time passed'
-        : _reminderSummary(),
-  ].join(' · ');
-
-  /// Whether the reminder as set falls before now, so it is never sent (the
-  /// scheduler skips past times). Same time as [BillEntity.reminderDateTime]:
-  /// the due time, else 9:00, that many days before the due date.
-  bool get _reminderHasPassed {
-    final due = _dueDate;
-    if (!_reminderEnabled || due == null) return false;
-    final day = due.addDays(-_reminderOffsetDays);
-    final time = _dueTime ?? BillVisuals.defaultDueTime;
-    return DateTime(
-      day.year,
-      day.month,
-      day.day,
-      time.hour,
-      time.minute,
-    ).isBefore(DateTime.now());
+  /// Common bills, while a new bill has no name: one tap fills the name
+  /// and the category.
+  Widget _commonBillChips() {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _titleController,
+      builder: (context, value, _) {
+        if (_isEditing || value.text.trim().isNotEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: 'Common bills: fills the name and category',
+          child: SingleChildScrollView(
+            key: const Key('billCommonBills'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(top: AppSpacing.smd),
+            child: Row(
+              children: [
+                for (final bill in _commonBills) ...[
+                  ActionChip(
+                    key: Key('billCommon_${bill.$1}'),
+                    avatar: Icon(
+                      bill.$2,
+                      size: 18,
+                      color: AppTheme.chipInk(context, selected: false),
+                    ),
+                    label: Text(bill.$1),
+                    onPressed: () => _pickCommonBill(bill),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
-  Widget _buildBudgetPicker(ThemeData theme) {
+  /// The amount and the due date side by side, stacked from 1.5× text so
+  /// neither label is cut.
+  Widget _amountAndDue(BuildContext context) {
+    final amount = AppAmountField(
+      controller: _amountController,
+      currency: _currency,
+      errorText: _amountError,
+      onChanged: (_) => setState(() => _amountError = null),
+    );
+    final due = KeyedSubtree(
+      key: _dueDateKey,
+      child: _PickerField(
+        key: const Key('billDueField'),
+        label: 'Due',
+        icon: Icons.calendar_today_outlined,
+        value: _dueDate == null ? 'Pick a date' : _dueLabel(_dueDate!),
+        placeholder: _dueDate == null,
+        errorText: _dueDateError,
+        onTap: _pickDueDate,
+      ),
+    );
+    final stacked =
+        MediaQuery.textScalerOf(context).scale(1) >= BillChoice.wrapScale;
+    final note = _currencyNote;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (stacked) ...[amount, const SizedBox(height: AppSpacing.md), due]
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: amount),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: due),
+            ],
+          ),
+        if (note != null && _budgetId != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(note, style: _hintStyle(Theme.of(context))),
+          ),
+      ],
+    );
+  }
+
+  TextStyle? _hintStyle(ThemeData theme) => theme.textTheme.bodySmall?.copyWith(
+    fontSize: 13,
+    color: theme.colorScheme.onSurfaceVariant,
+  );
+
+  Widget _label(ThemeData theme, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+    child: Text(
+      text,
+      style: theme.textTheme.bodySmall?.copyWith(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+
+  /// Once | Weekly | Monthly | Yearly, and the next dates it gives.
+  Widget _repeats(ThemeData theme) {
+    final selected = _isRecurring ? _recurrenceType : RecurrenceType.none;
+    return Column(
+      key: const Key('billRepeats'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExcludeSemantics(child: _label(theme, 'Repeats')),
+        BillChoice<RecurrenceType>(
+          label: 'Repeats',
+          options: const [
+            (value: RecurrenceType.none, label: 'Once'),
+            (value: RecurrenceType.weekly, label: 'Weekly'),
+            (value: RecurrenceType.monthly, label: 'Monthly'),
+            (value: RecurrenceType.yearly, label: 'Yearly'),
+          ],
+          selected: selected,
+          onChanged: (type) => setState(() {
+            _isRecurring = type != RecurrenceType.none;
+            if (type != RecurrenceType.none) _recurrenceType = type;
+            if (!_isRecurring) _intervalError = null;
+          }),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        AppFadeSwap(
+          alignment: AlignmentDirectional.topStart,
+          child: Text(
+            _repeatHint(),
+            key: ValueKey(_repeatHint()),
+            style: _hintStyle(theme),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// "On the 20th: Sun 20 Dec, then 20 Jan, 20 Feb."
+  String _repeatHint() {
+    final due = _dueDate;
+    if (due == null) {
+      return _isRecurring
+          ? 'Pick a due date to see the next ones.'
+          : 'Pick a due date.';
+    }
+    final first = AppDates.weekday(due, now: _today);
+    if (!_isRecurring) return 'Once, on $first.';
+    final probe = BillEntity(
+      id: '_',
+      title: '_',
+      amount: 1,
+      currency: _currency,
+      category: _selectedCategory,
+      dueDate: due,
+      isRecurring: true,
+      recurrenceType: _recurrenceType,
+      recurrenceInterval: _recurrenceInterval,
+      createdAt: due,
+      updatedAt: due,
+    );
+    final second = probe.nextDueDate;
+    final third = probe.copyWith(dueDate: second).nextDueDate;
+    String short(DateTime d) => AppDates.day(d, now: _today);
+    final lead = switch (_recurrenceType) {
+      RecurrenceType.weekly when _recurrenceInterval == 1 =>
+        'Every ${AppDates.weekdayName(due)}',
+      RecurrenceType.monthly when _recurrenceInterval == 1 =>
+        'On the ${_ordinal(due.day)}',
+      RecurrenceType.yearly when _recurrenceInterval == 1 =>
+        'Every ${AppDates.dayMonth(due)}',
+      _ => _recurrenceSummary(),
+    };
+    return '$lead: $first, then ${short(second)}, ${short(third)}.';
+  }
+
+  static String _ordinal(int n) {
+    final teen = n % 100 >= 11 && n % 100 <= 13;
+    final suffix = teen
+        ? 'th'
+        : switch (n % 10) {
+            1 => 'st',
+            2 => 'nd',
+            3 => 'rd',
+            _ => 'th',
+          };
+    return '$n$suffix';
+  }
+
+  /// The budgets as answers, then "Not linked"; budgets that end before
+  /// the bill is due are shown but can't be picked.
+  Widget _setAsideFrom(ThemeData theme) {
+    final header = ExcludeSemantics(child: _label(theme, 'Set aside from'));
     if (_loadingBudgets) {
-      return const Shimmer(
-        semanticsLabel: 'Loading budgets',
-        child: SkeletonBox(height: 56, radius: AppSpacing.radiusMd),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          const Shimmer(
+            semanticsLabel: 'Loading budgets',
+            child: SkeletonBox(height: 48, radius: AppSpacing.radiusMd),
+          ),
+        ],
       );
     }
     if (_budgetsFailed) {
@@ -975,13 +982,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
         ),
       );
     }
-
-    final today = DateTime.now();
-    final options = BillBudgetLink.pickerOptions(
-      _budgets,
-      currentId: _original?.budgetId,
-      today: today,
-    );
+    final options = _options;
     if (options.isEmpty) {
       return AppNotice(
         key: const ValueKey('billBudgetPickerEmpty'),
@@ -992,64 +993,433 @@ class _BillFormScreenState extends State<BillFormScreen> {
             'No budget is running or upcoming. You can link this bill later.',
       );
     }
-
+    final today = _today;
     final selected = options.any((b) => b.id == _budgetId) ? _budgetId : null;
+    final disabled = {
+      for (final b in options)
+        if (_endsBeforeDue(b)) b.id,
+    };
     final selectedBudget = selected == null
         ? null
         : options.firstWhere((b) => b.id == selected);
     // A link kept from before the budget's currency changed.
     final mismatch =
         selectedBudget != null && selectedBudget.currency != _currency;
-    final helper = selectedBudget == null
-        ? BillBudgetLink.pickerHelper
-        : mismatch
-        ? '${selectedBudget.name} uses ${selectedBudget.currency}, so this '
-              "bill isn't set aside until it's in ${selectedBudget.currency}."
-        : _currencyNote ?? BillBudgetLink.pickerHelper;
-    return DropdownButtonFormField<String?>(
-      key: ValueKey('billBudgetPicker_$_pickerResets'),
-      value: selected,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: 'Paid from',
-        prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
-        helperText: helper,
-        helperMaxLines: 2,
-      ),
-      items: [
-        const DropdownMenuItem<String?>(
-          value: null,
-          child: Text(BillBudgetLink.notLinked),
+    final String? hint;
+    if (disabled.isNotEmpty) {
+      final names = [
+        for (final b in options)
+          if (disabled.contains(b.id)) b.name,
+      ];
+      final ends = options
+          .where((b) => disabled.contains(b.id))
+          .map((b) => b.endDate.dateOnly)
+          .toSet();
+      final endText = ends.length == 1
+          ? 'end on ${AppDates.day(ends.first, now: today)}'
+          : 'end';
+      final who = _titleController.text.trim().isEmpty
+          ? 'the bill'
+          : _titleController.text.trim();
+      hint =
+          '${_joinNames(names)} ${names.length == 1 ? endText.replaceFirst('end', 'ends') : endText}, '
+          'before $who is due.';
+    } else if (mismatch) {
+      hint =
+          '${selectedBudget.name} uses ${selectedBudget.currency}, so this '
+          "bill isn't set aside until it's in ${selectedBudget.currency}.";
+    } else {
+      hint = null;
+    }
+    return Column(
+      key: const Key('billSetAsideFrom'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        BillChoice<String?>(
+          label: 'Set aside from',
+          options: [
+            for (final b in options)
+              (value: b.id, label: BillBudgetLink.budgetLabel(b, today)),
+            (value: null, label: BillBudgetLink.notLinked),
+          ],
+          selected: selected,
+          disabled: disabled,
+          onChanged: _onBudgetPicked,
         ),
-        for (final b in options)
-          DropdownMenuItem<String?>(
-            value: b.id,
-            child: Text(
-              '${BillBudgetLink.budgetLabel(b, today)} · '
-              '${AppDates.span(b.startDate, b.endDate)} · ${b.currency}',
-              overflow: TextOverflow.ellipsis,
-            ),
+        if (hint != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(hint, style: _hintStyle(theme)),
           ),
       ],
-      selectedItemBuilder: (context) => [
-        const Text(BillBudgetLink.notLinked),
-        for (final b in options)
-          Text(
-            BillBudgetLink.budgetLabel(b, today),
-            overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  static String _joinNames(List<String> names) {
+    if (names.length < 2) return names.join();
+    return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  }
+
+  /// What the bill does to Today's Safe Spending, in the line's grammar:
+  /// the bill square when it's set aside, the dashed branch when not. Its
+  /// space is kept before there's anything to say.
+  Widget _effect(ThemeData theme) {
+    final draft = _draft();
+    final Widget child;
+    if (draft == null) {
+      child = _EffectCard(
+        key: const ValueKey('billEffectEmpty'),
+        lead: null,
+        text:
+            "Add the amount and due date to see what this bill does to "
+            "today's amount.",
+      );
+    } else {
+      child = _effectFor(draft);
+    }
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: AppFadeSwap(child: child),
+    );
+  }
+
+  Widget _effectFor(BillEntity draft) {
+    final today = _today;
+    final code = _currency;
+    final linked = draft.budgetId == null
+        ? null
+        : _budgets.where((b) => b.id == draft.budgetId).firstOrNull;
+    // Whose today it changes: the budget it's linked to, else (an edit
+    // dropping its link) the one it was linked to, else the active one.
+    final targetId =
+        linked?.id ?? _original?.budgetId ?? _activeBudgetId;
+    final target = targetId == null
+        ? null
+        : _budgets.where((b) => b.id == targetId).firstOrNull;
+    final input = target == null ? null : _inputs[target.id];
+    final amount = AppMoney.format(draft.amount, currency: code);
+    final due = AppDates.day(draft.dueDate, now: today);
+
+    SafeToSpendEntity? before;
+    SafeToSpendEntity? after;
+    var held = <CommitmentOccurrence>[];
+    if (target != null && input != null && input.currency == code) {
+      final b = _calculator.calculate(input);
+      if (b.isRunning) {
+        held = draft.budgetId == target.id
+            ? _enumerator
+                  .forBudget(
+                    budget: target,
+                    bills: [draft],
+                    budgetsById: {target.id: target},
+                    today: today,
+                  )
+                  .occurrences
+            : const [];
+        before = b;
+        after = _calculator.calculate(
+          _withCommitments(input, [
+            for (final c in input.commitments ?? const <CommitmentOccurrence>[])
+              if (c.billId != draft.id) c,
+            ...held,
+          ]),
+        );
+      }
+    }
+
+    String? stays;
+    if (before != null) {
+      stays = LineCopy.safeFull(before.dailySafeToSpend, code);
+    }
+
+    if (linked != null) {
+      final contained = !draft.dueDate.dateOnly.isAfter(linked.endDate.dateOnly);
+      if (!contained) {
+        return _EffectCard(
+          key: const ValueKey('billEffectAfterEnd'),
+          shape: MoneyShapeKind.branch,
+          lead: 'Not set aside yet.',
+          text:
+              '$due is after ${linked.name} ends on '
+              '${AppDates.day(linked.endDate, now: today)}, so '
+              '${linked.name} can’t hold it back.'
+              '${stays == null ? '' : ' Today’s amount stays $stays.'}',
+        );
+      }
+      if (before == null || after == null || target?.id != linked.id) {
+        final starts = linked.startDate.dateOnly.isAfter(today);
+        return _EffectCard(
+          key: const ValueKey('billEffectLater'),
+          shape: MoneyShapeKind.bill,
+          lead: 'Set aside from ${linked.name}.',
+          text: starts
+              ? '$amount is held back from ${AppDates.day(linked.startDate, now: today)}, '
+                    'when ${linked.name} starts. Today’s amount doesn’t change.'
+              : '$amount is held back until it’s paid.',
+        );
+      }
+      final money = MoneyMath.forCurrency(code);
+      final perDay = money.subtract(
+        before.dailySafeToSpend,
+        after.dailySafeToSpend,
+      );
+      final heldTotal = money.toAmount(
+        money.sumUnits([for (final c in held) c.amount]),
+      );
+      final heldText = AppMoney.format(
+        heldTotal > 0 ? heldTotal : draft.amount,
+        currency: code,
+      );
+      final days = before.remainingDays;
+      return _EffectCard(
+        key: const ValueKey('billEffectSetAside'),
+        shape: MoneyShapeKind.bill,
+        lead: 'Set aside from ${linked.name}.',
+        text: perDay > 0
+            ? '$heldText is held back until it’s paid, '
+                  '${AppMoney.format(perDay, currency: code)} a day over the '
+                  '$days ${days == 1 ? 'day' : 'days'} left.'
+            : '$heldText is held back until it’s paid.',
+        rows: _rows(before, after, code),
+      );
+    }
+
+    // Not linked.
+    final options = _options;
+    final noneCover =
+        options.isNotEmpty && options.every((b) => _endsBeforeDue(b));
+    if (noneCover) {
+      final active = options.where((b) => b.id == _activeBudgetId).firstOrNull;
+      final first = active ?? options.first;
+      return _EffectCard(
+        key: const ValueKey('billEffectNoBudget'),
+        shape: MoneyShapeKind.branch,
+        lead: 'Not set aside yet.',
+        text:
+            '$due is after ${first.name} ends on '
+            '${AppDates.day(first.endDate, now: today)}, so ${first.name} '
+            'can’t hold it back.'
+            '${stays == null ? '' : ' Today’s amount stays $stays.'}',
+        small:
+            'No budget covers $due yet. When you start the next budget '
+            'period, link ${draft.title.isEmpty ? 'it' : draft.title} to it.',
+      );
+    }
+    final released =
+        before != null &&
+        after != null &&
+        before.dailySafeToSpend != after.dailySafeToSpend;
+    return _EffectCard(
+      key: const ValueKey('billEffectNotLinked'),
+      shape: MoneyShapeKind.branch,
+      lead: released ? 'No longer set aside.' : 'Not set aside.',
+      text: released
+          ? '${target!.name} stops holding back $amount.'
+          : '$amount isn’t held back from any budget, so it comes out of the '
+                'day you pay it.'
+                '${stays == null ? '' : ' Today’s amount stays $stays.'}',
+      rows: released ? _rows(before, after, code) : const [],
+    );
+  }
+
+  List<(String, String?, String)> _rows(
+    SafeToSpendEntity before,
+    SafeToSpendEntity after,
+    String code,
+  ) {
+    final next = after.tomorrowIfNoMoreSpending;
+    return [
+      (
+        'Today’s amount',
+        LineCopy.safeFull(before.dailySafeToSpend, code),
+        LineCopy.safeFull(after.dailySafeToSpend, code),
+      ),
+      (
+        after.overToday > 0 ? 'Over today' : 'Left today',
+        null,
+        after.overToday > 0
+            ? LineCopy.amount(after.overToday, code)
+            : LineCopy.safeFull(after.remainingToday, code),
+      ),
+      if (next != null) ('Tomorrow', null, 'About ${LineCopy.safeFull(next, code)}'),
+    ];
+  }
+
+  static SafeToSpendInput _withCommitments(
+    SafeToSpendInput input,
+    List<CommitmentOccurrence> commitments,
+  ) => SafeToSpendInput(
+    budgetId: input.budgetId,
+    budgetName: input.budgetName,
+    currency: input.currency,
+    startDate: input.startDate,
+    endDate: input.endDate,
+    today: input.today,
+    budgetAmount: input.budgetAmount,
+    periodSpent: input.periodSpent,
+    todaySpent: input.todaySpent,
+    committedSpentInPeriod: input.committedSpentInPeriod,
+    committedSpentToday: input.committedSpentToday,
+    commitments: commitments,
+    currencyExcluded: input.currencyExcluded,
+    unlinked: input.unlinked,
+    reservedAmount: input.reservedAmount,
+    savingsTarget: input.savingsTarget,
+    thresholds: input.thresholds,
+  );
+
+  /// What the fold holds, as its values: "Sat 19 Dec, 9:00 AM ·
+  /// Internet".
+  String _foldSummary() {
+    final String reminder;
+    if (!_reminderEnabled) {
+      reminder = 'No reminder';
+    } else if (_dueDate == null) {
+      reminder =
+          'Reminder ${_reminderSummary().toLowerCase()} at '
+          '${(_dueTime ?? BillVisuals.defaultDueTime).format(context)}';
+    } else {
+      final at = _reminderAt!;
+      reminder = _reminderHasPassed
+          ? 'Reminder time passed'
+          : '${AppDates.weekday(at, now: _today)}, '
+                '${TimeOfDay.fromDateTime(at).format(context)}';
+    }
+    final category =
+        !_categoryChosen &&
+            !_isEditing &&
+            _titleController.text.trim().isEmpty
+        ? 'category from the name'
+        : _selectedCategory.label;
+    return '$reminder · $category';
+  }
+
+  /// When the reminder comes: the due time (else 9:00), that many days
+  /// before the due date ([BillEntity.reminderDateTime]).
+  DateTime? get _reminderAt {
+    final due = _dueDate;
+    if (due == null) return null;
+    final day = due.addDays(-_reminderOffsetDays);
+    final time = _dueTime ?? BillVisuals.defaultDueTime;
+    return DateTime(day.year, day.month, day.day, time.hour, time.minute);
+  }
+
+  /// Whether the reminder as set falls before now, so it is never sent (the
+  /// scheduler skips past times).
+  bool get _reminderHasPassed {
+    final at = _reminderAt;
+    if (!_reminderEnabled || at == null) return false;
+    return at.isBefore(BillFormScreen.clock());
+  }
+
+  Widget _foldBody(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ToggleSection(
+          icon: Icons.notifications_outlined,
+          title: 'Remind me',
+          subtitle: _reminderEnabled ? _reminderSummary() : 'No reminder',
+          value: _reminderEnabled,
+          onChanged: (value) => setState(() => _reminderEnabled = value),
+          child: _ReminderOffsets(
+            selected: _reminderOffsetDays,
+            hasPassed: _reminderHasPassed,
+            onSelected: (days) => setState(() => _reminderOffsetDays = days),
           ),
+        ),
+        NotificationPermissionNotice(remindersOn: _reminderEnabled),
+        const SizedBox(height: AppSpacing.sm),
+        _PickerField(
+          key: const Key('billTimeField'),
+          label: 'Due time',
+          icon: Icons.access_time_rounded,
+          value: _dueTime == null
+              ? BillVisuals.defaultDueTime.format(context)
+              : _dueTime!.format(context),
+          hint: _dueTime == null ? 'Default' : null,
+          onTap: _pickDueTime,
+          onClear: _dueTime == null
+              ? null
+              : () => setState(() => _dueTime = null),
+        ),
+        if (_isRecurring) ...[
+          const SizedBox(height: AppSpacing.md),
+          _RepeatOptions(
+            intervalController: _intervalController,
+            onIntervalChanged: (value) {
+              final n = int.tryParse(value);
+              setState(() {
+                if (n != null && n >= 1) _recurrenceInterval = n;
+                // 0 is wrong as typed; empty waits for save.
+                _intervalError = n != null && n < 1
+                    ? 'Enter how often it repeats, 1 or more.'
+                    : null;
+              });
+            },
+            unitLabel: _unitLabel(),
+            intervalError: _intervalError,
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        DropdownButtonFormField<BillCategory>(
+          value: _selectedCategory,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Category'),
+          items: [
+            for (final cat in BillCategory.values)
+              DropdownMenuItem(
+                value: cat,
+                child: Row(
+                  children: [
+                    Icon(
+                      BillVisuals.iconFor(cat),
+                      size: AppSizes.iconMd,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpacing.smd),
+                    Flexible(child: Text(cat.label)),
+                  ],
+                ),
+              ),
+          ],
+          selectedItemBuilder: (context) => [
+            for (final cat in BillCategory.values) Text(cat.label),
+          ],
+          onChanged: (value) {
+            if (value != null) {
+              setState(() {
+                _selectedCategory = value;
+                _categoryChosen = true;
+              });
+            }
+          },
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextFormField(
+          controller: _noteController,
+          maxLines: 3,
+          minLines: 1,
+          keyboardType: TextInputType.multiline,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Note',
+            hintText: 'Account number, provider, anything useful',
+            alignLabelWithHint: true,
+          ),
+        ),
       ],
-      onChanged: _onBudgetPicked,
     );
   }
 
   String _dueLabel(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = _today;
     final d = DateTime(date.year, date.month, date.day);
     if (d == today) return 'Today';
     if (d == today.addDays(1)) return 'Tomorrow';
-    return AppDates.fullDay(date);
+    return AppDates.weekday(date, now: today);
   }
 
   String _unitLabel() {
@@ -1069,10 +1439,176 @@ class _BillFormScreenState extends State<BillFormScreen> {
 
   String _reminderSummary() => switch (_reminderOffsetDays) {
     0 => 'On the due date',
-    1 => '1 day before',
+    1 => 'The day before',
     7 => '1 week before',
     final d => '$d days before',
   };
+}
+
+/// The category a bill's [name] most likely is, from common words
+/// ("Electricity bill" → electricity, "Netflix" → subscription); other
+/// when nothing matches.
+@visibleForTesting
+BillCategory guessBillCategory(String name) {
+  final n = name.toLowerCase();
+  bool has(List<String> words) => words.any(n.contains);
+  if (has(['rent', 'lease'])) return BillCategory.rent;
+  if (has(['electric', 'power'])) return BillCategory.electricity;
+  if (has(['water'])) return BillCategory.water;
+  if (has(['gas', 'utilit'])) return BillCategory.utilities;
+  if (has(['internet', 'wifi', 'wi-fi', 'broadband', 'fibre', 'fiber'])) {
+    return BillCategory.internet;
+  }
+  if (has(['phone', 'mobile', 'airtel', 'jio'])) return BillCategory.phone;
+  if (has(['insurance', 'policy'])) return BillCategory.insurance;
+  if (has([
+    'netflix',
+    'spotify',
+    'prime',
+    'youtube',
+    'hotstar',
+    'subscription',
+    'icloud',
+  ])) {
+    return BillCategory.subscription;
+  }
+  if (has(['emi', 'loan', 'mortgage'])) return BillCategory.emi;
+  if (has(['credit card', 'card bill'])) return BillCategory.creditCard;
+  if (has(['school', 'tuition', 'college', 'course'])) {
+    return BillCategory.education;
+  }
+  if (has(['doctor', 'hospital', 'medical', 'pharmacy', 'gym'])) {
+    return BillCategory.healthcare;
+  }
+  if (has(['tax'])) return BillCategory.government;
+  return BillCategory.other;
+}
+
+/// The effect card under "Set aside from": a shape, a bold lead and the
+/// rest of the sentence; optional figure rows ("Today’s amount ₹868.18 →
+/// ₹818.18") and a small line.
+class _EffectCard extends StatelessWidget {
+  final MoneyShapeKind? shape;
+  final String? lead;
+  final String text;
+  final List<(String, String?, String)> rows;
+  final String? small;
+
+  const _EffectCard({
+    super.key,
+    this.shape,
+    required this.lead,
+    required this.text,
+    this.rows = const [],
+    this.small,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final body = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 14,
+      height: 1.45,
+      color: lead == null ? muted : ink,
+    );
+    final figure = theme.textTheme.titleSmall?.copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w800,
+      color: ink,
+    );
+    final spoken = [
+      [?lead, text].join(' '),
+      for (final (k, was, now) in rows)
+        was == null ? '$k, $now' : '$k, $was, becomes $now',
+      ?small,
+    ].join('. ');
+    return Semantics(
+      label: CurrencyFormatter.forSpeech(spoken),
+      excludeSemantics: true,
+      child: Container(
+        key: const Key('billEffect'),
+        constraints: const BoxConstraints(minHeight: 72),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (shape != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: MoneyShape(kind: shape!, size: 14),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        if (lead != null)
+                          TextSpan(
+                            text: '$lead ',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        TextSpan(text: text),
+                      ],
+                    ),
+                    style: body,
+                  ),
+                ),
+              ],
+            ),
+            for (final (k, was, now) in rows)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.md,
+                  children: [
+                    Text(
+                      k,
+                      style: body?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          if (was != null)
+                            TextSpan(
+                              text: '$was → ',
+                              style: TextStyle(
+                                color: muted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          TextSpan(text: now),
+                        ],
+                      ),
+                      style: figure,
+                    ),
+                  ],
+                ),
+              ),
+            if (small != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  small!,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// A switch, and under it the options it turns on, revealed as it is
@@ -1106,10 +1642,7 @@ class _ToggleSection extends StatelessWidget {
           value: value,
           onChanged: onChanged,
         ),
-        AppAnimatedSize(
-          duration: AppMotion.respectReducedMotion(context, AppMotion.standard),
-          curve: AppMotion.standardCurve,
-          alignment: Alignment.topCenter,
+        AppFadeSwap(
           child: !value
               ? const SizedBox(width: double.infinity)
               : Padding(
@@ -1125,18 +1658,14 @@ class _ToggleSection extends StatelessWidget {
   }
 }
 
-/// How often a bill repeats: weekly, monthly or yearly, every N of them.
+/// How often a repeating bill comes back: every N weeks, months or years.
 class _RepeatOptions extends StatelessWidget {
-  final RecurrenceType type;
-  final ValueChanged<RecurrenceType> onTypeChanged;
   final TextEditingController intervalController;
   final ValueChanged<String> onIntervalChanged;
   final String unitLabel;
   final String? intervalError;
 
   const _RepeatOptions({
-    required this.type,
-    required this.onTypeChanged,
     required this.intervalController,
     required this.onIntervalChanged,
     required this.unitLabel,
@@ -1149,26 +1678,12 @@ class _RepeatOptions extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SegmentedButton<RecurrenceType>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: RecurrenceType.weekly, label: Text('Weekly')),
-            ButtonSegment(
-              value: RecurrenceType.monthly,
-              label: Text('Monthly'),
-            ),
-            ButtonSegment(value: RecurrenceType.yearly, label: Text('Yearly')),
-          ],
-          selected: {type},
-          onSelectionChanged: (s) => onTypeChanged(s.first),
-        ),
-        const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
-            // The field is labelled as a whole, so "Every" and the unit
-            // are not read again around it.
+            // The field is labelled as a whole, so "Repeats every" and the
+            // unit are not read again around it.
             ExcludeSemantics(
-              child: Text('Every', style: theme.textTheme.bodyMedium),
+              child: Text('Repeats every', style: theme.textTheme.bodyMedium),
             ),
             const SizedBox(width: AppSpacing.sm),
             // At least 64 dp, wider when large text needs it.
@@ -1276,7 +1791,11 @@ class _PickerField extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onClear;
 
+  /// [value] is a prompt ("Pick a date"), shown muted.
+  final bool placeholder;
+
   const _PickerField({
+    super.key,
     required this.label,
     required this.icon,
     required this.value,
@@ -1284,6 +1803,7 @@ class _PickerField extends StatelessWidget {
     this.errorText,
     required this.onTap,
     this.onClear,
+    this.placeholder = false,
   });
 
   @override
@@ -1305,22 +1825,22 @@ class _PickerField extends StatelessWidget {
         child: InputDecorator(
           decoration: InputDecoration(
             labelText: label,
-            prefixIcon: Icon(icon),
             errorText: errorText,
             helperText: hint,
             suffixIcon: onClear == null
-                ? null
+                ? Icon(icon, size: 18)
                 : IconButton(
                     tooltip: 'Clear',
                     icon: const Icon(Icons.close_rounded),
                     onPressed: onClear,
                   ),
           ),
+          // Wraps rather than cutting at large text (no "9:…").
           child: Text(
             value,
-            style: theme.textTheme.bodyLarge,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: placeholder ? theme.colorScheme.onSurfaceVariant : null,
+            ),
           ),
         ),
       ),

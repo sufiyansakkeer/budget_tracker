@@ -3,6 +3,7 @@ import 'package:equatable/equatable.dart';
 import '../../../../core/currency/day_result.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../budget/domain/entities/budget_summary_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
@@ -55,11 +56,6 @@ class DashboardLoaded extends DashboardState {
   /// its entry in [budgetDailyLimits].
   final String? activeBudgetId;
 
-  /// The active budget is archived (it can still be the active one, and its
-  /// period can include today). Archived budgets get no daily figure, so the
-  /// hero says so instead of reporting figures that failed to compute.
-  final bool activeBudgetArchived;
-
   /// Day-by-day discretionary spending of the active budget against an even
   /// pace. Null when it could not be read or the budget is not running.
   final SpendingPace? spendingPace;
@@ -94,7 +90,6 @@ class DashboardLoaded extends DashboardState {
     this.hasBills = false,
     this.budgetDailyLimits = const [],
     this.activeBudgetId,
-    this.activeBudgetArchived = false,
     this.spendingPace,
     this.todayExpenses = const [],
     this.dayTargets = const {},
@@ -161,7 +156,6 @@ class DashboardLoaded extends DashboardState {
     hasBills,
     budgetDailyLimits,
     activeBudgetId,
-    activeBudgetArchived,
     spendingPace,
     todayExpenses,
     dayTargets,
@@ -240,22 +234,37 @@ class DashboardEmpty extends DashboardState {
   /// Budgets running today, none of them active.
   final List<BudgetDailyLimitEntity> otherBudgetLimits;
 
-  /// Bill occurrences in [currency] over the next [looseDays] days that no
-  /// budget sets aside, soonest first: what a new budget could set aside.
-  final List<(DateTime, BillEntity)> looseBills;
+  /// The active budget is archived: a budget set up here starts from it
+  /// (its amount, and its unpaid bills move over). Null otherwise.
+  final HomeCarry? carry;
 
   const DashboardEmpty({
     this.today,
     this.currency = 'INR',
     this.otherBudgetLimits = const [],
-    this.looseBills = const [],
+    this.carry,
   });
 
-  /// How far ahead [looseBills] looks: past the longest period offered.
-  static const int looseDays = 62;
+  @override
+  List<Object?> get props => [today, currency, otherBudgetLimits, carry];
+}
+
+/// An archived budget a new one starts from, with what [NextPeriodPlanner]
+/// needs to work out which of its unpaid bills move over: every bill and
+/// every budget (archived included).
+class HomeCarry extends Equatable {
+  final BudgetEntity from;
+  final List<BillEntity> bills;
+  final List<BudgetEntity> budgets;
+
+  const HomeCarry({
+    required this.from,
+    required this.bills,
+    required this.budgets,
+  });
 
   @override
-  List<Object?> get props => [today, currency, otherBudgetLimits, looseBills];
+  List<Object?> get props => [from, bills, budgets];
 }
 
 class DashboardError extends DashboardState {

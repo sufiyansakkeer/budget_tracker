@@ -153,32 +153,32 @@ void main() {
     });
   });
 
-  group('BillCard budget line', () {
+  group('BillListRow link word', () {
+    final now = DateTime(2026, 10, 7, 10);
     Widget wrap(Widget child) => MaterialApp(
       theme: AppTheme.lightTheme,
       home: Scaffold(body: child),
     );
 
-    testWidgets('a linked bill says which budget pays it', (tester) async {
+    testWidgets('a set-aside bill says so in its meta line', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         wrap(
-          BillCard(
+          BillListRow(
             bill: bill('a', budgetId: 'oct'),
-            showBudgetLink: true,
-            budgetName: 'October 2026',
+            link: BillRowLink.setAside,
+            now: now,
             onTap: () {},
           ),
         ),
       );
 
-      // Blueprint: one meta line, "Due … · October 2026".
       expect(
-        find.textContaining('· October 2026', findRichText: true),
+        find.textContaining('· set aside', findRichText: true),
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel(RegExp(r', paid from October 2026$')),
+        find.bySemanticsLabel(RegExp(r', set aside\. Open bill$')),
         findsOneWidget,
       );
       handle.dispose();
@@ -187,7 +187,14 @@ void main() {
     testWidgets('an unlinked bill says it is not linked', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
-        wrap(BillCard(bill: bill('b'), showBudgetLink: true, onTap: () {})),
+        wrap(
+          BillListRow(
+            bill: bill('b'),
+            link: BillRowLink.notLinked,
+            now: now,
+            onTap: () {},
+          ),
+        ),
       );
 
       expect(
@@ -195,43 +202,55 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel(RegExp(r', not linked to a budget$')),
+        find.bySemanticsLabel(RegExp(r', not linked\. Open bill$')),
         findsOneWidget,
       );
       handle.dispose();
     });
 
-    testWidgets('the line is opt-in and hidden when the name is unknown', (
-      tester,
-    ) async {
-      await tester.pumpWidget(wrap(BillCard(bill: bill('b'))));
-      expect(find.text('Not linked'), findsNothing);
-
+    testWidgets('a paid bill drops the link word', (tester) async {
       await tester.pumpWidget(
-        wrap(BillCard(bill: bill('a', budgetId: 'oct'), showBudgetLink: true)),
+        wrap(
+          BillListRow(
+            bill: bill('a', budgetId: 'oct', isPaid: true),
+            link: BillRowLink.setAside,
+            now: now,
+          ),
+        ),
       );
-      expect(find.textContaining('Paid from'), findsNothing);
+      expect(find.textContaining('set aside', findRichText: true), findsNothing);
+      expect(find.textContaining('Paid Mon 5 Oct', findRichText: true),
+          findsOneWidget);
     });
 
-    testWidgets('meets tap target, labelling and contrast guidelines with '
-        'the budget line', (tester) async {
+    testWidgets('meets tap target, labelling and contrast guidelines', (
+      tester,
+    ) async {
       for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
         final handle = tester.ensureSemantics();
         await tester.pumpWidget(
           MaterialApp(
             theme: theme,
             home: Scaffold(
-              body: Column(
-                children: [
-                  BillCard(
-                    bill: bill('a', budgetId: 'oct'),
-                    showBudgetLink: true,
-                    budgetName: 'October 2026',
-                    onTap: () {},
-                    onMarkPaid: () {},
-                  ),
-                  BillCard(bill: bill('b'), showBudgetLink: true, onTap: () {}),
-                ],
+              body: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    BillListRow(
+                      bill: bill('a', budgetId: 'oct'),
+                      link: BillRowLink.setAside,
+                      now: now,
+                      onTap: () {},
+                      onPay: () {},
+                    ),
+                    BillListRow(
+                      bill: bill('b'),
+                      link: BillRowLink.notLinked,
+                      now: now,
+                      onTap: () {},
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -244,17 +263,24 @@ void main() {
       }
     });
 
-    testWidgets('the quick action uses the given label', (tester) async {
+    testWidgets('Mark paid names the bill for screen readers', (tester) async {
+      final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         wrap(
-          BillCard(
+          BillListRow(
             bill: bill('a', budgetId: 'oct'),
-            onMarkPaid: () {},
-            markPaidLabel: 'Mark paid & record expense',
+            link: BillRowLink.setAside,
+            now: now,
+            onPay: () {},
           ),
         ),
       );
-      expect(find.byTooltip('Mark paid & record expense'), findsOneWidget);
+      expect(find.byKey(const ValueKey('markPaid')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Mark paid: Bill a, ')),
+        findsOneWidget,
+      );
+      handle.dispose();
     });
   });
 }

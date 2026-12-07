@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../../core/constants/build_flags.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../app_update/domain/entities/app_update_result.dart';
@@ -72,7 +73,11 @@ class _AboutSectionState extends State<AboutSection> {
         final available = update is AppUpdateAvailable ? update.result : null;
         return SettingsSection(
           title: 'About',
-          footer: update is AppUpdateChecking || available != null
+          // Store builds leave updates to the store.
+          footer:
+              !BuildFlags.checksGitHubForUpdates ||
+                  update is AppUpdateChecking ||
+                  available != null
               ? null
               : TextButton(
                   key: const Key('settingsCheckForUpdates'),

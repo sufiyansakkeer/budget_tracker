@@ -220,7 +220,7 @@ abstract final class SafeToSpendCopy {
     );
     buffer.write(
       e.overToday > 0
-          ? 'over by ${amount(e.overToday, e.currency)}.'
+          ? 'over today ${amount(e.overToday, e.currency)}.'
           : 'left today ${safeAmount(e.remainingToday, e.currency)}.',
     );
     if (e.committedSpentToday > 0) buffer.write(' ${billPaymentsToday(e)}');

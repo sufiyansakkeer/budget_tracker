@@ -14,7 +14,7 @@ import 'package:monivo/features/currency_converter/domain/usecases/converter_pre
 import 'package:monivo/features/currency_converter/domain/usecases/get_exchange_rate_usecase.dart';
 import 'package:monivo/features/currency_converter/domain/usecases/get_supported_currencies_usecase.dart';
 import 'package:monivo/features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
-import 'package:monivo/features/currency_converter/presentation/pages/currency_converter_screen.dart';
+import 'package:monivo/features/currency_converter/presentation/widgets/convert_sheet.dart';
 
 import '../features/currency_converter/helpers/converter_fakes.dart';
 import 'golden_harness.dart';
@@ -33,21 +33,22 @@ class _DismissedPrompt implements BiometricInitializer {
 
 void main() {
   testWidgets('currency converter', (tester) async {
-    // Local times, so "Fetched today, 12:00 PM" is the same in every zone.
-    final noon = DateTime(2026, 9, 26, 12);
-    CurrencyConverterScreen.clock = () => noon;
-    addTearDown(() => CurrencyConverterScreen.clock = DateTime.now);
-    // Dollars, not rials: the test engine has no Arabic font.
+    // "Convert a price" (the spec's converter sheet): $5 → ₹442.10 at
+    // ₹88.42, checked today at noon. Local times, so "today 12:00 PM" is
+    // the same in every zone. Dollars, not rials: the test engine has no
+    // Arabic font.
+    final noon = DateTime(2026, 12, 9, 12);
     final local = FakeCurrencyLocalDataSource()
       ..preferences = const ConverterPreferences(
         sourceCode: 'USD',
         targetCode: 'INR',
-        amountText: '25',
+        amountText: '5',
       );
     final repository = CurrencyConverterRepositoryImpl(
       remoteDataSource: FakeCurrencyRemoteDataSource(
         rates: {'USD_INR': '88.42', 'INR_USD': '0.01131'},
         clock: () => noon,
+        rateDate: DateTime.utc(2026, 12, 8),
       ),
       localDataSource: local,
       clock: () => noon,
@@ -64,8 +65,35 @@ void main() {
     await expectGoldenMatrix(
       tester,
       'currency_converter',
-      BlocProvider.value(value: bloc, child: const CurrencyConverterScreen()),
-      size: const Size(360, 900),
+      // The sheet as it rises over the page: its own surface and top
+      // corners, the pad docked at its foot.
+      Builder(
+        builder: (context) {
+          final sheet = Theme.of(context).bottomSheetTheme;
+          return Align(
+            alignment: Alignment.bottomCenter,
+            child: Material(
+              color: sheet.backgroundColor,
+              shape: sheet.shape,
+              clipBehavior: Clip.antiAlias,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: BlocProvider.value(
+                    value: bloc,
+                    child: ConvertSheet(
+                      readBudgetCurrency: () async => 'INR',
+                      clock: () => noon,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+      size: const Size(360, 780),
     );
   }, skip: goldenSkip);
 

@@ -8,6 +8,10 @@ abstract final class PreferenceKeys {
   /// home-screen widget are scoped to.
   static const String activeBudgetId = 'active_budget_id';
 
+  /// Id of a budget made active by hand after it had ended ("Make
+  /// active"): the period set up to follow it doesn't take over from it.
+  static const String activeBudgetPinned = 'active_budget_pinned';
+
   /// `true` until onboarding has completed once.
   static const String isFirstLaunch = 'isFirstLaunch';
 

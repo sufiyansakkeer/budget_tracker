@@ -92,11 +92,19 @@ void main() {
     expect(find.text('₹285.21 under'), findsOneWidget);
     expect(find.text('₹1,180 of ₹833.57'), findsOneWidget);
     expect(find.text('₹346.43 over'), findsOneWidget);
-    expect(find.text('₹93.34 over'), findsOneWidget);
 
     double y(String text) => tester.getTopLeft(find.text(text)).dy;
     expect(y('Wed 9'), lessThan(y('Tue 8')));
     expect(y('Tue 8'), lessThan(y('Mon 7')));
+
+    // R-08: the latest 7 days, then "Show all" opens the rest.
+    expect(find.text('Thu 3'), findsOneWidget);
+    expect(find.text('Wed 2'), findsNothing);
+    expect(find.text('₹93.34 over'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('dayByDayShowAll')));
+    await tester.tap(find.byKey(const ValueKey('dayByDayShowAll')));
+    await tester.pumpAndSettle();
+    expect(find.text('₹93.34 over'), findsOneWidget);
     expect(y('Wed 2'), lessThan(y('Tue 1')));
   });
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_motion.dart';
@@ -35,12 +36,13 @@ import '../../../settings/presentation/widgets/currency_selector.dart';
 import '../../domain/usecases/manage_budget_usecase.dart';
 import '../widgets/budget_visuals.dart';
 import '../../../../core/events/refresh_bus.dart';
-import '../../../../core/widgets/app_animated_size.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/app_disclosure.dart';
 import '../../../../core/widgets/app_form_action_bar.dart';
 import '../../../../core/currency/money_input.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../start_next_period.dart';
+import '../../domain/services/budget_names.dart';
 import '../../../../core/constants/app_copy.dart';
 
 /// Create or edit a budget.
@@ -63,7 +65,7 @@ class BudgetFormScreen extends StatefulWidget {
   /// creates a new one.
   final String? budgetId;
 
-  /// Creates the period after this budget's ("Start next period"): its
+  /// Creates the period after this budget's ("Start new budget period"): its
   /// amount, currency, set-asides and look, with the next dates.
   final String? nextAfterId;
 
@@ -121,9 +123,10 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   late DateTime _endDate;
 
   /// "By day" (blueprint): the amount field is the daily target and the
-  /// budget amount follows (× days + set-asides). New budgets start here;
-  /// an edit or a next period opens on the total it already has.
-  late bool _byDay = widget.budgetId == null && widget.nextAfterId == null;
+  /// budget amount follows (× days + set-asides). Every budget opens on
+  /// "By total", the amount people know (a salary, a monthly limit); "By
+  /// day" is one tap away.
+  bool _byDay = false;
   String _currency = 'INR';
   String? _color;
   String? _icon;
@@ -248,7 +251,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     _startDate = budget.startDate;
     _endDate = budget.endDate;
     _currency = budget.currency;
-    _color = budget.color;
+    _color = BudgetVisuals.canonical(budget.color);
     _icon = budget.icon;
   }
 
@@ -263,6 +266,8 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         _fill(source);
         _startDate = next.start;
         _endDate = next.end;
+        // November's next period is December, never a second November.
+        _nameController.text = BudgetNames.next(source, next.start, next.end);
       }
     } catch (e) {
       debugPrint('[error] Loading budget $sourceId for its next period: $e');
@@ -1064,7 +1069,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
                           title: _excludedWarning!,
                           message:
                               "They stay in this budget but won't count toward "
-                              "Spent, Remaining or Today's Safe Spending.",
+                              "Spent, Left in this budget or Today's Safe Spending.",
                         ),
                       ],
                       if (_stopsRunningToday) ...[
@@ -1208,7 +1213,7 @@ class _SetAsideSection extends StatelessWidget {
         field(
           key: const ValueKey('budgetReserveField'),
           controller: reserveController,
-          label: 'Keep aside',
+          label: 'Kept aside',
           helper: "Money in this budget you don't want counted as spendable",
           icon: Icons.savings_outlined,
         ),
@@ -1220,10 +1225,7 @@ class _SetAsideSection extends StatelessWidget {
           helper: 'Money you want left unspent at the end of the period',
           icon: Icons.flag_outlined,
         ),
-        AppAnimatedSize(
-          duration: AppMotion.respectReducedMotion(context, AppMotion.standard),
-          curve: AppMotion.standardCurve,
-          alignment: Alignment.topCenter,
+        AppFadeSwap(
           child: warning == null
               ? const SizedBox(width: double.infinity)
               : Padding(
@@ -1402,7 +1404,14 @@ class _IconAndColorPicker extends StatelessWidget {
           children: [
             for (final (id, label, icon) in BudgetVisuals.iconOptions)
               ChoiceChip(
-                avatar: Icon(icon, size: AppSizes.iconSm + 2),
+                avatar: Icon(
+                  icon,
+                  size: AppSizes.iconSm + 2,
+                  color: AppTheme.chipInk(
+                    context,
+                    selected: selectedIcon == id,
+                  ),
+                ),
                 label: Text(label),
                 selected: selectedIcon == id,
                 onSelected: (_) => onIconSelected(id),

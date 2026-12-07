@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
-import 'app_animated_size.dart';
+import 'app_fade_swap.dart';
 
 /// Optional fields folded under one row ("More options"), so a form shows
 /// what has to be decided first and the rest on request.
@@ -37,7 +37,10 @@ class _AppDisclosureState extends State<AppDisclosure> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final duration = AppMotion.respectReducedMotion(context, AppMotion.medium);
+    final duration = AppMotion.respectReducedMotion(
+      context,
+      AppMotion.standard,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -90,10 +93,7 @@ class _AppDisclosureState extends State<AppDisclosure> {
             ),
           ),
         ),
-        AppAnimatedSize(
-          duration: duration,
-          curve: AppMotion.standardCurve,
-          alignment: Alignment.topCenter,
+        AppFadeSwap(
           child: _expanded
               ? Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.sm),

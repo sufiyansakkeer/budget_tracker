@@ -37,6 +37,11 @@ class ExpenseGroupHeader extends StatelessWidget {
   /// The newest day: the line starts at its marker instead of above it.
   final bool isFirst;
 
+  /// A filter or search is on: the sub line says what is shown of the
+  /// day's spending ("₹120 shown of ₹300 spent"), so the day's result
+  /// stays true.
+  final bool narrowed;
+
   const ExpenseGroupHeader({
     super.key,
     required this.group,
@@ -46,6 +51,7 @@ class ExpenseGroupHeader extends StatelessWidget {
     this.extraCount = 0,
     this.today,
     this.isFirst = false,
+    this.narrowed = false,
   });
 
   /// Off in goldens whose fixtures follow the real clock: today's date
@@ -124,16 +130,32 @@ class ExpenseGroupHeader extends StatelessWidget {
       kind = isToday
           ? DayMarkerKind.today
           : (over ? DayMarkerKind.over : DayMarkerKind.under);
-      sub = Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(text: spent, style: figure),
-            const TextSpan(text: ActivityCopy.of),
-            TextSpan(text: of, style: figure),
-          ],
-        ),
-        style: small,
+      final shownTotal = AppMoney.format(
+        group.totalAmount,
+        currency: currency,
       );
+      sub = narrowed
+          ? Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: shownTotal, style: figure),
+                  const TextSpan(text: ActivityCopy.shownOf),
+                  TextSpan(text: spent),
+                  const TextSpan(text: ActivityCopy.spentWord),
+                ],
+              ),
+              style: small,
+            )
+          : Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: spent, style: figure),
+                  const TextSpan(text: ActivityCopy.of),
+                  TextSpan(text: of, style: figure),
+                ],
+              ),
+              style: small,
+            );
       final tone = over ? line.over : ink;
       final resultStyle = TextStyle(
         fontSize: 13,
@@ -174,7 +196,11 @@ class ExpenseGroupHeader extends StatelessWidget {
         ],
       );
       spoken
-        ..add('$spent${ActivityCopy.of}$of')
+        ..add(
+          narrowed
+              ? '$shownTotal${ActivityCopy.shownOf}$spent${ActivityCopy.spentWord}'
+              : '$spent${ActivityCopy.of}$of',
+        )
         ..add('$amount $word');
     } else {
       kind = isToday ? DayMarkerKind.today : DayMarkerKind.plain;

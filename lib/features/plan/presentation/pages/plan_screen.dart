@@ -55,9 +55,6 @@ class PlanScreen extends StatefulWidget {
   /// enough that four labels fit 360 dp at 100 % text.
   static const double labelPadding = 8;
 
-  /// Room each side of a label once the tabs scroll (large text), so more
-  /// of the next label shows and fewer labels reach the edge.
-  static const double scrollLabelPadding = 8;
 
   /// Whether every tab's label, at its selected weight and the current text
   /// size, fits its share of [width] with [labelPadding] each side.
@@ -214,46 +211,46 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
           ),
           const SizedBox(width: 8),
         ],
-        bottom: _scrollingTabs(
-          fits: fits,
-          divider: line.hair,
-          bar: TabBar(
-            controller: _tabs,
-            // Equal tabs while every label fits; at large text sizes
-            // the tabs take their labels' width instead and scroll, with
-            // tighter padding and faded edges ([PlanTabEdgeFade]), so a label
-            // running off an edge reads as "more this way", never a cut word.
-            // The selected tab is scrolled fully into view by the TabBar.
-            isScrollable: !fits,
-            tabAlignment: fits ? TabAlignment.fill : TabAlignment.start,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            labelPadding: EdgeInsets.symmetric(
-              horizontal: fits
-                  ? PlanScreen.labelPadding
-                  : PlanScreen.scrollLabelPadding,
-            ),
-            indicator: PlanTabIndicator(color: line.brand),
-            indicatorSize: TabBarIndicatorSize.tab,
-            dividerColor: line.hair,
-            // Scrolling, the hairline is drawn under the fade instead, so it
-            // stays whole edge to edge.
-            dividerHeight: fits ? 1 : 0,
-            labelColor: scheme.onSurface,
-            unselectedLabelColor: scheme.onSurfaceVariant,
-            labelStyle: label.copyWith(fontWeight: FontWeight.w700),
-            unselectedLabelStyle: label.copyWith(fontWeight: FontWeight.w600),
-            splashFactory: NoSplash.splashFactory,
-            overlayColor: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.pressed)
-                  ? line.raised
-                  : Colors.transparent,
-            ),
-            tabs: [
-              for (final tab in PlanTab.values)
-                Tab(key: tab.key, height: 48, text: tab.label),
-            ],
-          ),
-        ),
+        // Equal tabs while every label fits; at large text sizes the four
+        // tabs sit as two rows of two, so none scrolls off and no label is
+        // cut (the spec, Plan tabs at 200 %).
+        bottom: fits
+            ? TabBar(
+                controller: _tabs,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                labelPadding: const EdgeInsets.symmetric(
+                  horizontal: PlanScreen.labelPadding,
+                ),
+                indicator: PlanTabIndicator(color: line.brand),
+                indicatorSize: TabBarIndicatorSize.tab,
+                dividerColor: line.hair,
+                dividerHeight: 1,
+                labelColor: scheme.onSurface,
+                unselectedLabelColor: scheme.onSurfaceVariant,
+                labelStyle: label.copyWith(fontWeight: FontWeight.w700),
+                unselectedLabelStyle: label.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.pressed)
+                      ? line.raised
+                      : Colors.transparent,
+                ),
+                tabs: [
+                  for (final tab in PlanTab.values)
+                    Tab(key: tab.key, height: 48, text: tab.label),
+                ],
+              )
+            : PlanTabGrid(
+                controller: _tabs!,
+                labelStyle: label,
+                rowHeight: PlanTabGrid.rowHeightFor(
+                  context,
+                  label.copyWith(fontWeight: FontWeight.w700),
+                  MediaQuery.sizeOf(context).width,
+                ),
+              ),
       ),
       body: TabBarView(
         controller: _tabs,
@@ -261,25 +258,6 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
           for (final tab in PlanTab.values)
             KeyedSubtree(key: ValueKey(tab), child: body(context, tab)),
         ],
-      ),
-    );
-  }
-
-  /// [bar] as it is while the labels fit; once they scroll, inside a
-  /// [PlanTabEdgeFade] over a 1 dp [divider] hairline.
-  static PreferredSizeWidget _scrollingTabs({
-    required bool fits,
-    required Color divider,
-    required TabBar bar,
-  }) {
-    if (fits) return bar;
-    return PreferredSize(
-      preferredSize: Size.fromHeight(bar.preferredSize.height + 1),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: divider)),
-        ),
-        child: PlanTabEdgeFade(child: bar),
       ),
     );
   }
@@ -410,6 +388,135 @@ class _PlanTabIndicatorPainter extends BoxPainter {
     canvas.drawRRect(
       RRect.fromRectAndCorners(bar, topLeft: radius, topRight: radius),
       Paint()..color = decoration.color,
+    );
+  }
+}
+
+/// The Plan tabs at large text sizes: two rows of two, each tab at least
+/// 48 dp tall, its label whole (wrapping inside its half if it must). The
+/// selected tab is `fg` 700 over the same 4 dp `brand` bar; the others
+/// `muted` 600. Follows and drives [controller] like a [TabBar].
+class PlanTabGrid extends StatelessWidget implements PreferredSizeWidget {
+  final TabController controller;
+  final TextStyle labelStyle;
+
+  /// Each row's height ([rowHeightFor]).
+  final double rowHeight;
+
+  const PlanTabGrid({
+    super.key,
+    required this.controller,
+    required this.labelStyle,
+    this.rowHeight = 48,
+  });
+
+  /// Above and below a label.
+  static const double _top = 6;
+  static const double _bottom = 10;
+
+  /// How tall a row must be for the tallest label at the current text size
+  /// in half of [width] (wrapped if it must), and never under 48 dp.
+  static double rowHeightFor(
+    BuildContext context,
+    TextStyle style,
+    double width,
+  ) {
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final cell = (width - 24) / 2 - PlanScreen.labelPadding * 2;
+    var tallest = 0.0;
+    for (final tab in PlanTab.values) {
+      final painter = TextPainter(
+        text: TextSpan(text: tab.label, style: base),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        textAlign: TextAlign.center,
+      )..layout(maxWidth: cell < 1 ? 1 : cell);
+      tallest = tallest < painter.height ? painter.height : tallest;
+      painter.dispose();
+    }
+    final h = tallest + _top + _bottom;
+    return h < 48 ? 48 : h.ceilToDouble();
+  }
+
+  @override
+  Size get preferredSize => Size.fromHeight(2 * rowHeight + 1);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final line = context.line;
+    final localizations = MaterialLocalizations.of(context);
+    final count = PlanTab.values.length;
+    Widget cell(PlanTab tab) {
+      final i = tab.index;
+      return Expanded(
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final on = controller.index == i;
+            return Semantics(
+              selected: on,
+              button: true,
+              hint: localizations.tabLabel(tabIndex: i + 1, tabCount: count),
+              child: InkWell(
+                key: tab.key,
+                onTap: () => controller.animateTo(i),
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: line.raised,
+                child: SizedBox(
+                  height: rowHeight,
+                  child: DecoratedBox(
+                    decoration: on
+                        ? PlanTabIndicator(color: line.brand)
+                        : const BoxDecoration(),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        PlanScreen.labelPadding,
+                        _top,
+                        PlanScreen.labelPadding,
+                        _bottom,
+                      ),
+                      child: Center(
+                        child: Text(
+                          tab.label,
+                          textAlign: TextAlign.center,
+                          style: labelStyle.copyWith(
+                            fontWeight: on ? FontWeight.w700 : FontWeight.w600,
+                            color: on ? scheme.onSurface : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    final tabs = PlanTab.values;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: line.hair)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var r = 0; r < tabs.length; r += 2)
+              Row(
+                children: [
+                  cell(tabs[r]),
+                  if (r + 1 < tabs.length) cell(tabs[r + 1]) else const Spacer(),
+                ],
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

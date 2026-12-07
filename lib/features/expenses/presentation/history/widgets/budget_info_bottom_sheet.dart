@@ -82,7 +82,9 @@ class BudgetInfoBottomSheet extends StatelessWidget {
               _InfoRow(
                 icon: Icons.access_time_rounded,
                 label: 'Time',
-                value: AppDates.time(context, expense.time),
+                value: expense.hasTime
+                    ? AppDates.time(context, expense.time)
+                    : 'Not set',
               ),
             ],
           ),

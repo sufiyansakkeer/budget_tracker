@@ -50,6 +50,23 @@ BillEntity rent({String? budgetId, bool isPaid = false}) => BillEntity(
   updatedAt: DateTime(2026, 10, 1),
 );
 
+/// What a successful payment of [bill] from Household returns.
+BillPaymentOutcome paidOutcome(BillEntity bill) => BillPaymentOutcome(
+  bill: bill.copyWith(isPaid: true),
+  expense: ExpenseEntity(
+    id: 'paid',
+    budgetId: 'household',
+    amount: bill.amount,
+    categoryId: 'bills',
+    note: 'Bill: ${bill.title}',
+    date: DateTime(2026, 10, 5),
+    time: DateTime(2026, 10, 5, 10),
+    createdAt: DateTime(2026, 10, 5, 10),
+    updatedAt: DateTime(2026, 10, 5, 10),
+  ),
+  budget: household,
+);
+
 void main() {
   late SafeSpendFakeBillRepository bills;
   late InMemoryExpenseRepository expenses;
@@ -119,39 +136,36 @@ void main() {
   );
 
   group('linked bill', () {
-    testWidgets('shows where it is paid from, with record-expense as the '
-        'primary action', (tester) async {
+    testWidgets('shows where it is paid from, with Mark paid as the one '
+        'action and paying outside as a link', (tester) async {
       await pumpDetails(tester, rent(budgetId: 'household'));
 
       expect(paidFrom('Paid from'), findsOneWidget);
       expect(paidFrom('Household'), findsOneWidget);
-      expect(
-        button<LineOutlineButton>('Mark paid & record expense'),
-        findsOneWidget,
-      );
+      expect(button<LineOutlineButton>('Mark paid'), findsOneWidget);
       expect(button<LineTextLink>('Paid outside this budget'), findsOneWidget);
-      expect(find.text('Mark as paid'), findsNothing);
-      expect(find.text('Mark paid & record expense'), findsOneWidget);
+      expect(find.text('Mark paid & record expense'), findsNothing);
+      expect(find.text('Mark paid without an expense'), findsNothing);
     });
 
-    testWidgets('record expense names the budget, says today\'s amount '
-        'stays the same, and pays through PayBill', (tester) async {
+    testWidgets('Mark paid opens the pay sheet, which pays through PayBill '
+        'from the budget at the amount due', (tester) async {
+      payBill
+        ..budgets = [household]
+        ..result = BillSuccess(paidOutcome(rent(budgetId: 'household')));
       await pumpDetails(tester, rent(budgetId: 'household'));
 
-      await tapButton(tester, 'Mark paid & record expense');
-      expect(find.text('Mark paid & record expense?'), findsOneWidget);
-      expect(
-        find.text(
-          '"Rent" will be marked paid and an expense of ₹100 will be '
-          'recorded in Household. ₹100 was already set aside, so '
-          "Today's Safe Spending doesn't change.",
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Pay & record'));
+      await tapButton(tester, 'Mark paid');
+      expect(find.text('Pay Rent'), findsOneWidget);
+      expect(find.text('Mark paid ₹100'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('billPaySave')));
       await tester.pumpAndSettle();
 
-      expect(payBill.paidBillIds, ['rent']);
+      expect(payBill.calls.single.billId, 'rent');
+      expect(payBill.calls.single.amount, 100);
+      expect(payBill.calls.single.budgetId, 'household');
+      expect(payBill.calls.single.asExpense, isFalse);
+      expect(find.text('Pay Rent'), findsNothing);
     });
 
     testWidgets('paid outside this budget warns that the set-aside money is '
@@ -167,7 +181,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Mark paid'));
+      await tester.tap(find.text('Mark paid').last);
       await tester.pumpAndSettle();
 
       expect(bills.store['rent']!.isPaid, isTrue);
@@ -191,7 +205,7 @@ void main() {
         await tapButton(tester, 'Paid outside this budget');
         expect(find.textContaining('safe-to-spend'), findsNothing);
         expect(find.text('"Rent" will be marked as paid.'), findsOneWidget);
-        await tester.tap(find.text('Mark paid'));
+        await tester.tap(find.text('Mark paid').last);
         await tester.pumpAndSettle();
         expect(bills.store['rent']!.isPaid, isTrue);
         expect(expenses.store, isEmpty);
@@ -223,24 +237,25 @@ void main() {
       });
     });
 
-    testWidgets('when no budget can take the payment it says why instead of '
-        'asking', (tester) async {
-      payBill.target = const BillError(
-        BillFailure(
-          type: BillErrorType.invalidInput,
-          message: 'No running budget in INR to record this payment',
-        ),
-      );
+    testWidgets('when no budget can take the payment it says why and '
+        'offers to mark it paid without an expense', (tester) async {
       await pumpDetails(tester, rent(budgetId: 'household'));
 
-      await tapButton(tester, 'Mark paid & record expense');
+      await tapButton(tester, 'Mark paid');
 
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Pay Rent'), findsNothing);
       expect(
-        find.text('No running budget in INR to record this payment'),
+        find.textContaining(
+          "No running budget in INR can record it as an expense, so it's "
+          'marked paid without one.',
+        ),
         findsOneWidget,
       );
+      await tester.tap(find.text('Mark paid').last);
+      await tester.pumpAndSettle();
+      expect(bills.store['rent']!.isPaid, isTrue);
       expect(payBill.paidBillIds, isEmpty);
+      expect(expenses.store, isEmpty);
     });
 
     testWidgets('mark as unpaid names the expense it deletes', (tester) async {
@@ -312,42 +327,46 @@ void main() {
   });
 
   group('unlinked bill', () {
-    testWidgets('says it is not linked and keeps both existing actions', (
-      tester,
-    ) async {
+    testWidgets('says it is not linked, with Mark paid and a link to mark '
+        'it paid without an expense', (tester) async {
       await pumpDetails(tester, rent());
 
       expect(paidFrom('Not linked'), findsOneWidget);
-      expect(button<LineOutlineButton>('Mark as paid'), findsOneWidget);
-      expect(find.text('Mark paid & record expense'), findsOneWidget);
+      expect(button<LineOutlineButton>('Mark paid'), findsOneWidget);
+      expect(
+        button<LineTextLink>('Mark paid without an expense'),
+        findsOneWidget,
+      );
       expect(find.text('Paid outside this budget'), findsNothing);
     });
 
-    testWidgets('record expense says the payment counts as today\'s '
-        'spending, as nothing was set aside for it', (tester) async {
+    testWidgets('Mark paid opens the pay sheet, which says it is not set '
+        'aside and pays through PayBill', (tester) async {
+      payBill
+        ..budgets = [household]
+        ..result = BillSuccess(paidOutcome(rent()));
       await pumpDetails(tester, rent());
 
-      await tapButton(tester, 'Mark paid & record expense');
+      await tapButton(tester, 'Mark paid');
+      expect(find.text('Pay Rent'), findsOneWidget);
       expect(
-        find.text(
-          '"Rent" will be marked paid and an expense of ₹100 will be '
-          "recorded in Household. Household didn't set it aside, so it "
-          "counts as today's spending.",
-        ),
+        find.text('Not linked to a budget, so not set aside'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Pay & record'));
+      await tester.tap(find.byKey(const Key('billPaySave')));
       await tester.pumpAndSettle();
 
       expect(payBill.paidBillIds, ['rent']);
     });
 
-    testWidgets('mark as paid keeps the plain confirmation', (tester) async {
+    testWidgets('mark paid without an expense keeps the plain confirmation', (
+      tester,
+    ) async {
       await pumpDetails(tester, rent());
 
-      await tapButton(tester, 'Mark as paid');
+      await tapButton(tester, 'Mark paid without an expense');
       expect(find.text('"Rent" will be marked as paid.'), findsOneWidget);
-      await tester.tap(find.text('Mark paid'));
+      await tester.tap(find.text('Mark paid').last);
       await tester.pumpAndSettle();
 
       expect(bills.store['rent']!.isPaid, isTrue);

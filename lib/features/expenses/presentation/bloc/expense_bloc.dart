@@ -115,9 +115,10 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       }
     }
 
+    final now = event.now ?? DateTime.now();
     BudgetEntity? budget;
     try {
-      final id = await budgetRepository.getActiveBudgetId();
+      final id = event.budgetId ?? await budgetRepository.getActiveBudgetId();
       budget = id == null ? null : await budgetRepository.getBudgetById(id);
     } catch (e) {
       debugPrint('[error] Loading the active budget for quick add: $e');
@@ -125,7 +126,19 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     }
     if (budget?.isArchived ?? false) budget = null;
 
-    final now = event.now ?? DateTime.now();
+    // Every budget running today, so the sheet names where it saves and,
+    // with several, offers the others. Unreadable: the sheet names the one.
+    var running = const <BudgetEntity>[];
+    try {
+      final today = DateTime(now.year, now.month, now.day);
+      running = [
+        for (final b in await budgetRepository.getAllBudgets())
+          if (!b.isArchived && b.isActiveOn(today)) b,
+      ];
+    } catch (e) {
+      debugPrint('[error] Loading the running budgets for quick add: $e');
+    }
+
     final input = budget == null ? null : await _inputFor(budget.id, now);
     final from = DateTime(now.year, now.month, now.day - event.days);
     final recent = await getExpensesUseCase(from: from, to: now);
@@ -149,6 +162,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         quickAddToday: budget == null
             ? const []
             : _todaysIn(expenses, budgetId: budget.id, now: now),
+        quickAddRunning: List.unmodifiable(running),
       ),
     );
   }

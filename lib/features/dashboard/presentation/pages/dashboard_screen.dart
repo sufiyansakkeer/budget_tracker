@@ -61,9 +61,9 @@ import '../../../../core/theme/line_type.dart';
 
 /// Home (Today): what can I spend today, and what is coming.
 ///
-/// The layout (docs/design/design-spec.md §3.1): the budget chips,
-/// today's amount as the platform at the start of the line through the
-/// period's end, today's expenses, then the sum behind today's amount.
+/// The layout (docs/design/design-spec.md §3.1): the title bar, today's
+/// amount over its platform, Record again, Spent today, Coming up, then
+/// tomorrow's amount and how it's worked out.
 class DashboardScreen extends StatefulWidget {
   /// Opened from the home-screen widget's "Add expense": quick add opens
   /// over Home once, when it first shows.
@@ -162,13 +162,12 @@ const EdgeInsets _linePadding = EdgeInsets.fromLTRB(20, 2, 20, 32);
 
 // ── Loaded content ─────────────────────────────────────────────────────────
 
-/// Home (spec §3.1), top to bottom: the budget chips; today's amount,
-/// fixed until midnight, as the platform at the start of the line (with
-/// the stops through the period's end); over only, the ×10 strip; today's
-/// expenses in the platform's order; (bills unavailable) the notice; the
-/// sum, how it's worked out, the days left, tomorrow and the change since
-/// yesterday. The platform carries the motion (Task 10), so nothing here
-/// cascades in.
+/// Home (spec §3.1), top to bottom: the title bar (the budget and its
+/// switcher); today's amount, fixed until midnight, over its platform
+/// (bills unavailable: the notice under it); Record again; Spent today and
+/// its rows; Coming up; then tomorrow's amount, how it's worked out and
+/// the notices. The platform carries the motion, so nothing here cascades
+/// in.
 class _DashboardContent extends StatelessWidget {
   final DashboardLoaded state;
 
@@ -279,6 +278,7 @@ class _DashboardContent extends StatelessWidget {
                       context,
                       expenses: earlier,
                       currency: e.currency,
+                      onExpense: (t) => _openExpense(context, t, e.currency),
                     ),
                   ),
                 ),
@@ -389,7 +389,7 @@ class _DashboardContent extends StatelessWidget {
     context,
     expense: t,
     currency: currency,
-    onEdit: () => context.pushUnique('/app/expenses/${t.expense.id}'),
+    onEdit: () => context.pushUnique('/app/expenses/edit/${t.expense.id}'),
   );
 
   /// Every tab's ledger from the Pay later summary, watched so Coming up
@@ -435,9 +435,9 @@ class _DashboardContent extends StatelessWidget {
         e,
   ];
 
-  /// No engine result for the active budget (archived, or its figures
-  /// could not be computed): the selector reads the budget on its own and
-  /// a card says why there is no figure.
+  /// No engine result for the active budget (its figures could not be
+  /// computed): the selector reads the budget on its own and a card says
+  /// why there is no figure.
   Widget _withoutFigures(BuildContext context) {
     return _DashboardScroll(
       primary: [
@@ -445,25 +445,15 @@ class _DashboardContent extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         const ActiveBudgetSelector(),
         const SizedBox(height: AppSpacing.sm),
+        // Running (the summary loaded) but its figures could not be
+        // computed: say so rather than claiming the period ended. (An
+        // archived active budget is set up again on Home: DashboardEmpty.)
         SafeSpendingHeroSwitcher(
-          // Archived budgets get no daily figure: a retry can't help.
-          child: state.activeBudgetArchived
-              ? SafeSpendingArchivedCard(
-                  key: ValueKey('archived_${state.activeBudgetId}'),
-                  onSwitch: () => ActiveBudgetSelector.open(context),
-                  onOpenBudget: state.activeBudgetId == null
-                      ? null
-                      : () => context.pushUnique(
-                          '/app/budgets/${state.activeBudgetId}',
-                        ),
-                )
-              // Running (the summary loaded) but its figures could not be
-              // computed: say so rather than claiming the period ended.
-              : SafeSpendingUnavailableCard(
-                  key: ValueKey('paused_${state.activeBudgetId}'),
-                  onRetry: () => _refresh(context),
-                  onSwitch: () => ActiveBudgetSelector.open(context),
-                ),
+          child: SafeSpendingUnavailableCard(
+            key: ValueKey('paused_${state.activeBudgetId}'),
+            onRetry: () => _refresh(context),
+            onSwitch: () => ActiveBudgetSelector.open(context),
+          ),
         ),
       ],
       secondary: [
@@ -747,9 +737,9 @@ class _PinAnchor extends StatelessWidget {
       KeyedSubtree(key: _PinScope.of(context), child: child);
 }
 
-/// The latest expenses. With [todayOnly] (a running budget), only today's,
-/// under "Today": the ring above is today's story, and the rest of the
-/// history is one tap away in Activity.
+/// The latest expenses (a running budget whose figures could not be
+/// worked out). With [todayOnly], only today's, under "Today"; the rest of
+/// the history is one tap away in Activity.
 List<Widget> _recentExpenses(
   BuildContext context,
   List<RecentExpenseEntity> all,
@@ -829,9 +819,10 @@ List<Widget> _recentExpenses(
 
 // ── Empty / error ──────────────────────────────────────────────────────────
 
-/// No active budget (the spec's "Set it up here"): Home asks how much and
-/// until when, shows today's figure as it's typed and creates the budget
-/// in one tap; the budgets still running today come after.
+/// No active budget, or an archived one (the spec's "Set it up here"): the
+/// figure leads, over the two questions that decide it, and one tap starts
+/// the budget. With budgets running today the title bar switches to one,
+/// and they are listed after.
 class _NoBudgetState extends StatelessWidget {
   final DashboardEmpty state;
 
@@ -840,23 +831,19 @@ class _NoBudgetState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final others = state.otherBudgetLimits;
-    void open() => ActiveBudgetSelector.open(context);
     return _DashboardScroll(
       padding: _linePadding,
       primary: [
-        HomeTitleBar(
-          budgetName: others.isEmpty
-              ? NotRunningCopy.noBudget
-              : NotRunningCopy.noneActive,
-          budgetCount: 0,
-          today: state.today ?? DateTime.now(),
-          onOpen: others.isEmpty ? null : open,
-          semanticsLabel: others.isEmpty
-              ? null
-              : NotRunningCopy.noneActiveSpoken([
-                  for (final l in others) l.budgetName,
-                ]),
-        ),
+        if (others.isNotEmpty)
+          HomeTitleBar(
+            budgetName: NotRunningCopy.noneActive,
+            budgetCount: 0,
+            today: state.today ?? DateTime.now(),
+            onOpen: () => ActiveBudgetSelector.open(context),
+            semanticsLabel: NotRunningCopy.noneActiveSpoken([
+              for (final l in others) l.budgetName,
+            ]),
+          ),
         NoBudgetSetUp(
           state: state,
           onMoreOptions: () async {
@@ -899,7 +886,7 @@ class _DashboardErrorState extends State<_DashboardError> {
         children: [
           const SizedBox(height: AppSpacing.xxl),
           ErrorState(
-            title: "Couldn't load your dashboard",
+            title: 'Couldn’t load Today',
             message:
                 'Your budgets and expenses are still on this device. '
                 'Try again in a moment.',
@@ -923,7 +910,7 @@ class _DashboardErrorState extends State<_DashboardError> {
   }
 }
 
-/// Home's budget switch (option B), like changing tabs: the old budget's
+/// Home's budget switch, like changing tabs: the old budget's
 /// figures move 16 dp away and fade over [AppMotion.navOut] on
 /// [AppMotion.lineIn], then the new budget's arrive from the side of the
 /// chip that was tapped over [AppMotion.navIn] on [AppMotion.lineOut].

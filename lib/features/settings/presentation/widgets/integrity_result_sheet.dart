@@ -107,8 +107,8 @@ class _IntegrityResultBody extends StatelessWidget {
 /// Where the user can correct [issue] in the app, or null when no screen
 /// can (an expense whose budget is gone is listed nowhere).
 String? _whereToFix(IntegrityIssue issue) => switch (issue.table) {
-  'budgets' => 'Fix it from Budgets: open the budget and edit it.',
-  'bills' => 'Fix it from Bills: open the bill and edit it.',
+  'budgets' => 'Fix it in Plan: open the budget and edit it.',
+  'bills' => 'Fix it in Plan, under Bills: open the bill and edit it.',
   _ => null,
 };
 

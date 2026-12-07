@@ -48,9 +48,33 @@ class BudgetRepositoryImpl implements BudgetRepository {
   @override
   Future<String?> getActiveBudgetId() async {
     final storedId = await localDataSource.getActiveBudgetId();
-    if (storedId != null &&
-        await localDataSource.getBudgetById(storedId) != null) {
-      return storedId;
+    final stored = storedId == null
+        ? null
+        : await localDataSource.getBudgetById(storedId);
+    if (stored != null) {
+      // A period set up to follow the active one ("Start new budget
+      // period", after it) takes over on its first day: the active budget
+      // has ended and one in use starts the day after it, running today.
+      // Not when the user made the ended budget active by hand.
+      final today = _clock();
+      if (_hasEnded(stored, today) &&
+          await localDataSource.getActiveBudgetPinned() != stored.id) {
+        final end = stored.endDate;
+        final dayAfter = DateTime(end.year, end.month, end.day + 1);
+        final next = (await localDataSource.getAllBudgets(
+          options: const BudgetQueryOptions(filter: BudgetFilter.active),
+        )).where((b) {
+          final s = b.startDate;
+          return b.id != stored.id &&
+              DateTime(s.year, s.month, s.day) == dayAfter &&
+              b.isActiveOn(today);
+        }).firstOrNull;
+        if (next != null) {
+          await localDataSource.setActiveBudgetId(next.id);
+          return next.id;
+        }
+      }
+      return stored.id;
     }
 
     // Both queries are ordered by start date, newest first.
@@ -71,9 +95,25 @@ class BudgetRepositoryImpl implements BudgetRepository {
     return fallback.id;
   }
 
+  /// Makes [budgetId] active. A budget that has already ended is pinned:
+  /// the period that follows it doesn't take over ([getActiveBudgetId]),
+  /// since the user chose it over that one. Any other choice unpins.
   @override
-  Future<void> setActiveBudgetId(String budgetId) {
-    return localDataSource.setActiveBudgetId(budgetId);
+  Future<void> setActiveBudgetId(String budgetId) async {
+    final budget = await localDataSource.getBudgetById(budgetId);
+    final ended = budget != null && _hasEnded(budget, _clock());
+    await localDataSource.setActiveBudgetPinned(ended ? budgetId : null);
+    await localDataSource.setActiveBudgetId(budgetId);
+  }
+
+  /// Whether [budget]'s last day is before [now]'s calendar day.
+  static bool _hasEnded(BudgetEntity budget, DateTime now) {
+    final end = budget.endDate;
+    return DateTime(
+      end.year,
+      end.month,
+      end.day,
+    ).isBefore(DateTime(now.year, now.month, now.day));
   }
 
   @override

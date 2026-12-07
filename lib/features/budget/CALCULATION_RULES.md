@@ -168,7 +168,12 @@ Only `PayBillUseCase` writes `bill_id`, and only when both of these hold:
 
 Every other payment is plain (discretionary) spending. `bill_id` is cleared
 when the expense moves to another budget, and it is never copied by Duplicate
-or written by an edit.
+or written by an edit. Two moves keep it: "Start new budget period" from
+today, which ends the running budget yesterday and moves today's expenses to
+the new period (it takes over today, and the occurrence was set aside for
+today), and that start's Undo, which puts them back exactly. When Undo moves
+an expense added to the new period since back to the restored budget, a
+payment keeps `bill_id` only if its bill is linked to that budget again.
 
 ### Baseline and allowance reduction
 

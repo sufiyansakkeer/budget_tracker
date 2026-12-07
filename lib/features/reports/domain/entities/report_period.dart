@@ -1,9 +1,13 @@
 import 'package:equatable/equatable.dart';
 import '../../../../core/dates/calendar_dates.dart';
 
-/// Supported report periods.
+/// Supported report periods. Reports follow the budgets; these calendar
+/// stretches are the "Other dates" (This week, Last 30 days, Custom), and
+/// the rest stay for callers that ask for them (the no-budget fallback
+/// shows This month).
 enum ReportPeriod {
   thisWeek,
+  last30Days,
   lastWeek,
   thisMonth,
   lastMonth,
@@ -14,7 +18,9 @@ enum ReportPeriod {
   String get label {
     switch (this) {
       case ReportPeriod.thisWeek:
-        return 'This Week';
+        return 'This week';
+      case ReportPeriod.last30Days:
+        return 'Last 30 days';
       case ReportPeriod.lastWeek:
         return 'Last Week';
       case ReportPeriod.thisMonth:

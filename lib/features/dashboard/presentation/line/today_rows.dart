@@ -4,6 +4,7 @@ import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/feedback/row_undo.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/money_shape.dart';
@@ -64,11 +65,12 @@ class TodayRows extends StatelessWidget {
     final keep = newest.length > 3 ? 2 : 3;
     final shown = newest.take(keep).toList();
     final earlier = newest.skip(keep).toList();
-    final earlierTotal = earlier.isEmpty ? 0.0 : _sum(earlier, currency);
+    final earlierTotal = earlier.isEmpty ? 0.0 : sumOf(earlier, currency);
     final rows = <Widget>[
       for (final t in shown)
         _Row(
           key: ValueKey('recent_${t.expense.id}'),
+          undoId: t.expense.id,
           semantics: HomeCopy.rowSemantics(
             titleOf(t),
             AppDates.time(context, t.expense.date),
@@ -123,7 +125,8 @@ class TodayRows extends StatelessWidget {
   }
 
   /// Summed in integer units so the shown total never drifts (0.1 + 0.2).
-  static double _sum(List<TodayExpense> xs, String currency) {
+  /// The "N earlier today" row and its sheet both use this one sum.
+  static double sumOf(List<TodayExpense> xs, String currency) {
     final money = MoneyMath.forCurrency(currency);
     return money.toAmount(
       money.sumUnits([for (final t in xs) t.expense.amount]),
@@ -166,8 +169,13 @@ class _Row extends StatefulWidget {
   final String? amountSub;
   final VoidCallback? onTap;
 
+  /// The expense the row shows: while its Undo notice is up, the row
+  /// offers Undo to screen readers too.
+  final String? undoId;
+
   const _Row({
     super.key,
+    this.undoId,
     required this.semantics,
     required this.leading,
     required this.title,
@@ -186,9 +194,21 @@ class _RowState extends State<_Row> {
   bool _pressed = false;
 
   @override
+  void initState() {
+    super.initState();
+    RowUndo.current.addListener(_undoChanged);
+  }
+
+  @override
   void dispose() {
+    RowUndo.current.removeListener(_undoChanged);
     _node.dispose();
     super.dispose();
+  }
+
+  /// While this row's Undo notice is up, it offers Undo too.
+  void _undoChanged() {
+    if (mounted && widget.undoId != null) setState(() {});
   }
 
   void _tap() {
@@ -209,6 +229,9 @@ class _RowState extends State<_Row> {
       label: widget.semantics,
       excludeSemantics: true,
       onTap: widget.onTap == null ? null : _tap,
+      customSemanticsActions: widget.undoId == null
+          ? null
+          : RowUndo.actionsFor(widget.undoId!),
       child: InkWell(
         focusNode: _node,
         onTap: widget.onTap == null ? null : _tap,

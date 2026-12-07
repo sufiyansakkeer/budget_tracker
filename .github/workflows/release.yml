@@ -128,6 +128,9 @@ jobs:
           flutter analyze
           flutter test
 
+      # GitHub release builds keep the in-app update check, so they don't
+      # set STORE_BUILD. A build for an app store adds
+      # --dart-define=STORE_BUILD=true (see README, "Store builds").
       - name: Build release APK and AAB
         run: |
           flutter build apk --release \

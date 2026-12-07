@@ -28,7 +28,6 @@ import 'package:monivo/features/expenses/presentation/history/widgets/expense_hi
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_history_error_widget.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_history_item.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_search_bar.dart';
-import 'package:monivo/features/expenses/presentation/history/widgets/sort_bottom_sheet.dart';
 
 ExpenseEntity expense({
   required String id,
@@ -60,7 +59,10 @@ class FakeHistoryRepository implements ExpenseRepository {
   @override
   Future<void> createExpense(ExpenseEntity expense) async {}
   @override
-  Future<void> updateExpense(ExpenseEntity expense) async {}
+  Future<void> updateExpense(
+    ExpenseEntity expense, {
+    bool keepBillId = false,
+  }) async {}
   @override
   Future<void> deleteExpense(String id) async {}
   @override
@@ -255,26 +257,12 @@ void main() {
             controller: controller,
             onChanged: (_) {},
             onClear: () => controller.clear(),
+            onBack: () {},
           ),
         ),
       );
 
       expect(find.byKey(const Key('expenseSearchClear')), findsOneWidget);
-    });
-  });
-
-  group('SortBottomSheet', () {
-    testWidgets('shows all sort options', (tester) async {
-      await tester.pumpWidget(
-        wrap(SortBottomSheet(current: ExpenseSortOption.newestFirst)),
-      );
-
-      expect(find.text('Newest first'), findsOneWidget);
-      expect(find.text('Oldest first'), findsOneWidget);
-      expect(find.text('Highest amount'), findsOneWidget);
-      expect(find.text('Lowest amount'), findsOneWidget);
-      expect(find.text('Category'), findsOneWidget);
-      expect(find.text('Alphabetical'), findsOneWidget);
     });
   });
 

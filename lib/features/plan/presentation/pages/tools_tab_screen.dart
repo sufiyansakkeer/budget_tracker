@@ -15,8 +15,8 @@ import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../budget/domain/repository/budget_repository.dart';
-import '../../../currency_converter/presentation/widgets/converter_card.dart';
-import '../../../expenses/presentation/quick_add/quick_add_sheet.dart';
+import '../../../currency_converter/presentation/bloc/currency_converter_bloc.dart';
+import '../../../currency_converter/presentation/widgets/convert_sheet.dart';
 import '../../../settings/presentation/bloc/settings_bloc.dart';
 import '../../../settings/presentation/bloc/settings_event.dart';
 import '../../../settings/presentation/bloc/settings_state.dart';
@@ -26,9 +26,9 @@ import '../../../widgets/home_widget_shortcut.dart';
 /// Reads the active budget's currency; null without a budget.
 typedef BudgetCurrencyReader = Future<String?> Function();
 
-/// Plan's Tools tab: the converter working in place, then what this phone
-/// can do beyond the budget (the home-screen widget, app lock, backup and
-/// export), each with its state in words and one action.
+/// Plan's Tools tab: what this phone can do beyond the budget ("Convert a
+/// price", which opens the converter sheet, the home-screen widget, app
+/// lock, backup and export), each with its state in words and one action.
 ///
 /// Needs a `CurrencyConverterBloc` (started) and a `SettingsBloc` (loaded)
 /// above it; Plan provides both.
@@ -151,30 +151,9 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
             padding: padding,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
-              const _Heading('Convert'),
-              const SizedBox(height: 12),
-              ConverterCard(
-                budgetCurrency: _budgetCurrency,
-                clock: ToolsTabScreen.clock,
-                onAddExpense: (e) => QuickAddSheet.show(
-                  context,
-                  initialAmount: e.amount,
-                  initialNote: e.note,
-                  currency: e.currency,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ToolsLink(
-                  key: const Key('toolsFullConverter'),
-                  label: 'Full converter',
-                  onPressed: () =>
-                      context.pushUnique(AppRouter.currencyConverterPath),
-                ),
-              ),
               const _Heading('On this phone'),
               const SizedBox(height: 8),
+              _convertRow(),
               _widgetRow(),
               BlocBuilder<SettingsBloc, SettingsState>(
                 buildWhen: (a, b) =>
@@ -206,6 +185,34 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
                 },
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// "Convert a price": the one way into the converter from Plan; it
+  /// opens the same sheet as Activity's Convert pill.
+  Widget _convertRow() {
+    return BlocBuilder<CurrencyConverterBloc, CurrencyConverterState>(
+      buildWhen: (a, b) =>
+          a.isRestored != b.isRestored || a.source.name != b.source.name,
+      builder: (context, state) => ToolRow(
+        key: const Key('toolsConvert'),
+        icon: Icons.currency_exchange_rounded,
+        title: ConvertSheet.title,
+        state: state.isRestored
+            ? 'Any currency. Last used: '
+                  '${ConvertSheet.nameInText(state.source.name)}.'
+            : 'Any currency.',
+        action: LineOutlineButton(
+          key: const Key('toolsConvertOpen'),
+          label: 'Convert',
+          onPressed: () => ConvertSheet.show(
+            context,
+            bloc: context.read<CurrencyConverterBloc>(),
+            budgetCurrency: () async => _budgetCurrency,
+            clock: ToolsTabScreen.clock,
           ),
         ),
       ),

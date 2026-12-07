@@ -2,19 +2,30 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/database/default_categories.dart';
+import '../../../../core/feedback/app_haptics.dart';
+import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
-import '../../../../core/widgets/app_card.dart';
-import '../../../../core/widgets/app_color_swatch.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
+import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../../dashboard/presentation/line/the_sum.dart' show LineTextLink;
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/presentation/widgets/category_visuals.dart';
 import '../../domain/entities/category_catalog.dart';
 import '../../domain/validators/category_validator.dart';
-import '../../../../core/feedback/app_haptics.dart';
 
-/// What the user entered in [CategoryFormSheet].
-class CategoryDraft {
+/// What the person chose in [CategoryFormSheet].
+sealed class CategorySheetResult {
+  const CategorySheetResult();
+}
+
+/// Save: the name and icon entered. [colorHex] is the stored colour, kept
+/// as it was (a new category gets the neutral one): colour is never asked
+/// for or drawn, but stays in the database for backups and import.
+class CategoryDraft extends CategorySheetResult {
   final String? id;
   final String name;
   final String icon;
@@ -28,29 +39,149 @@ class CategoryDraft {
   });
 }
 
-/// Bottom sheet to create or edit a category: name, icon grid, colour
-/// swatches and a live preview. Returns a [CategoryDraft] on save, null when
-/// dismissed; dismissing with unsaved input asks first. Validation is
-/// inline; uniqueness is checked against [existing] so the user sees the
-/// clash before saving.
+/// Archive this category (it is used, or built-in).
+class CategoryArchiveRequest extends CategorySheetResult {
+  final ExpenseCategory category;
+  const CategoryArchiveRequest(this.category);
+}
+
+/// Delete this category (one the person made that no expense uses).
+class CategoryDeleteRequest extends CategorySheetResult {
+  final ExpenseCategory category;
+  const CategoryDeleteRequest(this.category);
+}
+
+/// The icons a category can have, by theme, for "Show all 43 icons".
+/// Every catalogue icon is in exactly one group (a test checks).
+abstract final class CategoryIconGroups {
+  static const List<(String, List<String>)> groups = [
+    (
+      'Food and shopping',
+      [
+        'restaurant',
+        'fastfood',
+        'local_cafe',
+        'local_grocery_store',
+        'shopping_cart',
+        'shopping_bag',
+        'checkroom',
+      ],
+    ),
+    (
+      'Getting around',
+      [
+        'local_gas_station',
+        'directions_car',
+        'directions_bus',
+        'train',
+        'flight',
+        'hotel',
+      ],
+    ),
+    (
+      'Home and bills',
+      [
+        'home',
+        'electric_bolt',
+        'water_drop',
+        'wifi',
+        'phone_android',
+        'laptop',
+        'subscriptions',
+        'construction',
+        'cleaning_services',
+      ],
+    ),
+    (
+      'Fun and health',
+      [
+        'movie',
+        'music_note',
+        'sports_esports',
+        'fitness_center',
+        'spa',
+        'favorite',
+        'local_hospital',
+        'medication',
+      ],
+    ),
+    (
+      'People',
+      [
+        'school',
+        'child_care',
+        'pets',
+        'card_giftcard',
+        'celebration',
+        'volunteer_activism',
+      ],
+    ),
+    (
+      'Money',
+      ['payments', 'receipt_long', 'account_balance_wallet', 'savings', 'work'],
+    ),
+    ('Other', ['help_outline', 'category']),
+  ];
+
+  /// The twelve shown first; the category's own icon always among them.
+  static const List<String> common = [
+    'local_cafe',
+    'restaurant',
+    'local_grocery_store',
+    'shopping_bag',
+    'local_gas_station',
+    'flight',
+    'home',
+    'favorite',
+    'card_giftcard',
+    'directions_bus',
+    'phone_android',
+    'fitness_center',
+  ];
+
+  static List<String> commonWith(String current) => common.contains(current)
+      ? common
+      : [current, ...common.take(common.length - 1)];
+}
+
+/// The category sheet (spec: a TitledSheet): Name and Icon, then the one
+/// way out the category allows, said once (Archive, or Delete for a
+/// category the person made that no expense uses; built-ins are never
+/// deleted), and one filled Save. No colour: categories are ink
+/// everywhere, colour is kept for money. Validation is inline; uniqueness
+/// is checked against [existing] so the clash shows before saving.
+/// Closing with unsaved input asks first.
 class CategoryFormSheet extends StatefulWidget {
   final ExpenseCategory? category;
   final List<ExpenseCategory> existing;
 
-  const CategoryFormSheet({super.key, this.category, required this.existing});
+  /// How many expenses use [category], when known.
+  final int? usage;
 
-  static Future<CategoryDraft?> show(
+  const CategoryFormSheet({
+    super.key,
+    this.category,
+    required this.existing,
+    this.usage,
+  });
+
+  static Future<CategorySheetResult?> show(
     BuildContext context, {
     ExpenseCategory? category,
     required List<ExpenseCategory> existing,
+    int? usage,
   }) {
     final key = GlobalKey<_CategoryFormSheetState>();
-    return AppBottomSheet.show<CategoryDraft>(
+    return AppBottomSheet.show<CategorySheetResult>(
       context: context,
       confirmClose: () =>
           key.currentState?._confirmClose() ?? Future.value(true),
-      builder: (_) =>
-          CategoryFormSheet(key: key, category: category, existing: existing),
+      builder: (_) => CategoryFormSheet(
+        key: key,
+        category: category,
+        existing: existing,
+        usage: usage,
+      ),
     );
   }
 
@@ -62,21 +193,17 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
   late final TextEditingController _name = TextEditingController(
     text: widget.category?.name ?? '',
   );
-  late String _icon = widget.category?.icon ?? CategoryCatalog.iconNames.first;
-  late String _color =
-      widget.category?.colorHex.toUpperCase() ??
-      CategoryCatalog.colorHexes.first;
+  late final String _initialIcon =
+      widget.category?.icon ?? CategoryIconGroups.common.first;
+  late String _icon = _initialIcon;
   String? _nameError;
+  bool _allIcons = false;
 
   bool get _isEdit => widget.category != null;
 
   /// Whether closing now would lose something the person entered.
   bool get _isDirty =>
-      _name.text != (widget.category?.name ?? '') ||
-      _icon != (widget.category?.icon ?? CategoryCatalog.iconNames.first) ||
-      _color !=
-          (widget.category?.colorHex.toUpperCase() ??
-              CategoryCatalog.colorHexes.first);
+      _name.text != (widget.category?.name ?? '') || _icon != _initialIcon;
 
   /// Whether the sheet may close without saving: at once when nothing
   /// changed, else after the person agrees to discard.
@@ -123,7 +250,64 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
         id: widget.category?.id,
         name: name.trim(),
         icon: _icon,
-        colorHex: _color,
+        colorHex: widget.category?.colorHex ?? fallbackCategoryColorHex,
+      ),
+    );
+  }
+
+  /// The one way out, said once: what it is, then the outline button.
+  Widget? _wayOut(BuildContext context) {
+    final c = widget.category;
+    if (c == null || c.isArchived) return null;
+    final used = widget.usage ?? 0;
+    final deletable = !c.isSystem && widget.usage == 0;
+    final String note;
+    if (deletable) {
+      note = 'No expense uses ${c.name}, so it can be deleted.';
+    } else if (c.isSystem) {
+      note =
+          'Built-in categories can’t be deleted. Archive hides ${c.name} '
+          'when adding; its expenses keep it.';
+    } else {
+      note =
+          '${c.name} has $used ${used == 1 ? 'expense' : 'expenses'}, so it '
+          'can’t be deleted. Archive hides it when adding; its expenses '
+          'keep it.';
+    }
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: context.line.hair)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 34 * 14),
+              child: Text(
+                note,
+                style: LineType.body.copyWith(
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.smd),
+            LineOutlineButton(
+              key: Key(deletable ? 'deleteCategoryButton' : 'archiveCategory'),
+              label: deletable ? 'Delete ${c.name}' : 'Archive ${c.name}',
+              icon: deletable
+                  ? Icons.delete_outline_rounded
+                  : Icons.archive_outlined,
+              onPressed: () => Navigator.of(context).pop(
+                deletable
+                    ? CategoryDeleteRequest(c)
+                    : CategoryArchiveRequest(c),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -131,11 +315,7 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final previewColor = CategoryVisuals.adaptiveColor(context, _color);
-    final previewName = _name.text.trim().isEmpty
-        ? 'New category'
-        : _name.text.trim();
-
+    final wayOut = _wayOut(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       child: Column(
@@ -144,41 +324,14 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
         children: [
           AppSheetHeader(
             title: _isEdit ? 'Edit category' : 'New category',
-            subtitle: _isEdit && widget.category!.isSystem
-                ? 'Built-in category · can be renamed and restyled'
-                : null,
+            // A new category's name field takes focus instead.
+            autofocusClose: _isEdit,
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Live preview
-                Center(
-                  child: Semantics(
-                    label: 'Preview: $previewName',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconTile(
-                          icon: CategoryVisuals.iconFor(_icon),
-                          color: previewColor,
-                          size: AppSizes.avatarLg,
-                          animate: true,
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        // Colours change at once (spec §5).
-                        DefaultTextStyle(
-                          style: theme.textTheme.titleMedium!.copyWith(
-                            color: previewColor,
-                          ),
-                          child: Text(previewName),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
                 TextField(
                   key: const Key('categoryNameField'),
                   controller: _name,
@@ -194,45 +347,74 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
                   onSubmitted: (_) => _save(),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Icon', style: theme.textTheme.titleSmall),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    for (final name in CategoryCatalog.iconNames)
-                      _IconChoice(
-                        key: Key('categoryIcon_$name'),
-                        icon: CategoryVisuals.iconFor(name),
-                        color: previewColor,
-                        selected: name == _icon,
-                        semanticLabel: CategoryVisuals.iconLabel(name),
-                        onTap: () => setState(() => _icon = name),
-                      ),
-                  ],
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Icon',
+                    style: LineType.status.copyWith(
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
                 ),
+                const SizedBox(height: 6),
+                // The whole grid opens in place with a 160 ms fade.
+                AppFadeSwap(
+                  child: _allIcons
+                      ? Column(
+                          key: const ValueKey('allIcons'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (title, names)
+                                in CategoryIconGroups.groups) ...[
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.sm,
+                                  bottom: 2,
+                                ),
+                                child: Text(
+                                  title,
+                                  style: LineType.meta.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              _IconGrid(
+                                names: names,
+                                selected: _icon,
+                                onPick: (n) => setState(() => _icon = n),
+                              ),
+                            ],
+                          ],
+                        )
+                      : Column(
+                          key: const ValueKey('commonIcons'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _IconGrid(
+                              names: CategoryIconGroups.commonWith(_icon),
+                              selected: _icon,
+                              onPick: (n) => setState(() => _icon = n),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            LineTextLink(
+                              key: const Key('showAllIcons'),
+                              label:
+                                  'Show all '
+                                  '${CategoryCatalog.iconNames.length} icons',
+                              quiet: true,
+                              onTap: () => setState(() => _allIcons = true),
+                            ),
+                          ],
+                        ),
+                ),
+                if (wayOut != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  wayOut,
+                ],
                 const SizedBox(height: AppSpacing.lg),
-                Text('Colour', style: theme.textTheme.titleSmall),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    for (final hex in CategoryCatalog.colorHexes)
-                      AppColorSwatch(
-                        key: Key('categoryColor_$hex'),
-                        color: CategoryVisuals.adaptiveColor(context, hex),
-                        name: CategoryCatalog.colorName(hex),
-                        selected: hex == _color,
-                        onTap: () => setState(() => _color = hex),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xl),
                 PrimaryButton(
                   key: const Key('saveCategoryButton'),
                   label: _isEdit ? 'Save changes' : 'Add category',
-                  icon: _isEdit ? Icons.check_rounded : Icons.add_rounded,
                   onPressed: _save,
                 ),
               ],
@@ -244,53 +426,95 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
   }
 }
 
-class _IconChoice extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final bool selected;
-  final String semanticLabel;
-  final VoidCallback onTap;
+/// Icons as 48 dp choices, six to a row; the chosen one is filled in `fg`
+/// with the icon in `bg` (the chip grammar). Each is announced by name.
+class _IconGrid extends StatelessWidget {
+  final List<String> names;
+  final String selected;
+  final ValueChanged<String> onPick;
 
-  const _IconChoice({
-    super.key,
-    required this.icon,
-    required this.color,
+  const _IconGrid({
+    required this.names,
     required this.selected,
-    required this.semanticLabel,
-    required this.onTap,
+    required this.onPick,
   });
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        const size = AppSizes.touchTarget;
+        final perRow = (box.maxWidth / size).floor().clamp(1, 6);
+        final gap = perRow > 1 ? (box.maxWidth - perRow * size) / (perRow - 1) : 0.0;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 4,
+          children: [
+            for (final name in names)
+              _IconChoice(
+                key: Key('categoryIcon_$name'),
+                name: name,
+                selected: name == selected,
+                onTap: () => onPick(name),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _IconChoice extends StatefulWidget {
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _IconChoice({
+    super.key,
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  State<_IconChoice> createState() => _IconChoiceState();
+}
+
+class _IconChoiceState extends State<_IconChoice> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final duration = AppMotion.respectReducedMotion(context, AppMotion.fast);
+    final ink = theme.colorScheme.onSurface;
+    final reduced = AppMotion.isReduced(context);
     return Semantics(
       button: true,
-      selected: selected,
-      label: semanticLabel,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppSpacing.borderRadiusMd,
-        child: Container(
-          width: AppSizes.touchTarget,
-          height: AppSizes.touchTarget,
-          decoration: BoxDecoration(
-            color: selected
-                ? color.withValues(alpha: 0.16)
-                : theme.colorScheme.surfaceContainerHigh,
-            borderRadius: AppSpacing.borderRadiusMd,
-            border: Border.all(
-              color: selected ? color : Colors.transparent,
-              width: 1.5,
+      selected: widget.selected,
+      label: CategoryVisuals.iconLabel(widget.name),
+      excludeSemantics: true,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed && !reduced ? AppMotion.buttonPressedScale : 1,
+          duration: reduced ? Duration.zero : AppMotion.micro,
+          curve: AppMotion.lineOut,
+          // The fill changes at once (colours never animate).
+          child: Container(
+            width: AppSizes.touchTarget,
+            height: AppSizes.touchTarget,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.selected ? ink : null,
             ),
-          ),
-          child: AnimatedScale(
-            duration: duration,
-            curve: AppMotion.lineOut,
-            scale: selected ? 1.1 : 1,
             child: Icon(
-              icon,
-              color: selected ? color : theme.colorScheme.onSurfaceVariant,
+              CategoryVisuals.iconFor(widget.name),
+              size: 22,
+              color: widget.selected ? theme.colorScheme.surface : ink,
             ),
           ),
         ),

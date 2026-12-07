@@ -20,7 +20,8 @@ import 'line_tokens.dart';
 /// * Sheet tops → [LineShapes.sheetTop]; snackbars → [LineShapes.notice]
 /// * Cards & dialogs → [AppSpacing.radiusLg] / [AppSpacing.radiusXl]
 /// * FAB, status cards, object cards → [AppSpacing.radiusMd]
-/// * Inputs, menus, list-row ink → [AppSpacing.radiusSm]
+/// * Fields → underlines in `track` (no box); menus, list-row ink →
+///   [AppSpacing.radiusSm]
 /// * Keyboard focus → a 3 dp [LineTokens.focus] ring on buttons and chips
 ///
 /// Dark draws no shadows: raised surfaces (cards, sheets, dialogs, menus)
@@ -188,6 +189,16 @@ class AppTheme {
     );
   }
 
+  /// The ink of an icon on a chip (spec §1.4): `bg` on a chosen chip's `fg`
+  /// fill, `fg` otherwise. The chip theme can't resolve its icon colour by
+  /// state, so a chip's avatar sets it.
+  static Color chipInk(BuildContext context, {required bool selected}) {
+    final theme = Theme.of(context);
+    return selected
+        ? theme.scaffoldBackgroundColor
+        : theme.colorScheme.onSurface;
+  }
+
   /// System bar styling for a theme of the given [brightness].
   ///
   /// The app draws edge-to-edge, so the status and navigation bars show the
@@ -349,7 +360,6 @@ class AppTheme {
         states.contains(WidgetState.focused) ? focusSide : otherwise;
     // Dark draws no shadows: raised surfaces get a hairline instead.
     final darkEdge = isDark ? BorderSide(color: dividerColor) : BorderSide.none;
-    final fieldRadius = AppSpacing.borderRadiusSmd;
     final xlShape = RoundedRectangleBorder(
       borderRadius: AppSpacing.borderRadiusXl,
     );
@@ -387,41 +397,41 @@ class AppTheme {
       ),
     );
 
+    // Fields are underlines (spec §1.4): no fill and no box, a 1.5 dp
+    // `track` line (3:1 against every surface a field sits on), 2 dp `fg`
+    // when focused. Labels are `muted` (13/600 when floating) and turn
+    // `fg` with focus: tangerine is a fill, never text.
+    UnderlineInputBorder underline(Color color, double width) =>
+        UnderlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: color, width: width),
+        );
+    final fieldLabel = WidgetStateTextStyle.resolveWith((states) {
+      final color = states.contains(WidgetState.error)
+          ? colorScheme.error
+          : states.contains(WidgetState.focused)
+          ? colorScheme.onSurface
+          : textSecondary;
+      return TextStyle(color: color);
+    });
     final inputDecorationTheme = InputDecorationTheme(
-      filled: true,
-      fillColor: surfaceContainer,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
+      filled: false,
+      contentPadding: const EdgeInsets.fromLTRB(0, AppSpacing.sm, 0, 10),
+      border: underline(line.track, LineShapes.border),
+      enabledBorder: underline(line.track, LineShapes.border),
+      disabledBorder: underline(
+        line.track.withValues(alpha: 0.5),
+        LineShapes.border,
       ),
-      // The fill alone is only ~1.1:1 against a card, so a hairline keeps the
-      // field a visible shape on every surface in both themes.
-      border: OutlineInputBorder(
-        borderRadius: fieldRadius,
-        borderSide: BorderSide(color: dividerColor),
+      focusedBorder: underline(colorScheme.onSurface, 2),
+      errorBorder: underline(colorScheme.error, LineShapes.border),
+      focusedErrorBorder: underline(colorScheme.error, 2),
+      labelStyle: fieldLabel,
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => fieldLabel
+            .resolve(states)
+            .copyWith(fontWeight: FontWeight.w600),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: fieldRadius,
-        borderSide: BorderSide(color: dividerColor),
-      ),
-      disabledBorder: OutlineInputBorder(
-        borderRadius: fieldRadius,
-        borderSide: BorderSide(color: dividerColor.withValues(alpha: 0.5)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: fieldRadius,
-        borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: fieldRadius,
-        borderSide: BorderSide(color: colorScheme.error, width: 1.5),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: fieldRadius,
-        borderSide: BorderSide(color: colorScheme.error, width: 1.5),
-      ),
-      labelStyle: TextStyle(color: textSecondary),
-      floatingLabelStyle: TextStyle(color: colorScheme.primary),
       hintStyle: TextStyle(color: textSecondary),
       helperStyle: textTheme.bodySmall?.copyWith(color: textSecondary),
       errorStyle: textTheme.bodySmall?.copyWith(color: colorScheme.error),
@@ -469,37 +479,62 @@ class AppTheme {
       style: primaryButtonStyle,
     );
 
+    // Text button (spec §1.4, "Try again"): `fg` words, 15/700, underlined
+    // in `brand` (the underline is a fill; the words stay ink). Flutter has
+    // no underline offset, so the line sits at the font's own position.
     final textButtonTheme = TextButtonThemeData(
       style:
           TextButton.styleFrom(
-            foregroundColor: colorScheme.primary,
-            minimumSize: const Size(AppSizes.touchTarget, 40),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.smd,
-              vertical: AppSpacing.sm,
+            foregroundColor: colorScheme.onSurface,
+            disabledForegroundColor: colorScheme.onSurface.withValues(
+              alpha: 0.38,
             ),
+            minimumSize: const Size(AppSizes.touchTarget, AppSizes.touchTarget),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.smd),
             shape: buttonShape,
-            textStyle: buttonText,
+            textStyle: buttonText?.copyWith(
+              decoration: TextDecoration.underline,
+              decorationColor: line.brand,
+              decorationThickness: 2,
+            ),
+            splashFactory: NoSplash.splashFactory,
           ).copyWith(
+            overlayColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.pressed) ? line.raised : null,
+            ),
             side: WidgetStateProperty.resolveWith((s) => focusOr(s, null)),
           ),
     );
 
+    // Outline button (spec §1.4, base .btn): 48 dp, fully round, a 1.5 dp
+    // `fg` border and `fg` words 15/700; pressed it fills `raised`.
     final outlinedButtonTheme = OutlinedButtonThemeData(
       style:
           OutlinedButton.styleFrom(
-            foregroundColor: colorScheme.primary,
-            minimumSize: const Size(64, AppSizes.touchTarget),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.smd,
+            foregroundColor: colorScheme.onSurface,
+            disabledForegroundColor: colorScheme.onSurface.withValues(
+              alpha: 0.38,
             ),
+            minimumSize: const Size(64, AppSizes.touchTarget),
+            padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 22, 0),
             shape: buttonShape,
             textStyle: buttonText,
+            splashFactory: NoSplash.splashFactory,
           ).copyWith(
-            // Blueprint .btn.out: a hairline, not the 3:1 outline.
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.pressed) ? line.raised : null,
+            ),
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
             side: WidgetStateProperty.resolveWith(
-              (s) => focusOr(s, BorderSide(color: dividerColor)),
+              (s) => focusOr(
+                s,
+                BorderSide(
+                  color: s.contains(WidgetState.disabled)
+                      ? colorScheme.onSurface.withValues(alpha: 0.38)
+                      : colorScheme.onSurface,
+                  width: LineShapes.border,
+                ),
+              ),
             ),
           ),
     );
@@ -515,28 +550,49 @@ class AppTheme {
           ),
     );
 
-    // Blueprint .sg: the segments sit on the inset tone; the chosen one is
-    // raised to the card tone with ink text, the rest are secondary ink.
-    // No border and no check mark.
+    // Segments (spec §1.4, base .seg): a 1.5 dp `track` outline; the
+    // chosen one is filled `fg` with `bg` words (700), the rest `fg` words
+    // (600) on no fill. No check mark.
     final segmentedButtonTheme = SegmentedButtonThemeData(
       selectedIcon: const SizedBox.shrink(),
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return cardColor;
-          return surfaceContainer;
-        }),
-        foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return colorScheme.onSurface;
           }
-          return textSecondary;
+          return Colors.transparent;
         }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colorScheme.onSurface.withValues(alpha: 0.38);
+          }
+          if (states.contains(WidgetState.selected)) return bg;
+          return colorScheme.onSurface;
+        }),
+        overlayColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.pressed) &&
+                  !s.contains(WidgetState.selected)
+              ? line.raised
+              : null,
+        ),
         side: WidgetStateProperty.resolveWith(
-          (s) => focusOr(s, BorderSide(color: surfaceContainer, width: 3)),
+          (s) => focusOr(
+            s,
+            BorderSide(color: line.track, width: LineShapes.border),
+          ),
         ),
         shape: const WidgetStatePropertyAll(buttonShape),
-        textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-        minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+        textStyle: WidgetStateProperty.resolveWith(
+          (s) => textTheme.labelLarge?.copyWith(
+            fontSize: 15,
+            fontWeight: s.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w600,
+          ),
+        ),
+        minimumSize: const WidgetStatePropertyAll(
+          Size(0, AppSizes.touchTarget),
+        ),
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: AppSpacing.smd),
         ),
@@ -587,40 +643,57 @@ class AppTheme {
       }),
     );
 
-    // Blueprint .fc: 36 high, radius 10, a hairline and secondary ink;
-    // chosen = primary container, no border.
+    // Chips (spec §1.4, Add sheet grammar): fully round, a 1.5 dp `track`
+    // border, `fg` words 15/600 on no fill; chosen = `fg` fill with `bg`
+    // words (700) and a `fg` border. Chip icons are `fg`; an icon on a
+    // chosen chip takes [chipInk] at the call site (the chip theme has one
+    // icon colour for every state).
+    final chipLabel = WidgetStateColor.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) {
+        return colorScheme.onSurface.withValues(alpha: 0.38);
+      }
+      return states.contains(WidgetState.selected) ? bg : colorScheme.onSurface;
+    });
     final chipTheme = ChipThemeData(
-      // M3 fills an unchosen chip with the surface; the blueprint's is clear.
       color: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? colorScheme.primaryContainer
+            ? colorScheme.onSurface
             : Colors.transparent,
       ),
       backgroundColor: Colors.transparent,
-      selectedColor: colorScheme.primaryContainer,
+      selectedColor: colorScheme.onSurface,
+      secondarySelectedColor: colorScheme.onSurface,
       disabledColor: Colors.transparent,
-      // Blueprint .fc: 14/600; chosen chips use the secondary style.
-      labelStyle: base.textTheme.titleSmall?.copyWith(color: textSecondary),
-      secondaryLabelStyle: base.textTheme.titleSmall?.copyWith(
-        color: colorScheme.onPrimaryContainer,
+      labelStyle: base.textTheme.titleSmall?.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: chipLabel,
       ),
-      checkmarkColor: colorScheme.onPrimaryContainer,
+      secondaryLabelStyle: base.textTheme.titleSmall?.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        color: chipLabel,
+      ),
+      checkmarkColor: bg,
       showCheckmark: false,
       shape: const RoundedRectangleBorder(borderRadius: roundRadius),
       side: WidgetStateBorderSide.resolveWith(
         (states) => focusOr(
           states,
-          states.contains(WidgetState.selected)
-              ? BorderSide.none
-              : BorderSide(color: dividerColor),
+          BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? colorScheme.onSurface
+                : line.track,
+            width: LineShapes.border,
+          ),
         ),
       ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.smd,
-        vertical: AppSpacing.sm,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       labelPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-      iconTheme: IconThemeData(size: AppSizes.iconSm, color: textSecondary),
+      iconTheme: IconThemeData(
+        size: AppSizes.iconSm,
+        color: colorScheme.onSurface,
+      ),
     );
 
     // Raised surfaces (sheets, dialogs, pickers). In light they are the

@@ -51,6 +51,10 @@ class ReportData extends Equatable {
   final DateTime? comparisonStart;
   final DateTime? comparisonEnd;
 
+  /// The previous budget's name ("October") when the stretch compared with
+  /// is the whole of it; null when it is part of one, or the days before.
+  final String? comparisonName;
+
   final TimeAnalytics timeAnalytics;
   final SpendingTrend trend;
 
@@ -76,6 +80,7 @@ class ReportData extends Equatable {
     this.categoryComparison = const [],
     this.comparisonStart,
     this.comparisonEnd,
+    this.comparisonName,
     required this.timeAnalytics,
     required this.trend,
     this.currency,
@@ -115,6 +120,7 @@ class ReportData extends Equatable {
     categoryComparison,
     comparisonStart,
     comparisonEnd,
+    comparisonName,
     timeAnalytics,
     trend,
     currency,

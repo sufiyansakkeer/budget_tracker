@@ -29,6 +29,23 @@ class BudgetLocalDataSourceImpl implements BudgetLocalDataSource {
   }
 
   @override
+  Future<String?> getActiveBudgetPinned() async {
+    return sharedPreferences.getString(PreferenceKeys.activeBudgetPinned);
+  }
+
+  @override
+  Future<void> setActiveBudgetPinned(String? budgetId) async {
+    if (budgetId == null) {
+      await sharedPreferences.remove(PreferenceKeys.activeBudgetPinned);
+    } else {
+      await sharedPreferences.setString(
+        PreferenceKeys.activeBudgetPinned,
+        budgetId,
+      );
+    }
+  }
+
+  @override
   Future<BudgetEntity?> getBudgetById(String id) async {
     final query = database.select(database.budgets)
       ..where((budget) => budget.id.equals(id));

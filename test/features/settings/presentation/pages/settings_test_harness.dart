@@ -83,7 +83,7 @@ Future<void> setUpSettingsScreen() async {
   getIt.registerSingleton<AppUpdateBloc>(StaticAppUpdateBloc());
   PackageInfo.setMockInitialValues(
     appName: 'Monivo',
-    packageName: 'com.example.monivo',
+    packageName: 'com.sufiyan.monivo',
     version: '1.0.0',
     buildNumber: '1',
     buildSignature: '',

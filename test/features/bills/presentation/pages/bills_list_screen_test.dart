@@ -2,82 +2,123 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/di/injection.dart';
+import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/widgets/money_shape.dart';
 import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
+import 'package:monivo/features/bills/domain/entities/bill_failure.dart';
+import 'package:monivo/features/bills/domain/usecases/pay_bill_usecase.dart';
 import 'package:monivo/features/bills/presentation/bloc/bill_bloc.dart';
 import 'package:monivo/features/bills/presentation/pages/bill_widgets.dart';
 import 'package:monivo/features/bills/presentation/pages/bills_list_screen.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 
+import '../../../../helpers/bill_payment_fakes.dart';
 import '../../../../helpers/bill_ui_fakes.dart';
 import '../../../../helpers/haptics_recorder.dart';
-import '../../../../helpers/safe_to_spend_fakes.dart';
 import '../../../../helpers/pay_later_fakes.dart';
+import '../../../../helpers/safe_to_spend_fakes.dart';
+
+// The spec's world: today Wed 9 Dec 2026, December runs 1–30 Dec.
+final _now = DateTime(2026, 12, 9, 10);
+DateTime _day(int d) => DateTime(2026, 12, d);
+
+final _december = BudgetEntity(
+  id: 'december',
+  name: 'December',
+  monthlyAmount: 30000,
+  remainingAmount: 24000,
+  currency: 'INR',
+  startDate: _day(1),
+  endDate: _day(30),
+  createdAt: _day(1),
+  updatedAt: _day(1),
+);
+
+BillEntity _bill(
+  String id,
+  String title,
+  double amount,
+  DateTime due, {
+  String currency = 'INR',
+  String? budgetId,
+  DateTime? paidOn,
+  bool recurring = false,
+}) => BillEntity(
+  id: id,
+  title: title,
+  amount: amount,
+  currency: currency,
+  category: BillCategory.other,
+  dueDate: due,
+  budgetId: budgetId,
+  isPaid: paidOn != null,
+  paidDate: paidOn,
+  isRecurring: recurring,
+  recurrenceType: recurring ? RecurrenceType.monthly : RecurrenceType.none,
+  reminderEnabled: false,
+  createdAt: _day(1),
+  updatedAt: _day(1),
+);
+
+final _world = [
+  _bill('phone', 'Phone', 399, _day(5)),
+  _bill('power', 'Electricity', 1850, _day(15), budgetId: 'december'),
+  _bill('netflix', 'Netflix', 649, _day(18)),
+  _bill('water', 'Water', 350, _day(20), budgetId: 'december'),
+  _bill('rent', 'Rent', 12000, DateTime(2027, 1, 1), budgetId: 'december'),
+  _bill('internet', 'Internet', 999, _day(19), paidOn: _day(3)),
+];
 
 void main() {
-  final now = DateTime.now();
-  DateTime day(int offset) => DateTime(now.year, now.month, now.day + offset);
+  late DateTime Function() clock;
+  late SafeSpendFakeBillRepository repository;
 
-  BillEntity bill(
-    String id,
-    double amount,
-    int dueIn, {
-    String currency = 'INR',
-    bool paid = false,
-    String? budgetId,
-    bool recurring = false,
-  }) => BillEntity(
-    id: id,
-    title: 'Bill $id',
-    amount: amount,
-    currency: currency,
-    category: BillCategory.electricity,
-    dueDate: day(dueIn),
-    isPaid: paid,
-    paidDate: paid ? day(-1) : null,
-    budgetId: budgetId,
-    isRecurring: recurring,
-    recurrenceType: recurring ? RecurrenceType.monthly : RecurrenceType.none,
-    reminderEnabled: false,
-    createdAt: day(-30),
-    updatedAt: day(-30),
-  );
-
-  final bills = [
-    bill('rent', 1000, -3),
-    bill('visa', 12.5, -1, currency: 'OMR'),
-    bill('netflix', 649, 3),
-    bill('power', 1850, 20),
-    bill('gym', 300, -10, paid: true),
-  ];
-
-  setUp(() async {
-    await getIt.reset();
+  void budgets(List<BudgetEntity> list, [String? active]) {
+    if (getIt.isRegistered<ManageBudgetUseCase>()) {
+      getIt.unregister<ManageBudgetUseCase>();
+    }
     getIt.registerSingleton<ManageBudgetUseCase>(
       ManageBudgetUseCase(
-        repository: ListBudgetRepository(),
+        repository: ListBudgetRepository(list, active),
         reconcileTabs: FakeReconcileTabUseCase(),
       ),
     );
-  });
-  tearDown(() => getIt.reset());
+  }
 
-  late SafeSpendFakeBillRepository repository;
+  setUp(() async {
+    await getIt.reset();
+    clock = BillsListScreen.clock;
+    BillsListScreen.clock = () => _now;
+    budgets([_december], 'december');
+    // No budget can take a payment here, so Mark paid falls back to the
+    // plain confirmation (the pay sheet has its own tests).
+    getIt.registerSingleton<PayBillUseCase>(
+      FakePayBillUseCase(
+        const BillError(
+          BillFailure(type: BillErrorType.invalidInput, message: 'unused'),
+        ),
+      ),
+    );
+  });
+  tearDown(() async {
+    BillsListScreen.clock = clock;
+    await getIt.reset();
+  });
 
   Future<void> pump(
     WidgetTester tester, {
-    Size size = const Size(400, 1400),
+    Size size = const Size(400, 1600),
     double textScale = 1,
     List<BillEntity>? only,
-    bool embedded = false,
+    bool embedded = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    repository = SafeSpendFakeBillRepository(only ?? bills);
+    repository = SafeSpendFakeBillRepository(only ?? _world);
     final bloc = buildTestBillBloc(repository);
     addTearDown(bloc.close);
     await tester.pumpWidget(
@@ -98,14 +139,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  group('Plan → Bills (gap G6)', () {
-    testWidgets('inside Plan: "Add bill" is an outline button at the top, '
-        'with no floating button', (tester) async {
-      await pump(tester, embedded: true);
+  Finder section(String id) => find.byKey(ValueKey('section_$id'));
+  Finder row(String id) => find.byKey(ValueKey('bill_$id'));
+  Finder payOn(String id) => find.descendant(
+    of: row(id),
+    matching: find.byKey(const ValueKey('markPaid')),
+  );
+
+  group('Plan → Bills', () {
+    testWidgets('"New bill" is an outline button at the top, beside '
+        'search, with no floating button and no filter chips', (
+      tester,
+    ) async {
+      await pump(tester);
 
       expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byType(FilterChip), findsNothing);
       final add = find.byKey(const Key('billsAddButton'));
-      expect(add, findsOneWidget);
       expect(
         find.descendant(
           of: add,
@@ -113,306 +163,264 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(find.text('New bill'), findsOneWidget);
       expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
+      expect(find.byKey(const Key('billsSearchButton')), findsOneWidget);
+      // Search is a tap away, not a field on screen.
+      expect(find.byType(TextField), findsNothing);
       expect(
         tester.getTopLeft(add).dy,
-        lessThan(tester.getTopLeft(find.byType(TextField)).dy),
+        lessThan(tester.getTopLeft(section('due')).dy),
       );
     });
 
-    testWidgets('with no bills, "Add bill" is an outline button (the '
-        'dock\'s + stays the one filled action)', (tester) async {
-      await pump(tester, embedded: true, only: const []);
+    testWidgets('with no bills, "New bill" is an outline button (the '
+        "dock's + stays the one filled action)", (tester) async {
+      await pump(tester, only: const []);
 
       expect(find.text('No bills yet'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
       expect(
         find.ancestor(
-          of: find.text('Add bill'),
+          of: find.text('New bill'),
           matching: find.byWidgetPredicate((w) => w is OutlinedButton),
         ),
         findsOneWidget,
       );
     });
-
-    testWidgets('each bill carries its money shape: set aside, not linked, '
-        'overdue, paid', (tester) async {
-      await pump(
-        tester,
-        embedded: true,
-        only: [
-          bill('rent', 1000, -3),
-          bill('power', 1850, 4, budgetId: 'oct'),
-          bill('netflix', 649, 12),
-          bill('gym', 300, -10, paid: true),
-        ],
-      );
-
-      MoneyShapeKind shapeOf(String id) => tester
-          .widget<MoneyShape>(
-            find.descendant(
-              of: find.byKey(ValueKey('bill_$id')),
-              matching: find.byType(MoneyShape),
-            ),
-          )
-          .kind;
-      expect(shapeOf('power'), MoneyShapeKind.bill);
-      expect(shapeOf('netflix'), MoneyShapeKind.branch);
-      expect(shapeOf('rent'), MoneyShapeKind.over);
-      expect(shapeOf('gym'), MoneyShapeKind.spent);
-      // The quick pay action is an outline button, 48 dp tall.
-      final pay = find.descendant(
-        of: find.byKey(const ValueKey('bill_power')),
-        matching: find.byKey(const ValueKey('markPaid')),
-      );
-      expect(tester.getSize(pay).height, greaterThanOrEqualTo(48));
-      expect(find.byType(FilledButton), findsNothing);
-    });
   });
 
-  testWidgets('groups bills by whether they hold money back: overdue, set '
-      'aside, not linked, paid (blueprint)', (tester) async {
-    await pump(
-      tester,
-      only: [
-        bill('rent', 1000, -3),
-        bill('power', 1850, 4, budgetId: 'oct'),
-        bill('netflix', 649, 12),
-        bill('gym', 300, -10, paid: true),
-      ],
-    );
-
-    Finder section(String title) => find.byKey(ValueKey('section_$title'));
-    final overdue = section('Overdue');
-    final setAside = section('Set aside');
-    final notLinked = section('Not linked');
-    final paid = section('Paid');
-    for (final f in [overdue, setAside, notLinked, paid]) {
-      expect(f, findsOneWidget);
-    }
-    expect(find.text('1 bill · ₹1,850 held back'), findsOneWidget);
-    expect(find.text('1 bill · nothing held back'), findsOneWidget);
-    double y(Finder f) => tester.getTopLeft(f).dy;
-    expect(y(overdue), lessThan(y(setAside)));
-    expect(y(setAside), lessThan(y(notLinked)));
-    expect(y(notLinked), lessThan(y(paid)));
-  });
-
-  testWidgets('totals stay per currency (review: OMR was added to rupees '
-      'under ₹)', (tester) async {
+  testWidgets('one list in due order, split by the running budget\'s end: '
+      'due by 30 Dec, after December, paid in December', (tester) async {
     await pump(tester);
 
+    expect(find.text('Due by 30 Dec'), findsOneWidget);
+    expect(find.text('After December'), findsOneWidget);
+    expect(find.text('Paid in December'), findsOneWidget);
+    double y(Finder f) => tester.getTopLeft(f).dy;
+    expect(y(section('due')), lessThan(y(section('after'))));
+    expect(y(section('after')), lessThan(y(section('paid'))));
+
+    // Due order inside the section: overdue first.
+    final order = ['phone', 'power', 'netflix', 'water'].map(row).map(y);
+    expect(order.toList(), orderedEquals(order.toList()..sort()));
     expect(
-      find.text('2 bills · ₹1,000 · ${AppMoney.format(12.5, currency: 'OMR')}'),
+      find.descendant(of: section('after'), matching: row('rent')),
       findsOneWidget,
     );
-    expect(find.textContaining('1,012'), findsNothing);
-    // The old status tiles and "Next up" card are gone.
-    expect(find.text('Next up'), findsNothing);
-    expect(find.text('Needs attention'), findsNothing);
+    expect(
+      find.text('Linked, but due after 30 Dec, so not set aside yet.'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('rows are compact rows, not cards', (tester) async {
+  testWidgets('the section says what is set aside, what is not, and what '
+      'is overdue, in amounts', (tester) async {
     await pump(tester);
-    expect(find.byType(BillCard), findsNWidgets(5));
+
+    final totals = tester.widget<Text>(
+      find.byKey(const ValueKey('billsTotals_due')),
+    );
+    expect(
+      totals.textSpan!.toPlainText(),
+      '₹2,200 set aside · ₹1,048 not linked\n₹399 of it overdue',
+    );
+  });
+
+  testWidgets('each row carries its shape and its word', (tester) async {
+    await pump(tester);
+
+    MoneyShapeKind shapeOf(String id) => tester
+        .widget<MoneyShape>(
+          find.descendant(of: row(id), matching: find.byType(MoneyShape)),
+        )
+        .kind;
+    expect(shapeOf('power'), MoneyShapeKind.bill);
+    expect(shapeOf('phone'), MoneyShapeKind.branch);
+    expect(
+      find.descendant(
+        of: row('phone'),
+        matching: find.textContaining(
+          'Overdue since Sat 5 Dec · not linked',
+          findRichText: true,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: row('power'),
+        matching: find.textContaining('set aside', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: row('internet'),
+        matching: find.textContaining('Paid Thu 3 Dec', findRichText: true),
+      ),
+      findsOneWidget,
+    );
     expect(find.byType(Card), findsNothing);
   });
 
-  test('due soon covers today and the next six days', () {
-    expect(BillVisuals.isDueSoon(bill('a', 1, 0), now), isTrue);
-    expect(BillVisuals.isDueSoon(bill('a', 1, 6), now), isTrue);
-    expect(BillVisuals.isDueSoon(bill('a', 1, 7), now), isFalse);
-    expect(BillVisuals.isDueSoon(bill('a', 1, -1), now), isFalse);
-    expect(BillVisuals.isDueSoon(bill('a', 1, 2, paid: true), now), isFalse);
+  testWidgets('Mark paid shows only where it is next: overdue or due '
+      'within 7 days', (tester) async {
+    await pump(tester);
+
+    expect(payOn('phone'), findsOneWidget);
+    expect(payOn('power'), findsOneWidget);
+    expect(payOn('netflix'), findsNothing);
+    expect(payOn('water'), findsNothing);
+    expect(payOn('rent'), findsNothing);
+    expect(payOn('internet'), findsNothing);
+    expect(tester.getSize(payOn('power')).height, greaterThanOrEqualTo(48));
+    expect(find.byType(FilledButton), findsNothing);
   });
 
-  test('totals add each currency exactly and never across currencies', () {
-    final totals = BillVisuals.totalsByCurrency([
-      bill('a', 0.1, 1),
-      bill('b', 0.2, 1),
-      bill('c', 1.005, 1, currency: 'OMR'),
-    ]);
-    expect(totals, {'INR': 0.3, 'OMR': 1.005});
+  testWidgets('with no running budget the list is just unpaid, then paid', (
+    tester,
+  ) async {
+    budgets(const []);
+    await pump(tester);
+
+    expect(section('unpaid'), findsOneWidget);
+    expect(section('paid'), findsOneWidget);
+    expect(find.text('Unpaid'), findsOneWidget);
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.textContaining('Due by'), findsNothing);
+  });
+
+  testWidgets('totals stay per currency', (tester) async {
+    await pump(
+      tester,
+      only: [
+        _bill('phone', 'Phone', 399, _day(5)),
+        _bill('visa', 'Visa', 12.5, _day(12), currency: 'OMR'),
+      ],
+    );
+    final totals = tester.widget<Text>(
+      find.byKey(const ValueKey('billsTotals_due')),
+    );
+    expect(
+      totals.textSpan!.toPlainText(),
+      startsWith('₹399 + ${AppMoney.format(12.5, currency: 'OMR')} not linked'),
+    );
+    expect(find.textContaining('411'), findsNothing);
+  });
+
+  testWidgets('search narrows the list and says how many match', (
+    tester,
+  ) async {
+    await pump(tester);
+
+    await tester.tap(find.byKey(const Key('billsSearchButton')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('billsSearchField')), 'net');
+    await tester.pumpAndSettle();
+
+    expect(row('netflix'), findsOneWidget);
+    expect(row('internet'), findsOneWidget);
+    expect(row('phone'), findsNothing);
+    expect(
+      find.text('2 of 6 bills match “net”: 1 to pay, 1 already paid'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('billsSearchClose')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(row('phone'), findsOneWidget);
+  });
+
+  testWidgets('more than five paid bills fold behind "Show all"', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      only: [
+        for (var i = 1; i <= 7; i++)
+          _bill('p$i', 'Paid $i', 100, _day(i), paidOn: _day(i)),
+      ],
+    );
+    expect(find.byKey(const ValueKey('markPaid')), findsNothing);
+    expect(find.byType(BillListRow), findsNWidgets(5));
+    await tester.tap(find.byKey(const Key('billsShowAllPaid')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BillListRow), findsNWidgets(7));
   });
 
   for (final width in [320.0, 360.0]) {
     testWidgets('fits at ${width.toInt()}dp with 200% text', (tester) async {
-      await pump(tester, size: Size(width, 2000), textScale: 2);
+      await pump(tester, size: Size(width, 3000), textScale: 2);
       expect(tester.takeException(), isNull);
     });
   }
 
-  group('UX-100', () {
-    String chipLabel(FilterChip chip) => (chip.label as Text).data!;
-    List<FilterChip> chips(WidgetTester tester) =>
-        tester.widgetList<FilterChip>(find.byType(FilterChip)).toList();
-    Future<void> tapChip(WidgetTester tester, String label) async {
-      final chip = find.widgetWithText(FilterChip, label);
-      await tester.ensureVisible(chip);
+  test('totals add each currency exactly and never across currencies', () {
+    final totals = BillVisuals.totalsByCurrency([
+      _bill('a', 'A', 0.1, _day(10)),
+      _bill('b', 'B', 0.2, _day(10)),
+      _bill('c', 'C', 1.005, _day(10), currency: 'OMR'),
+    ]);
+    expect(totals, {'INR': 0.3, 'OMR': 1.005});
+  });
+
+  group('marking paid with no budget to record it in', () {
+    Future<void> markPaid(WidgetTester tester, String id) async {
+      await tester.tap(payOn(id));
       await tester.pumpAndSettle();
-      await tester.tap(chip);
+      expect(find.text('Mark as paid?'), findsOneWidget);
+      await tester.tap(find.text('Mark paid').last);
       await tester.pumpAndSettle();
     }
 
-    testWidgets('filter chips are named like the sections, in sentence case '
-        'and in the same order', (tester) async {
-      await pump(tester);
-
-      final labels = chips(tester).map(chipLabel).toList();
-      expect(labels, [
-        'All',
-        'Overdue',
-        'Due soon',
-        'Later',
-        'Paid',
-        'Recurring',
-        'Not linked',
-      ]);
-      // The time filters; the All view groups by what is held back.
-      for (final section in ['Overdue', 'Due soon', 'Later', 'Paid']) {
-        expect(labels, contains(section));
-      }
-      expect(find.text('Upcoming'), findsNothing);
-      expect(find.text('Due Today'), findsNothing);
-    });
-
-    testWidgets('a chip shows exactly its section, with the same summary', (
+    testWidgets('a one-time bill offers Undo, which puts it back', (
       tester,
     ) async {
-      await pump(tester);
-
-      await tapChip(tester, 'Due soon');
-      expect(find.byKey(const ValueKey('bill_netflix')), findsOneWidget);
-      expect(find.byType(BillCard), findsOneWidget);
-      expect(find.text('1 bill · ₹649'), findsOneWidget);
-
-      await tapChip(tester, 'Later');
-      expect(find.byKey(const ValueKey('bill_power')), findsOneWidget);
-      expect(find.byType(BillCard), findsOneWidget);
-      expect(find.text('1 bill · ₹1,850'), findsOneWidget);
-    });
-
-    testWidgets('the selected chip keeps its checkmark', (tester) async {
-      await pump(tester);
-      for (final chip in chips(tester)) {
-        expect(chip.showCheckmark, isTrue, reason: chipLabel(chip));
-      }
-    });
-
-    testWidgets('a mixed filter keeps paid and unpaid totals apart', (
-      tester,
-    ) async {
-      await pump(tester);
-
-      // None of the bills is linked, so this lists paid and unpaid ones.
-      await tapChip(tester, 'Not linked');
-
-      expect(
-        find.text(
-          '5 bills · ${AppMoney.format(3499, currency: 'INR')} unpaid · '
-          '${AppMoney.format(12.5, currency: 'OMR')} unpaid · '
-          '${AppMoney.format(300, currency: 'INR')} paid',
-        ),
-        findsOneWidget,
-      );
-      // The old subtitle added the paid gym bill to the unpaid ones.
-      expect(
-        find.textContaining(AppMoney.format(3799, currency: 'INR')),
-        findsNothing,
-      );
-    });
-
-    test('group summary: unpaid groups plain, paid groups count only', () {
-      expect(
-        BillVisuals.groupSummary([bill('a', 649, 3)]),
-        '1 bill · ${AppMoney.format(649, currency: 'INR')}',
-      );
-      expect(
-        BillVisuals.groupSummary([bill('a', 649, -3, paid: true)]),
-        '1 bill',
-      );
-    });
-
-    testWidgets('paying a linked bill says it records the expense, a plain '
-        'one just marks it paid', (tester) async {
-      await pump(
-        tester,
-        only: [
-          bill('rent', 1000, 3, budgetId: 'oct'),
-          bill('gym', 300, 4),
-        ],
-      );
-
-      // The action is an outline button (the screen's one filled
-      // action is the dock's +), named for what it does, so the two never
-      // look the same.
-      expect(
-        find.widgetWithText(OutlinedButton, 'Mark paid & record expense'),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(OutlinedButton, 'Mark as paid'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('marking a one-time bill paid offers Undo, which puts it '
-        'back as it was', (tester) async {
-      await pump(tester, only: [bill('gym', 300, 4)]);
+      await pump(tester, only: [_bill('gym', 'Gym', 300, _day(12))]);
       final original = repository.store['gym'];
 
-      await tester.tap(find.byTooltip('Mark as paid'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Mark paid'));
-      await tester.pumpAndSettle();
+      await markPaid(tester, 'gym');
       expect(repository.store['gym']!.isPaid, isTrue);
       expect(repository.payments, hasLength(1));
 
-      expect(find.text('Bill marked as paid'), findsOneWidget);
       await tester.tap(find.byKey(const Key('billPaidUndoAction')));
       await tester.pumpAndSettle();
-
       expect(repository.store['gym'], original);
       expect(repository.payments, isEmpty);
       expect(find.text('Payment undone'), findsOneWidget);
     });
 
-    // UX-111: marking paid from the list gave no haptic, unlike details.
-    testWidgets('marking paid from the list confirms with a haptic', (
-      tester,
-    ) async {
-      await pump(tester, only: [bill('gym', 300, 4)]);
+    testWidgets('it confirms with a haptic', (tester) async {
+      await pump(tester, only: [_bill('gym', 'Gym', 300, _day(12))]);
       final haptics = recordHaptics(tester);
 
-      await tester.tap(find.byTooltip('Mark as paid'));
+      await tester.tap(payOn('gym'));
       await tester.pumpAndSettle();
       expect(haptics, isEmpty);
-      await tester.tap(find.text('Mark paid'));
+      await tester.tap(find.text('Mark paid').last);
       await tester.pumpAndSettle();
       expect(repository.store['gym']!.isPaid, isTrue);
       expect(haptics, [confirmHaptic]);
     });
 
-    // Failed on the old code: a recurring bill offered no Undo.
     testWidgets('a recurring bill moves to its next date, and Undo moves '
         'it back and removes the payment', (tester) async {
-      await pump(tester, only: [bill('gym', 300, 4, recurring: true)]);
+      await pump(
+        tester,
+        only: [_bill('gym', 'Gym', 300, _day(12), recurring: true)],
+      );
       final original = repository.store['gym']!;
 
-      await tester.tap(find.byTooltip('Mark as paid'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Mark paid'));
-      await tester.pumpAndSettle();
+      await markPaid(tester, 'gym');
       expect(repository.store['gym']!.dueDate, original.nextDueDate);
       expect(repository.payments, hasLength(1));
 
-      expect(find.text('Bill marked as paid'), findsOneWidget);
       await tester.tap(find.byKey(const Key('billPaidUndoAction')));
       await tester.pumpAndSettle();
-
       expect(repository.store['gym'], original);
       expect(repository.payments, isEmpty);
-      expect(find.text('Payment undone'), findsOneWidget);
     });
   });
 }

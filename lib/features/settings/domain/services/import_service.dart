@@ -151,6 +151,7 @@ class ImportService {
           note: columns.read(cells, 'note'),
           date: date,
           time: _parseDate(columns.read(cells, 'time')) ?? date,
+          hasTime: _parseHasTime(columns.read(cells, 'hastime')),
           tags: tags,
         ),
       );
@@ -208,6 +209,7 @@ class ImportService {
                 note: Value(row.note?.isNotEmpty == true ? row.note : null),
                 date: row.date,
                 time: Value(row.time),
+                hasTime: Value(row.hasTime),
                 tags: Value(row.tags.isNotEmpty ? row.tags : null),
               ),
             );
@@ -285,6 +287,15 @@ class ImportService {
         names.contains('date') &&
         (names.contains('category') || names.contains('categoryid'));
   }
+
+  /// A `hasTime` cell: only a plain no ("false", "no", "0") means the
+  /// expense has no time of day; anything else, or no cell, means it has.
+  static bool _parseHasTime(String? value) => switch (value
+      ?.trim()
+      .toLowerCase()) {
+    'false' || 'no' || '0' => false,
+    _ => true,
+  };
 
   static DateTime? _parseDate(String? value) {
     if (value == null || value.isEmpty) return null;
@@ -591,6 +602,10 @@ class _CsvRow {
   final String? note;
   final DateTime date;
   final DateTime time;
+
+  /// Whether the expense has a time of day (`hasTime`); a file without the
+  /// column (older exports, other apps) means it does.
+  final bool hasTime;
   final String tags;
 
   const _CsvRow({
@@ -602,6 +617,7 @@ class _CsvRow {
     required this.note,
     required this.date,
     required this.time,
+    required this.hasTime,
     required this.tags,
   });
 }

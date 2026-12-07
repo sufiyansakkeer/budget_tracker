@@ -33,7 +33,8 @@ import '../settings/domain/entities/color_palette_entity.dart';
 /// stale {title, body, short}: shown once the day has turned since [asOf],
 /// ready only:
 ///   label, shortLabel, safe {text, spoken, sign, prefix, whole, fraction,
-///   suffix}, status {label, tone}, today {progress, spentLabel, spent,
+///   suffix}, status {label, tone} ("Amount may be high", caution, when
+///   bills couldn't be read), today {progress, spentLabel, spent,
 ///   restLabel, rest, restTone?}, budget {name, daysLeft, left, progress,
 ///   tone}, summary
 /// noBudget / error only: message {title, body, short}
@@ -47,6 +48,13 @@ abstract final class HomeWidgetPayload {
   static final DateFormat _day = DateFormat('yyyy-MM-dd');
 
   static String encode(Map<String, Object?> payload) => jsonEncode(payload);
+
+  /// The status when bills couldn't be read: Home's "Amount may be high".
+  static const String mayBeHighLabel = 'Amount may be high';
+
+  /// Added to the spoken summary when bills couldn't be read.
+  static const String billsUnavailableSentence =
+      "Bills unavailable, so today's amount may be high.";
 
   /// The active budget's figures for [now]'s day.
   ///
@@ -65,24 +73,31 @@ abstract final class HomeWidgetPayload {
     final todayUsed = e.dailySafeToSpend > 0
         ? e.todayDiscretionary / e.dailySafeToSpend
         : (e.todayDiscretionary > 0 ? 1.0 : 0.0);
+    // Bills couldn't be read, so the amount leaves them out and may be
+    // too high: the status says so in every size, as Home's "Bills
+    // unavailable / Amount may be high" does.
+    final billsUnavailable = !e.commitmentsAvailable;
     final summary = StringBuffer(SafeToSpendCopy.heroSemantics(e))
       ..write(' ${SafeToSpendCopy.budgetLeftLine(e)}, ')
       ..write('${SafeToSpendCopy.daysLeft(e).toLowerCase()}.');
+    if (billsUnavailable) summary.write(' $billsUnavailableSentence');
 
     return {
       ..._common('ready', now, palette),
       'label': "Today's Safe Spending",
       'shortLabel': 'Safe today',
       'safe': _money(e.dailySafeToSpend, e.currency, floored: true),
-      'status': {
-        'label': SafeToSpendCopy.statusLabel(e.status),
-        'tone': tone.name,
-      },
+      'status': billsUnavailable
+          ? {'label': mayBeHighLabel, 'tone': AppTone.caution.name}
+          : {
+              'label': SafeToSpendCopy.statusLabel(e.status),
+              'tone': tone.name,
+            },
       'today': {
         'progress': _fraction(todayUsed),
         'spentLabel': 'Spent today',
         'spent': SafeToSpendCopy.amount(e.todayDiscretionary, e.currency),
-        'restLabel': over ? 'Over by' : 'Left today',
+        'restLabel': over ? 'Over today' : 'Left today',
         'rest': over
             ? SafeToSpendCopy.amount(e.overToday, e.currency)
             : SafeToSpendCopy.safeAmount(e.remainingToday, e.currency),

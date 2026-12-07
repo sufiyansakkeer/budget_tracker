@@ -43,7 +43,7 @@ class LineRow extends StatelessWidget {
   /// The day has closed: the bracket's words say "Closed ₹568.18 under".
   final bool closing;
 
-  /// Home (option A): the stops' shapes only, no labels and no stop
+  /// Home: the stops' shapes only, no labels and no stop
   /// buttons around the row; Home's Coming up list names each stop.
   final bool shapesOnly;
 

@@ -20,6 +20,11 @@ import 'line_motion.dart';
 /// while the reload is slow; after [LineMotion.closeHoldCap] whatever
 /// arrives next is shown at once.
 ///
+/// The close plays only for a midnight seen on screen: the day change has
+/// to arrive within [onScreenMidnight] of midnight. The next morning (the
+/// app resumed after a night away) the new day shows at once, never a
+/// flash of yesterday's close.
+///
 /// A day that ended over, or with no figures, does not close; the new day
 /// shows as soon as it arrives.
 class HomeDayHold extends StatefulWidget {
@@ -45,6 +50,17 @@ class HomeDayHold extends StatefulWidget {
   /// has just begun when the day bus fires; replaced in tests.
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
+
+  /// How long after midnight a day change still counts as seen on screen
+  /// (the day watcher fires just after midnight while the app is open).
+  static const Duration onScreenMidnight = Duration(minutes: 2);
+
+  /// The clock is within [onScreenMidnight] of today's start.
+  static bool justAfterMidnight() {
+    final now = clock();
+    return now.difference(DateTime(now.year, now.month, now.day)) <
+        onScreenMidnight;
+  }
 
   @override
   State<HomeDayHold> createState() => _HomeDayHoldState();
@@ -100,6 +116,7 @@ class _HomeDayHoldState extends State<HomeDayHold> {
   /// the day that has just begun (another reload got there first).
   void _close() {
     if (!mounted || _closing || !_canClose(_shown)) return;
+    if (!HomeDayHold.justAfterMidnight()) return;
     final shown = _todayOf(_shown)!;
     if (calendarDaysBetween(shown, HomeDayHold.clock()) <= 0) return;
     setState(_startClose);
@@ -168,7 +185,7 @@ class _HomeDayHoldState extends State<HomeDayHold> {
         to != null &&
         calendarDaysBetween(from, to) == 1 &&
         _shown.activeBudgetId == next.activeBudgetId;
-    if (nextDay && _canClose(_shown)) {
+    if (nextDay && _canClose(_shown) && HomeDayHold.justAfterMidnight()) {
       // The reload came before (or without) the bus: close now.
       _pending = next;
       _startClose();

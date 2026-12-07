@@ -244,15 +244,96 @@ class NotificationService {
     }
 
     if (notifSettings.eveningSummaryEnabled) {
-      await _scheduleDailyNotification(
-        id: eveningSummaryId,
-        title: 'Evening summary 🌙',
-        body: "Review today's expenses and check how each budget is doing.",
+      await _scheduleEveningSummaries(
         hour: notifSettings.eveningSummaryTime.hour,
         minute: notifSettings.eveningSummaryTime.minute,
       );
     }
   }
+
+  /// Payload of the evening summary: a tap opens the evening review.
+  static const String eveningPayload = 'evening_summary';
+
+  /// Notification id of the evening summary [dayOffset] evenings after the
+  /// next one (0 = the next one, which keeps [eveningSummaryId]).
+  static int eveningSummaryIdFor(int dayOffset) =>
+      dayOffset == 0 ? eveningSummaryId : 1200 + dayOffset;
+
+  /// The evening title when there is no single result to lead with.
+  static const String eveningDefaultTitle = 'Evening summary';
+
+  /// The evening text when the amounts could not be worked out.
+  static const String eveningUnavailableBody = 'Open Monivo to review today.';
+
+  /// Said after an amount worked out without bills (they couldn't be
+  /// read), as Home says it: the amount may be higher than is safe.
+  static const String billsUnavailableNote =
+      'Bills unavailable: amount may be high.';
+
+  /// The evening summary's title: the day's result itself for one budget
+  /// ("₹568.18 left today", "₹131.82 over today"), the general title
+  /// otherwise.
+  static String eveningTitle(List<BudgetDailyLimitEntity> limits) {
+    if (limits.length != 1) return eveningDefaultTitle;
+    final bl = limits.single;
+    if (bl.exceededToday > 0) {
+      return '${CurrencyFormatter.format(bl.exceededToday, code: bl.currency)} '
+          'over today';
+    }
+    if (_nothingFree(bl)) return eveningDefaultTitle;
+    return '${CurrencyFormatter.formatFloored(bl.remainingToday, code: bl.currency)} '
+        'left today';
+  }
+
+  /// The evening summary's text: the day's result for each budget running
+  /// that day (never combined), as recorded when it was scheduled. Every
+  /// expense, budget or bill change reschedules it, so it carries what was
+  /// recorded by then.
+  ///
+  /// One budget: what was spent of today's amount and tomorrow's amount if
+  /// nothing more is spent. Several: one line per budget.
+  static String eveningBody(List<BudgetDailyLimitEntity> limits) {
+    if (limits.isEmpty) return 'No budget is running today.';
+    if (limits.length == 1) {
+      final bl = limits.single;
+      if (bl.exceededToday <= 0 && _nothingFree(bl)) {
+        return _nothingFreeSentence(bl);
+      }
+      final out = StringBuffer(
+        bl.spentToday > 0
+            ? '${bl.budgetName}: spent '
+                  '${CurrencyFormatter.format(bl.spentToday, code: bl.currency)}'
+                  ' of '
+                  '${CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency)}'
+                  '.'
+            : '${bl.budgetName}: nothing spent today.',
+      );
+      final tomorrow = bl.safeToSpend?.tomorrowIfNoMoreSpending;
+      if (tomorrow != null) {
+        out.write(
+          ' Tomorrow about '
+          '${CurrencyFormatter.formatFloored(tomorrow, code: bl.currency)}.',
+        );
+      }
+      if (_billsUnavailable(bl)) out.write(' $billsUnavailableNote');
+      return out.toString();
+    }
+    return limits
+        .map((bl) {
+          final result = bl.exceededToday > 0
+              ? '${CurrencyFormatter.format(bl.exceededToday, code: bl.currency)} over today'
+              : _nothingFree(bl)
+              ? _nothingFreeShort(bl)
+              : '${CurrencyFormatter.formatFloored(bl.remainingToday, code: bl.currency)} left today';
+          return '${bl.budgetName}: $result'
+              '${_billsUnavailable(bl) ? ' (may be high)' : ''}';
+        })
+        .join('\n');
+  }
+
+  /// Whether [bl]'s amount was worked out without its bills.
+  static bool _billsUnavailable(BudgetDailyLimitEntity bl) =>
+      bl.safeToSpend?.commitmentsAvailable == false;
 
   /// The morning text when the amounts could not be worked out: the same
   /// neutral line the home-screen widget shows, not "no budget".
@@ -284,22 +365,24 @@ class NotificationService {
       for (final y in yesterday ?? const <BudgetDailyLimitEntity>[]) {
         if (y.budgetId == bl.budgetId) before = y;
       }
-      if (before == null) return '${bl.budgetName}.';
+      final note = _billsUnavailable(bl) ? ' $billsUnavailableNote' : '';
+      if (before == null) return '${bl.budgetName}.$note';
       double shown(double v) =>
           CurrencyFormatter.floorForDisplay(v, code: bl.currency).amount;
       final now = shown(bl.dailyLimit);
       final then = shown(before.dailyLimit);
-      if (now == then) return '${bl.budgetName} · same as yesterday.';
+      if (now == then) return '${bl.budgetName} · same as yesterday.$note';
       return '${bl.budgetName} · ${now < then ? 'down' : 'up'} from '
           '${CurrencyFormatter.formatFloored(before.dailyLimit, code: bl.currency)} '
-          'yesterday.';
+          'yesterday.$note';
     }
     // Multiple budgets — one line per budget, never combined.
     final lines = limits
         .map(
           (bl) =>
               '${bl.budgetName}: '
-              '${_nothingFree(bl) ? _nothingFreeShort(bl) : CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency)}',
+              '${_nothingFree(bl) ? _nothingFreeShort(bl) : CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency)}'
+              '${!_nothingFree(bl) && _billsUnavailable(bl) ? ' (may be high)' : ''}',
         )
         .join('\n');
     return "Today's Safe Spending per budget\n\n$lines";
@@ -473,22 +556,39 @@ class NotificationService {
     }
   }
 
-  /// Schedules a notification repeating every day at [hour]:[minute]. Only
-  /// for text that does not depend on the day.
-  Future<void> _scheduleDailyNotification({
-    required int id,
-    required String title,
-    required String body,
+  /// Schedules the evening summary for each of the next
+  /// [morningReminderDays] evenings at [hour]:[minute], each carrying its
+  /// own day's result: what has been recorded for that day so far (nothing
+  /// yet for a day still ahead, which is what it will say unless something
+  /// is recorded, and recording anything reschedules it).
+  Future<void> _scheduleEveningSummaries({
     required int hour,
     required int minute,
-  }) {
-    return _schedule(
-      id: id,
-      title: title,
-      body: body,
-      at: _nextInstanceOf(hour, minute),
-      repeatDaily: true,
-    );
+  }) async {
+    final first = _nextInstanceOf(hour, minute);
+    for (var i = 0; i < morningReminderDays; i++) {
+      // Calendar arithmetic, so a daylight-saving change keeps the time.
+      final day = DateTime(first.year, first.month, first.day + i);
+      final limits = (await _getPerBudgetSafeSpending(
+        referenceDate: day,
+      ))?.budgetLimits;
+      final title = limits == null
+          ? eveningDefaultTitle
+          : eveningTitle(limits);
+      final body = limits == null
+          ? eveningUnavailableBody
+          : eveningBody(limits);
+
+      debugPrint('[Notification] Evening summary for $day: $body');
+
+      await _schedule(
+        id: eveningSummaryIdFor(i),
+        title: title,
+        body: body,
+        at: tz.TZDateTime(tz.local, day.year, day.month, day.day, hour, minute),
+        payload: eveningPayload,
+      );
+    }
   }
 
   Future<void> _schedule({
@@ -496,7 +596,7 @@ class NotificationService {
     required String title,
     required String body,
     required tz.TZDateTime at,
-    bool repeatDaily = false,
+    String? payload,
   }) async {
     const androidDetails = AndroidNotificationDetails(
       channelId,
@@ -521,7 +621,7 @@ class NotificationService {
       at,
       platformDetails,
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      matchDateTimeComponents: repeatDaily ? DateTimeComponents.time : null,
+      payload: payload,
     );
   }
 
@@ -624,7 +724,7 @@ class NotificationService {
     }
 
     switch (payload) {
-      case 'evening_summary':
+      case eveningPayload:
         try {
           onEveningReviewTap?.call();
         } catch (e) {

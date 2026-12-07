@@ -30,8 +30,6 @@ import '../../features/bills/presentation/pages/bill_form_screen.dart';
 import '../../features/bills/presentation/pages/bill_details_screen.dart';
 import '../../features/categories/presentation/bloc/category_bloc.dart';
 import '../../features/categories/presentation/pages/category_management_screen.dart';
-import '../../features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
-import '../../features/currency_converter/presentation/pages/currency_converter_screen.dart';
 import '../../features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 import '../../features/pay_later/presentation/bloc/tab_detail_bloc.dart';
 import '../../features/pay_later/presentation/bloc/tab_form_cubit.dart';
@@ -59,7 +57,6 @@ class AppRouter {
   static const String payLaterPath = '/app/pay-later';
   static const String categoriesPath = '/app/categories';
   static const String palettePath = '/app/settings/palette';
-  static const String currencyConverterPath = '/app/settings/converter';
   static const String eveningReviewPath = '/app/review';
 
   /// Plan: Budget | Bills | Pay later (decision D3). `?tab=` picks the tab
@@ -147,7 +144,6 @@ class AppRouter {
         pageBuilder: (context, state) => AppPageTransitions.page(
           context: context,
           state: state,
-          transition: AppTransition.fadeScale,
           child: const EveningReviewScreen(),
         ),
       ),
@@ -158,7 +154,6 @@ class AppRouter {
         pageBuilder: (context, state) => AppPageTransitions.page(
           context: context,
           state: state,
-          transition: AppTransition.sharedAxisHorizontal,
           child: BlocProvider(
             create: (context) => getIt<CategoryBloc>(),
             child: const CategoryManagementScreen(),
@@ -174,7 +169,6 @@ class AppRouter {
         pageBuilder: (context, state) => AppPageTransitions.page(
           context: context,
           state: state,
-          transition: AppTransition.sharedAxisHorizontal,
           child: BlocProvider(
             create: (context) => getIt<SettingsBloc>(),
             child: const SettingsScreen(),
@@ -188,26 +182,7 @@ class AppRouter {
             pageBuilder: (context, state) => AppPageTransitions.page(
               context: context,
               state: state,
-              transition: AppTransition.sharedAxisHorizontal,
               child: const PaletteSelectionScreen(),
-            ),
-          ),
-          GoRoute(
-            path: 'converter',
-            name: 'currencyConverter',
-            parentNavigatorKey: rootNavigatorKey,
-            pageBuilder: (context, state) => AppPageTransitions.page(
-              context: context,
-              state: state,
-              transition: AppTransition.sharedAxisHorizontal,
-              // Started is dispatched once per visit, here — never
-              // from a build method.
-              child: BlocProvider(
-                create: (context) =>
-                    getIt<CurrencyConverterBloc>()
-                      ..add(const CurrencyConverterStarted()),
-                child: const CurrencyConverterScreen(),
-              ),
             ),
           ),
         ],
@@ -286,7 +261,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.fadeScale,
                       child: BlocProvider(
                         create: (context) => getIt<ExpenseBloc>(),
                         child: ExpenseFormScreen(
@@ -308,7 +282,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.fadeScale,
                       child: BlocProvider(
                         create: (context) => getIt<ExpenseBloc>(),
                         child: ExpenseFormScreen(
@@ -327,7 +300,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.sharedAxisHorizontal,
                       child: BlocProvider(
                         create: (context) => getIt<ExpenseBloc>(),
                         child: ExpenseDetailsScreen(
@@ -379,7 +351,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.sharedAxisHorizontal,
                       child: const BudgetListScreen(),
                     ),
                   ),
@@ -390,7 +361,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.fadeScale,
                       // `?next=<id>`: Start next period (StartNextPeriod.location).
                       child: BudgetFormScreen(
                         nextAfterId: state.uri.queryParameters['next'],
@@ -404,7 +374,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.sharedAxisHorizontal,
                       child: BudgetDetailsScreen(
                         budgetId: state.pathParameters['id']!,
                       ),
@@ -418,7 +387,6 @@ class AppRouter {
                             AppPageTransitions.page(
                               context: context,
                               state: state,
-                              transition: AppTransition.fadeScale,
                               child: BudgetFormScreen(
                                 budgetId: state.pathParameters['id'],
                               ),
@@ -440,7 +408,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.fadeScale,
                       child: BlocProvider(
                         create: (context) => getIt<BillBloc>(),
                         child: const BillFormScreen(),
@@ -454,7 +421,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.fadeScale,
                       child: BlocProvider(
                         create: (context) => getIt<BillBloc>(),
                         child: BillFormScreen(
@@ -470,7 +436,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.sharedAxisHorizontal,
                       child: BlocProvider(
                         create: (context) => getIt<BillBloc>(),
                         child: BillDetailsScreen(
@@ -493,7 +458,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.fadeScale,
                       child: BlocProvider(
                         create: (context) => getIt<TabFormCubit>(),
                         child: TabFormScreen(
@@ -509,7 +473,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.fadeScale,
                       child: BlocProvider(
                         create: (context) => getIt<TabFormCubit>(),
                         child: TabFormScreen(tabId: state.pathParameters['id']),
@@ -524,7 +487,6 @@ class AppRouter {
                     pageBuilder: (context, state) => AppPageTransitions.page(
                       context: context,
                       state: state,
-                      transition: AppTransition.sharedAxisHorizontal,
                       child: BlocProvider(
                         create: (context) => getIt<TabDetailBloc>(),
                         child: TabDetailScreen(

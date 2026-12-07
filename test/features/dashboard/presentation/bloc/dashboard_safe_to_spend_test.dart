@@ -214,29 +214,29 @@ void main() {
       );
     });
   });
-  test('an archived active budget is reported as archived, not as figures '
-      'that failed to compute (review)', () async {
+  test('an archived active budget is set up again on Home, starting from '
+      'it, not reported as figures that failed to compute', () async {
     await addAugust('food', 22000, active: false);
     await addAugust('aug', 22000);
     await app.budgetRepository.setBudgetArchived('aug', archived: true);
 
     bloc.add(const DashboardLoadData());
-    final state = await loaded();
+    final state =
+        await bloc.stream.firstWhere((s) => s is DashboardEmpty)
+            as DashboardEmpty;
 
-    expect(state.activeBudgetId, 'aug');
-    expect(state.activeBudgetLimit, isNull);
-    expect(state.activeBudgetArchived, isTrue);
-    // The running budget keeps its figure.
+    expect(state.carry?.from.id, 'aug');
+    expect(state.carry?.from.monthlyAmount, 22000);
+    // The running budget is still offered.
     expect(state.otherBudgetLimits.single.budgetId, 'food');
   });
 
-  test('a running budget whose figures exist is not marked archived', () async {
+  test('a running budget whose figures exist is shown running', () async {
     await addAugust('aug', 22000);
 
     bloc.add(const DashboardLoadData());
     final state = await loaded();
 
     expect(state.activeBudgetLimit, isNotNull);
-    expect(state.activeBudgetArchived, isFalse);
   });
 }
