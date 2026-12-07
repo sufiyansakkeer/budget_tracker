@@ -179,7 +179,11 @@ void main() {
     final filter = const ExpenseHistoryFilter()
         .copyWithCategory('fuel')
         .copyWithKind(ExpenseKind.payLater)
-        .copyWithDateRange(from: week.$1, to: week.$2);
+        .copyWithDateRange(
+          from: week.$1,
+          to: week.$2,
+          preset: QuickDatePreset.thisWeek,
+        );
     await expectGoldenMatrix(
       tester,
       'activity_empty',

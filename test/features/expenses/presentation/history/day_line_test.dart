@@ -295,7 +295,11 @@ void main() {
             const ExpenseHistoryFilter()
                 .copyWithCategory('fuel')
                 .copyWithKind(ExpenseKind.payLater)
-                .copyWithDateRange(from: week.$1, to: week.$2),
+                .copyWithDateRange(
+                  from: week.$1,
+                  to: week.$2,
+                  preset: QuickDatePreset.thisWeek,
+                ),
           ),
         );
         await bloc.stream.firstWhere((s) => s.filter.categoryId == 'fuel');

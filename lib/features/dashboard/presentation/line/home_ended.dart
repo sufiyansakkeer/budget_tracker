@@ -235,6 +235,13 @@ class NextPeriodReady extends StatelessWidget {
     for (final t in tabs) {
       note.write(NotRunningCopy.tabCounted(t.title, t.day));
     }
+    final notLinked = <String>[];
+    for (final s in stops) {
+      if (s.kind == LineStopKind.notLinked && !notLinked.contains(s.title)) {
+        notLinked.add(s.title);
+      }
+    }
+    if (notLinked.isNotEmpty) note.write(NotRunningCopy.notSetAside(notLinked));
     final noteText = note.toString().trim();
 
     final rows = <(String, String)>[

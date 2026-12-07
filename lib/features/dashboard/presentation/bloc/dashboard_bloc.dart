@@ -636,6 +636,10 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         budget.startDate,
         budget.endDate,
       );
+      // As the Budget tab's start sheet does: bills linked to no budget
+      // stay that way. They are drawn as not linked, never set aside, and
+      // Start leaves them alone (CALCULATION_RULES: not linked is
+      // disclosed, never deducted).
       final plan = NextPeriodPlanner(
         enumerator: billOccurrenceEnumerator,
         calculator: safeToSpendCalculator,
@@ -643,12 +647,28 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         ended: budget,
         start: dates.start,
         end: dates.end,
-        bills: bills,
+        bills: [
+          for (final b in bills)
+            if (b.budgetId != null) b,
+        ],
         budgets: budgets,
         today: ended.today,
       );
       final first = plan.firstDay;
       final linked = {for (final c in first.commitments) c.billId};
+      final notLinked = unlinkedOccurrences(
+        enumerator: billOccurrenceEnumerator,
+        budget: plan.budget,
+        bills: [
+          for (final b in bills)
+            if (b.budgetId == null) b,
+        ],
+        budgetsById: {
+          for (final b in budgets) b.id: b,
+          plan.budget.id: plan.budget,
+        },
+        today: first.today,
+      );
       return (
         plan: plan,
         stops: buildLineStops(
@@ -657,7 +677,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             for (final bill in bills)
               if (linked.contains(bill.id)) bill.id: bill,
           },
-          unlinkedOccurrences: const [],
+          unlinkedOccurrences: notLinked,
           settleUps: inputs.overview?.upcoming ?? const [],
         ),
       );

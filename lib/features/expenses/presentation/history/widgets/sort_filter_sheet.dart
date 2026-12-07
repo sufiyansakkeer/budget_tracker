@@ -138,8 +138,12 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
     final to = f.dateTo?.dateOnly;
     if (from == null && to == null) return _When.budget;
     final today = widget.today.dateOnly;
-    if (from == today && to == today) return _When.today;
     final (a, b) = _week;
+    // On a Monday the week is just today: say the one that was picked.
+    if (f.datePreset == QuickDatePreset.thisWeek && from == a && to == b) {
+      return _When.week;
+    }
+    if (from == today && to == today) return _When.today;
     if (from == a && to == b) return _When.week;
     return _When.range;
   }
@@ -149,8 +153,13 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
     _When.today => _filter.copyWithDateRange(
       from: widget.today.dateOnly,
       to: widget.today.dateOnly,
+      preset: QuickDatePreset.today,
     ),
-    _When.week => _filter.copyWithDateRange(from: _week.$1, to: _week.$2),
+    _When.week => _filter.copyWithDateRange(
+      from: _week.$1,
+      to: _week.$2,
+      preset: QuickDatePreset.thisWeek,
+    ),
     _When.range => _filter,
   };
 

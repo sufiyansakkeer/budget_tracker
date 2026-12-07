@@ -432,7 +432,9 @@ void main() {
     );
   }, skip: goldenSkip);
 
-  // November ended yesterday with ₹3,640 left; December is ready.
+  // November ended yesterday with ₹3,640 left; December is ready. Netflix
+  // is linked to no budget, so December leaves it alone: drawn as not
+  // linked, never set aside (as the Budget tab's start sheet).
   testWidgets('home after its budget ended', (tester) async {
     final november = BudgetEntity(
       id: 'nov',
@@ -471,7 +473,6 @@ void main() {
       bills: [
         due('broadband', 999, 3, budget: 'nov'),
         due('electricity', 2000, 15, budget: 'nov'),
-        due('netflix', 649, 21),
       ],
       budgets: [november],
       today: DateTime(2026, 12, 1),
@@ -504,7 +505,7 @@ void main() {
             stop(3, LineStopKind.bill, 'Broadband'),
             stop(15, LineStopKind.bill, 'Electricity'),
             stop(15, LineStopKind.tab, 'Ravi’s canteen'),
-            stop(21, LineStopKind.bill, 'Netflix'),
+            stop(21, LineStopKind.notLinked, 'Netflix'),
             stop(31, LineStopKind.end, ''),
           ],
         ),

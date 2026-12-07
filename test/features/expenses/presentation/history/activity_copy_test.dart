@@ -17,6 +17,7 @@ void main() {
       dateFrom: from,
       dateTo: to,
       kind: kind,
+      datePreset: QuickDatePreset.thisWeek,
     );
   }
 

@@ -191,6 +191,15 @@ abstract final class NotRunningCopy {
   static String billsFirst(List<String> names, String sum, String month) =>
       '${andList(names)} ($sum) ${names.length == 1 ? 'is' : 'are'} due in '
       '$month, so ${names.length == 1 ? 'it’s' : 'they’re'} set aside first.';
+  /// After the bills it sets aside: the ones linked to no budget, which
+  /// the next period leaves alone. "Netflix isn’t linked, so it isn’t set
+  /// aside."
+  static String notSetAside(List<String> names) {
+    final one = names.length == 1;
+    return ' ${andList(names)} ${one ? 'isn’t' : 'aren’t'} linked, so '
+        '${one ? 'it isn’t' : 'they aren’t'} set aside.';
+  }
+
   static String tabCounted(String tab, DateTime day) =>
       ' $tab settles up ${AppDates.dayMonth(day)} and is already counted.';
   static String start(String name) => 'Start $name';

@@ -6,6 +6,7 @@ import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spe
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
+import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 
 import '../../../../integration/app_harness.dart';
@@ -179,6 +180,52 @@ void main() {
       expect(state.safeToSpend.dailySafeToSpend, 0);
       expect(state.safeToSpend.upcomingCommitments, 12000);
       expect(state.otherBudgetLimits.single.budgetId, 'aug');
+    });
+
+    test('the next period sets aside only linked bills; one linked to no '
+        'budget is drawn as not linked and left alone', () async {
+      await app.addBudget(
+        id: 'jul',
+        name: 'July',
+        amount: 31000,
+        startDate: DateTime(2026, 7, 1),
+        endDate: DateTime(2026, 7, 31),
+      );
+      BillEntity monthly(String id, double amount, int day, String? budget) =>
+          BillEntity(
+            id: id,
+            title: id[0].toUpperCase() + id.substring(1),
+            amount: amount,
+            currency: 'INR',
+            category: BillCategory.utilities,
+            dueDate: DateTime(2026, 8, day),
+            isRecurring: true,
+            recurrenceType: RecurrenceType.monthly,
+            budgetId: budget,
+            createdAt: DateTime(2026, 7, 1),
+            updatedAt: DateTime(2026, 7, 1),
+          );
+      await app.billRepository.createBill(monthly('power', 2000, 15, 'jul'));
+      await app.billRepository.createBill(monthly('netflix', 649, 21, null));
+
+      bloc.add(const DashboardLoadData());
+      final ended =
+          await bloc.stream.firstWhere((s) => s is DashboardNotRunning)
+              as DashboardNotRunning;
+
+      final plan = ended.nextPeriod!;
+      expect(
+        [for (final c in plan.firstDay.commitments) c.billId],
+        ['power'],
+        reason: 'Netflix is linked to no budget: never set aside',
+      );
+      expect(plan.links.keys, isNot(contains('netflix')));
+      expect(
+        ended.nextStops.where((s) => s.kind == LineStopKind.notLinked).map(
+          (s) => s.title,
+        ),
+        ['Netflix'],
+      );
     });
 
     test('an ended budget becomes running again after a switch, without '

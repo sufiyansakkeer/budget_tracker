@@ -50,8 +50,12 @@ enum QuickDatePreset {
     return _sameDay(f.dateFrom!, r.$1) && _sameDay(f.dateTo!, r.$2);
   }
 
-  /// Returns the preset matching the filter's date range, if any.
+  /// Returns the preset matching the filter's date range, if any: the one
+  /// the user picked while it still covers the same days, else the first
+  /// preset whose days match.
   static QuickDatePreset? of(ExpenseHistoryFilter f, {DateTime? now}) {
+    final picked = f.datePreset;
+    if (picked != null && picked.matches(f, now: now)) return picked;
     for (final p in QuickDatePreset.values) {
       if (p.matches(f, now: now)) return p;
     }
