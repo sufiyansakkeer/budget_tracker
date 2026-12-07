@@ -12,18 +12,13 @@ import '../../../../core/navigation/app_nav_destinations.dart';
 import '../../../../core/navigation/nav_add_button.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
-import '../../../budget/presentation/widgets/money_map.dart';
-import '../../../dashboard/domain/entities/budget_daily_limit_entity.dart';
-import '../../../dashboard/domain/entities/spending_target_status.dart';
-import '../../../budget/domain/entities/budget_status.dart';
 import '../../../dashboard/presentation/line/coming_up.dart';
-import '../../../dashboard/presentation/line/home_copy.dart';
 import '../../../dashboard/presentation/line/line_stop.dart';
 import '../../../dashboard/presentation/line/the_sum.dart';
 import '../../../dashboard/presentation/line/today_block.dart';
 import '../../../dashboard/presentation/line/today_rows.dart';
 import '../../../dashboard/presentation/pages/dashboard_screen.dart';
-import '../../../dashboard/presentation/widgets/budget_chips.dart';
+import '../../../dashboard/presentation/line/home_title_bar.dart';
 import '../../../dashboard/presentation/widgets/safe_to_spend_copy.dart';
 import '../bloc/onboarding_bloc.dart';
 import '../bloc/onboarding_state.dart';
@@ -378,14 +373,14 @@ class _HandOffLayerState extends State<_HandOffLayer>
         ? SafeToSpendCopy.statusLabel(SafeToSpendStatus.notStarted)
         : copy.status;
 
-    // The chip and its name seat together.
+    // Home's title bar (the budget's name and today's date) seats in.
     final chip = AnimatedBuilder(
       animation: _main,
-      child: BudgetChips(
-        limits: [_limitFor(facts)],
-        activeBudgetId: e.budgetId,
-        onSelect: (_) {},
-        onOpenActive: () {},
+      child: HomeTitleBar(
+        budgetName: facts.state.budgetName,
+        budgetCount: 1,
+        today: e.today,
+        onOpen: () {},
       ),
       builder: (context, child) {
         final p = _p(_ms, 110, 200, AppMotion.lineOut);
@@ -453,7 +448,6 @@ class _HandOffLayerState extends State<_HandOffLayer>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 chip,
-                const SizedBox(height: AppSpacing.sm),
                 hero,
                 _section(
                   0,
@@ -476,22 +470,7 @@ class _HandOffLayerState extends State<_HandOffLayer>
                   () => _settle(
                     166,
                     8,
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        HomeSectionHeading(
-                          title: HomeCopy.thisBudgetTitle,
-                          aside: HomeCopy.daysLeft(e),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        MoneyMap(
-                          safeToSpend: e,
-                          heading: false,
-                          onShowWorking: () {},
-                        ),
-                        TheSum(entity: e, onWorking: () {}),
-                      ],
-                    ),
+                    TheSum(entity: e, onWorking: () {}),
                   ),
                 ),
               ],
@@ -709,39 +688,6 @@ class _HandOffLayerState extends State<_HandOffLayer>
       ],
     );
   }
-}
-
-/// Home's chip for the new budget (only its name, amount and currency are
-/// drawn for the active chip).
-BudgetDailyLimitEntity _limitFor(ReadyFacts facts) {
-  final e = facts.entity!;
-  return BudgetDailyLimitEntity(
-    budgetId: e.budgetId,
-    budgetName: facts.state.budgetName,
-    dailyLimit: e.dailySafeToSpend,
-    spentToday: 0,
-    remainingToday: e.remainingToday,
-    exceededToday: 0,
-    progress: 0,
-    isOverLimit: false,
-    status: SpendingTargetStatus.onTrack,
-    budgetStatus: BudgetStatus.underBudget,
-    budgetUtilization: 0,
-    monthlyAmount: e.budgetAmount,
-    totalSpent: 0,
-    remainingBudget: e.budgetAmount,
-    remainingDays: e.remainingDays,
-    weeklyTarget: 0,
-    weeklySpent: 0,
-    weeklyRemaining: 0,
-    weeklyExceeded: 0,
-    weeklyProgress: 0,
-    weeklyStatus: SpendingTargetStatus.onTrack,
-    currency: e.currency,
-    startDate: e.startDate,
-    endDate: e.endDate,
-    safeToSpend: e,
-  );
 }
 
 class _RRectClip extends CustomClipper<RRect> {

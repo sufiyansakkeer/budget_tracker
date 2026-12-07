@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/di/injection.dart';
@@ -152,6 +154,16 @@ abstract final class ExpenseUndo {
   /// too), and reports when that has finished.
   static Future<void> remove(String id) =>
       _run(ExpenseDelete(id, undoable: false));
+
+  /// Runs [event] on a short-lived bloc, as an Undo does, and gives back
+  /// the state it finished in (success or error), or null when it didn't
+  /// finish in time; the bloc closes after. Home's "Record again" saves
+  /// through it.
+  static Future<ExpenseState?> run(ExpenseEvent event) {
+    final finished = Completer<ExpenseState?>();
+    unawaited(_run(event, onOutcome: finished.complete));
+    return finished.future;
+  }
 
   /// [onDone] runs once the bloc has finished, before it closes;
   /// [onOutcome] too, with the state it finished in (success or error), or

@@ -279,13 +279,17 @@ void main() {
       );
     });
 
-    test('the sum, days, tomorrow and the change line', () {
+    test('the sum, what more today costs, and the change line', () {
       final e = homeEntity(HomeScenario.home);
-      expect(HomeCopy.daysLeft(e), '22 days left, today included');
-      expect(HomeCopy.tomorrowValue(e), 'About ₹895.23');
+      // ₹100 is the largest power of ten up to half of ₹868.18; spread
+      // over the 21 days after today it is ₹4.7619…, rounded up.
+      final per = HomeCopy.perMore(e)!;
+      expect(per.step, 100);
+      expect(per.per, 4.77);
       expect(
-        HomeCopy.tomorrowValue(homeEntity(HomeScenario.billsUnavailable)),
-        'About ₹1,000.00',
+        HomeCopy.tomorrowWhy(step: per.step, per: per.per, currency: 'INR'),
+        'If nothing more is spent today. Each ₹100 more today takes about '
+        '₹4.77 off every day after.',
       );
       expect(
         HomeCopy.change(

@@ -18,6 +18,13 @@ abstract class DashboardLocalDataSource {
     required DateTime day,
   });
 
+  /// See [DashboardRepository.getExpensesBetween].
+  Future<List<RecentExpenseEntity>> getExpensesBetween({
+    required String budgetId,
+    required DateTime start,
+    required DateTime end,
+  });
+
   /// See [DashboardRepository.getCommittedSpending].
   Future<Map<String, CommittedSpending>> getCommittedSpending({
     required List<BudgetEntity> budgets,

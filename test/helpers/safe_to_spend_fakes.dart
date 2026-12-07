@@ -96,6 +96,13 @@ class SafeSpendFakeDashboardRepository implements DashboardRepository {
   }) async => const [];
 
   @override
+  Future<List<RecentExpenseEntity>> getExpensesBetween({
+    required String budgetId,
+    required DateTime start,
+    required DateTime end,
+  }) async => const [];
+
+  @override
   Future<Map<String, CommittedSpending>> getCommittedSpending({
     required List<BudgetEntity> budgets,
     required DateTime today,

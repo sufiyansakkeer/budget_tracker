@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
+import 'package:monivo/features/dashboard/presentation/line/the_sum.dart';
 import 'package:monivo/features/dashboard/presentation/line/today_block.dart';
 import 'package:monivo/features/dashboard/presentation/line/today_rows.dart';
 import 'package:monivo/features/dashboard/presentation/pages/dashboard_screen.dart';
@@ -107,11 +107,11 @@ void main() {
     await tester.pump();
     expect(layerHero, findsOneWidget);
     expect(inLayer(SpentTodayHeading), findsNothing);
-    expect(inLayer(MoneyMap), findsNothing);
+    expect(inLayer(TheSum), findsNothing);
 
     await pumpFor(tester, 200);
     expect(inLayer(SpentTodayHeading), findsOneWidget);
-    expect(inLayer(MoneyMap), findsOneWidget);
+    expect(inLayer(TheSum), findsOneWidget);
     await pumpFor(tester, 1500);
     await tester.pumpAndSettle();
   });

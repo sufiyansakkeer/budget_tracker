@@ -24,6 +24,8 @@ import '../../domain/usecases/get_smart_insights_usecase.dart';
 import '../../domain/usecases/get_spending_targets_usecase.dart';
 import '../../domain/usecases/get_spending_pace_usecase.dart';
 import '../../domain/usecases/get_today_expenses_usecase.dart';
+import '../../domain/usecases/get_repeat_purchases_usecase.dart';
+import '../../domain/entities/repeat_purchase.dart';
 import '../../domain/entities/spending_pace.dart';
 import '../../../pay_later/domain/entities/pay_later_failure.dart';
 import '../../../pay_later/domain/entities/pay_later_overview.dart';
@@ -54,6 +56,10 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   /// The per-day targets ([DashboardLoaded.dayTargets]).
   final GetDayTargetsUseCase? getDayTargetsUseCase;
 
+  /// The days before today that "Record again" is worked out from
+  /// ([DashboardLoaded.repeatPurchases]).
+  final GetRepeatPurchasesUseCase? getRepeatPurchasesUseCase;
+
   /// Pay later, for each today expense's tab name and the settle-up stops
   /// on the line ([DashboardLoaded.lineStops]).
   final GetPayLaterOverviewUseCase? getPayLaterOverviewUseCase;
@@ -76,6 +82,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     this.getSpendingPaceUseCase,
     this.getTodayExpensesUseCase,
     this.getDayTargetsUseCase,
+    this.getRepeatPurchasesUseCase,
     this.getPayLaterOverviewUseCase,
     this.billOccurrenceEnumerator = const BillOccurrenceEnumerator(),
     DateTime Function()? clock,
@@ -232,6 +239,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           _todayExpenses(activeId, today),
           _dayTargets(activeId, today),
           _lineInputs(),
+          _daysBefore(activeId, today),
         ]);
         final recentExpenses = loads[0] as List<RecentExpenseEntity>;
         final (upcomingBills, hasBills) = loads[1] as (List<BillEntity>?, bool);
@@ -239,6 +247,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         final todayRows = loads[3] as List<RecentExpenseEntity>;
         final dayTargets = loads[4] as Map<DateTime, DayTarget>;
         final lineInputs = loads[5] as _LineInputs;
+        final daysBefore = loads[6] as List<RecentExpenseEntity>;
 
         // Load per-budget daily spending limits (primary data source).
         List<BudgetDailyLimitEntity> budgetDailyLimits = [];
@@ -295,8 +304,35 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             dayTargets: dayTargets,
             lineStops: line?.stops ?? const [],
             unlinkedToday: line?.dueToday ?? const [],
+            repeatPurchases: RepeatPurchase.pick(
+              before: daysBefore,
+              todays: todayRows,
+              tabOf: (id) {
+                final tab = overview?.tabForPurchase(id);
+                return tab == null || tab.isArchived
+                    ? null
+                    : (id: tab.id, name: tab.name);
+              },
+            ),
           ),
         );
+    }
+  }
+
+  /// Budget [budgetId]'s expenses on the days before [today] that "Record
+  /// again" looks at; empty when there is no use case or they cannot be
+  /// read (Home then offers nothing to record again).
+  Future<List<RecentExpenseEntity>> _daysBefore(
+    String budgetId,
+    DateTime today,
+  ) async {
+    final useCase = getRepeatPurchasesUseCase;
+    if (useCase == null) return const [];
+    try {
+      return await useCase(budgetId: budgetId, today: today);
+    } catch (error, stackTrace) {
+      _logRecovered('Could not read the days before today', error, stackTrace);
+      return const [];
     }
   }
 

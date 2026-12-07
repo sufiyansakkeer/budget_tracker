@@ -19,6 +19,14 @@ abstract class DashboardRepository {
     required DateTime day,
   });
 
+  /// Every expense of budget [budgetId] from [start]'s calendar day through
+  /// [end]'s, whole days, in no particular order, with no limit.
+  Future<List<RecentExpenseEntity>> getExpensesBetween({
+    required String budgetId,
+    required DateTime start,
+    required DateTime end,
+  });
+
   /// Committed spending (expenses with a `bill_id`) per budget id, for every
   /// budget in [budgets]: the period total uses calendar-day bounds of the
   /// budget's start and end, the today total covers [today]'s calendar day

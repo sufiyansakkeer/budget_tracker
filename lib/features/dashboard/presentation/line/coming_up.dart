@@ -4,6 +4,8 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/constants/app_motion.dart';
+import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../pay_later/domain/entities/tab_ledger.dart';
@@ -195,10 +197,14 @@ class HomeSectionHeading extends StatelessWidget {
   }
 }
 
-/// Home's Coming up (option A): one row per thing due before the budget
-/// ends, each with the same shape as its stop on the line, its date, its
-/// amount and whether it's set aside. Tapping a row opens its sheet.
-class ComingUpSection extends StatelessWidget {
+/// Home's Coming up: one row per thing due before the budget ends, each
+/// with the same shape as its stop on the line, its date, its amount and
+/// whether it's set aside. Tapping a row opens its sheet.
+///
+/// The next [nearDays] days show, and so does every bill not set aside and
+/// anything overdue, whatever its date; the rest fold under one row that
+/// names them ("2 more by 30 Dec: Rent, Gym") and opens in place.
+class ComingUpSection extends StatefulWidget {
   final SafeToSpendEntity entity;
   final List<ComingUpItem> items;
   final ValueChanged<ComingUpItem>? onOpen;
@@ -216,14 +222,56 @@ class ComingUpSection extends StatelessWidget {
     this.notice,
   });
 
+  /// How many days ahead always show.
+  static const int nearDays = 7;
+
+  /// [items] split into what shows and what folds, both in their order.
+  static (List<ComingUpItem>, List<ComingUpItem>) split(
+    List<ComingUpItem> items,
+    DateTime today,
+  ) {
+    final shown = <ComingUpItem>[];
+    final folded = <ComingUpItem>[];
+    for (final i in items) {
+      final day = i.day;
+      final near = day == null || calendarDaysBetween(today, day) <= nearDays;
+      (near || i.overdue || i.kind == LineStopKind.notLinked
+              ? shown
+              : folded)
+          .add(i);
+    }
+    return (shown, folded);
+  }
+
+  @override
+  State<ComingUpSection> createState() => _ComingUpSectionState();
+}
+
+class _ComingUpSectionState extends State<ComingUpSection> {
+  bool _open = false;
+
   @override
   Widget build(BuildContext context) {
+    final entity = widget.entity;
+    final items = widget.items;
+    final notice = widget.notice;
     final end = entity.endDate.dateOnly;
     // "3 by 30 Dec" counts what falls due in the period, not the tabs
     // that settle up later or whenever.
     final dueByEnd = items
         .where((i) => i.day != null && !i.day!.isAfter(end))
         .length;
+    final (shown, folded) = ComingUpSection.split(
+      items,
+      entity.today.dateOnly,
+    );
+    final keys = {for (final (item, key) in _keyed(items)) item: key};
+    Widget row(ComingUpItem item) => ComingUpRow(
+      key: keys[item],
+      item: item,
+      entity: entity,
+      onTap: widget.onOpen == null ? null : () => widget.onOpen!(item),
+    );
     return Column(
       key: const Key('comingUp'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -243,15 +291,114 @@ class ComingUpSection extends StatelessWidget {
               ),
             ),
           )
-        else
-          for (final (item, key) in _keyed(items))
-            ComingUpRow(
-              key: key,
-              item: item,
-              entity: entity,
-              onTap: onOpen == null ? null : () => onOpen!(item),
+        else ...[
+          for (final item in shown) row(item),
+          if (folded.isNotEmpty) ...[
+            _FoldRow(
+              label: HomeCopy.moreBy(
+                folded.length,
+                folded
+                    .map((i) => i.day ?? end)
+                    .reduce((a, b) => a.isAfter(b) ? a : b),
+                [for (final i in folded) i.title],
+              ),
+              open: _open,
+              onTap: () => setState(() => _open = !_open),
             ),
+            if (_open)
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: AppMotion.isReduced(context)
+                    ? Duration.zero
+                    : AppMotion.standard,
+                curve: AppMotion.lineOut,
+                builder: (context, t, child) =>
+                    Opacity(opacity: t, child: child),
+                child: Column(
+                  key: const Key('comingUpMore'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [for (final item in folded) row(item)],
+                ),
+              ),
+          ],
+        ],
       ],
+    );
+  }
+}
+
+/// "2 more by 30 Dec: Rent, Gym" with ▾, one button that opens the rest of
+/// Coming up in place; ▾ turns as it opens.
+class _FoldRow extends StatelessWidget {
+  final String label;
+  final bool open;
+  final VoidCallback onTap;
+
+  const _FoldRow({
+    required this.label,
+    required this.open,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    final reduced = AppMotion.isReduced(context);
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: CurrencyFormatter.forSpeech(label),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: const Key('comingUpFold'),
+          onTap: onTap,
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: line.raised,
+          borderRadius: BorderRadius.circular(8),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: line.hair)),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 24,
+                      child: AnimatedRotation(
+                        turns: open ? 0.5 : 0,
+                        duration: reduced ? Duration.zero : AppMotion.standard,
+                        curve: AppMotion.lineOut,
+                        child: Icon(
+                          Icons.expand_more_rounded,
+                          size: 20,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: LineType.rowTitle.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

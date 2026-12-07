@@ -8,14 +8,14 @@ import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'home_copy.dart';
+import 'line_copy.dart';
 import 'line_labels.dart';
 import '../../../../core/theme/line_type.dart';
 
-/// The end of Home (option A): tomorrow's amount (not when over: the
-/// strip's sentence says it), the forecast when it is reliable, and "How
-/// it’s worked out". The parts of the
-/// budget are named by the money map above it; the change since yesterday
-/// is in the working sheet.
+/// The end of Home: "Tomorrow about ₹895.23" (not when over: the share
+/// sentence under the map says it), what each ₹100 more today takes off
+/// every later day, the forecast when it is reliable, and "How it’s worked
+/// out". A 2 dp rule above it closes the page.
 class TheSum extends StatelessWidget {
   final SafeToSpendEntity entity;
   final VoidCallback? onWorking;
@@ -29,107 +29,98 @@ class TheSum extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final e = entity;
-    final tomorrow = e.overToday > 0 ? null : HomeCopy.tomorrowValue(e);
+    final tomorrow = e.overToday > 0 ? null : e.tomorrowIfNoMoreSpending;
+    final per = tomorrow == null ? null : HomeCopy.perMore(e);
     final bodyMuted = LineType.body.copyWith(color: muted);
+    final why = per == null
+        ? null
+        : HomeCopy.tomorrowWhy(step: per.step, per: per.per, currency: e.currency);
+    final value = tomorrow == null
+        ? null
+        : LineCopy.safeFull(tomorrow, e.currency);
 
     return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: inReadingOrder([
-          if (tomorrow != null)
-            MergeSemantics(
-              child: _Tomorrow(
-                label: Text(HomeCopy.tomorrowLabel, style: bodyMuted),
-                value: tomorrow,
-                valueStyle: AppTypography.figureAt(
-                  type.moneyBody,
-                  size: 17,
-                  weight: FontWeight.w700,
-                ).copyWith(color: ink),
-              ),
-            ),
-          if (HomeCopy.endForecast(e) case final forecast?)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                forecast,
-                semanticsLabel: CurrencyFormatter.speechLabel(forecast),
-                style: bodyMuted,
-              ),
-            ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: LineTextLink(
-              key: const Key('whyTarget'),
-              label: HomeCopy.howWorkedOut,
-              onTap: onWorking,
-              quiet: true,
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-/// "Tomorrow, if nothing more is spent today … About ₹895.23": the value
-/// right-aligned beside the words, or on its own line under them when it
-/// would take more than half the width (large text).
-class _Tomorrow extends StatelessWidget {
-  final Widget label;
-  final String value;
-  final TextStyle valueStyle;
-
-  const _Tomorrow({
-    required this.label,
-    required this.value,
-    required this.valueStyle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Tomorrow's figure is set, then fades 0.25 → 1 (spec §5 demos 1, 7).
-    final valueText = FadeOnChange(
-      changeKey: value,
-      from: 0.25,
-      child: Text(
-        value,
-        semanticsLabel: CurrencyFormatter.speechLabel(value),
-        style: valueStyle,
-        softWrap: false,
-      ),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: value,
-            style: DefaultTextStyle.of(context).style.merge(valueStyle),
-          ),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        final wide = painter.width > constraints.maxWidth * 0.5;
-        painter.dispose();
-        if (wide) {
-          return Column(
+      padding: const EdgeInsets.only(top: 26, bottom: 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: ink, width: 2)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              label,
-              Align(alignment: Alignment.centerRight, child: valueText),
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(child: label),
-            const SizedBox(width: 12),
-            valueText,
-          ],
-        );
-      },
+            children: inReadingOrder([
+              if (value != null)
+                // One sentence to a screen reader; only the figure fades
+                // 0.25 → 1 when it changes (spec §5 demos 1, 7).
+                MergeSemantics(
+                  child: Wrap(
+                    key: const Key('tomorrowLine'),
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 6,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          HomeCopy.tomorrowAbout,
+                          style: LineType.word.copyWith(color: ink),
+                        ),
+                      ),
+                      FadeOnChange(
+                        changeKey: value,
+                        from: 0.25,
+                        child: Text(
+                          value,
+                          semanticsLabel: CurrencyFormatter.speechLabel(value),
+                          softWrap: false,
+                          style: AppTypography.figureAt(
+                            type.moneyBody,
+                            size: 24,
+                            weight: FontWeight.w800,
+                          ).copyWith(color: ink, letterSpacing: -0.36),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (why != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 34 * 14),
+                    child: Text(
+                      why,
+                      key: const Key('tomorrowWhy'),
+                      semanticsLabel: CurrencyFormatter.speechLabel(why),
+                      style: bodyMuted,
+                    ),
+                  ),
+                ),
+              if (HomeCopy.endForecast(e) case final forecast?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 34 * 14),
+                    child: Text(
+                      forecast,
+                      semanticsLabel: CurrencyFormatter.speechLabel(forecast),
+                      style: bodyMuted,
+                    ),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: LineTextLink(
+                  key: const Key('whyTarget'),
+                  label: HomeCopy.howWorkedOut,
+                  onTap: onWorking,
+                  quiet: true,
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -25,10 +25,11 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpHome(tester, homeState(HomeScenario.home));
     expectInOrder(semanticsInOrder(tester), [
-      'Budgets',
+      'December budget, one of 2 budgets. Switch budget',
+      'Wed 9 Dec',
       '₹868.18 today',
       'On track',
-      'Today’s Safe Spending in ₹, fixed until midnight',
+      'Today’s Safe Spending in ₹, fixed until midnight. How it’s worked out',
       'Today’s ₹868.18 drawn to scale: spent ₹60, spent ₹120, spent ₹120',
       '₹568.18',
       'left today',
@@ -43,9 +44,10 @@ void main() {
       'Electricity, ₹2,200, Tue 15 Dec, in 6 days, set aside',
       "Ravi's canteen, Tue 15 Dec, in 6 days, settle up",
       'Netflix, ₹649, Mon 21 Dec, in 12 days, not set aside',
-      'This budget',
-      '22 days left, today included',
-      'About ₹895.23',
+      'Tomorrow about',
+      '₹895.23',
+      'If nothing more is spent today. Each ₹100 more today takes about '
+          '₹4.77 off every day after.',
       'How it’s worked out',
     ]);
     handle.dispose();
@@ -100,7 +102,7 @@ void main() {
     expect(find.text('Nothing yet'), findsOneWidget);
     expect(find.text('Nothing spent yet today.'), findsNothing);
     expect(find.byKey(const Key('lineListbox')), findsNothing);
-    expect(find.text('About ₹909.52'), findsOneWidget);
+    expect(find.text('₹909.52'), findsOneWidget);
   });
 
   testWidgets('bills_unavailable_state', (tester) async {
@@ -111,9 +113,11 @@ void main() {
     expect(find.text('Spend carefully'), findsOneWidget);
     expect(find.text('Bills couldn’t load.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
-    // The money map: bills due "Unavailable", free to spend without them.
-    expect(find.text('Unavailable'), findsOneWidget);
-    expect(find.text('Free to spend, bills not included'), findsOneWidget);
+    // The notice sits right under the figure it changes, above the map.
+    expect(
+      tester.getTopLeft(find.text('Bills couldn’t load.')).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('lineListbox'))).dy),
+    );
     expect(
       find.bySemanticsLabel(
         'Bills couldn’t be loaded, so they aren’t included. Today’s amount '
@@ -125,8 +129,7 @@ void main() {
     expect(find.byKey(const Key('comingUp_tab_ravi')), findsOneWidget);
     // Bills unread: nothing known to disclose, so no not-linked notice.
     expect(find.byKey(const Key('notLinkedNotice')), findsNothing);
-    expect(find.text('₹21,000'), findsOneWidget);
-    expect(find.text('About ₹1,000.00'), findsOneWidget);
+    expect(find.text('₹1,000.00'), findsOneWidget);
     // Never "₹0" for bills.
     expect(find.text('₹0'), findsNothing);
     expect(find.textContaining('Bills ₹0'), findsNothing);
@@ -284,7 +287,7 @@ void main() {
       find.byKey(const ValueKey('recent_lunch')),
       find.byKey(const Key('todayEarlier')),
       find.byKey(const Key('whyTarget')),
-      find.byKey(const Key('budget_chip_december')),
+      find.byKey(const Key('homeTitleBar')),
     ];
     expect(targets.length, greaterThanOrEqualTo(8));
     for (final t in targets) {

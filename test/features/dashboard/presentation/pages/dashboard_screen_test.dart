@@ -302,13 +302,15 @@ void main() {
     expect(find.text('Groceries budget'), findsOneWidget);
     expect(find.text('Spent so far'), findsOneWidget);
     expect(find.text('Left in this budget'), findsOneWidget);
-    // Once in the money map on Home, once in the working.
+    // Once in the budget's map at the top of the sheet, once in the
+    // working.
+    expect(find.byKey(const Key('workingMoneyMap')), findsOneWidget);
     expect(find.text('Free to spend'), findsNWidgets(2));
     expect(
       find.text('Spent today (added back, so today’s amount stays fixed)'),
       findsOneWidget,
     );
-    expect(find.text('22 days left, today included'), findsNWidgets(2));
+    expect(find.text('22 days left, today included'), findsOneWidget);
     expect(find.text('22 days'), findsOneWidget);
     // (21,750 + 250) ÷ 22 days = ₹1,000.00, today's figure.
     expect(
@@ -429,42 +431,57 @@ void main() {
       activeBudgetId: 'b1',
     );
 
-    testWidgets("the line and the sum, then tomorrow's amount", (tester) async {
-      await pump(tester, loaded());
-      // The platform and line replace the bar and the ring.
-      expect(find.byKey(const Key('lineRow')), findsOneWidget);
-      expect(find.byType(TargetRing), findsNothing);
-      final map = find.byType(MoneyMap);
-      expect(map, findsOneWidget);
-      final tomorrow = find.text('Tomorrow, if nothing more is spent today');
-      expect(tomorrow, findsOneWidget);
-      expect(
-        tester.getTopLeft(tomorrow).dy,
-        greaterThan(tester.getBottomLeft(map).dy),
-      );
-    });
-
-    testWidgets('budget chips head the screen, even for one budget', (
+    testWidgets("one map, then tomorrow's amount ends the page", (
       tester,
     ) async {
       await pump(tester, loaded());
-      final chip = find.byKey(const Key('budget_chip_b1'));
-      expect(chip, findsOneWidget);
-      // The chips are the screen's title: nothing above them.
+      // The platform and line replace the bar and the ring; the budget's
+      // map is in how it's worked out, so Home has one map.
+      expect(find.byKey(const Key('lineRow')), findsOneWidget);
+      expect(find.byType(TargetRing), findsNothing);
+      expect(find.byType(MoneyMap), findsNothing);
+      final tomorrow = find.text('Tomorrow about');
+      expect(tomorrow, findsOneWidget);
       expect(
-        tester.getTopLeft(chip).dy,
+        tester.getTopLeft(tomorrow).dy,
+        greaterThan(tester.getTopLeft(find.byKey(const Key('comingUp'))).dy),
+      );
+      expect(
+        tester.getTopLeft(tomorrow).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('whyTarget'))).dy),
+      );
+    });
+
+    testWidgets('the figure opens how it\'s worked out, with the budget '
+        'map', (tester) async {
+      await pump(tester, loaded());
+      await tester.tap(find.byKey(const Key('todayHeader')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('workingMoneyMap')), findsOneWidget);
+      expect(find.byKey(const Key('workingTodaysSafe')), findsOneWidget);
+    });
+
+    testWidgets('the title bar heads the screen: the budget, how many, '
+        'and the date', (tester) async {
+      await pump(tester, loaded());
+      final bar = find.byKey(const Key('homeTitleBar'));
+      expect(bar, findsOneWidget);
+      // It is the screen's title: nothing above it.
+      expect(
+        tester.getTopLeft(bar).dy,
         lessThan(tester.getTopLeft(find.byKey(const ValueKey('hero_b1'))).dy),
       );
-      expect(find.text('Monday 10 August · day 10 of 31'), findsNothing);
+      expect(find.text('Groceries'), findsOneWidget);
+      expect(find.text('Mon 10 Aug'), findsOneWidget);
+      // One budget: no count.
+      expect(find.textContaining('budgets'), findsNothing);
       expect(find.textContaining('Good '), findsNothing);
 
       await pump(tester, loaded(twoBudgets: true));
-      expect(find.byKey(const Key('budget_chip_b1')), findsOneWidget);
-      expect(find.byKey(const Key('budget_chip_b2')), findsOneWidget);
-      // The chips replace the "Other budgets today" list.
+      expect(find.text('2 budgets'), findsOneWidget);
+      // The switcher lists the others; there's no "Other budgets today".
       expect(find.text('Other budgets today'), findsNothing);
-      // They name the active budget, so nothing repeats it.
-      expect(find.text('Groceries'), findsOneWidget);
+      expect(find.text('Personal'), findsNothing);
     });
 
     testWidgets("the rows are today's expenses only", (tester) async {
@@ -514,10 +531,13 @@ void main() {
       expect(find.text('All of it left today'), findsNothing);
     });
 
-    testWidgets('this budget: the money map names every part', (tester) async {
+    testWidgets('how it\'s worked out: the money map names every part', (
+      tester,
+    ) async {
       await pump(tester, loaded());
-      expect(find.text('This budget'), findsOneWidget);
-      expect(find.text('22 days left, today included'), findsOneWidget);
+      expect(find.text('This budget'), findsNothing);
+      await tester.tap(find.byKey(const Key('todayHeader')));
+      await tester.pumpAndSettle();
       final map = find.byType(MoneyMap);
       // 22,000 − 250 spent; nothing set aside, so all of it is free.
       for (final label in [

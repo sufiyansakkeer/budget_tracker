@@ -9,6 +9,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../../domain/entities/recent_expense_entity.dart';
+import '../../domain/entities/repeat_purchase.dart';
 import '../../domain/entities/smart_insight_entity.dart';
 import '../../domain/entities/spending_pace.dart';
 import '../../domain/entities/today_expense.dart';
@@ -79,6 +80,10 @@ class DashboardLoaded extends DashboardState {
   /// starts tomorrow), so Coming up lists them (`unlinkedDueToday`).
   final List<LineStop> unlinkedToday;
 
+  /// What "Record again" offers: things bought on two or more of the 14
+  /// days before today, worked out once per load (`RepeatPurchase.pick`).
+  final List<RepeatPurchase> repeatPurchases;
+
   const DashboardLoaded({
     required this.budgetSummary,
     required this.recentExpenses,
@@ -94,6 +99,7 @@ class DashboardLoaded extends DashboardState {
     this.dayTargets = const {},
     this.lineStops = const [],
     this.unlinkedToday = const [],
+    this.repeatPurchases = const [],
   });
 
   /// The daily limit entry belonging to the active budget, if it is running
@@ -160,6 +166,7 @@ class DashboardLoaded extends DashboardState {
     dayTargets,
     lineStops,
     unlinkedToday,
+    repeatPurchases,
   ];
 }
 

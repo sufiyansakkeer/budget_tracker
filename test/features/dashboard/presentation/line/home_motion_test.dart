@@ -225,10 +225,10 @@ void main() {
         )
         .map((t) => t.opacity.value)
         .fold(1.0, (a, b) => a < b ? a : b);
-    expect(faded(find.text('About ₹883.33')), lessThan(1));
-    expect(faded(find.text('Tomorrow, if nothing more is spent today')), 1);
+    expect(faded(find.text('₹883.33')), lessThan(1));
+    expect(faded(find.text('Tomorrow about')), 1);
     await tester.pumpAndSettle();
-    expect(faded(find.text('About ₹883.33')), 1);
+    expect(faded(find.text('₹883.33')), 1);
   });
 
   testWidgets('content under a block that grew glides to its place', (

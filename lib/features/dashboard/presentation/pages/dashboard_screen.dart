@@ -38,7 +38,6 @@ import '../widgets/dashboard_header.dart';
 import '../../../expenses/presentation/quick_add/quick_add_sheet.dart';
 import '../widgets/link_bills_sheet.dart';
 import '../widgets/recent_expense_tile.dart';
-import '../widgets/budget_chips.dart';
 import '../widgets/safe_spending_hero.dart';
 import '../widgets/free_to_spend_summary.dart';
 import '../widgets/target_ring.dart';
@@ -47,7 +46,6 @@ import '../widgets/safe_to_spend_notices.dart';
 import '../widgets/notification_priming_card.dart';
 import '../widgets/upcoming_bills_section.dart';
 import '../widgets/safe_to_spend_copy.dart';
-import '../../../budget/presentation/widgets/money_map.dart';
 import '../line/coming_up.dart';
 import '../line/home_copy.dart';
 import '../line/home_day_hold.dart';
@@ -57,6 +55,9 @@ import '../line/line_stop.dart';
 import '../line/the_sum.dart';
 import '../line/today_block.dart';
 import '../line/today_rows.dart';
+import '../line/record_again.dart';
+import '../line/home_title_bar.dart';
+import '../line/today_pin.dart';
 import '../../../../core/theme/line_type.dart';
 
 /// Home (Today): what can I spend today, and what is coming.
@@ -204,36 +205,58 @@ class _DashboardContent extends StatelessWidget {
             currency: e.currency,
           );
 
+    void showWorking() =>
+        SafeToSpendWorkingSheet.show(context, e, note: changeLine, map: true);
+
     return _DashboardScroll(
       padding: _linePadding,
       // Recording an expense or a new day: what sits under a block that
       // changed height glides to its place (spec §5 demo 1).
       glideToken: state,
+      pinned: (shown) => TodayPin(entity: e, shown: shown),
       primary: [
-        BudgetChips(
-          limits: state.budgetDailyLimits,
-          activeBudgetId: state.activeBudgetId,
-          onSelect: ActiveBudgetSelector.select,
-          onOpenActive: () => ActiveBudgetSelector.open(context),
+        HomeTitleBar(
+          budgetName: e.budgetName,
+          budgetCount: state.budgetDailyLimits.length,
+          today: e.today,
+          onOpen: () => ActiveBudgetSelector.open(context),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        _BudgetAxis(
-          budgetId: e.budgetId,
-          order: order,
-          child: TodayBlock(
-            key: ValueKey('hero_${e.budgetId}'),
-            entity: e,
-            expenses: expenses,
-            closing: closing,
-            onExpense: (id) {
-              final t = byId[id];
-              if (t != null) _openExpense(context, t, e.currency);
-            },
+        _PinAnchor(
+          child: _BudgetAxis(
+            budgetId: e.budgetId,
+            order: order,
+            child: TodayBlock(
+              key: ValueKey('hero_${e.budgetId}'),
+              entity: e,
+              expenses: expenses,
+              closing: closing,
+              onWorking: showWorking,
+              // Bills couldn't load: said right under the figure it
+              // changes.
+              notice: e.commitmentsAvailable
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 8),
+                      child: BillsUnavailableNotice(
+                        onRetry: () => _refresh(context),
+                      ),
+                    ),
+              onExpense: (id) {
+                final t = byId[id];
+                if (t != null) _openExpense(context, t, e.currency);
+              },
+            ),
           ),
         ),
+        // Under the answer it changes: one tap records something bought
+        // again and again.
+        RecordAgain(
+          entity: e,
+          items: state.repeatPurchases,
+          onRecord: (p) => RecordAgain.record(context, p, e),
+        ),
         // The map's key (spec §3.1): what was spent today, each expense
-        // a row with the platform's spent dot. It sits in the hero, right
-        // under the map it names.
+        // a row with the platform's spent dot.
         SpentTodayHeading(entity: e),
         // The rows fade in when they change (160 ms, spec §5 demo 1).
         _BudgetAxis(
@@ -281,7 +304,17 @@ class _DashboardContent extends StatelessWidget {
               unlinkedToday: state.unlinkedToday,
             ),
             notice: !e.commitmentsAvailable
-                ? BillsUnavailableNotice(onRetry: () => _refresh(context))
+                // The notice itself is under the figure; here, why the list
+                // holds tabs only.
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
+                    ),
+                    child: Text(
+                      HomeCopy.billsMissingHere,
+                      style: LineType.body.copyWith(color: muted),
+                    ),
+                  )
                 : _notLinkedAllListed(e, [...state.unlinkedToday, ...stops])
                 ? null
                 : NotLinkedNotice(
@@ -306,22 +339,9 @@ class _DashboardContent extends StatelessWidget {
         ),
       ],
       secondary: [
-        HomeSectionHeading(
-          title: HomeCopy.thisBudgetTitle,
-          aside: HomeCopy.daysLeft(e),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        MoneyMap(
-          safeToSpend: e,
-          heading: false,
-          onShowWorking: () =>
-              SafeToSpendWorkingSheet.show(context, e, note: changeLine),
-        ),
-        TheSum(
-          entity: e,
-          onWorking: () =>
-              SafeToSpendWorkingSheet.show(context, e, note: changeLine),
-        ),
+        // The page's ending: tomorrow, then how it's worked out. The
+        // budget's map lives in that sheet, so Home has one map.
+        TheSum(entity: e, onWorking: showWorking),
         if (SafeToSpendNotices.hasNotices(
           e,
           includeBillsUnavailable: false,
@@ -334,8 +354,8 @@ class _DashboardContent extends StatelessWidget {
             includeNotLinked: false,
           ),
         ],
-        // Pay later lives in Coming up here (option A): each tab with
-        // what it owes, so there's no separate section to repeat it.
+        // Pay later lives in Coming up here: each tab with what it owes,
+        // so there's no separate section to repeat it.
         const NotificationPrimingCard(),
       ],
     );
@@ -534,7 +554,7 @@ class _NotRunningContent extends StatelessWidget {
 /// [primary] ones (today's figure and what it depends on) first. From
 /// [_twoColumnWidth] the [secondary] ones (pace, insights, other budgets,
 /// recent expenses) move into a second column beside them.
-class _DashboardScroll extends StatelessWidget {
+class _DashboardScroll extends StatefulWidget {
   final List<Widget> primary;
   final List<Widget> secondary;
   final EdgeInsets padding;
@@ -542,17 +562,67 @@ class _DashboardScroll extends StatelessWidget {
   /// When it changes, sections that moved glide to their place ([Glide]).
   final Object? glideToken;
 
+  /// Pinned to the top once the [_PinAnchor] in [primary] has scrolled out
+  /// of view (today's figure: [TodayPin]); given whether it shows.
+  final Widget Function(bool shown)? pinned;
+
   const _DashboardScroll({
     required this.primary,
     required this.secondary,
     this.padding = AppSpacing.pagePadding,
     this.glideToken,
+    this.pinned,
   });
 
   /// The Material "expanded" window width: tablets in landscape, large
   /// tablets and foldables open.
   static const double _twoColumnWidth = 840;
   static const double _twoColumnMaxWidth = 1120;
+
+  @override
+  State<_DashboardScroll> createState() => _DashboardScrollState();
+}
+
+class _DashboardScrollState extends State<_DashboardScroll> {
+  final GlobalKey _anchor = GlobalKey(debugLabel: 'pin anchor');
+  bool _pinShown = false;
+
+  /// The anchor's bottom edge has gone above the top of the list.
+  bool _anchorGone() {
+    final anchor = _anchor.currentContext?.findRenderObject();
+    final me = context.findRenderObject();
+    if (anchor is! RenderBox || !anchor.attached || me is! RenderBox) {
+      return false;
+    }
+    final bottom = anchor
+        .localToGlobal(Offset(0, anchor.size.height), ancestor: me)
+        .dy;
+    return bottom < 8;
+  }
+
+  /// A check is waiting for the frame's layout.
+  bool _checkQueued = false;
+
+  /// A scroll is told before the list is laid out at its new offset, so
+  /// the anchor is measured once that frame has laid out (else the last
+  /// frame of a fling would be missed).
+  bool _onScroll(ScrollNotification n) {
+    if (widget.pinned != null && n.depth == 0 && !_checkQueued) {
+      _checkQueued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkQueued = false;
+        if (!mounted) return;
+        final gone = _anchorGone();
+        if (gone != _pinShown) setState(() => _pinShown = gone);
+      });
+    }
+    return false;
+  }
+
+  List<Widget> get primary => widget.primary;
+  List<Widget> get secondary => widget.secondary;
+  EdgeInsets get padding => widget.padding;
+  Object? get glideToken => widget.glideToken;
 
   /// Each section settles in at the end of the launch animation, in
   /// reading order ([SplashSettle]: the chips, Today's figure and map,
@@ -578,6 +648,24 @@ class _DashboardScroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pinned = widget.pinned;
+    final list = _PinScope(
+      anchor: _anchor,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: _list(context),
+      ),
+    );
+    if (pinned == null) return list;
+    return Stack(
+      children: [
+        list,
+        Positioned(top: 0, left: 0, right: 0, child: pinned(_pinShown)),
+      ],
+    );
+  }
+
+  Widget _list(BuildContext context) {
     return RefreshIndicator(
       onRefresh: () {
         // Resolves when the reload finishes, even when nothing changed (an
@@ -591,7 +679,8 @@ class _DashboardScroll extends StatelessWidget {
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final twoColumns = constraints.maxWidth >= _twoColumnWidth;
+          final twoColumns =
+              constraints.maxWidth >= _DashboardScroll._twoColumnWidth;
           // The second column starts level with the first, without the gap
           // that separates it from the sections above on a phone.
           final side = secondary.skipWhile((w) => w is SizedBox).toList();
@@ -603,7 +692,7 @@ class _DashboardScroll extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: twoColumns
-                        ? _twoColumnMaxWidth
+                        ? _DashboardScroll._twoColumnMaxWidth
                         : AppSizes.contentMaxWidth,
                   ),
                   child: twoColumns
@@ -624,6 +713,30 @@ class _DashboardScroll extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Hands [_DashboardScroll]'s anchor key down to the [_PinAnchor] in it.
+class _PinScope extends InheritedWidget {
+  final GlobalKey anchor;
+
+  const _PinScope({required this.anchor, required super.child});
+
+  static GlobalKey? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PinScope>()?.anchor;
+
+  @override
+  bool updateShouldNotify(_PinScope old) => old.anchor != anchor;
+}
+
+/// Marks what the pinned bar stands in for once it scrolls away.
+class _PinAnchor extends StatelessWidget {
+  final Widget child;
+
+  const _PinAnchor({required this.child});
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyedSubtree(key: _PinScope.of(context), child: child);
 }
 
 /// Notices for anything today's amount leaves out (bills unavailable, not

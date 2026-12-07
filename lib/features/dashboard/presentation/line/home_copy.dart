@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
@@ -8,9 +10,6 @@ import 'line_copy.dart';
 /// rows, the notice, the sum and what follows it, and the sheets those open.
 /// [LineCopy] holds the line's own words.
 abstract final class HomeCopy {
-  /// The budget chips' group.
-  static const String budgetsLabel = 'Budgets';
-
   // ── Today's rows ─────────────────────────────────────────────────────────
 
   static const String rowsLabel = 'Today’s expenses, in the platform’s order';
@@ -41,6 +40,11 @@ abstract final class HomeCopy {
   // ── Notice (bills unavailable) ───────────────────────────────────────────
 
   static const String noticeText = 'Bills couldn’t load.';
+
+  /// Under Coming up when bills couldn't load (the notice is under the
+  /// figure).
+  static const String billsMissingHere =
+      'Bills couldn’t load, so only pay later tabs are listed.';
   static const String tryAgain = 'Try again';
   static const String notLinkedTitle = 'Bills not linked';
   static const String noticeAlert =
@@ -51,19 +55,6 @@ abstract final class HomeCopy {
 
   static const String howWorkedOut = 'How it’s worked out';
   static const String unavailable = 'Unavailable';
-  static const String tomorrowLabel =
-      'Tomorrow, if nothing more is spent today';
-
-  /// "22 days left, today included".
-  static String daysLeft(SafeToSpendEntity e) => e.remainingDays <= 1
-      ? 'Last day of the period'
-      : '${e.remainingDays} days left, today included';
-
-  /// "About ₹895.23"; null on the last day.
-  static String? tomorrowValue(SafeToSpendEntity e) {
-    final t = e.tomorrowIfNoMoreSpending;
-    return t == null ? null : 'About ${LineCopy.safeFull(t, e.currency)}';
-  }
 
   /// "Up ₹12.97 from yesterday. Tue closed ₹285.21 under."
   static String change({
@@ -95,8 +86,6 @@ abstract final class HomeCopy {
   static const String comingUpTitle = 'Coming up';
   static const String todayTitle = 'Today';
 
-  /// The money map's heading. Not the budget's name: the chip says it.
-  static const String thisBudgetTitle = 'This budget';
   static const String setAside = 'Set aside';
   static const String settleUpWord = 'Settle up';
 
@@ -134,6 +123,84 @@ abstract final class HomeCopy {
   static const String nothingYetShort = 'Nothing yet';
   static String spentTodayAmount(SafeToSpendEntity e) =>
       LineCopy.amount(e.todaySpent, e.currency);
+
+  // ── Record again ─────────────────────────────────────────────────────────
+
+  static const String recordAgainTitle = 'Record again';
+  static const String recordAgainAside = 'One tap, with Undo';
+  static const String recordAgainFailed = 'Couldn’t record it. Try again.';
+
+  /// "1 today".
+  static String recordedToday(int n) => '$n today';
+
+  /// "Record Lunch, ₹120, on the Ravi's canteen tab, now. Already recorded
+  /// 1 today."
+  static String recordAgainSemantics({
+    required String title,
+    required String amount,
+    String? tab,
+    int today = 0,
+  }) => CurrencyFormatter.forSpeech(
+    'Record $title, $amount${tab == null ? '' : ', on the $tab tab'}, now'
+    '${today == 0 ? '' : '. Already recorded $today today'}.',
+  );
+
+  // ── Ending (tomorrow) ────────────────────────────────────────────────────
+
+  /// "Tomorrow about".
+  static const String tomorrowAbout = 'Tomorrow about';
+
+  /// A round amount to price "more today" in ([step], the largest power of
+  /// ten up to half of today's amount: ₹100 of ₹868.18, 1 rial of 6.756)
+  /// and what it takes off each later day ([per], rounded up to the
+  /// currency's smallest unit, so it never understates). Null on the last
+  /// day or with nothing to spend today.
+  static ({double step, double per})? perMore(SafeToSpendEntity e) {
+    final later = e.remainingDays - 1;
+    final safe = e.dailySafeToSpend;
+    if (later < 1 || safe <= 0 || e.tomorrowIfNoMoreSpending == null) {
+      return null;
+    }
+    final digits = CurrencyFormatter.decimalDigitsFor(e.currency);
+    final smallest = math.pow(10, -digits).toDouble();
+    var step = 1.0;
+    while (step * 10 <= safe / 2) {
+      step *= 10;
+    }
+    while (step > safe / 2 && step / 10 >= smallest) {
+      step /= 10;
+    }
+    final unit = math.pow(10, digits);
+    final per = (step / later * unit - 1e-9).ceil() / unit;
+    return (step: step, per: per);
+  }
+
+  /// "If nothing more is spent today. Each ₹100 more today takes about
+  /// ₹4.77 off every day after." [per] is what [step] more today takes off
+  /// each later day; null on the last day.
+  static String tomorrowWhy({
+    required double step,
+    required double per,
+    required String currency,
+  }) =>
+      'If nothing more is spent today. Each '
+      '${LineCopy.amount(step, currency)} more today takes about '
+      '${LineCopy.amount(per, currency)} off every day after.';
+
+  // ── Home's title bar ─────────────────────────────────────────────────────
+
+  /// "2 budgets".
+  static String budgetCount(int n) => '$n budgets';
+
+  /// "December budget, one of 2 budgets. Switch budget".
+  static String titleBarSemantics(String name, int n) =>
+      '$name budget${n > 1 ? ', one of $n budgets' : ''}. Switch budget';
+
+  // ── Coming up fold ───────────────────────────────────────────────────────
+
+  /// "2 more by 30 Dec: Rent, Gym".
+  static String moreBy(int n, DateTime end, List<String> names) =>
+      '$n more by ${AppDates.dayMonth(end)}: ${names.join(', ')}';
 
   // ── Sheets ───────────────────────────────────────────────────────────────
 
