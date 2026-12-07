@@ -572,9 +572,7 @@ class NotificationService {
       final limits = (await _getPerBudgetSafeSpending(
         referenceDate: day,
       ))?.budgetLimits;
-      final title = limits == null
-          ? eveningDefaultTitle
-          : eveningTitle(limits);
+      final title = limits == null ? eveningDefaultTitle : eveningTitle(limits);
       final body = limits == null
           ? eveningUnavailableBody
           : eveningBody(limits);

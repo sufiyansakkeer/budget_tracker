@@ -317,8 +317,10 @@ void main() {
     await pumpForm(tester);
 
     expect(linkedTo(tester), isNull);
-    Finder answer(String text) =>
-        find.descendant(of: setAsideFrom(), matching: find.textContaining(text));
+    Finder answer(String text) => find.descendant(
+      of: setAsideFrom(),
+      matching: find.textContaining(text),
+    );
     expect(answer('Household'), findsOneWidget);
     expect(answer('Next year'), findsOneWidget);
     expect(answer('Not linked'), findsOneWidget);

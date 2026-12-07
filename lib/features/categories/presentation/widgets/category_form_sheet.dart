@@ -445,7 +445,9 @@ class _IconGrid extends StatelessWidget {
       builder: (context, box) {
         const size = AppSizes.touchTarget;
         final perRow = (box.maxWidth / size).floor().clamp(1, 6);
-        final gap = perRow > 1 ? (box.maxWidth - perRow * size) / (perRow - 1) : 0.0;
+        final gap = perRow > 1
+            ? (box.maxWidth - perRow * size) / (perRow - 1)
+            : 0.0;
         return Wrap(
           spacing: gap,
           runSpacing: 4,

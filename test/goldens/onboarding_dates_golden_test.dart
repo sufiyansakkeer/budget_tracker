@@ -83,11 +83,7 @@ void main() {
     final bloc = await draft(tester, const [
       OnboardingPaydaySetEvent(OnboardingPayday.on(28)),
     ]);
-    await expectGoldenMatrix(
-      tester,
-      'onboarding_dates_payday',
-      screen(bloc),
-    );
+    await expectGoldenMatrix(tester, 'onboarding_dates_payday', screen(bloc));
   }, skip: goldenSkip);
 
   testWidgets('onboarding payday sheet, payday too soon', (tester) async {

@@ -204,10 +204,7 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
                     ),
                   ),
                   AppFadeSwap(
-                    child: KeyedSubtree(
-                      key: ValueKey(_kind),
-                      child: _fields(),
-                    ),
+                    child: KeyedSubtree(key: ValueKey(_kind), child: _fields()),
                   ),
                   const SizedBox(height: 8),
                   Text.rich(
@@ -246,7 +243,8 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
   Widget _fields() {
     switch (_kind) {
       case _Kind.everyDays:
-        final error = _days.text.trim().isNotEmpty && _number(_days, 365) == null
+        final error =
+            _days.text.trim().isNotEmpty && _number(_days, 365) == null
             ? 'Enter a number of days from 1 to 365.'
             : null;
         return _Pair(

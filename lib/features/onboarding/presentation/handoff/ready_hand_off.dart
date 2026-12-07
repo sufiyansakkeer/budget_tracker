@@ -467,11 +467,7 @@ class _HandOffLayerState extends State<_HandOffLayer>
                 ),
                 _section(
                   3,
-                  () => _settle(
-                    166,
-                    8,
-                    TheSum(entity: e, onWorking: () {}),
-                  ),
+                  () => _settle(166, 8, TheSum(entity: e, onWorking: () {})),
                 ),
               ],
             ),

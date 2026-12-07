@@ -125,9 +125,7 @@ void main() {
     expect(find.byKey(const Key('convertUse')), findsOneWidget);
   });
 
-  testWidgets('a budget in another currency: To starts there', (
-    tester,
-  ) async {
+  testWidgets('a budget in another currency: To starts there', (tester) async {
     final bloc = await converter();
     await pump(tester, bloc, budgetCurrency: 'EUR');
     expect(bloc.state.target.code, 'EUR');

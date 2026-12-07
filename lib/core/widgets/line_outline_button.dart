@@ -6,7 +6,8 @@ import '../theme/line_tokens.dart';
 
 /// The outline button (spec §1.4): 48 dp tall, fully round, a 1.5 dp `fg`
 /// border, 15/700 `fg` words with an 18 dp icon. Pressed it fills `raised`
-/// and settles to 0.96 over 120 ms (instant with reduced motion).
+/// and settles to 0.96 over 120 ms (instant with reduced motion). Disabled,
+/// words, icon and border all drop to 38 %.
 ///
 /// Every screen keeps one filled action (the + in the dock); the actions
 /// inside Plan's tabs ("Add bill", "Settle up", "New tab", "Edit budget")
@@ -48,6 +49,7 @@ class _LineOutlineButtonState extends State<LineOutlineButton> {
     final style =
         OutlinedButton.styleFrom(
           foregroundColor: ink,
+          disabledForegroundColor: ink.withValues(alpha: 0.38),
           minimumSize: const Size(AppSizes.touchTarget, AppSizes.touchTarget),
           padding: const EdgeInsets.symmetric(horizontal: 20),
           shape: const StadiumBorder(),
@@ -57,8 +59,12 @@ class _LineOutlineButtonState extends State<LineOutlineButton> {
           ),
           splashFactory: NoSplash.splashFactory,
         ).copyWith(
+          // Disabled (a retry in flight): the border dims with the words,
+          // so the whole button reads as not tappable.
           side: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.focused)
+            (s) => s.contains(WidgetState.disabled)
+                ? BorderSide(color: ink.withValues(alpha: 0.38), width: 1.5)
+                : s.contains(WidgetState.focused)
                 ? BorderSide(color: line.focus, width: LineShapes.focusWidth)
                 : BorderSide(color: ink, width: 1.5),
           ),

@@ -596,8 +596,13 @@ class _ReportContent extends StatelessWidget {
                     today: budgetDays!.today,
                     currency: currency,
                     budgetId: active?.id,
-                    onOpenDay: (day) =>
-                        _openDay(context, day, days, currency, budgetDays.today),
+                    onOpenDay: (day) => _openDay(
+                      context,
+                      day,
+                      days,
+                      currency,
+                      budgetDays.today,
+                    ),
                   ),
                 ),
               )
@@ -677,8 +682,7 @@ class _ReportContent extends StatelessWidget {
               tone: AppTone.caution,
               icon: Icons.cloud_off_rounded,
               // Said for what failed: the budget, or the report (UX-086).
-              title:
-                  state.errorMessage == ReportsBloc.budgetUnreadableMessage
+              title: state.errorMessage == ReportsBloc.budgetUnreadableMessage
                   ? "Couldn't load your budget"
                   : "Couldn't update the report",
               message: 'This is the last report that loaded.',

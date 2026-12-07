@@ -57,8 +57,7 @@ abstract final class ExpenseUndo {
       ),
       undoLabel: AddCopy.undo,
       onUndo:
-          onUndo ??
-          () => restore(deleted, link: link, messenger: messenger),
+          onUndo ?? () => restore(deleted, link: link, messenger: messenger),
     );
   }
 

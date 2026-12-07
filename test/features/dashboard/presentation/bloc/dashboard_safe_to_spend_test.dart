@@ -221,9 +221,9 @@ void main() {
       );
       expect(plan.links.keys, isNot(contains('netflix')));
       expect(
-        ended.nextStops.where((s) => s.kind == LineStopKind.notLinked).map(
-          (s) => s.title,
-        ),
+        ended.nextStops
+            .where((s) => s.kind == LineStopKind.notLinked)
+            .map((s) => s.title),
         ['Netflix'],
       );
     });

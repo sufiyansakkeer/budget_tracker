@@ -1057,10 +1057,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                     ),
                     ?_effect(state),
                     const SizedBox(height: AppSpacing.lg),
-                    Padding(
-                      padding: side,
-                      child: _details(theme),
-                    ),
+                    Padding(padding: side, child: _details(theme)),
                   ],
                 ),
               ),
@@ -1211,7 +1208,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     } else if (_isEditing && original != null && currency != null) {
       final was = AppMoney.format(original.amount, currency: currency);
       final now = double.tryParse(_amountController.text.trim());
-      under = now == original.amount ? 'tap to change' : 'was $was · tap to change';
+      under = now == original.amount
+          ? 'tap to change'
+          : 'was $was · tap to change';
     } else {
       under = _amountController.text.trim().isEmpty ? null : 'tap to change';
     }
@@ -1392,7 +1391,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     final after = _calculator.calculate(
       _withSpending(
         input,
-        period: money.toAmount(money.toUnits(todayChange) + money.toUnits(earlierChange)),
+        period: money.toAmount(
+          money.toUnits(todayChange) + money.toUnits(earlierChange),
+        ),
         today: todayChange,
       ),
     );
@@ -1423,8 +1424,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       endDate: input.endDate,
       today: input.today,
       budgetAmount: input.budgetAmount,
-      periodSpent: money.toAmount(money.toUnits(input.periodSpent) + money.toUnits(period)),
-      todaySpent: money.toAmount(money.toUnits(input.todaySpent) + money.toUnits(today)),
+      periodSpent: money.toAmount(
+        money.toUnits(input.periodSpent) + money.toUnits(period),
+      ),
+      todaySpent: money.toAmount(
+        money.toUnits(input.todaySpent) + money.toUnits(today),
+      ),
       committedSpentInPeriod: input.committedSpentInPeriod,
       committedSpentToday: input.committedSpentToday,
       commitments: input.commitments,
@@ -1700,11 +1705,7 @@ class _EarlierDay extends StatelessWidget {
       why =
           'Spending on $dayName comes out of what’s left for the rest of '
           '${before.budgetName}, so today’s amount $moved by '
-          '${CurrencyFormatter.format(
-            drop.abs(),
-            code: code,
-            decimalDigits: CurrencyFormatter.decimalDigitsFor(code),
-          )} '
+          '${CurrencyFormatter.format(drop.abs(), code: code, decimalDigits: CurrencyFormatter.decimalDigitsFor(code))} '
           '(${LineCopy.amount(change.abs(), code)} over the $days '
           '${days == 1 ? 'day' : 'days'} left).';
     }
@@ -1747,10 +1748,7 @@ class _EarlierDay extends StatelessWidget {
               const SizedBox(height: 4),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 34 * 15),
-                child: Text(
-                  why,
-                  style: LineType.body.copyWith(color: muted),
-                ),
+                child: Text(why, style: LineType.body.copyWith(color: muted)),
               ),
               const SizedBox(height: AppSpacing.sm),
               for (final (i, (k, was, now)) in rows.indexed)

@@ -45,9 +45,10 @@ void main() {
       expect(find.text('2 more by 28 Dec: Rent, Gym'), findsOneWidget);
       expect(find.byKey(const Key('comingUpMore')), findsNothing);
       expect(
-        tester.getSemantics(fold).getSemanticsData().hasFlag(
-          SemanticsFlag.isExpanded,
-        ),
+        tester
+            .getSemantics(fold)
+            .getSemanticsData()
+            .hasFlag(SemanticsFlag.isExpanded),
         isFalse,
       );
 
@@ -64,9 +65,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.getSemantics(fold).getSemanticsData().hasFlag(
-          SemanticsFlag.isExpanded,
-        ),
+        tester
+            .getSemantics(fold)
+            .getSemanticsData()
+            .hasFlag(SemanticsFlag.isExpanded),
         isTrue,
       );
 
@@ -105,12 +107,18 @@ void main() {
       );
       // It repeats the figure, so a screen reader skips it.
       expect(
-        find.bySemanticsLabel(RegExp('left today')).evaluate().where(
-          (e) => find
-              .ancestor(of: find.byElementPredicate((x) => x == e), matching: pin)
-              .evaluate()
-              .isNotEmpty,
-        ),
+        find
+            .bySemanticsLabel(RegExp('left today'))
+            .evaluate()
+            .where(
+              (e) => find
+                  .ancestor(
+                    of: find.byElementPredicate((x) => x == e),
+                    matching: pin,
+                  )
+                  .evaluate()
+                  .isNotEmpty,
+            ),
         isEmpty,
       );
 

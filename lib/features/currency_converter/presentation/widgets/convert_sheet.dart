@@ -482,8 +482,7 @@ class _ConvertSheetState extends State<ConvertSheet> {
     // A retry keeps the failure on screen (the button says it is trying)
     // so the sheet does not collapse and regrow.
     final retrying = state.rateStatus == RateStatus.loading;
-    final failure =
-        state.rateStatus == RateStatus.error || retrying
+    final failure = state.rateStatus == RateStatus.error || retrying
         ? state.rateFailure
         : null;
     final toPill = _Pill(
@@ -558,10 +557,8 @@ class _ConvertSheetState extends State<ConvertSheet> {
       duration: AppMotion.respectReducedMotion(context, AppMotion.micro),
       switchInCurve: AppMotion.enter,
       switchOutCurve: AppMotion.exit,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.center,
-        children: [...previous, ?current],
-      ),
+      layoutBuilder: (current, previous) =>
+          Stack(alignment: Alignment.center, children: [...previous, ?current]),
       child: Text(
         answer,
         key: ValueKey(answer),

@@ -490,18 +490,14 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         budget: _budgetFor(expense),
         billTitle: expense.billId == null || !ownExtras ? null : _billTitle,
         tabInfo: ownExtras ? _tabInfo : null,
-        dayTarget: ownExtras && _dayTargetFor == expense.id
-            ? _dayTarget
-            : null,
+        dayTarget: ownExtras && _dayTargetFor == expense.id ? _dayTarget : null,
         padding: padding,
         onOpenTab: (tabId) async {
           await context.pushUnique('${AppRouter.payLaterPath}/$tabId');
           // A payment made there changes "paid X of Y" here.
           if (mounted) _loadTabInfo();
         },
-        canMove: _budgets.any(
-          (b) => b.id != expense.budgetId && !b.isArchived,
-        ),
+        canMove: _budgets.any((b) => b.id != expense.budgetId && !b.isArchived),
         busy: state.isBusy || _deleting || stale,
         onDuplicate: () =>
             context.pushUnique('/app/expenses/add?copy=${expense.id}'),
@@ -571,126 +567,126 @@ class _Details extends StatelessWidget {
     final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
 
     Widget list(EdgeInsets padding) => ListView(
-        padding: padding,
-        children: [
-          const SizedBox(height: AppSpacing.sm),
-          AppMoney(
-            amount: expense.amount,
-            currency: currency,
-            split: true,
-            style: type.figure.copyWith(color: theme.colorScheme.onSurface),
+      padding: padding,
+      children: [
+        const SizedBox(height: AppSpacing.sm),
+        AppMoney(
+          amount: expense.amount,
+          currency: currency,
+          split: true,
+          style: type.figure.copyWith(color: theme.colorScheme.onSurface),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          hasNote ? note : categoryName,
+          style: const TextStyle(
+            fontSize: 20,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
           ),
-          const SizedBox(height: 6),
-          Text(
-            hasNote ? note : categoryName,
-            style: const TextStyle(
-              fontSize: 20,
-              height: 1.3,
-              fontWeight: FontWeight.w700,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        // Under a note: its category and budget. Without one the title
+        // is the category, so only the budget.
+        Text(
+          hasNote ? '$categoryName, from $budgetName' : 'From $budgetName',
+          style: mutedBody,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FactRows(
+          rows: [
+            FactRow(label: 'Date', value: AppDates.fullDay(expense.date)),
+            FactRow(
+              label: 'Time',
+              // Added for an earlier day without a time: none is invented.
+              value: expense.hasTime
+                  ? AppDates.time(context, expense.time)
+                  : 'Not set',
             ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          // Under a note: its category and budget. Without one the title
-          // is the category, so only the budget.
-          Text(
-            hasNote ? '$categoryName, from $budgetName' : 'From $budgetName',
-            style: mutedBody,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FactRows(
-            rows: [
-              FactRow(label: 'Date', value: AppDates.fullDay(expense.date)),
+            if (dayTarget case final target? when target.target > 0)
               FactRow(
-                label: 'Time',
-                // Added for an earlier day without a time: none is invented.
-                value: expense.hasTime
-                    ? AppDates.time(context, expense.time)
-                    : 'Not set',
+                label: 'Share of the day',
+                value:
+                    '${(expense.amount / target.target * 100).round()}% of '
+                    '${AppMoney.format(target.target, currency: currency, floored: true)}',
               ),
-              if (dayTarget case final target? when target.target > 0)
-                FactRow(
-                  label: 'Share of the day',
-                  value:
-                      '${(expense.amount / target.target * 100).round()}% of '
-                      '${AppMoney.format(target.target, currency: currency, floored: true)}',
+            // A short note is already the title; only a long one, which
+            // the title may cut short, is repeated here in full.
+            if (hasNote && note.length > _titleNoteLength)
+              FactRow(label: 'Note', value: note),
+            if (expense.tags.isNotEmpty)
+              FactRow(
+                label: 'Tags',
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [for (final tag in expense.tags) _Tag(tag: tag)],
                 ),
-              // A short note is already the title; only a long one, which
-              // the title may cut short, is repeated here in full.
-              if (hasNote && note.length > _titleNoteLength)
-                FactRow(label: 'Note', value: note),
-              if (expense.tags.isNotEmpty)
-                FactRow(
-                  label: 'Tags',
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: [for (final tag in expense.tags) _Tag(tag: tag)],
-                  ),
+              ),
+            if (receiptPath != null)
+              FactRow(
+                label: 'Receipt',
+                child: _Receipt(path: receiptPath),
+              ),
+            if (billTitle != null)
+              FactRow(label: 'Paid bill', value: billTitle),
+            if (tabInfo case final info?)
+              FactRow(
+                key: const Key('expenseTabRow'),
+                label: 'Pay later',
+                value: 'On ${info.tab.name}',
+                sub:
+                    'paid ${CurrencyFormatter.format(info.paid, code: info.tab.currency)} '
+                    'of ${CurrencyFormatter.format(expense.amount, code: info.tab.currency)}',
+                onTap: () => onOpenTab(info.tab.id),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: muted,
                 ),
-              if (receiptPath != null)
-                FactRow(
-                  label: 'Receipt',
-                  child: _Receipt(path: receiptPath),
-                ),
-              if (billTitle != null)
-                FactRow(label: 'Paid bill', value: billTitle),
-              if (tabInfo case final info?)
-                FactRow(
-                  key: const Key('expenseTabRow'),
-                  label: 'Pay later',
-                  value: 'On ${info.tab.name}',
-                  sub:
-                      'paid ${CurrencyFormatter.format(info.paid, code: info.tab.currency)} '
-                      'of ${CurrencyFormatter.format(expense.amount, code: info.tab.currency)}',
-                  onTap: () => onOpenTab(info.tab.id),
-                  trailing: Icon(
-                    Icons.chevron_right_rounded,
-                    size: 22,
-                    color: muted,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _ActionRow(
+          key: const Key('duplicateExpenseButton'),
+          icon: Icons.copy_rounded,
+          label: 'Duplicate',
+          onTap: busy ? null : onDuplicate,
+        ),
+        if (canMove)
           _ActionRow(
-            key: const Key('duplicateExpenseButton'),
-            icon: Icons.copy_rounded,
-            label: 'Duplicate',
-            onTap: busy ? null : onDuplicate,
+            key: const Key('moveExpenseBudgetButton'),
+            icon: Icons.arrow_forward_rounded,
+            label: 'Move to another budget',
+            onTap: busy ? null : onMove,
           ),
-          if (canMove)
-            _ActionRow(
-              key: const Key('moveExpenseBudgetButton'),
-              icon: Icons.arrow_forward_rounded,
-              label: 'Move to another budget',
-              onTap: busy ? null : onMove,
-            ),
-          _ActionRow(
-            key: const Key('deleteExpenseButton'),
-            icon: Icons.delete_outline_rounded,
-            label: 'Delete expense',
-            // Ink with its trash icon: crimson is kept for over (spec §1.1).
-            destructive: true,
-            onTap: busy ? null : onDelete,
+        _ActionRow(
+          key: const Key('deleteExpenseButton'),
+          icon: Icons.delete_outline_rounded,
+          label: 'Delete expense',
+          // Ink with its trash icon: crimson is kept for over (spec §1.1).
+          destructive: true,
+          onTap: busy ? null : onDelete,
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: line.hair)),
           ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: line.hair)),
-            ),
-            child: const SizedBox(width: double.infinity),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Added ${AppDates.dateTime(context, expense.createdAt)}'
-            '${expense.updatedAt.difference(expense.createdAt).inMinutes > 0 ? ', edited ${AppDates.dateTime(context, expense.updatedAt)}' : ''}',
-            style: TextStyle(fontSize: 13, height: 1.35, color: muted),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-      );
+          child: const SizedBox(width: double.infinity),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          'Added ${AppDates.dateTime(context, expense.createdAt)}'
+          '${expense.updatedAt.difference(expense.createdAt).inMinutes > 0 ? ', edited ${AppDates.dateTime(context, expense.updatedAt)}' : ''}',
+          style: TextStyle(fontSize: 13, height: 1.35, color: muted),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
+    );
     if (padding case final padding?) return list(padding);
     return AppPageBody(builder: (context, padding) => list(padding));
   }

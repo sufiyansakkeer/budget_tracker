@@ -99,77 +99,77 @@ class _DayByDayTableState extends State<DayByDayTable> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-    Semantics(
-      role: SemanticsRole.table,
-      container: true,
-      explicitChildNodes: true,
-      label: ReportCopy.tableLabel,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: hair)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.header)
-            Semantics(
-              role: SemanticsRole.row,
-              container: true,
-              explicitChildNodes: true,
-              child: DecoratedBox(
-                decoration: BoxDecoration(border: border),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      DayByDayTable._cell(
-                        stacked ? null : 58,
-                        Text(ReportCopy.tableDay, style: header),
-                        header: true,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: DayByDayTable._cell(
-                          null,
-                          Text(ReportCopy.tableSpentOf, style: header),
-                          header: true,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      DayByDayTable._cell(
-                        null,
-                        Text(
-                          ReportCopy.tableResult,
-                          style: header,
-                          textAlign: TextAlign.end,
-                        ),
-                        header: true,
-                      ),
-                      if (widget.onOpenDay != null)
-                        const SizedBox(width: _DayRow.chevronSlot),
-                    ],
-                  ),
-                ),
-              ),
+        Semantics(
+          role: SemanticsRole.table,
+          container: true,
+          explicitChildNodes: true,
+          label: ReportCopy.tableLabel,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: hair)),
             ),
-            for (final day in shown)
-              DecoratedBox(
-                key: ValueKey('dayRow_${DayByDayTable._iso(day.date)}'),
-                decoration: BoxDecoration(border: border),
-                child: _DayRow(
-                  day: day,
-                  currency: currency,
-                  stacked: stacked,
-                  onOpen: widget.onOpenDay == null
-                      ? null
-                      : () => widget.onOpenDay!(day.date),
-                ),
-              ),
-          ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.header)
+                  Semantics(
+                    role: SemanticsRole.row,
+                    container: true,
+                    explicitChildNodes: true,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(border: border),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            DayByDayTable._cell(
+                              stacked ? null : 58,
+                              Text(ReportCopy.tableDay, style: header),
+                              header: true,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: DayByDayTable._cell(
+                                null,
+                                Text(ReportCopy.tableSpentOf, style: header),
+                                header: true,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            DayByDayTable._cell(
+                              null,
+                              Text(
+                                ReportCopy.tableResult,
+                                style: header,
+                                textAlign: TextAlign.end,
+                              ),
+                              header: true,
+                            ),
+                            if (widget.onOpenDay != null)
+                              const SizedBox(width: _DayRow.chevronSlot),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                for (final day in shown)
+                  DecoratedBox(
+                    key: ValueKey('dayRow_${DayByDayTable._iso(day.date)}'),
+                    decoration: BoxDecoration(border: border),
+                    child: _DayRow(
+                      day: day,
+                      currency: currency,
+                      stacked: stacked,
+                      onOpen: widget.onOpenDay == null
+                          ? null
+                          : () => widget.onOpenDay!(day.date),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
-      ),
-    ),
         if (cut)
           Align(
             alignment: AlignmentDirectional.centerStart,

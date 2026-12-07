@@ -59,12 +59,12 @@ class RepeatPurchase extends Equatable {
       final last = seen.last;
       if (last == null || _newer(e, last)) seen.last = e;
     }
-    final picked =
-        byTitle.values.where((s) => s.days.length >= 2).toList()..sort((a, b) {
-          final byDays = b.days.length.compareTo(a.days.length);
-          if (byDays != 0) return byDays;
-          return _newer(a.last!, b.last!) ? -1 : 1;
-        });
+    final picked = byTitle.values.where((s) => s.days.length >= 2).toList()
+      ..sort((a, b) {
+        final byDays = b.days.length.compareTo(a.days.length);
+        if (byDays != 0) return byDays;
+        return _newer(a.last!, b.last!) ? -1 : 1;
+      });
     return [
       for (final s in picked.take(most))
         () {

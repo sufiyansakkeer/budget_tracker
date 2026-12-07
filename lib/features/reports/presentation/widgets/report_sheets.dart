@@ -121,15 +121,15 @@ abstract final class OtherDatesSheet {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-            for (final b in earlier)
-              _SheetRow(
-                key: ValueKey('earlierBudget_${b.id}'),
-                title: b.name,
-                sub:
-                    '${AppDates.span(b.startDate, b.endDate, withYear: true)}'
-                    ' · ${AppMoney.format(b.monthlyAmount, currency: b.currency)}',
-                onTap: () => Navigator.of(sheetContext).pop(b),
-              ),
+          for (final b in earlier)
+            _SheetRow(
+              key: ValueKey('earlierBudget_${b.id}'),
+              title: b.name,
+              sub:
+                  '${AppDates.span(b.startDate, b.endDate, withYear: true)}'
+                  ' · ${AppMoney.format(b.monthlyAmount, currency: b.currency)}',
+              onTap: () => Navigator.of(sheetContext).pop(b),
+            ),
         ],
       ),
     ),
@@ -236,14 +236,13 @@ abstract final class ReportDaySheet {
     required List<ExpenseCategory> categories,
     required String currency,
   }) {
-    final own =
-        [
-          for (final e in expenses)
-            if (e.date.year == day.year &&
-                e.date.month == day.month &&
-                e.date.day == day.day)
-              e,
-        ]..sort((a, b) => b.time.compareTo(a.time));
+    final own = [
+      for (final e in expenses)
+        if (e.date.year == day.year &&
+            e.date.month == day.month &&
+            e.date.day == day.day)
+          e,
+    ]..sort((a, b) => b.time.compareTo(a.time));
     ExpenseCategory? category(String id) {
       for (final c in categories) {
         if (c.id == id) return c;
@@ -272,32 +271,32 @@ abstract final class ReportDaySheet {
           final muted = Theme.of(context).colorScheme.onSurfaceVariant;
           // TitledSheet scrolls its body.
           return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (sub != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      sub,
-                      semanticsLabel: CurrencyFormatter.speechLabel(sub),
-                      style: LineType.body.copyWith(color: muted),
-                    ),
-                  ),
-                if (own.isEmpty)
-                  Text(
-                    ReportCopy.nothingThatDay,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (sub != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    sub,
+                    semanticsLabel: CurrencyFormatter.speechLabel(sub),
                     style: LineType.body.copyWith(color: muted),
                   ),
-                for (final e in own)
-                  ExpenseHistoryItem(
-                    key: ValueKey('dayExpense_${e.id}'),
-                    expense: e,
-                    category: category(e.categoryId),
-                    currency: currency,
-                    onTap: () => Navigator.of(sheetContext).pop(e),
-                  ),
-              ],
+                ),
+              if (own.isEmpty)
+                Text(
+                  ReportCopy.nothingThatDay,
+                  style: LineType.body.copyWith(color: muted),
+                ),
+              for (final e in own)
+                ExpenseHistoryItem(
+                  key: ValueKey('dayExpense_${e.id}'),
+                  expense: e,
+                  category: category(e.categoryId),
+                  currency: currency,
+                  onTap: () => Navigator.of(sheetContext).pop(e),
+                ),
+            ],
           );
         },
       ),

@@ -166,9 +166,7 @@ void main() {
       });
     }
 
-    testWidgets('columns grow with scaleY, not a height tween', (
-      tester,
-    ) async {
+    testWidgets('columns grow with scaleY, not a height tween', (tester) async {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -187,10 +185,11 @@ void main() {
       final chart = tester.widget<BarChart>(find.byType(BarChart));
       // The rods sit at their full value from the first frame.
       expect(chart.duration, Duration.zero);
-      expect(
-        chart.data.barGroups.map((g) => g.barRods.single.toY),
-        [10, 20, 30],
-      );
+      expect(chart.data.barGroups.map((g) => g.barRods.single.toY), [
+        10,
+        20,
+        30,
+      ]);
       await tester.pumpAndSettle();
     });
   });

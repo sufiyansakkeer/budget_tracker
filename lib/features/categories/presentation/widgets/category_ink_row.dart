@@ -133,9 +133,7 @@ class _CategoryInkRowState extends State<CategoryInkRow> {
 
     final framed = DecoratedBox(
       decoration: BoxDecoration(
-        border: widget.first
-            ? null
-            : Border(top: BorderSide(color: line.hair)),
+        border: widget.first ? null : Border(top: BorderSide(color: line.hair)),
       ),
       child: row,
     );

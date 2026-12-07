@@ -777,9 +777,7 @@ void main() {
           // are read after them).
           expect(
             fakeSpendingTargetsUseCase.perBudgetReferenceDates.take(days + 1),
-            [
-              for (var i = -1; i < days; i++) DateTime(2026, 8, 11 + i),
-            ],
+            [for (var i = -1; i < days; i++) DateTime(2026, 8, 11 + i)],
           );
           final reminders = mornings();
           expect(reminders.map((r) => r.id), [

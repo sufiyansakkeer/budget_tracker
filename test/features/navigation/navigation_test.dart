@@ -386,9 +386,7 @@ void main() {
 
       // Holding opens "Convert a price" (the converter sheet), never a
       // second add; the sheet itself is tested with the converter.
-      final add = tester.widget<NavAddButton>(
-        find.byKey(const Key('nav_add')),
-      );
+      final add = tester.widget<NavAddButton>(find.byKey(const Key('nav_add')));
       expect(add.onLongPress, isNotNull);
       expect(add.longPressHint, 'Convert a price');
     });

@@ -545,7 +545,9 @@ class _SlowBudgets implements BudgetRepository {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
-  Future<List<BudgetEntity>> getAllBudgets({BudgetQueryOptions? options}) async => [?await getActiveBudget()];
+  Future<List<BudgetEntity>> getAllBudgets({
+    BudgetQueryOptions? options,
+  }) async => [?await getActiveBudget()];
 
   @override
   Future<BudgetEntity?> getActiveBudget() async {
@@ -587,7 +589,9 @@ class _GatedBudgets implements BudgetRepository {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
-  Future<List<BudgetEntity>> getAllBudgets({BudgetQueryOptions? options}) async => [?await getActiveBudget()];
+  Future<List<BudgetEntity>> getAllBudgets({
+    BudgetQueryOptions? options,
+  }) async => [?await getActiveBudget()];
 
   @override
   Future<BudgetEntity?> getActiveBudget() async {
@@ -615,7 +619,9 @@ class _NoBudgets implements BudgetRepository {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
-  Future<List<BudgetEntity>> getAllBudgets({BudgetQueryOptions? options}) async => const [];
+  Future<List<BudgetEntity>> getAllBudgets({
+    BudgetQueryOptions? options,
+  }) async => const [];
 
   @override
   Future<BudgetEntity?> getActiveBudget() async => null;

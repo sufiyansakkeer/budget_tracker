@@ -431,7 +431,9 @@ class _AddSegment extends StatelessWidget {
                       maxLines: 1,
                       softWrap: false,
                       style: style.copyWith(
-                        color: selected ? theme.scaffoldBackgroundColor : onTap == null
+                        color: selected
+                            ? theme.scaffoldBackgroundColor
+                            : onTap == null
                             ? theme.colorScheme.onSurfaceVariant
                             : fg,
                       ),
@@ -446,8 +448,6 @@ class _AddSegment extends StatelessWidget {
     );
   }
 }
-
-
 
 /// "What was it?" (spec §3.2.3): centred, 48 dp, a 1.5 dp `track`
 /// underline (2 dp `fg` focused).

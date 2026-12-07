@@ -123,11 +123,7 @@ class BillPaySheet extends StatefulWidget {
         exit: AppMotion.addSheetExit,
         builder: (_) => BlocProvider.value(
           value: bloc,
-          child: BillPaySheet(
-            bill: bill,
-            budgets: budgets,
-            budgetId: budgetId,
-          ),
+          child: BillPaySheet(bill: bill, budgets: budgets, budgetId: budgetId),
         ),
       );
     } finally {
@@ -167,8 +163,10 @@ class _BillPaySheetState extends State<BillPaySheet> {
   BillEntity get _bill => widget.bill;
   String get _currency => _bill.currency;
   DateTime get _today => DateTime(_now.year, _now.month, _now.day);
-  BudgetEntity get _budget =>
-      _budgets.firstWhere((b) => b.id == _budgetId, orElse: () => _budgets.first);
+  BudgetEntity get _budget => _budgets.firstWhere(
+    (b) => b.id == _budgetId,
+    orElse: () => _budgets.first,
+  );
   bool get _paidToday => _date == _today;
 
   /// The payment settles what [_budget] set aside for this occurrence.
@@ -380,10 +378,8 @@ class _BillPaySheetState extends State<BillPaySheet> {
   Future<void> _pickCategory() async {
     final picked = await AppBottomSheet.show<String>(
       context: context,
-      builder: (context) => _CategorySheet(
-        categories: _categories,
-        selectedId: _categoryId,
-      ),
+      builder: (context) =>
+          _CategorySheet(categories: _categories, selectedId: _categoryId),
     );
     if (picked != null && mounted) setState(() => _categoryId = picked);
   }
@@ -600,7 +596,11 @@ class _BillPaySheetState extends State<BillPaySheet> {
       title = 'Records ${_money(_entry.value)} as an expense';
       meta =
           '${_bill.title} stays unpaid'
-          '${_setAside ? ' and set aside' : overdue ? ' and overdue' : ''}.';
+          '${_setAside
+              ? ' and set aside'
+              : overdue
+              ? ' and overdue'
+              : ''}.';
       link = 'Pay ${_bill.title} instead';
       hint = null;
     } else {
@@ -619,7 +619,11 @@ class _BillPaySheetState extends State<BillPaySheet> {
       final plain = _plainAfter;
       final stays =
           '${_bill.title} stays unpaid'
-          '${_setAside ? ' and set aside' : overdue ? ' and overdue' : ''}.';
+          '${_setAside
+              ? ' and set aside'
+              : overdue
+              ? ' and overdue'
+              : ''}.';
       hint = plain == null || !_paidToday
           ? '${_money(_entry.value)} is then plain spending; $stays'
           : '${_money(_entry.value)} then comes out of today '
@@ -779,7 +783,12 @@ class _BillPaySheetState extends State<BillPaySheet> {
         : _bill.budgetId == null
         ? '${_bill.title} isn’t linked'
         : 'not set aside in ${_budget.name}';
-    return TextSpan(children: [figure, TextSpan(text: '$words: $why')]);
+    return TextSpan(
+      children: [
+        figure,
+        TextSpan(text: '$words: $why'),
+      ],
+    );
   }
 
   Widget _categoryChips(BuildContext context) {
@@ -961,7 +970,10 @@ class _AmountButton extends StatelessWidget {
                             ).copyWith(color: color),
                           ),
                         ),
-                        Text(entry.isEmpty ? '0' : entry.display, style: figure),
+                        Text(
+                          entry.isEmpty ? '0' : entry.display,
+                          style: figure,
+                        ),
                         if (open)
                           Padding(
                             padding: const EdgeInsets.only(left: 4, top: 9),

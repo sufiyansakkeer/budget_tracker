@@ -98,8 +98,7 @@ abstract final class ReportCopy {
 
   /// "6 of 30 days went over; these three by the most. Tap one to see
   /// what was bought."
-  static String daysOverIntro(int over, int total, int shown) =>
-      over == 0
+  static String daysOverIntro(int over, int total, int shown) => over == 0
       ? 'Every one of the $total days stayed within its Safe Spending.'
       : '$over of $total ${total == 1 ? 'day' : 'days'} went over'
             '${over > shown ? '; these ${_count(shown)} by the most' : ''}. '

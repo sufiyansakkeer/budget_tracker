@@ -151,10 +151,16 @@ void main() {
         content: (money) => ReportPdfContent(
           subtitle: 'December budget · 1 – 9 Dec 2026',
           blocks: [
-            ReportPdfHeading('${money(6000)} spent of ₹30,000 so far', lead: true),
-            const ReportPdfTable(headers: ['Day', 'Result'], rows: [
-              ['Wed 9 Dec', '₹568.18 left'],
-            ]),
+            ReportPdfHeading(
+              '${money(6000)} spent of ₹30,000 so far',
+              lead: true,
+            ),
+            const ReportPdfTable(
+              headers: ['Day', 'Result'],
+              rows: [
+                ['Wed 9 Dec', '₹568.18 left'],
+              ],
+            ),
           ],
         ),
       );

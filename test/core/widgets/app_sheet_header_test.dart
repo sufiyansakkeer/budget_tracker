@@ -21,10 +21,7 @@ void main() {
               builder: (_) => Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AppSheetHeader(
-                    title: 'Sort',
-                    autofocusClose: autofocusClose,
-                  ),
+                  AppSheetHeader(title: 'Sort', autofocusClose: autofocusClose),
                   const SizedBox(height: 120),
                 ],
               ),

@@ -358,10 +358,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
         children: [
           // Kept, out of sight, so the list comes back where it was.
           Offstage(
-            child: TickerMode(
-              enabled: false,
-              child: _list(context, state),
-            ),
+            child: TickerMode(enabled: false, child: _list(context, state)),
           ),
           _detailsPane(_pickedId!, onBack: _closeDetailsAlone),
         ],
@@ -411,9 +408,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
             atStart: false,
             // Nothing listed (a search with no match): the pane stays
             // empty.
-            child: pick == null
-                ? const SizedBox.expand()
-                : _detailsPane(pick),
+            child: pick == null ? const SizedBox.expand() : _detailsPane(pick),
           ),
         ),
       ],
@@ -618,11 +613,8 @@ class _BillsListScreenState extends State<BillsListScreen> {
       active.startDate.day,
     );
     final endText = AppDates.day(end, now: today);
-    bool dueBy(BillEntity b) => !DateTime(
-      b.dueDate.year,
-      b.dueDate.month,
-      b.dueDate.day,
-    ).isAfter(end);
+    bool dueBy(BillEntity b) =>
+        !DateTime(b.dueDate.year, b.dueDate.month, b.dueDate.day).isAfter(end);
     final dueSoon = byDue(unpaid.where(dueBy));
     final after = byDue(unpaid.where((b) => !dueBy(b)));
     bool paidInPeriod(BillEntity b) {
@@ -764,8 +756,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
               semanticsLabel: CurrencyFormatter.forSpeech(
                 [
                   for (final (amount, word) in totals.parts) '$amount $word',
-                  if (totals.overdue != null)
-                    '${totals.overdue} of it overdue',
+                  if (totals.overdue != null) '${totals.overdue} of it overdue',
                 ].join(', '),
               ),
               style: meta,
@@ -812,7 +803,9 @@ class _BillsListScreenState extends State<BillsListScreen> {
       now: now,
       selected: picking ? bill.id == _shownPickId : null,
       onTap: () => _openBill(bill.id),
-      onPay: payable && !picking ? () => BillPaySheet.show(context, bill) : null,
+      onPay: payable && !picking
+          ? () => BillPaySheet.show(context, bill)
+          : null,
     );
   }
 }

@@ -668,11 +668,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     );
   }
 
-  Widget _controls(
-    BuildContext context,
-    OnboardingState state,
-    bool stacked,
-  ) {
+  Widget _controls(BuildContext context, OnboardingState state, bool stacked) {
     final theme = Theme.of(context);
     final n = state.periodDays;
     final atMin = n <= _minDays(state);

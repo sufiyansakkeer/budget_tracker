@@ -290,7 +290,8 @@ class _DayCellState extends State<_DayCell> {
     final theme = Theme.of(context);
     final line = context.line;
     final fg = theme.colorScheme.onSurface;
-    final bg = theme.bottomSheetTheme.backgroundColor ?? theme.colorScheme.surface;
+    final bg =
+        theme.bottomSheetTheme.backgroundColor ?? theme.colorScheme.surface;
     final ring =
         _focused &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;

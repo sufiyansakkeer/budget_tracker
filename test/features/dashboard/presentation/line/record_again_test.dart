@@ -71,8 +71,10 @@ void main() {
     expect(find.text('1 today'), findsOneWidget);
     expect(
       find.bySemanticsLabel(
-        RegExp(r"^Record Lunch, .*on the Ravi's canteen tab, now\. "
-            r'Already recorded 1 today\.$'),
+        RegExp(
+          r"^Record Lunch, .*on the Ravi's canteen tab, now\. "
+          r'Already recorded 1 today\.$',
+        ),
       ),
       findsOneWidget,
     );
@@ -113,7 +115,8 @@ void main() {
         ),
       ]);
       ExpenseUndo.blocFactory = () => memoryExpenseBloc(expenses, budgets);
-      RecordAgain.clock = () => today.add(const Duration(hours: 13, minutes: 30));
+      RecordAgain.clock = () =>
+          today.add(const Duration(hours: 13, minutes: 30));
     });
     tearDown(() {
       ExpenseUndo.blocFactory = () => getIt<ExpenseBloc>();
@@ -146,9 +149,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 1));
     });
 
-    testWidgets('a failed save says so, with nothing recorded', (
-      tester,
-    ) async {
+    testWidgets('a failed save says so, with nothing recorded', (tester) async {
       expenses.failWrites = 'Couldn’t save the expense.';
       await pumpHome(
         tester,

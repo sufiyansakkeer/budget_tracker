@@ -218,9 +218,14 @@ void main() {
           ),
         ),
       );
-      expect(find.textContaining('set aside', findRichText: true), findsNothing);
-      expect(find.textContaining('Paid Mon 5 Oct', findRichText: true),
-          findsOneWidget);
+      expect(
+        find.textContaining('set aside', findRichText: true),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Paid Mon 5 Oct', findRichText: true),
+        findsOneWidget,
+      );
     });
 
     testWidgets('meets tap target, labelling and contrast guidelines', (

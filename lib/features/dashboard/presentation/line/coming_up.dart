@@ -235,9 +235,7 @@ class ComingUpSection extends StatefulWidget {
     for (final i in items) {
       final day = i.day;
       final near = day == null || calendarDaysBetween(today, day) <= nearDays;
-      (near || i.overdue || i.kind == LineStopKind.notLinked
-              ? shown
-              : folded)
+      (near || i.overdue || i.kind == LineStopKind.notLinked ? shown : folded)
           .add(i);
     }
     return (shown, folded);
@@ -261,10 +259,7 @@ class _ComingUpSectionState extends State<ComingUpSection> {
     final dueByEnd = items
         .where((i) => i.day != null && !i.day!.isAfter(end))
         .length;
-    final (shown, folded) = ComingUpSection.split(
-      items,
-      entity.today.dateOnly,
-    );
+    final (shown, folded) = ComingUpSection.split(items, entity.today.dateOnly);
     final keys = {for (final (item, key) in _keyed(items)) item: key};
     Widget row(ComingUpItem item) => ComingUpRow(
       key: keys[item],

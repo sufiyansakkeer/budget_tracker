@@ -640,20 +640,21 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       // stay that way. They are drawn as not linked, never set aside, and
       // Start leaves them alone (CALCULATION_RULES: not linked is
       // disclosed, never deducted).
-      final plan = NextPeriodPlanner(
-        enumerator: billOccurrenceEnumerator,
-        calculator: safeToSpendCalculator,
-      ).plan(
-        ended: budget,
-        start: dates.start,
-        end: dates.end,
-        bills: [
-          for (final b in bills)
-            if (b.budgetId != null) b,
-        ],
-        budgets: budgets,
-        today: ended.today,
-      );
+      final plan =
+          NextPeriodPlanner(
+            enumerator: billOccurrenceEnumerator,
+            calculator: safeToSpendCalculator,
+          ).plan(
+            ended: budget,
+            start: dates.start,
+            end: dates.end,
+            bills: [
+              for (final b in bills)
+                if (b.budgetId != null) b,
+            ],
+            budgets: budgets,
+            today: ended.today,
+          );
       final first = plan.firstDay;
       final linked = {for (final c in first.commitments) c.billId};
       final notLinked = unlinkedOccurrences(

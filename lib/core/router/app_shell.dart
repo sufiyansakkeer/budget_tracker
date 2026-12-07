@@ -83,8 +83,7 @@ class AppShell extends StatelessWidget {
     return Builder(
       builder: (context) {
         final size = MediaQuery.sizeOf(context);
-        final railed =
-            AppWindow.classify(size.width) != WindowWidth.compact;
+        final railed = AppWindow.classify(size.width) != WindowWidth.compact;
         // The + in the dock's middle slot or on top of the rail.
         final add = Builder(
           builder: (context) => NavAddButton(

@@ -49,8 +49,10 @@ void main() {
 
     test('the second date for the sheet; none for a picked date', () {
       final r = EveryDays(days: 10, anchor: today);
-      expect(TabFormRhythms.after(r, DateTime(2026, 12, 19)),
-          DateTime(2026, 12, 29));
+      expect(
+        TabFormRhythms.after(r, DateTime(2026, 12, 19)),
+        DateTime(2026, 12, 29),
+      );
       expect(
         TabFormRhythms.after(
           ManualDate(nextSettleDate: DateTime(2026, 12, 22)),
@@ -78,21 +80,42 @@ void main() {
 
   test('labels and ordinals', () {
     expect(TabFormRhythms.label(const OnDemand()), 'When asked');
-    expect(TabFormRhythms.label(EveryDays(days: 7, anchor: today)),
-        'Every week');
-    expect(TabFormRhythms.label(EveryDays(days: 1, anchor: today)),
-        'Every day');
-    expect(TabFormRhythms.label(EveryDays(days: 15, anchor: today)),
-        'Every 15 days');
-    expect(TabFormRhythms.label(const MonthlyDay(day: 9)),
-        'Every month on the 9th');
-    expect(TabFormRhythms.useLabel(EveryDays(days: 10, anchor: today)),
-        'Use every 10 days');
+    expect(
+      TabFormRhythms.label(EveryDays(days: 7, anchor: today)),
+      'Every week',
+    );
+    expect(
+      TabFormRhythms.label(EveryDays(days: 1, anchor: today)),
+      'Every day',
+    );
+    expect(
+      TabFormRhythms.label(EveryDays(days: 15, anchor: today)),
+      'Every 15 days',
+    );
+    expect(
+      TabFormRhythms.label(const MonthlyDay(day: 9)),
+      'Every month on the 9th',
+    );
+    expect(
+      TabFormRhythms.useLabel(EveryDays(days: 10, anchor: today)),
+      'Use every 10 days',
+    );
     expect(TabFormRhythms.useLabel(const ManualDate()), 'Use this date');
     expect(
       [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31].map(TabFormRhythms.ordinal),
-      ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd',
-        '23rd', '31st'],
+      [
+        '1st',
+        '2nd',
+        '3rd',
+        '4th',
+        '11th',
+        '12th',
+        '13th',
+        '21st',
+        '22nd',
+        '23rd',
+        '31st',
+      ],
     );
   });
 

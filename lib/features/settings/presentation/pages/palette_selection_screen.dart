@@ -89,9 +89,7 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
   String _previewLabel(Brightness brightness) {
     final e = _world.entity;
     String a(double v) => LineCopy.amount(v, e.currency);
-    final name = paletteOptions
-        .firstWhere((o) => o.palette == _palette)
-        .label;
+    final name = paletteOptions.firstWhere((o) => o.palette == _palette).label;
     final mode = brightness == Brightness.light ? 'light' : 'dark';
     final bill = _world.bill;
     final text =
@@ -246,10 +244,7 @@ class _Chooser extends StatelessWidget {
     final perRow = large ? 2 : 3;
     final rows = <List<PaletteOption>>[
       for (var i = 0; i < paletteOptions.length; i += perRow)
-        paletteOptions.sublist(
-          i,
-          (i + perRow).clamp(0, paletteOptions.length),
-        ),
+        paletteOptions.sublist(i, (i + perRow).clamp(0, paletteOptions.length)),
     ];
     final n = note;
     return DecoratedBox(
@@ -361,9 +356,7 @@ class _PaletteChip extends StatelessWidget {
           onTap: onTap,
           borderRadius: radius,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: AppSizes.touchTarget,
-            ),
+            constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
               child: Column(

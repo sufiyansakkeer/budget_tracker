@@ -157,10 +157,7 @@ void main() {
     getIt
       ..registerSingleton<ManageBudgetUseCase>(
         ManageBudgetUseCase(
-          repository: ListBudgetRepository([
-            _december,
-            _personal,
-          ], 'december'),
+          repository: ListBudgetRepository([_december, _personal], 'december'),
           reconcileTabs: FakeReconcileTabUseCase(),
         ),
       )
@@ -229,9 +226,7 @@ void main() {
     value: bloc,
     child: Router.withConfig(
       config: GoRouter(
-        routes: [
-          GoRoute(path: '/', builder: (_, _) => const BillFormScreen()),
-        ],
+        routes: [GoRoute(path: '/', builder: (_, _) => const BillFormScreen())],
       ),
     ),
   );
@@ -277,7 +272,9 @@ void main() {
   }) async {
     final bills = SafeSpendFakeBillRepository([bill]);
     final pay = FakePayBillUseCase(
-      const BillError(BillFailure(type: BillErrorType.databaseFailure, message: '')),
+      const BillError(
+        BillFailure(type: BillErrorType.databaseFailure, message: ''),
+      ),
       target: BillSuccess(_december),
       budgets: [_december, _personal],
     );
@@ -308,10 +305,12 @@ void main() {
           await tester.pumpAndSettle();
           for (final digit in amount.split('')) {
             await tester.tap(
-              find.descendant(
-                of: find.byType(BottomSheet),
-                matching: find.text(digit),
-              ).last,
+              find
+                  .descendant(
+                    of: find.byType(BottomSheet),
+                    matching: find.text(digit),
+                  )
+                  .last,
             );
             await tester.pump();
           }
@@ -343,6 +342,10 @@ void main() {
   }, skip: goldenSkip);
 
   testWidgets('pay sheet, overdue Phone not linked', (tester) async {
-    await paySheet(tester, 'bill_pay_phone', _bill('phone', 'Phone', 399, _day(5)));
+    await paySheet(
+      tester,
+      'bill_pay_phone',
+      _bill('phone', 'Phone', 399, _day(5)),
+    );
   }, skip: goldenSkip);
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/theme/app_colors_extension.dart';
@@ -222,7 +221,9 @@ class BillListRow extends StatefulWidget {
     if (bill.isPaid) {
       final paid = bill.paidDate;
       return (
-        text: paid == null ? 'Paid' : 'Paid ${AppDates.weekday(paid, now: today)}',
+        text: paid == null
+            ? 'Paid'
+            : 'Paid ${AppDates.weekday(paid, now: today)}',
         loud: false,
       );
     }
@@ -322,88 +323,89 @@ class _BillListRowState extends State<BillListRow> {
               context,
               picked,
               DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: picked ? Colors.transparent : line.hair,
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: picked ? Colors.transparent : line.hair,
+                    ),
                   ),
                 ),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 60),
-                child: Padding(
-                  // Rows that can be picked keep 12 dp inside the fill.
-                  padding: EdgeInsets.symmetric(
-                    vertical: 10,
-                    horizontal: picking ? 12 : 0,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 24,
-                        height: 22,
-                        child: Center(child: shape),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ExcludeSemantics(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          bill.title,
-                                          style: LineType.rowTitle.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: bill.isPaid ? muted : ink,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 60),
+                  child: Padding(
+                    // Rows that can be picked keep 12 dp inside the fill.
+                    padding: EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: picking ? 12 : 0,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          height: 22,
+                          child: Center(child: shape),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ExcludeSemantics(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            bill.title,
+                                            style: LineType.rowTitle.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: bill.isPaid ? muted : ink,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Text(
-                                        amount,
-                                        style: AppTypography.figureAt(
-                                          type.moneyBody,
-                                          size: 16,
-                                          weight: FontWeight.w800,
-                                        ).copyWith(color: ink),
-                                      ),
-                                    ],
-                                  ),
-                                  if (widget.onPay == null) meta,
-                                ],
-                              ),
-                            ),
-                            if (widget.onPay != null)
-                              _metaAndPay(
-                                context,
-                                ExcludeSemantics(child: meta),
-                                LineOutlineButton(
-                                  key: const ValueKey('markPaid'),
-                                  label: 'Mark paid',
-                                  semanticLabel: CurrencyFormatter.forSpeech(
-                                    'Mark paid: ${bill.title}, $amount',
-                                  ),
-                                  onPressed: widget.onPay,
+                                        const SizedBox(width: 12),
+                                        Text(
+                                          amount,
+                                          style: AppTypography.figureAt(
+                                            type.moneyBody,
+                                            size: 16,
+                                            weight: FontWeight.w800,
+                                          ).copyWith(color: ink),
+                                        ),
+                                      ],
+                                    ),
+                                    if (widget.onPay == null) meta,
+                                  ],
                                 ),
                               ),
-                          ],
+                              if (widget.onPay != null)
+                                _metaAndPay(
+                                  context,
+                                  ExcludeSemantics(child: meta),
+                                  LineOutlineButton(
+                                    key: const ValueKey('markPaid'),
+                                    label: 'Mark paid',
+                                    semanticLabel: CurrencyFormatter.forSpeech(
+                                      'Mark paid: ${bill.title}, $amount',
+                                    ),
+                                    onPressed: widget.onPay,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
             ),
           ),
         ),

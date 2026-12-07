@@ -44,9 +44,8 @@ void main() {
     clock: () => now,
   );
 
-  Future<ReportsState> loaded(ReportsBloc reports) => reports.stream.firstWhere(
-    (s) => s.status == ReportsStatus.loaded,
-  );
+  Future<ReportsState> loaded(ReportsBloc reports) =>
+      reports.stream.firstWhere((s) => s.status == ReportsStatus.loaded);
 
   setUp(() => expenses = MemoryExpenseRepository());
 

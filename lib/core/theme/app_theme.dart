@@ -428,9 +428,8 @@ class AppTheme {
       focusedErrorBorder: underline(colorScheme.error, 2),
       labelStyle: fieldLabel,
       floatingLabelStyle: WidgetStateTextStyle.resolveWith(
-        (states) => fieldLabel
-            .resolve(states)
-            .copyWith(fontWeight: FontWeight.w600),
+        (states) =>
+            fieldLabel.resolve(states).copyWith(fontWeight: FontWeight.w600),
       ),
       hintStyle: TextStyle(color: textSecondary),
       helperStyle: textTheme.bodySmall?.copyWith(color: textSecondary),
@@ -570,7 +569,8 @@ class AppTheme {
           return colorScheme.onSurface;
         }),
         overlayColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.pressed) &&
+          (s) =>
+              s.contains(WidgetState.pressed) &&
                   !s.contains(WidgetState.selected)
               ? line.raised
               : null,

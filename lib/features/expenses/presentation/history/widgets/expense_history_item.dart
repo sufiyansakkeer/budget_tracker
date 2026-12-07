@@ -83,8 +83,7 @@ class ExpenseHistoryItem extends StatelessWidget {
     final hasNote = note != null && note.isNotEmpty;
     // An expense added for an earlier day has no clock time: none is shown.
     final time =
-        when ??
-        (expense.hasTime ? AppDates.time(context, expense.time) : null);
+        when ?? (expense.hasTime ? AppDates.time(context, expense.time) : null);
     final amount = AppMoney.format(expense.amount, currency: currency);
     final tab = tabName == null ? null : onTab(tabName!);
     // Without a note the title is the category, so the line under it is

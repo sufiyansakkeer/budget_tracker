@@ -99,7 +99,8 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
         ScaffoldMessenger.of(context),
         key: const Key('categoryArchivedSnack'),
         message: TextSpan(text: '${archived.name} archived'),
-        onUndo: () => bloc.add(CategorySetArchived(archived.id, archived: false)),
+        onUndo: () =>
+            bloc.add(CategorySetArchived(archived.id, archived: false)),
       );
     } else {
       AppSnack.show(context, state.message ?? state.errorMessage!);

@@ -83,7 +83,9 @@ class ExpenseHistoryEmptyState extends StatelessWidget {
       message: message,
       action: LineOutlineButton(
         key: const Key('emptyClearFilters'),
-        label: searchOnly ? ActivityCopy.clearSearch : ActivityCopy.clearFilters,
+        label: searchOnly
+            ? ActivityCopy.clearSearch
+            : ActivityCopy.clearFilters,
         icon: Icons.close_rounded,
         onPressed: onClearFilters,
       ),

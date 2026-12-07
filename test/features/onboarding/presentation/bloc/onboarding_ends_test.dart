@@ -70,7 +70,10 @@ void main() {
   });
 
   test('the 31st in a short month is its last day', () {
-    expect(const OnboardingPayday.on(31).inMonth(2027, 2), DateTime(2027, 2, 28));
+    expect(
+      const OnboardingPayday.on(31).inMonth(2027, 2),
+      DateTime(2027, 2, 28),
+    );
   });
 
   test('rules: "Paid on the 1st, 2nd, 3rd, 11th, 22nd"', () {
@@ -89,11 +92,7 @@ void main() {
   test('an end outside the limits is not offered', () {
     // A start a month ago: a month from it ended yesterday.
     expect(
-      OnboardingEnds.endFor(
-        OnboardingEnd.month,
-        DateTime(2026, 11, 8),
-        start,
-      ),
+      OnboardingEnds.endFor(OnboardingEnd.month, DateTime(2026, 11, 8), start),
       isNull,
     );
     expect(OnboardingEnds.endFor(OnboardingEnd.payday, start, start), isNull);

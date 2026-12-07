@@ -141,8 +141,7 @@ abstract final class PlanCopy {
   /// Under a running budget's track before its last 7 days, when "Start
   /// new budget period" is in the ⋯ menu.
   /// The ⋯ is drawn as the menu's own icon after it.
-  static const String paidEarly =
-      'Paid early? Start new budget period is in';
+  static const String paidEarly = 'Paid early? Start new budget period is in';
 
   /// [paidEarly] read aloud, the icon named as its button is.
   static const String paidEarlySpoken =

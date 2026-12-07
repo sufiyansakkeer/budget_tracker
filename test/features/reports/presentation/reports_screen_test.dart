@@ -247,7 +247,10 @@ void main() {
       expect(reports.state.followsBudget, isTrue);
       expect(reports.state.budget?.id, 'household');
       expect(find.text('Household budget'), findsOneWidget);
-      expect(find.byKey(const ValueKey('reportCycle_household')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('reportCycle_household')),
+        findsOneWidget,
+      );
       final chips = tester.widget<ReportCycleChips>(
         find.byType(ReportCycleChips),
       );
@@ -569,8 +572,14 @@ void main() {
       await pumpDemo(tester);
       expect(find.text('December budget'), findsOneWidget);
       expect(find.text('Switch to Personal'), findsOneWidget);
-      expect(find.byKey(const ValueKey('reportCycle_november')), findsOneWidget);
-      expect(find.byKey(const ValueKey('reportCycle_december')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('reportCycle_november')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('reportCycle_december')),
+        findsOneWidget,
+      );
       expect(find.text('Ended 30 Nov'), findsOneWidget);
       expect(find.text('Day 9 of 30'), findsOneWidget);
     });
@@ -585,15 +594,9 @@ void main() {
       expect(e.isRunning, isTrue);
       final forecast = find.textContaining('About ₹3,425 free on 30 Dec.');
       expect(forecast, findsOneWidget);
-      expect(
-        find.textContaining('₹780 less than 1 – 9 Nov.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('₹780 less than 1 – 9 Nov.'), findsOneWidget);
       double y(String text) => tester.getTopLeft(find.text(text)).dy;
-      expect(
-        y('Day by day'),
-        greaterThan(tester.getTopLeft(forecast).dy),
-      );
+      expect(y('Day by day'), greaterThan(tester.getTopLeft(forecast).dy));
       expect(y('Where it went'), greaterThan(y('Day by day')));
     });
 

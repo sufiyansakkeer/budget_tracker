@@ -176,10 +176,7 @@ class _CycleChip extends StatelessWidget {
     final meta = selected ? ground : theme.colorScheme.onSurfaceVariant;
     final name = Text(
       period.name,
-      style: LineType.rowTitle.copyWith(
-        color: fg,
-        fontWeight: FontWeight.w700,
-      ),
+      style: LineType.rowTitle.copyWith(color: fg, fontWeight: FontWeight.w700),
       textAlign: TextAlign.center,
     );
     final where = Text(
@@ -729,7 +726,8 @@ class ReportRunningSummary extends StatelessWidget {
           MoneyShapeKind.bill,
           '${PlanCopy.billsDue} ${money(e.upcomingCommitments)}',
         ),
-      if (kept > 0) (MoneyShapeKind.kept, '${PlanCopy.keptAside} ${money(kept)}'),
+      if (kept > 0)
+        (MoneyShapeKind.kept, '${PlanCopy.keptAside} ${money(kept)}'),
       if (savings > 0)
         (MoneyShapeKind.save, '${PlanCopy.savingsGoal} ${money(savings)}'),
       (
@@ -744,9 +742,7 @@ class ReportRunningSummary extends StatelessWidget {
       fontWeight: FontWeight.w600,
     );
     final stacked = AppSizes.isLargeText(context);
-    final note = f == null
-        ? null
-        : ReportCopy.forecastNote(money(f.average));
+    final note = f == null ? null : ReportCopy.forecastNote(money(f.average));
     final lead = f == null
         ? null
         : '${ReportCopy.about}${money(f.margin.abs())}'

@@ -299,9 +299,7 @@ void main() {
       expect(manage.created.single.rhythm, EveryDays(days: 10, anchor: _today));
     });
 
-    testWidgets('days outside 1 to 365 are refused before use', (
-      tester,
-    ) async {
+    testWidgets('days outside 1 to 365 are refused before use', (tester) async {
       await pump(tester);
       await openMore(tester);
       for (final bad in ['0', '366']) {
@@ -321,7 +319,10 @@ void main() {
         // Still open: nothing was used.
         expect(find.byKey(const Key('tabCustomDaysField')), findsOneWidget);
       }
-      await tester.enterText(find.byKey(const Key('tabCustomDaysField')), '365');
+      await tester.enterText(
+        find.byKey(const Key('tabCustomDaysField')),
+        '365',
+      );
       await tester.pumpAndSettle();
       await use(tester);
       expect(find.text('Every 365 days'), findsOneWidget);
@@ -336,8 +337,10 @@ void main() {
       await tester.enterText(find.byKey(const Key('tabMonthlyDayField')), '31');
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Next settle-up: Thu 31 Dec, then Sun 31 Jan',
-            findRichText: true),
+        find.textContaining(
+          'Next settle-up: Thu 31 Dec, then Sun 31 Jan',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
       await use(tester);
@@ -357,11 +360,8 @@ void main() {
   });
 
   group("editing Ravi's canteen (the spec's tab)", () {
-    Future<void> pumpRavi(WidgetTester tester) => pump(
-      tester,
-      tabId: 'ravi',
-      getLedger: fixturePayLaterFakes().ledger,
-    );
+    Future<void> pumpRavi(WidgetTester tester) =>
+        pump(tester, tabId: 'ravi', getLedger: fixturePayLaterFakes().ledger);
 
     testWidgets('dates worked out from its periods, "as now", what a switch '
         'would make overdue, the branch and the locked currency', (
@@ -380,7 +380,10 @@ void main() {
       expect(find.text('Every month on the 15th'), findsOneWidget);
       expect(find.text('Next: Tue 15 Dec'), findsOneWidget);
       expect(find.text('Other days or dates you pick'), findsOneWidget);
-      expect(find.text('Food and dining, settles every 15 days'), findsOneWidget);
+      expect(
+        find.text('Food and dining, settles every 15 days'),
+        findsOneWidget,
+      );
       expect(find.text('Tue 15 Dec, in 6 days'), findsOneWidget);
       expect(find.text('₹1,240'), findsOneWidget);
       expect(find.byKey(const Key('tabCurrencyLocked')), findsOneWidget);
@@ -441,7 +444,10 @@ void main() {
   testWidgets('currency locked for a used tab', (tester) async {
     await pump(tester, tabId: 't1', existing: payLaterTab('t1'), used: true);
     expect(find.byKey(const Key('tabCurrencyLocked')), findsOneWidget);
-    expect(find.textContaining('Fixed: this tab has purchases.'), findsOneWidget);
+    expect(
+      find.textContaining('Fixed: this tab has purchases.'),
+      findsOneWidget,
+    );
     await openFold(tester);
     expect(find.byKey(const Key('tabCurrencyField')), findsNothing);
   });
@@ -678,7 +684,9 @@ void main() {
     );
     expect(find.text('On a date you pick'), findsOneWidget);
     expect(
-      find.text('Pick a settle-up date under Something else to get a reminder.'),
+      find.text(
+        'Pick a settle-up date under Something else to get a reminder.',
+      ),
       findsOneWidget,
     );
     await tapRow(tester, 'more');

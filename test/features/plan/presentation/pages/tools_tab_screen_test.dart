@@ -67,10 +67,7 @@ void main() {
       );
 
       expect(find.text('Convert a price'), findsOneWidget);
-      expect(
-        find.text('Any currency. Last used: US dollar.'),
-        findsOneWidget,
-      );
+      expect(find.text('Any currency. Last used: US dollar.'), findsOneWidget);
       // The card and the full screen are gone: converting lives in the
       // sheet.
       expect(find.text('Full converter'), findsNothing);

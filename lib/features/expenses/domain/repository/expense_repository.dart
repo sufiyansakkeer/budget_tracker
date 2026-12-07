@@ -11,10 +11,7 @@ abstract class ExpenseRepository {
   /// [keepBillId]: a new budget period taking over today's expenses from
   /// the budget it cuts short, and its Undo, move a payment with the
   /// occurrence it settled.
-  Future<void> updateExpense(
-    ExpenseEntity expense, {
-    bool keepBillId = false,
-  });
+  Future<void> updateExpense(ExpenseEntity expense, {bool keepBillId = false});
 
   /// Deletes an expense by id.
   Future<void> deleteExpense(String id);

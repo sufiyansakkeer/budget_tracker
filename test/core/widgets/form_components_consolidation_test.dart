@@ -7,6 +7,7 @@ import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/core/widgets/app_amount_field.dart';
+import 'package:monivo/core/widgets/line_outline_button.dart';
 import 'package:monivo/core/widgets/primary_button.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_picker_sheet.dart';
 import 'package:monivo/features/settings/domain/entities/currency_entity.dart';
@@ -149,6 +150,33 @@ void main() {
             path,
       ];
       expect(offenders, isEmpty);
+    });
+  });
+
+  group('LineOutlineButton', () {
+    testWidgets('disabled, the border dims with the words', (tester) async {
+      BorderSide side(bool enabled) {
+        final button = tester.widget<OutlinedButton>(
+          find.byType(OutlinedButton),
+        );
+        return button.style!.side!.resolve({
+          if (!enabled) WidgetState.disabled,
+        })!;
+      }
+
+      await tester.pumpWidget(
+        host(const LineOutlineButton(label: 'Get rate', onPressed: null)),
+      );
+      final ink = AppTheme.lightTheme.colorScheme.onSurface;
+      expect(side(false).color, ink.withValues(alpha: 0.38));
+      expect(side(true).color, ink);
+      final label = tester.widget<RichText>(
+        find.descendant(
+          of: find.byType(OutlinedButton),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(label.text.style!.color, ink.withValues(alpha: 0.38));
     });
   });
 

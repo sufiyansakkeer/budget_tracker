@@ -83,9 +83,7 @@ TabFormCubit tabFormCubit({
   getLedger: getLedger,
   getCategories: FakeTabFormCategories(),
   manageBudget: ManageBudgetUseCase(
-    repository: _ActiveBudgetRepository(
-      budgets.isEmpty ? null : budgets.first,
-    ),
+    repository: _ActiveBudgetRepository(budgets.isEmpty ? null : budgets.first),
     reconcileTabs: FakeReconcileTabUseCase(),
   ),
   appCurrency: () => appCurrency,

@@ -200,7 +200,12 @@ class GetReportDataUseCase {
   /// another currency), or when it can't be read: the report then loads
   /// without a comparison.
   Future<
-    ({DateTime start, DateTime end, String? name, List<ExpenseEntity> expenses})?
+    ({
+      DateTime start,
+      DateTime end,
+      String? name,
+      List<ExpenseEntity> expenses,
+    })?
   >
   _previousBudgetStretch(
     BudgetEntity budget,

@@ -122,9 +122,7 @@ class _Segment extends StatelessWidget {
     final scheme = theme.colorScheme;
     // `bg` words on the `fg` fill; `fg` words on no fill (spec §1.2
     // "Selected chip, segment and snackbar text").
-    final strong = selected
-        ? theme.scaffoldBackgroundColor
-        : scheme.onSurface;
+    final strong = selected ? theme.scaffoldBackgroundColor : scheme.onSurface;
     return Semantics(
       button: true,
       selected: selected,

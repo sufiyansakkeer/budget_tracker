@@ -36,7 +36,9 @@ abstract final class TabFormRhythms {
   /// The settle-up after [due] with [rhythm]: the second date the sheet
   /// states. Null for a picked date (nothing repeats).
   static DateTime? after(SettleRhythm rhythm, DateTime due) =>
-      rhythm is ManualDate ? null : SettleSchedule.nextSettleUp(rhythm, due.addDays(1));
+      rhythm is ManualDate
+      ? null
+      : SettleSchedule.nextSettleUp(rhythm, due.addDays(1));
 
   /// The first day the every-N-days choices count from. A new tab starts
   /// today; an edited tab keeps its own periods going: an every-N-days tab

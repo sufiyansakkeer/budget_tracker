@@ -168,9 +168,7 @@ class _NavAddButtonState extends State<NavAddButton>
     return Semantics(
       button: true,
       label: 'Add expense',
-      onLongPressHint: widget.onLongPress == null
-          ? null
-          : widget.longPressHint,
+      onLongPressHint: widget.onLongPress == null ? null : widget.longPressHint,
       child: Tooltip(
         message: 'Add expense',
         excludeFromSemantics: true,

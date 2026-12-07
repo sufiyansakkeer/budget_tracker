@@ -248,8 +248,14 @@ abstract final class ReportsDemo {
   /// Travel 2,460 · Shopping 2,180 · Entertainment 2,140 · Bills 2,070 ·
   /// Health 1,320 = ₹26,760) and October (₹27,900: ₹1,140 more).
   static List<ExpenseEntity> endedExpenses() {
-    ExpenseEntity e(String id, String budget, int month, int day,
-        String category, double amount) {
+    ExpenseEntity e(
+      String id,
+      String budget,
+      int month,
+      int day,
+      String category,
+      double amount,
+    ) {
       final at = DateTime(2026, month, day, 12);
       return ExpenseEntity(
         id: id,

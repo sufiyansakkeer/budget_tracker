@@ -96,7 +96,9 @@ void main() {
     );
     // The chooser stays in the look the app uses now.
     expect(
-      Theme.of(tester.element(chip(ColorPalette.lagoon))).scaffoldBackgroundColor,
+      Theme.of(
+        tester.element(chip(ColorPalette.lagoon)),
+      ).scaffoldBackgroundColor,
       AppTheme.lightTheme.scaffoldBackgroundColor,
     );
     expect(
@@ -130,10 +132,7 @@ void main() {
 
   test('the button says what Use does', () {
     expect(
-      PaletteSelectionScreen.useLabel(
-        paletteChanged: true,
-        themeChanged: true,
-      ),
+      PaletteSelectionScreen.useLabel(paletteChanged: true, themeChanged: true),
       'Use this palette',
     );
     expect(
@@ -178,11 +177,7 @@ void main() {
   });
 
   testWidgets('System says which way the phone is set', (tester) async {
-    await pump(
-      tester,
-      mode: AppThemeMode.system,
-      brightness: Brightness.dark,
-    );
+    await pump(tester, mode: AppThemeMode.system, brightness: Brightness.dark);
 
     expect(find.text('Follows your phone, dark now.'), findsOneWidget);
     expect(
@@ -191,22 +186,24 @@ void main() {
     );
   });
 
-  test('a close-pair note shows exactly when the line nears a money colour',
-      () {
-    for (final p in ColorPalette.values) {
-      for (final b in Brightness.values) {
-        final line = PaletteLooks.line(p, b);
-        final close = line.money.any(
-          (m) => Contrast.deltaE(line.brand, m) < Contrast.distinct,
-        );
-        expect(
-          PaletteLooks.closeNote(p, b) != null,
-          close,
-          reason: '${p.name} ${b.name}',
-        );
+  test(
+    'a close-pair note shows exactly when the line nears a money colour',
+    () {
+      for (final p in ColorPalette.values) {
+        for (final b in Brightness.values) {
+          final line = PaletteLooks.line(p, b);
+          final close = line.money.any(
+            (m) => Contrast.deltaE(line.brand, m) < Contrast.distinct,
+          );
+          expect(
+            PaletteLooks.closeNote(p, b) != null,
+            close,
+            reason: '${p.name} ${b.name}',
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   for (final brightness in Brightness.values) {
     testWidgets('meets tap target, label and contrast guidelines '

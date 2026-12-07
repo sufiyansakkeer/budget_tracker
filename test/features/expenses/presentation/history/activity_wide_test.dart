@@ -188,9 +188,9 @@ void main() {
         theme: AppTheme.lightTheme,
         routerConfig: router,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(textScale),
-          ),
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
       ),
@@ -340,9 +340,7 @@ void main() {
     expect(find.text('home page'), findsOneWidget);
   });
 
-  testWidgets('a phone: a row opens its own screen, as before', (
-    tester,
-  ) async {
+  testWidgets('a phone: a row opens its own screen, as before', (tester) async {
     await pumpApp(tester, size: const Size(360, 780));
     expect(find.byType(AppNavRail), findsNothing);
     expect(picked('a'), findsNothing);

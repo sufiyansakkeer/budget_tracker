@@ -191,6 +191,7 @@ abstract final class NotRunningCopy {
   static String billsFirst(List<String> names, String sum, String month) =>
       '${andList(names)} ($sum) ${names.length == 1 ? 'is' : 'are'} due in '
       '$month, so ${names.length == 1 ? 'it’s' : 'they’re'} set aside first.';
+
   /// After the bills it sets aside: the ones linked to no budget, which
   /// the next period leaves alone. "Netflix isn’t linked, so it isn’t set
   /// aside."
@@ -207,5 +208,4 @@ abstract final class NotRunningCopy {
   static const String changeFirst = 'Change something first';
   static const String changeAmountFirst = 'Change the amount first';
   static String started(String name) => '$name started.';
-
 }

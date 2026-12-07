@@ -463,20 +463,21 @@ void main() {
           updatedAt: DateTime(2026, 11, 1),
           budgetId: budget,
         );
-    final plan = NextPeriodPlanner(
-      enumerator: const BillOccurrenceEnumerator(),
-      calculator: SafeToSpendCalculator(BudgetCalculationService()),
-    ).plan(
-      ended: november,
-      start: DateTime(2026, 12, 1),
-      end: DateTime(2026, 12, 31),
-      bills: [
-        due('broadband', 999, 3, budget: 'nov'),
-        due('electricity', 2000, 15, budget: 'nov'),
-      ],
-      budgets: [november],
-      today: DateTime(2026, 12, 1),
-    );
+    final plan =
+        NextPeriodPlanner(
+          enumerator: const BillOccurrenceEnumerator(),
+          calculator: SafeToSpendCalculator(BudgetCalculationService()),
+        ).plan(
+          ended: november,
+          start: DateTime(2026, 12, 1),
+          end: DateTime(2026, 12, 31),
+          bills: [
+            due('broadband', 999, 3, budget: 'nov'),
+            due('electricity', 2000, 15, budget: 'nov'),
+          ],
+          budgets: [november],
+          today: DateTime(2026, 12, 1),
+        );
     LineStop stop(int day, LineStopKind kind, String title) => LineStop(
       day: DateTime(2026, 12, day),
       kind: kind,

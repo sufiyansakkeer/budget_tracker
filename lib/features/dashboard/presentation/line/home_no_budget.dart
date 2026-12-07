@@ -146,11 +146,7 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
     _amountNode.requestFocus();
     final target = _amountKey.currentContext;
     if (target != null) {
-      Scrollable.ensureVisible(
-        target,
-        alignment: 0.3,
-        duration: Duration.zero,
-      );
+      Scrollable.ensureVisible(target, alignment: 0.3, duration: Duration.zero);
     }
   }
 
@@ -244,19 +240,20 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
     setState(() => _saving = true);
     final now = DateTime.now();
     final carry = widget.state.carry;
-    final draft = (f.plan?.budget ??
-            BudgetEntity(
-              id: '',
-              name: '',
-              monthlyAmount: f.total,
-              remainingAmount: f.total,
-              currency: _currency,
-              startDate: _today,
-              endDate: f.end,
-              createdAt: now,
-              updatedAt: now,
-            ))
-        .copyWith(name: BudgetNames.forPeriod(_today, f.end));
+    final draft =
+        (f.plan?.budget ??
+                BudgetEntity(
+                  id: '',
+                  name: '',
+                  monthlyAmount: f.total,
+                  remainingAmount: f.total,
+                  currency: _currency,
+                  startDate: _today,
+                  endDate: f.end,
+                  createdAt: now,
+                  updatedAt: now,
+                ))
+            .copyWith(name: BudgetNames.forPeriod(_today, f.end));
     final ok = await HomeBudgetActions.create(
       context,
       draft,
@@ -555,9 +552,7 @@ class _Draft extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          figure == null
-              ? NotRunningCopy.kicker
-              : NotRunningCopy.wouldBeKicker,
+          figure == null ? NotRunningCopy.kicker : NotRunningCopy.wouldBeKicker,
           style: LineType.meta.copyWith(
             color: muted,
             fontWeight: FontWeight.w700,
@@ -637,6 +632,5 @@ class _DraftPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DraftPainter old) =>
-      old.dash != dash || old.stop != stop;
+  bool shouldRepaint(_DraftPainter old) => old.dash != dash || old.stop != stop;
 }

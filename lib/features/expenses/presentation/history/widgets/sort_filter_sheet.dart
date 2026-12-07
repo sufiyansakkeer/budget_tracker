@@ -22,7 +22,10 @@ import 'activity_chip.dart';
 
 /// What the Sort and filter sheet hands back when "Show N expenses" is
 /// tapped.
-typedef SortFilterChoice = ({ExpenseHistoryFilter filter, ExpenseSortOption sort});
+typedef SortFilterChoice = ({
+  ExpenseHistoryFilter filter,
+  ExpenseSortOption sort,
+});
 
 /// Which expenses a filter leaves (search included), for the live counts.
 typedef FilterMatcher = List<ExpenseEntity> Function(ExpenseHistoryFilter);
@@ -633,10 +636,7 @@ class _SortRadio extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      title,
-                      style: LineType.rowTitle.copyWith(color: ink),
-                    ),
+                    Text(title, style: LineType.rowTitle.copyWith(color: ink)),
                     Text(hint, style: LineType.meta.copyWith(color: muted)),
                   ],
                 ),

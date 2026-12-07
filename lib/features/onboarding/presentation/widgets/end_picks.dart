@@ -160,9 +160,7 @@ class _RowFrameState extends State<_RowFrame> {
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: widget.first
-            ? null
-            : Border(top: BorderSide(color: line.hair)),
+        border: widget.first ? null : Border(top: BorderSide(color: line.hair)),
       ),
       child: Pressable(
         child: InkWell(
@@ -426,10 +424,7 @@ class _RadioDotState extends State<_RadioDot>
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(
-          color: widget.checked ? fg : line.track,
-          width: 2,
-        ),
+        border: Border.all(color: widget.checked ? fg : line.track, width: 2),
       ),
       child: widget.checked
           ? AnimatedBuilder(

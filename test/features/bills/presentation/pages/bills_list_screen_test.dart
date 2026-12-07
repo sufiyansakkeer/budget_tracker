@@ -148,9 +148,7 @@ void main() {
 
   group('Plan → Bills', () {
     testWidgets('"New bill" is an outline button at the top, beside '
-        'search, with no floating button and no filter chips', (
-      tester,
-    ) async {
+        'search, with no floating button and no filter chips', (tester) async {
       await pump(tester);
 
       expect(find.byType(FloatingActionButton), findsNothing);

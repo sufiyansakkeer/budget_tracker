@@ -188,6 +188,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     }
     return [for (final g in _groupsFor(state)) ...g.expenses];
   }
+
   ExpenseSortOption? _builtSort;
   String? _builtQuery;
 
@@ -295,16 +296,17 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     final bloc = context.read<ExpenseHistoryBloc>();
     final state = bloc.state;
     final now = DateTime.now();
-    final budget = state.isCombinedMode ? null : state.budgetMap[state.budgetId];
+    final budget = state.isCombinedMode
+        ? null
+        : state.budgetMap[state.budgetId];
     var first = budget?.startDate;
     if (first == null) {
       for (final e in state.allExpenses) {
         if (first == null || e.date.isBefore(first)) first = e.date;
       }
     }
-    final tags = <String>{
-      for (final e in state.allExpenses) ...e.tags,
-    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final tags = <String>{for (final e in state.allExpenses) ...e.tags}.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     final result = await SortFilterSheet.show(
       context,
       filter: state.filter,
@@ -338,8 +340,6 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     };
     return codes.length == 1 ? codes.single : null;
   }
-
-
 
   /// Swipes per expense, part of its row's key: a row that comes back (its
   /// delete failed) needs a fresh Dismissible, not the one already dismissed.
@@ -963,9 +963,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
             width: width - listWidth - 1,
             atStart: false,
             // Nothing listed: the list says so, the pane stays empty.
-            child: pick == null
-                ? const SizedBox.expand()
-                : _detailsPane(pick),
+            child: pick == null ? const SizedBox.expand() : _detailsPane(pick),
           ),
         ),
       ],
@@ -1074,7 +1072,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           ? null
           : AppMoney.format(state.summary.totalAmount, currency: currency),
     );
-    void set(ExpenseHistoryFilter f) => bloc.add(ExpenseHistoryFilterChanged(f));
+    void set(ExpenseHistoryFilter f) =>
+        bloc.add(ExpenseHistoryFilterChanged(f));
     final money = _filterCurrency(state);
     final chips = <SheetFilterChip>[
       if (filter.kind != ExpenseKind.all)
@@ -1199,22 +1198,31 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                 budgetName: state.isCombinedMode ? null : state.budgetName,
               )
             : ActivityCopy.emptySentence(
-          filter: filter,
-          categoryName: category == null
-              ? null
-              : ActiveFilterChips.categoryName(category, state.categories),
-          minAmount: filter.minAmount == null
-              ? null
-              : ActiveFilterChips.amountLabel(filter.minAmount!, currency),
-          maxAmount: filter.maxAmount == null
-              ? null
-              : ActiveFilterChips.amountLabel(filter.maxAmount!, currency),
-          query: state.query,
-          filters: active.length,
-          total: state.allExpenses.length,
-          budgetName: state.isCombinedMode ? null : state.budgetName,
-          combined: state.isCombinedMode,
-        ),
+                filter: filter,
+                categoryName: category == null
+                    ? null
+                    : ActiveFilterChips.categoryName(
+                        category,
+                        state.categories,
+                      ),
+                minAmount: filter.minAmount == null
+                    ? null
+                    : ActiveFilterChips.amountLabel(
+                        filter.minAmount!,
+                        currency,
+                      ),
+                maxAmount: filter.maxAmount == null
+                    ? null
+                    : ActiveFilterChips.amountLabel(
+                        filter.maxAmount!,
+                        currency,
+                      ),
+                query: state.query,
+                filters: active.length,
+                total: state.allExpenses.length,
+                budgetName: state.isCombinedMode ? null : state.budgetName,
+                combined: state.isCombinedMode,
+              ),
         onAddFirst: () => QuickAddSheet.show(context),
         onClearFilters: () {
           final bloc = context.read<ExpenseHistoryBloc>();

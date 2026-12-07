@@ -249,7 +249,10 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                   ),
                   if (large && _formFits) ...[
                     const SizedBox(height: 8),
-                    Align(alignment: AlignmentDirectional.centerStart, child: link),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: link,
+                    ),
                   ],
                   const SizedBox(height: 12),
                 ],
@@ -267,7 +270,10 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!large && _formFits) ...[
-                    Align(alignment: AlignmentDirectional.centerStart, child: link),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: link,
+                    ),
                     const SizedBox(height: 12),
                   ],
                   if (!o.changesNothing)
@@ -302,9 +308,7 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                                 ),
                                 TextSpan(
                                   text: '  ${NewPeriodCopy.when(o)}',
-                                  style: LineType.rowTitle.copyWith(
-                                    color: ink,
-                                  ),
+                                  style: LineType.rowTitle.copyWith(color: ink),
                                 ),
                               ],
                             ),
@@ -316,9 +320,8 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                   PrimaryButton(
                     buttonKey: const Key('newPeriodStart'),
                     label: o.action,
-                    onPressed: () => Navigator.of(
-                      context,
-                    ).pop(o.changesNothing ? null : o),
+                    onPressed: () =>
+                        Navigator.of(context).pop(o.changesNothing ? null : o),
                   ),
                 ],
               ),
@@ -337,8 +340,8 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
         b.name != cur.name &&
         cur.name == BudgetNames.forPeriod(cur.startDate, cur.endDate) &&
         !b.name.contains('–');
-    final setAside = (cur.reservedAmount ?? 0) > 0 ||
-        (cur.savingsTarget ?? 0) > 0;
+    final setAside =
+        (cur.reservedAmount ?? 0) > 0 || (cur.savingsTarget ?? 0) > 0;
     final billNames = <String>{
       for (final occ in o.firstDay.commitments) occ.title,
     }.toList();

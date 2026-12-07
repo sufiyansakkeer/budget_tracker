@@ -206,9 +206,7 @@ void main() {
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         handle.dispose();
       });
-
     }
-
   });
 
   group('UX-045 · Home reads in meaningful pieces', () {

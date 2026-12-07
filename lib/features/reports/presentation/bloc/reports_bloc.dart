@@ -387,11 +387,8 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
   }
 
   /// [period]'s dates as of the bloc's clock, for "Other dates".
-  ReportRange rangeOf(ReportPeriod period) =>
-      getReportDataUseCase.repository.resolveRange(
-        period,
-        referenceDate: clock(),
-      );
+  ReportRange rangeOf(ReportPeriod period) => getReportDataUseCase.repository
+      .resolveRange(period, referenceDate: clock());
 
   /// What was spent in [period] across the budgets it touches, for "Other
   /// dates"; null when it can't be read.

@@ -277,6 +277,7 @@ abstract final class HomeCopy {
   static String daysDivisor(SafeToSpendEntity e) =>
       '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'} left, '
       'today included';
+
   /// Before it starts: "30 days, from its first".
   static String daysInPeriod(SafeToSpendEntity e) =>
       '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'}, from '

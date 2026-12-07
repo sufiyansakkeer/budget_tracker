@@ -716,7 +716,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
                       alignment: AlignmentDirectional.centerStart,
                       child: CurrencyPickerField(
                         key: const Key('billCurrencyPicker'),
-                        value: availableCurrencies.any((c) => c.code == _currency)
+                        value:
+                            availableCurrencies.any((c) => c.code == _currency)
                             ? _currency
                             : null,
                         sheetSubtitle: 'The currency of this bill',
@@ -830,8 +831,11 @@ class _BillFormScreenState extends State<BillFormScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (stacked) ...[amount, const SizedBox(height: AppSpacing.md), due]
-        else
+        if (stacked) ...[
+          amount,
+          const SizedBox(height: AppSpacing.md),
+          due,
+        ] else
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1093,8 +1097,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
         : _budgets.where((b) => b.id == draft.budgetId).firstOrNull;
     // Whose today it changes: the budget it's linked to, else (an edit
     // dropping its link) the one it was linked to, else the active one.
-    final targetId =
-        linked?.id ?? _original?.budgetId ?? _activeBudgetId;
+    final targetId = linked?.id ?? _original?.budgetId ?? _activeBudgetId;
     final target = targetId == null
         ? null
         : _budgets.where((b) => b.id == targetId).firstOrNull;
@@ -1135,7 +1138,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
     }
 
     if (linked != null) {
-      final contained = !draft.dueDate.dateOnly.isAfter(linked.endDate.dateOnly);
+      final contained = !draft.dueDate.dateOnly.isAfter(
+        linked.endDate.dateOnly,
+      );
       if (!contained) {
         return _EffectCard(
           key: const ValueKey('billEffectAfterEnd'),
@@ -1243,7 +1248,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
             ? LineCopy.amount(after.overToday, code)
             : LineCopy.safeFull(after.remainingToday, code),
       ),
-      if (next != null) ('Tomorrow', null, 'About ${LineCopy.safeFull(next, code)}'),
+      if (next != null)
+        ('Tomorrow', null, 'About ${LineCopy.safeFull(next, code)}'),
     ];
   }
 
@@ -1288,9 +1294,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                 '${TimeOfDay.fromDateTime(at).format(context)}';
     }
     final category =
-        !_categoryChosen &&
-            !_isEditing &&
-            _titleController.text.trim().isEmpty
+        !_categoryChosen && !_isEditing && _titleController.text.trim().isEmpty
         ? 'category from the name'
         : _selectedCategory.label;
     return '$reminder · $category';
@@ -1573,10 +1577,7 @@ class _EffectCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: AppSpacing.md,
                   children: [
-                    Text(
-                      k,
-                      style: body?.copyWith(fontWeight: FontWeight.w600),
-                    ),
+                    Text(k, style: body?.copyWith(fontWeight: FontWeight.w600)),
                     Text.rich(
                       TextSpan(
                         children: [

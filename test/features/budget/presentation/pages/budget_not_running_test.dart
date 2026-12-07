@@ -136,10 +136,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Start new budget period'), findsWidgets);
-      expect(
-        find.byKey(const Key('newPeriodOption_today')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('newPeriodOption_today')), findsOneWidget);
       expect(find.text('Today, Tue 1 Dec'), findsOneWidget);
       expect(find.text('the month after November'), findsOneWidget);
       await tester.tap(find.byKey(const Key('newPeriodStart')));
@@ -365,7 +362,10 @@ void main() {
     await pump(tester, 'jan');
 
     expect(find.byKey(const Key('budgetNotStartedView')), findsOneWidget);
-    expect(find.text('Starts in 3 days. Runs 31 Dec to 29 Jan.'), findsOneWidget);
+    expect(
+      find.text('Starts in 3 days. Runs 31 Dec to 29 Jan.'),
+      findsOneWidget,
+    );
     expect(find.text('Starts Thu 31 Dec'), findsOneWidget);
     expect(
       find.text(

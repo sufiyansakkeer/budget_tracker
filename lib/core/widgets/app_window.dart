@@ -47,8 +47,7 @@ abstract final class AppWindow {
 
   /// The class of the whole window, rail included.
   static WindowWidth widthOf(BuildContext context) {
-    final scope = context
-        .dependOnInheritedWidgetOfExactType<AppWindowScope>();
+    final scope = context.dependOnInheritedWidgetOfExactType<AppWindowScope>();
     return classify(scope?.windowWidth ?? MediaQuery.sizeOf(context).width);
   }
 

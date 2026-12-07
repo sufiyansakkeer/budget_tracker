@@ -148,9 +148,12 @@ void main() {
   });
 
   testWidgets('budget ended', (tester) async {
-    await register([november], 'nov', DateTime(2026, 12, 1), spent: {
-      'nov': 26760,
-    });
+    await register(
+      [november],
+      'nov',
+      DateTime(2026, 12, 1),
+      spent: {'nov': 26760},
+    );
     await expectGoldenMatrix(
       tester,
       'budget_ended',
@@ -167,7 +170,14 @@ void main() {
       DateTime(2026, 12, 28),
       spent: {'dec': 26900},
       bills: [
-        _bill('rent', 'Rent', 12000, jan(1), BillCategory.rent, budgetId: 'jan'),
+        _bill(
+          'rent',
+          'Rent',
+          12000,
+          jan(1),
+          BillCategory.rent,
+          budgetId: 'jan',
+        ),
         _bill(
           'power',
           'Electricity',
@@ -176,7 +186,14 @@ void main() {
           BillCategory.electricity,
           budgetId: 'jan',
         ),
-        _bill('water', 'Water', 350, jan(20), BillCategory.water, budgetId: 'jan'),
+        _bill(
+          'water',
+          'Water',
+          350,
+          jan(20),
+          BillCategory.water,
+          budgetId: 'jan',
+        ),
         _bill('phone', 'Phone', 399, jan(5), BillCategory.phone),
         _bill('netflix', 'Netflix', 649, jan(18), BillCategory.subscription),
       ],

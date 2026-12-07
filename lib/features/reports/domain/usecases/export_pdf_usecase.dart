@@ -154,8 +154,7 @@ class ExportPdfUseCase {
     final currency = data.currency;
     String money(double v) => pdfMoney(v, currency, drawable: drawable);
     final page =
-        content?.call(money) ??
-        fallback(data, money, budgetName: budgetName);
+        content?.call(money) ?? fallback(data, money, budgetName: budgetName);
 
     document.addPage(
       pw.MultiPage(

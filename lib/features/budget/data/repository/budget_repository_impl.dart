@@ -61,14 +61,15 @@ class BudgetRepositoryImpl implements BudgetRepository {
           await localDataSource.getActiveBudgetPinned() != stored.id) {
         final end = stored.endDate;
         final dayAfter = DateTime(end.year, end.month, end.day + 1);
-        final next = (await localDataSource.getAllBudgets(
-          options: const BudgetQueryOptions(filter: BudgetFilter.active),
-        )).where((b) {
-          final s = b.startDate;
-          return b.id != stored.id &&
-              DateTime(s.year, s.month, s.day) == dayAfter &&
-              b.isActiveOn(today);
-        }).firstOrNull;
+        final next =
+            (await localDataSource.getAllBudgets(
+              options: const BudgetQueryOptions(filter: BudgetFilter.active),
+            )).where((b) {
+              final s = b.startDate;
+              return b.id != stored.id &&
+                  DateTime(s.year, s.month, s.day) == dayAfter &&
+                  b.isActiveOn(today);
+            }).firstOrNull;
         if (next != null) {
           await localDataSource.setActiveBudgetId(next.id);
           return next.id;

@@ -89,10 +89,7 @@ abstract final class HomeWidgetPayload {
       'safe': _money(e.dailySafeToSpend, e.currency, floored: true),
       'status': billsUnavailable
           ? {'label': mayBeHighLabel, 'tone': AppTone.caution.name}
-          : {
-              'label': SafeToSpendCopy.statusLabel(e.status),
-              'tone': tone.name,
-            },
+          : {'label': SafeToSpendCopy.statusLabel(e.status), 'tone': tone.name},
       'today': {
         'progress': _fraction(todayUsed),
         'spentLabel': 'Spent today',

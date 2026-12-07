@@ -334,7 +334,10 @@ void main() {
           carry: HomeCarry(from: november, bills: all, budgets: [november]),
         ),
       );
-      expect(find.textContaining('From November, now archived.'), findsOneWidget);
+      expect(
+        find.textContaining('From November, now archived.'),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('Electricity ₹1,850 and Water ₹350.'),
         findsOneWidget,
@@ -351,8 +354,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('₹28,000 less ₹2,200 of bills, over 23 days, today to Thu '
-            '31 Dec.'),
+        find.text(
+          '₹28,000 less ₹2,200 of bills, over 23 days, today to Thu '
+          '31 Dec.',
+        ),
         findsOneWidget,
       );
       expect(find.byKey(const Key('restoreBackup')), findsNothing);

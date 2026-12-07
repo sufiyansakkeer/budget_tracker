@@ -130,10 +130,7 @@ class ExpenseGroupHeader extends StatelessWidget {
       kind = isToday
           ? DayMarkerKind.today
           : (over ? DayMarkerKind.over : DayMarkerKind.under);
-      final shownTotal = AppMoney.format(
-        group.totalAmount,
-        currency: currency,
-      );
+      final shownTotal = AppMoney.format(group.totalAmount, currency: currency);
       sub = narrowed
           ? Text.rich(
               TextSpan(

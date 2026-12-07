@@ -214,12 +214,7 @@ void main() {
         // A fresh tree each time: the router keeps its own state.
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpWidget(
-          app(
-            brightness,
-            scale,
-            initialLocation: initialLocation,
-            plan: plan,
-          ),
+          app(brightness, scale, initialLocation: initialLocation, plan: plan),
         );
         await tester.pumpAndSettle();
         await tester.runAsync(
@@ -244,11 +239,7 @@ void main() {
 
   // Medium: rail and the list in one pane, centred at the content width.
   testWidgets('expenses tablet portrait', (tester) async {
-    await expectWide(
-      tester,
-      'expenses_tablet_portrait',
-      const Size(800, 1280),
-    );
+    await expectWide(tester, 'expenses_tablet_portrait', const Size(800, 1280));
   }, skip: goldenSkip);
 
   // A phone turned sideways: the short rail gives back the dock's height.

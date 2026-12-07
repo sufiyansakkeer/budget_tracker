@@ -186,9 +186,7 @@ void main() {
 
   // Failed on the old code: plain spending offered no Undo anywhere.
   testWidgets('details: paying in the sheet adds the expense and offers '
-      'Undo, which deletes that expense and restores the bill', (
-    tester,
-  ) async {
+      'Undo, which deletes that expense and restores the bill', (tester) async {
     final original = rent();
     await pumpApp(tester, original);
 

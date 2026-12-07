@@ -43,9 +43,20 @@ void main() {
         preset: QuickDatePreset.thisWeek,
       );
       expect(week.copyWithDateFrom(DateTime(2026, 12, 1)).datePreset, isNull);
-      expect(week.copyWithDateRange(from: null, to: null,
-          preset: QuickDatePreset.thisWeek).datePreset, isNull);
-      expect(week.copyWithCategory('fuel').datePreset, QuickDatePreset.thisWeek);
+      expect(
+        week
+            .copyWithDateRange(
+              from: null,
+              to: null,
+              preset: QuickDatePreset.thisWeek,
+            )
+            .datePreset,
+        isNull,
+      );
+      expect(
+        week.copyWithCategory('fuel').datePreset,
+        QuickDatePreset.thisWeek,
+      );
     });
 
     test('a stale preset no longer matching its days is ignored', () {

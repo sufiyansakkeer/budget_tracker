@@ -141,7 +141,11 @@ class _LineListRowState extends State<LineListRow> {
                       // It opens something: a chevron says so.
                       if (onTap != null) ...[
                         const SizedBox(width: 4),
-                        Icon(Icons.chevron_right_rounded, size: 18, color: muted),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: muted,
+                        ),
                       ],
                     ],
                   ),

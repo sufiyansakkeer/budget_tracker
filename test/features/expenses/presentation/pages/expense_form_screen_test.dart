@@ -299,9 +299,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await pumpForm(tester);
-      await tester.showKeyboard(
-        find.byKey(const Key('expenseNoteField')),
-      );
+      await tester.showKeyboard(find.byKey(const Key('expenseNoteField')));
       expect(tester.testTextInput.isVisible, isTrue);
 
       await tester.tap(find.byKey(const Key('formCategory_food')));
@@ -822,7 +820,9 @@ void main() {
       await pumpForm(tester, copyFromId: 'src');
 
       expect(
-        tester.widget<AddChip>(find.byKey(const Key('formBudget_trip'))).selected,
+        tester
+            .widget<AddChip>(find.byKey(const Key('formBudget_trip')))
+            .selected,
         isTrue,
       );
     });

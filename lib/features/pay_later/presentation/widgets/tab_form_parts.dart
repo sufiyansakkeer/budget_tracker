@@ -321,8 +321,7 @@ class _ElbowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ElbowPainter old) =>
-      old.color != color || old.rtl != rtl;
+  bool shouldRepaint(_ElbowPainter old) => old.color != color || old.rtl != rtl;
 }
 
 /// A row with a bold title and a muted line under it, a hairline above,
@@ -504,9 +503,7 @@ class _TabTypeChipsState extends State<TabTypeChips> {
     final chipLeft = chip.localToGlobal(Offset.zero, ancestor: row).dx;
     final chipRight = chipLeft + chip.size.width;
     final width = row.size.width;
-    final double past = rtl
-        ? (_fade - chipLeft)
-        : chipRight - (width - _fade);
+    final double past = rtl ? (_fade - chipLeft) : chipRight - (width - _fade);
     final double room = rtl
         ? (width - widget.startPadding) - chipRight
         : chipLeft - widget.startPadding;

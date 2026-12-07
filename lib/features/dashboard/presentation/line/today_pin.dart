@@ -199,7 +199,13 @@ class _MiniPlatform extends CustomPainter {
       }
     }
     canvas.drawRRect(
-      RRect.fromLTRBR(end, 0, end + stopW, size.height, const Radius.circular(1.5)),
+      RRect.fromLTRBR(
+        end,
+        0,
+        end + stopW,
+        size.height,
+        const Radius.circular(1.5),
+      ),
       Paint()..color = stopColor,
     );
     if (over) {

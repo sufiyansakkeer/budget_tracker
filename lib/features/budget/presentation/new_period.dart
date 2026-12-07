@@ -397,10 +397,7 @@ abstract final class NewPeriodOptions {
     ];
     final all = [
       for (final b in budgets)
-        if (b.id == cut?.id)
-          cut!
-        else if (b.id != planned.id)
-          b,
+        if (b.id == cut?.id) cut! else if (b.id != planned.id) b,
     ];
 
     NewPeriodOption option(NewPeriodWhen when, DateTime from) {

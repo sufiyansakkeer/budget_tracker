@@ -202,36 +202,37 @@ void main() {
     expect(find.text('Newest first'), findsOneWidget); // the status line
   });
 
-  test('sorted by amount, one list is ranked across every day (A-06)', () async {
-    // 25 days, older days spending more: the largest come first, whatever
-    // their day, and loading more adds the smaller ones below.
-    seed([
-      for (var day = 1; day <= 25; day++)
-        _expense('e$day', 100.0 - day, day: day),
-    ]);
-    final history = bloc();
-    addTearDown(history.close);
-    history.add(const ExpenseHistoryLoad());
-    await history.stream.firstWhere(
-      (s) => s.status == ExpenseHistoryStatus.loaded,
-    );
+  test(
+    'sorted by amount, one list is ranked across every day (A-06)',
+    () async {
+      // 25 days, older days spending more: the largest come first, whatever
+      // their day, and loading more adds the smaller ones below.
+      seed([
+        for (var day = 1; day <= 25; day++)
+          _expense('e$day', 100.0 - day, day: day),
+      ]);
+      final history = bloc();
+      addTearDown(history.close);
+      history.add(const ExpenseHistoryLoad());
+      await history.stream.firstWhere(
+        (s) => s.status == ExpenseHistoryStatus.loaded,
+      );
 
-    history.add(
-      const ExpenseHistorySortChanged(ExpenseSortOption.highestAmount),
-    );
-    final sorted = await history.stream.firstWhere(
-      (s) => s.sort == ExpenseSortOption.highestAmount,
-    );
+      history.add(
+        const ExpenseHistorySortChanged(ExpenseSortOption.highestAmount),
+      );
+      final sorted = await history.stream.firstWhere(
+        (s) => s.sort == ExpenseSortOption.highestAmount,
+      );
 
-    expect(sorted.loadedExpenses.map((e) => e.date.day), [
-      for (var day = 1; day <= 20; day++) day,
-    ]);
-  });
+      expect(sorted.loadedExpenses.map((e) => e.date.day), [
+        for (var day = 1; day <= 20; day++) day,
+      ]);
+    },
+  );
 
   test('oldest first puts the oldest day first (A-06)', () async {
-    seed([
-      for (var day = 1; day <= 3; day++) _expense('e$day', 10, day: day),
-    ]);
+    seed([for (var day = 1; day <= 3; day++) _expense('e$day', 10, day: day)]);
     final history = bloc();
     addTearDown(history.close);
     history.add(const ExpenseHistoryLoad());

@@ -497,7 +497,10 @@ class _NotRunningContent extends StatelessWidget {
           onOpen: () => ActiveBudgetSelector.open(context),
         ),
         if (ended) ...[
-          EndedRecap(key: ValueKey('paused_${state.activeBudgetId}'), entity: e),
+          EndedRecap(
+            key: ValueKey('paused_${state.activeBudgetId}'),
+            entity: e,
+          ),
           if (plan != null)
             NextPeriodReady(ended: e, plan: plan, stops: state.nextStops)
           else
@@ -853,11 +856,7 @@ class _NoBudgetState extends StatelessWidget {
         ),
       ],
       secondary: [
-        RunningToday(
-          limits: others,
-          title: NotRunningCopy.useOne,
-          aside: null,
-        ),
+        RunningToday(limits: others, title: NotRunningCopy.useOne, aside: null),
       ],
     );
   }

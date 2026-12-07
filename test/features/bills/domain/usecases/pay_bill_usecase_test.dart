@@ -349,9 +349,7 @@ void main() {
       await august();
       await addBill(budgetId: 'aug');
 
-      final outcome = paid(
-        await payBill('rent', date: DateTime(2026, 8, 7)),
-      );
+      final outcome = paid(await payBill('rent', date: DateTime(2026, 8, 7)));
       expect(outcome.expense.date, DateTime(2026, 8, 7));
       expect(outcome.expense.time, DateTime(2026, 8, 7, 9, 30));
 
@@ -417,8 +415,10 @@ void main() {
       final ids = (await payBill.budgetsFor(bill, today)).map((b) => b.id);
       expect(ids, unorderedEquals(['linked', 'aug']));
 
-      final july = (await payBill.budgetsFor(bill, DateTime(2026, 7, 20)))
-          .map((b) => b.id);
+      final july = (await payBill.budgetsFor(
+        bill,
+        DateTime(2026, 7, 20),
+      )).map((b) => b.id);
       expect(july, ['jul']);
     });
   });

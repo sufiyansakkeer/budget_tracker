@@ -295,9 +295,10 @@ class _TabFormState extends State<_TabForm> {
       final overdueUnits = money.sumUnits([
         for (final p in ledger.purchases)
           if (p.owes > 0 &&
-              (SettleSchedule.periodFor(r, p.expense.date)?.settleUp?.isBefore(
-                    _today,
-                  ) ??
+              (SettleSchedule.periodFor(
+                    r,
+                    p.expense.date,
+                  )?.settleUp?.isBefore(_today) ??
                   false))
             p.owes,
       ]);
@@ -522,8 +523,8 @@ class _TabFormState extends State<_TabForm> {
                     child: TabTypeChips(
                       selected: _category,
                       labelOf: PlanCopy.categoryLabel,
-                      startPadding: Directionality.of(context) ==
-                              TextDirection.rtl
+                      startPadding:
+                          Directionality.of(context) == TextDirection.rtl
                           ? padding.right
                           : padding.left,
                       endPadding: 40,
@@ -697,9 +698,7 @@ class _TabFormState extends State<_TabForm> {
           key: const Key('tabDefaultCategory'),
           value: defaultCategoryValue,
           isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'New purchases go to',
-          ),
+          decoration: const InputDecoration(labelText: 'New purchases go to'),
           items: [
             const DropdownMenuItem<String?>(
               value: null,
@@ -736,9 +735,7 @@ class _TabFormState extends State<_TabForm> {
           key: const Key('tabReminderOffset'),
           value: _reminderOffset,
           isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Reminder comes',
-          ),
+          decoration: const InputDecoration(labelText: 'Reminder comes'),
           items: [
             for (final d in TabFormRhythms.offsets)
               DropdownMenuItem(

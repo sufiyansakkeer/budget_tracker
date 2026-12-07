@@ -116,8 +116,7 @@ void main() {
     });
   });
 
-  test('ended the day before: one answer, today, named for the next month',
-      () {
+  test('ended the day before: one answer, today, named for the next month', () {
     final november = _budget(
       'nov',
       'November',
@@ -140,8 +139,7 @@ void main() {
     expect(options.map((o) => o.when), [NewPeriodWhen.afterCurrent]);
   });
 
-  test('a budget that hasn’t started: keep its day, or start it today',
-      () {
+  test('a budget that hasn’t started: keep its day, or start it today', () {
     final january = _budget(
       'jan',
       'January',
@@ -173,19 +171,19 @@ void main() {
 
   test('StartNextPeriod.datesFrom: about a month runs one month on; '
       'otherwise as many days', () {
-    expect(
-      StartNextPeriod.datesFrom(december, DateTime(2026, 12, 28)),
-      (start: DateTime(2026, 12, 28), end: DateTime(2027, 1, 27)),
-    );
+    expect(StartNextPeriod.datesFrom(december, DateTime(2026, 12, 28)), (
+      start: DateTime(2026, 12, 28),
+      end: DateTime(2027, 1, 27),
+    ));
     final fortnight = _budget(
       'f',
       'Fortnight',
       DateTime(2026, 12, 1),
       DateTime(2026, 12, 14),
     );
-    expect(
-      StartNextPeriod.datesFrom(fortnight, DateTime(2026, 12, 10)),
-      (start: DateTime(2026, 12, 10), end: DateTime(2026, 12, 23)),
-    );
+    expect(StartNextPeriod.datesFrom(fortnight, DateTime(2026, 12, 10)), (
+      start: DateTime(2026, 12, 10),
+      end: DateTime(2026, 12, 23),
+    ));
   });
 }

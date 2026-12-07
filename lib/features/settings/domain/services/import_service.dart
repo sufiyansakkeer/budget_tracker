@@ -290,12 +290,11 @@ class ImportService {
 
   /// A `hasTime` cell: only a plain no ("false", "no", "0") means the
   /// expense has no time of day; anything else, or no cell, means it has.
-  static bool _parseHasTime(String? value) => switch (value
-      ?.trim()
-      .toLowerCase()) {
-    'false' || 'no' || '0' => false,
-    _ => true,
-  };
+  static bool _parseHasTime(String? value) =>
+      switch (value?.trim().toLowerCase()) {
+        'false' || 'no' || '0' => false,
+        _ => true,
+      };
 
   static DateTime? _parseDate(String? value) {
     if (value == null || value.isEmpty) return null;

@@ -34,7 +34,11 @@ class TheSum extends StatelessWidget {
     final bodyMuted = LineType.body.copyWith(color: muted);
     final why = per == null
         ? null
-        : HomeCopy.tomorrowWhy(step: per.step, per: per.per, currency: e.currency);
+        : HomeCopy.tomorrowWhy(
+            step: per.step,
+            per: per.per,
+            currency: e.currency,
+          );
     final value = tomorrow == null
         ? null
         : LineCopy.safeFull(tomorrow, e.currency);

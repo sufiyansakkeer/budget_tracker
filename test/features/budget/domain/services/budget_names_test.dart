@@ -63,12 +63,20 @@ void main() {
       );
       // After December: 31 Dec – 29 Jan would be "Dec–Jan".
       expect(
-        BudgetNames.next(december, DateTime(2026, 12, 31), DateTime(2027, 1, 29)),
+        BudgetNames.next(
+          december,
+          DateTime(2026, 12, 31),
+          DateTime(2027, 1, 29),
+        ),
         'January',
       );
       // Started early, today: 28 Dec – 27 Jan.
       expect(
-        BudgetNames.next(december, DateTime(2026, 12, 28), DateTime(2027, 1, 27)),
+        BudgetNames.next(
+          december,
+          DateTime(2026, 12, 28),
+          DateTime(2027, 1, 27),
+        ),
         'January',
       );
     });
@@ -79,7 +87,11 @@ void main() {
         endDate: DateTime(2026, 11, 14),
       );
       expect(
-        BudgetNames.next(midMonth, DateTime(2026, 11, 15), DateTime(2026, 12, 14)),
+        BudgetNames.next(
+          midMonth,
+          DateTime(2026, 11, 15),
+          DateTime(2026, 12, 14),
+        ),
         'Nov–Dec',
       );
     });

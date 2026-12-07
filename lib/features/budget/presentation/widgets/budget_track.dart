@@ -246,10 +246,7 @@ class BudgetTrack extends StatefulWidget {
   /// free piece's start on a budget that hasn't started.
   double _bracketStart(List<BudgetTrackPiece> pieces, double reached) =>
       mode == BudgetTrackMode.future
-      ? pieces
-                .where((p) => p.kind == BudgetPieceKind.free)
-                .firstOrNull
-                ?.left ??
+      ? pieces.where((p) => p.kind == BudgetPieceKind.free).firstOrNull?.left ??
             reached
       : reached;
 
@@ -355,17 +352,19 @@ class _BudgetTrackState extends State<BudgetTrack>
     final widget = this.widget;
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
-    final label = widget.semanticsLabel ?? PlanCopy.trackLabel(
-      budget: widget.budget,
-      spent: widget.spent,
-      bills: widget.bills,
-      billsAvailable: widget.billsAvailable,
-      kept: widget.kept,
-      savings: widget.savings,
-      free: widget.free,
-      shortfall: widget.shortfall,
-      currency: widget.currency,
-    );
+    final label =
+        widget.semanticsLabel ??
+        PlanCopy.trackLabel(
+          budget: widget.budget,
+          spent: widget.spent,
+          bills: widget.bills,
+          billsAvailable: widget.billsAvailable,
+          kept: widget.kept,
+          savings: widget.savings,
+          free: widget.free,
+          shortfall: widget.shortfall,
+          currency: widget.currency,
+        );
     return LayoutBuilder(
       builder: (context, c) {
         final width = c.maxWidth;

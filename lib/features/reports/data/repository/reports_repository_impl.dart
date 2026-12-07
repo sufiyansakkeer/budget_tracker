@@ -41,7 +41,11 @@ class ReportsRepositoryImpl implements ReportsRepository {
         final start = _startOfWeek(today);
         return ReportRange(start: start, end: today, period: period);
       case ReportPeriod.last30Days:
-        return ReportRange(start: today.addDays(-29), end: today, period: period);
+        return ReportRange(
+          start: today.addDays(-29),
+          end: today,
+          period: period,
+        );
       case ReportPeriod.lastWeek:
         final thisStart = _startOfWeek(today);
         final lastStart = thisStart.addDays(-7);

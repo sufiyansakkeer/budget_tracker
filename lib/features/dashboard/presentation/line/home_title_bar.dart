@@ -132,64 +132,69 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
               ),
             )
           else
-          Transform.translate(
-            offset: Offset(
-              Directionality.of(context) == TextDirection.rtl ? 12 : -12,
-              0,
-            ),
-            child: Semantics(
-              button: true,
-              label: widget.semanticsLabel ??
-                  HomeCopy.titleBarSemantics(widget.budgetName, n),
-              excludeSemantics: true,
-              onTap: widget.onOpen,
-              child: AnimatedScale(
-                scale: _pressed && !reduced ? 0.97 : 1,
-                duration: reduced ? Duration.zero : AppMotion.micro,
-                curve: AppMotion.lineOut,
-                child: Material(
-                  type: MaterialType.transparency,
-                  shape: shape,
-                  child: InkWell(
-                    key: const Key('homeTitleBar'),
-                    onTap: widget.onOpen,
-                    onHighlightChanged: (v) => setState(() => _pressed = v),
-                    customBorder: shape,
-                    splashFactory: NoSplash.splashFactory,
-                    highlightColor: line.raised,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minHeight: AppSizes.touchTarget,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          12,
-                          0,
-                          10,
-                          0,
+            Transform.translate(
+              offset: Offset(
+                Directionality.of(context) == TextDirection.rtl ? 12 : -12,
+                0,
+              ),
+              child: Semantics(
+                button: true,
+                label:
+                    widget.semanticsLabel ??
+                    HomeCopy.titleBarSemantics(widget.budgetName, n),
+                excludeSemantics: true,
+                onTap: widget.onOpen,
+                child: AnimatedScale(
+                  scale: _pressed && !reduced ? 0.97 : 1,
+                  duration: reduced ? Duration.zero : AppMotion.micro,
+                  curve: AppMotion.lineOut,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    shape: shape,
+                    child: InkWell(
+                      key: const Key('homeTitleBar'),
+                      onTap: widget.onOpen,
+                      onHighlightChanged: (v) => setState(() => _pressed = v),
+                      customBorder: shape,
+                      splashFactory: NoSplash.splashFactory,
+                      highlightColor: line.raised,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: AppSizes.touchTarget,
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                widget.budgetName,
-                                overflow: TextOverflow.ellipsis,
-                                style: nameStyle,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            12,
+                            0,
+                            10,
+                            0,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  widget.budgetName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: nameStyle,
+                                ),
                               ),
-                            ),
-                            if (showCount) ...[
-                              const SizedBox(width: 6),
-                              Text(HomeCopy.budgetCount(n), style: countStyle),
+                              if (showCount) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  HomeCopy.budgetCount(n),
+                                  style: countStyle,
+                                ),
+                              ],
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.expand_more_rounded,
+                                size: 20,
+                                color: countStyle.color,
+                              ),
                             ],
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.expand_more_rounded,
-                              size: 20,
-                              color: countStyle.color,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -197,7 +202,6 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
                 ),
               ),
             ),
-          ),
           Text(
             AppDates.weekdayMonth(widget.today),
             style: LineType.body.copyWith(

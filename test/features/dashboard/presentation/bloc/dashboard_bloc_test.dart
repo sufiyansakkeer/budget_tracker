@@ -727,11 +727,15 @@ void main() {
 
     test('offers what the active budget bought on two of the 14 days '
         'before today', () async {
-      final repository = _DaysBeforeRepository([lunch('a', 12), lunch('b', 18)]);
+      final repository = _DaysBeforeRepository([
+        lunch('a', 12),
+        lunch('b', 18),
+      ]);
       final bloc = blocWith(repository);
       bloc.add(const DashboardLoadData());
-      final loaded = await bloc.stream.firstWhere((s) => s is DashboardLoaded)
-          as DashboardLoaded;
+      final loaded =
+          await bloc.stream.firstWhere((s) => s is DashboardLoaded)
+              as DashboardLoaded;
 
       expect(loaded.repeatPurchases.map((p) => p.title), ['Lunch']);
       expect(loaded.repeatPurchases.single.amount, 120);
@@ -747,8 +751,9 @@ void main() {
     test('days that cannot be read offer nothing; Home still loads', () async {
       final bloc = blocWith(_DaysBeforeRepository(null));
       bloc.add(const DashboardLoadData());
-      final loaded = await bloc.stream.firstWhere((s) => s is DashboardLoaded)
-          as DashboardLoaded;
+      final loaded =
+          await bloc.stream.firstWhere((s) => s is DashboardLoaded)
+              as DashboardLoaded;
       expect(loaded.repeatPurchases, isEmpty);
       await bloc.close();
     });

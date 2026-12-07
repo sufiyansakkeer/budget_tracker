@@ -105,7 +105,6 @@ class BillPayWithExpense extends BillEvent {
   ];
 }
 
-
 /// Marks a paid bill as unpaid.
 class BillMarkUnpaid extends BillEvent {
   final String billId;

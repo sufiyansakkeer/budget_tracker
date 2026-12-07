@@ -55,7 +55,6 @@ class PlanScreen extends StatefulWidget {
   /// enough that four labels fit 360 dp at 100 % text.
   static const double labelPadding = 8;
 
-
   /// Whether every tab's label, at its selected weight and the current text
   /// size, fits its share of [width] with [labelPadding] each side.
   static bool labelsFit(BuildContext context, TextStyle style, double width) {
@@ -483,7 +482,9 @@ class PlanTabGrid extends StatelessWidget implements PreferredSizeWidget {
                           textAlign: TextAlign.center,
                           style: labelStyle.copyWith(
                             fontWeight: on ? FontWeight.w700 : FontWeight.w600,
-                            color: on ? scheme.onSurface : scheme.onSurfaceVariant,
+                            color: on
+                                ? scheme.onSurface
+                                : scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -511,7 +512,10 @@ class PlanTabGrid extends StatelessWidget implements PreferredSizeWidget {
               Row(
                 children: [
                   cell(tabs[r]),
-                  if (r + 1 < tabs.length) cell(tabs[r + 1]) else const Spacer(),
+                  if (r + 1 < tabs.length)
+                    cell(tabs[r + 1])
+                  else
+                    const Spacer(),
                 ],
               ),
           ],
