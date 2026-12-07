@@ -11,12 +11,10 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/splash/splash_host.dart';
-import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/widgets/app_list.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
-import '../../../../core/widgets/app_surface.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/currency/money_math.dart';
@@ -28,7 +26,6 @@ import '../../../budget/presentation/widgets/active_budget_selector.dart';
 import '../../../pay_later/domain/entities/tab_ledger.dart';
 import '../../../pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 import '../../../pay_later/presentation/widgets/pay_later_home_row.dart';
-import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/entities/today_expense.dart';
 import '../bloc/dashboard_bloc.dart';
@@ -40,11 +37,8 @@ import '../widgets/link_bills_sheet.dart';
 import '../widgets/recent_expense_tile.dart';
 import '../widgets/safe_spending_hero.dart';
 import '../widgets/free_to_spend_summary.dart';
-import '../widgets/target_ring.dart';
-import '../widgets/safe_to_spend_breakdown_card.dart';
 import '../widgets/safe_to_spend_notices.dart';
 import '../widgets/notification_priming_card.dart';
-import '../widgets/upcoming_bills_section.dart';
 import '../widgets/safe_to_spend_copy.dart';
 import '../line/coming_up.dart';
 import '../line/home_copy.dart';
@@ -57,6 +51,11 @@ import '../line/today_block.dart';
 import '../line/today_rows.dart';
 import '../line/record_again.dart';
 import '../line/home_title_bar.dart';
+import '../line/home_ended.dart';
+import '../line/home_no_budget.dart';
+import '../line/home_not_started.dart';
+import '../line/not_running_copy.dart';
+import '../line/running_today.dart';
 import '../line/today_pin.dart';
 import '../../../../core/theme/line_type.dart';
 
@@ -131,7 +130,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 key: const ValueKey('not_running'),
                 state: state,
               ),
-              DashboardEmpty() => const _NoBudgetState(key: ValueKey('empty')),
+              DashboardEmpty() => _NoBudgetState(
+                key: const ValueKey('empty'),
+                state: state,
+              ),
               DashboardError(:final message) => _DashboardError(
                 key: const ValueKey('error'),
                 details: message,
@@ -479,9 +481,11 @@ class _DashboardContent extends StatelessWidget {
 
 // ── Active budget not running today ────────────────────────────────────────
 
-/// The active budget has not started or has ended: the engine's result for
-/// it in place of the hero (and, before it starts, what it will set aside),
-/// next to the budgets that are running today.
+/// The active budget has not started or has ended. Before it starts:
+/// its first day's figure (not for today), its line and what's coming
+/// (the spec's "Preview the first day"). Once it has ended: how it went,
+/// then the next period ready to start in one tap ("Same again"). Either
+/// way, the budgets running today.
 class _NotRunningContent extends StatelessWidget {
   final DashboardNotRunning state;
 
@@ -489,59 +493,63 @@ class _NotRunningContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final safeToSpend = state.safeToSpend;
+    final e = state.safeToSpend;
+    final ended = e.status == SafeToSpendStatus.periodEnded;
+    final plan = state.nextPeriod;
+    final others = state.otherBudgetLimits;
     return _DashboardScroll(
+      padding: _linePadding,
       primary: [
-        DashboardHeader(
-          budgetName: safeToSpend.budgetName,
-          caption: AppDates.range(safeToSpend.startDate, safeToSpend.endDate),
-          onSwitchBudget: () => ActiveBudgetSelector.open(context),
+        HomeTitleBar(
+          budgetName: e.budgetName,
+          budgetCount: others.length + 1,
+          today: e.today,
+          onOpen: () => ActiveBudgetSelector.open(context),
         ),
-        const SizedBox(height: AppSpacing.md),
-        SafeSpendingHeroSwitcher(
-          child: SafeSpendingNotRunningCard(
+        if (ended) ...[
+          EndedRecap(key: ValueKey('paused_${state.activeBudgetId}'), entity: e),
+          if (plan != null)
+            NextPeriodReady(ended: e, plan: plan, stops: state.nextStops)
+          else
+            NextPeriodFallback(ended: e),
+        ] else ...[
+          NotStartedHero(
             key: ValueKey('paused_${state.activeBudgetId}'),
-            safeToSpend: safeToSpend,
-            onSwitch: () => ActiveBudgetSelector.open(context),
+            entity: e,
+            stops: state.lineStops,
+            onWorking: () => SafeToSpendWorkingSheet.show(context, e),
           ),
-        ),
-        // Before the period starts: what it will set aside.
-        if (safeToSpend.status == SafeToSpendStatus.notStarted) ...[
-          const SizedBox(height: AppSpacing.sm),
-          AppSurface(
-            level: SurfaceLevel.sunken,
-            child: SafeToSpendBreakdownCard(
-              key: ValueKey('breakdown_${safeToSpend.budgetId}'),
-              safeToSpend: safeToSpend,
-            ),
-          ),
-          ..._notices(context, safeToSpend),
+          if (others.isEmpty) NoBudgetTodayNotice(entity: e),
         ],
-        const SizedBox(height: _sectionGap),
-        UpcomingBillsSection(
-          bills: state.upcomingBills,
-          unavailable: state.upcomingBillsUnavailable,
-          hasBills: state.hasBills,
-          onRetry: () =>
-              context.read<DashboardBloc>().add(const DashboardRefresh()),
-          activeBudgetId: state.activeBudgetId,
-          setAsideBillIds: {for (final o in safeToSpend.commitments) o.billId},
-          budgetNames: {
-            for (final limit in state.otherBudgetLimits)
-              limit.budgetId: limit.budgetName,
-            state.activeBudgetId: safeToSpend.budgetName,
-          },
-        ),
-        const PayLaterHomeRow(),
+        RunningToday(limits: others),
       ],
       secondary: [
-        ..._otherBudgets(state.otherBudgetLimits),
-        ..._recentExpenses(
-          context,
-          state.recentExpenses,
-          safeToSpend.currency,
-          today: safeToSpend.today,
-        ),
+        if (!ended) ...[
+          Builder(
+            builder: (context) => ComingUpSection(
+              entity: e,
+              items: comingUpItems(
+                e,
+                state.lineStops,
+                tabs: _DashboardContent._tabs(context),
+              ),
+              onOpen: (item) => HomeSheets.comingUp(
+                context,
+                item: item,
+                entity: e,
+                onOpenBill: item.id == null
+                    ? null
+                    : () => context.pushUnique('/app/bills/${item.id}'),
+                onOpenTab: item.id == null
+                    ? null
+                    : () => context.pushUnique('/app/pay-later/${item.id}'),
+                onLinkBills: () =>
+                    LinkBillsSheet.open(context, budgetId: e.budgetId),
+              ),
+            ),
+          ),
+          StartTodayEnding(entity: e),
+        ],
       ],
     );
   }
@@ -739,40 +747,6 @@ class _PinAnchor extends StatelessWidget {
       KeyedSubtree(key: _PinScope.of(context), child: child);
 }
 
-/// Notices for anything today's amount leaves out (bills unavailable, not
-/// linked, or in another currency); nothing when everything is included.
-List<Widget> _notices(BuildContext context, SafeToSpendEntity safeToSpend) => [
-  if (SafeToSpendNotices.hasNotices(safeToSpend)) ...[
-    const SizedBox(height: AppSpacing.sm),
-    SafeToSpendNotices(
-      safeToSpend: safeToSpend,
-      onLinkBills: () =>
-          LinkBillsSheet.open(context, budgetId: safeToSpend.budgetId),
-      onRetry: () => _refresh(context),
-    ),
-  ],
-];
-
-List<Widget> _otherBudgets(List<BudgetDailyLimitEntity> others) => [
-  if (others.isNotEmpty) ...[
-    const SizedBox(height: _sectionGap),
-    AppSection(
-      title: 'Other budgets today',
-      subtitle: 'Each budget has its own safe amount',
-      child: AppGroupedList(
-        dividerIndent: AppSizes.avatarSm + AppSpacing.md,
-        children: [
-          for (final limit in others)
-            OtherBudgetLimitTile(
-              key: ValueKey('other_${limit.budgetId}'),
-              limit: limit,
-            ),
-        ],
-      ),
-    ),
-  ],
-];
-
 /// The latest expenses. With [todayOnly] (a running budget), only today's,
 /// under "Today": the ring above is today's story, and the rest of the
 /// history is one tap away in Activity.
@@ -855,70 +829,49 @@ List<Widget> _recentExpenses(
 
 // ── Empty / error ──────────────────────────────────────────────────────────
 
+/// No active budget (the spec's "Set it up here"): Home asks how much and
+/// until when, shows today's figure as it's typed and creates the budget
+/// in one tap; the budgets still running today come after.
 class _NoBudgetState extends StatelessWidget {
-  const _NoBudgetState({super.key});
+  final DashboardEmpty state;
+
+  const _NoBudgetState({super.key, required this.state});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // Blueprint: the empty ring and one line explain the whole app.
-    return SingleChildScrollView(
-      padding: AppSpacing.pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: AppSpacing.lg),
-          Center(
-            child: TargetRing(
-              spent: 0,
-              target: 1,
-              diameter: 180,
-              stroke: 14,
-              semanticsLabel: 'No target yet',
-              child: Text(
-                'No target yet',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Semantics(
-            header: true,
-            child: Text(
-              'Set a daily target',
-              style: theme.textTheme.headlineMedium,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'A budget gives you a daily safe-spending amount and keeps every '
-            'expense in context.',
-            style: theme.textTheme.bodyLarge,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-            onPressed: () async {
-              await context.pushUnique('/app/budgets/create');
-              if (context.mounted) {
-                context.read<DashboardBloc>().add(const DashboardRefresh());
-              }
-            },
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Create budget'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextButton(
-            onPressed: () => context.pushUnique('/app/budgets/all'),
-            child: const Text('Open budgets'),
-          ),
-        ],
-      ),
+    final others = state.otherBudgetLimits;
+    void open() => ActiveBudgetSelector.open(context);
+    return _DashboardScroll(
+      padding: _linePadding,
+      primary: [
+        HomeTitleBar(
+          budgetName: others.isEmpty
+              ? NotRunningCopy.noBudget
+              : NotRunningCopy.noneActive,
+          budgetCount: 0,
+          today: state.today ?? DateTime.now(),
+          onOpen: others.isEmpty ? null : open,
+          semanticsLabel: others.isEmpty
+              ? null
+              : NotRunningCopy.noneActiveSpoken([
+                  for (final l in others) l.budgetName,
+                ]),
+        ),
+        NoBudgetSetUp(
+          state: state,
+          onMoreOptions: () async {
+            await context.pushUnique('/app/budgets/create');
+            if (context.mounted) _refresh(context);
+          },
+        ),
+      ],
+      secondary: [
+        RunningToday(
+          limits: others,
+          title: NotRunningCopy.useOne,
+          aside: null,
+        ),
+      ],
     );
   }
 }

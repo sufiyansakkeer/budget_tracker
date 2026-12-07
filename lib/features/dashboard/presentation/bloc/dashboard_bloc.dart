@@ -12,10 +12,15 @@ import '../../../budget/domain/usecases/get_budget_summary_usecase.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/repository/bill_repository.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
+import '../../../budget/domain/services/budget_calculation_service.dart';
+import '../../../budget/domain/services/safe_to_spend_calculator.dart';
+import '../../../budget/presentation/start_next_period.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/entities/today_expense.dart';
 import '../../domain/services/bill_occurrence_enumerator.dart';
+import '../../domain/services/next_period_planner.dart';
 import '../../domain/services/unlinked_occurrences.dart';
 import '../../domain/usecases/get_day_targets_usecase.dart';
 import '../../domain/usecases/get_recent_expenses_usecase.dart';
@@ -67,6 +72,12 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   /// Decides which bill occurrences no budget sets aside (not-linked stops).
   final BillOccurrenceEnumerator billOccurrenceEnumerator;
 
+  /// Works out an ended budget's next period ([DashboardNotRunning.nextPeriod]).
+  final SafeToSpendCalculator safeToSpendCalculator;
+
+  /// The currency a budget created on Home starts in.
+  final String Function() appCurrency;
+
   /// Source of "today" (time of day stripped once per load). Tests inject a
   /// fixed clock.
   final DateTime Function() _clock;
@@ -85,8 +96,14 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     this.getRepeatPurchasesUseCase,
     this.getPayLaterOverviewUseCase,
     this.billOccurrenceEnumerator = const BillOccurrenceEnumerator(),
+    SafeToSpendCalculator? safeToSpendCalculator,
+    String Function()? appCurrency,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now,
+  }) : safeToSpendCalculator =
+           safeToSpendCalculator ??
+           SafeToSpendCalculator(BudgetCalculationService()),
+       appCurrency = appCurrency ?? _inr,
+       _clock = clock ?? DateTime.now,
        super(const DashboardInitial()) {
     on<DashboardLoadData>(_onLoadData);
     on<DashboardRefresh>(_onRefresh);
@@ -118,6 +135,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       );
     }
   }
+
+  static String _inr() => 'INR';
 
   StreamSubscription<void>? _refreshSubscription;
   StreamSubscription<void>? _budgetSwitchSubscription;
@@ -204,7 +223,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     final activeId = await budgetRepository.getActiveBudgetId();
     if (!isCurrent()) return;
     if (activeId == null) {
-      emit(const DashboardEmpty());
+      final empty = await _empty(today);
+      if (isCurrent()) emit(empty);
       return;
     }
 
@@ -226,7 +246,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           );
           return;
         }
-        emit(_resolveErrorState(failure));
+        final resolved = _resolveErrorState(failure);
+        final shown = resolved is DashboardEmpty
+            ? await _empty(today)
+            : resolved;
+        if (isCurrent()) emit(shown);
         return;
 
       case BudgetSuccess(:final data):
@@ -514,7 +538,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
 
     switch (result) {
       case BudgetError(:final failure):
-        emit(_resolveErrorState(failure));
+        final resolved = _resolveErrorState(failure);
+        final shown = resolved is DashboardEmpty
+            ? await _empty(today)
+            : resolved;
+        if (isCurrent()) emit(shown);
       case BudgetSuccess(:final data):
         final recentExpenses = await getRecentExpensesUseCase(
           budgetId: activeId,
@@ -523,8 +551,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         final upcomingBills = await _upcomingBills(today);
         final hasBills = await _hasBills(upcomingBills);
         final perBudget = await _perBudgetLimits(today);
+        final inputs = await _lineInputs();
         if (!isCurrent()) return;
 
+        final notStarted = data.status == SafeToSpendStatus.notStarted;
+        final next = notStarted ? null : _nextPeriod(data, activeId, inputs);
         emit(
           DashboardNotRunning(
             activeBudgetId: activeId,
@@ -537,8 +568,108 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
               for (final limit in perBudget?.budgetLimits ?? const [])
                 if (limit.budgetId != activeId) limit,
             ],
+            lineStops: notStarted
+                ? _lineStops(data, activeId, inputs).stops
+                : const [],
+            nextPeriod: next?.plan,
+            nextStops: next?.stops ?? const [],
           ),
         );
+    }
+  }
+
+  /// No active budget: the budgets still running today and the bills no
+  /// budget sets aside, for Home's "Create budget". Each read recovers on
+  /// its own (empty).
+  Future<DashboardEmpty> _empty(DateTime today) async {
+    final reads = await Future.wait<Object?>([
+      _perBudgetLimits(today),
+      _lineInputs(),
+    ]);
+    final perBudget = reads[0] as PerBudgetSpendingTargetSuccess?;
+    final inputs = reads[1] as _LineInputs;
+    final currency = appCurrency();
+    var loose = const <(DateTime, BillEntity)>[];
+    final bills = inputs.bills;
+    final budgets = inputs.budgets;
+    if (bills != null && budgets != null) {
+      try {
+        // A stand-in budget over the days a new one could run: the bills
+        // it would find not set aside are the ones no budget covers.
+        final window = BudgetEntity(
+          id: NextPeriodPlan.draftId,
+          name: '',
+          monthlyAmount: 0,
+          remainingAmount: 0,
+          currency: currency,
+          startDate: today,
+          endDate: today.addDays(DashboardEmpty.looseDays),
+          createdAt: today,
+          updatedAt: today,
+        );
+        loose = unlinkedOccurrences(
+          enumerator: billOccurrenceEnumerator,
+          budget: window,
+          bills: bills,
+          budgetsById: {for (final b in budgets) b.id: b},
+          today: today,
+        )..sort((a, b) => a.$1.compareTo(b.$1));
+      } catch (error, stackTrace) {
+        _logRecovered('Could not find bills in no budget', error, stackTrace);
+      }
+    }
+    return DashboardEmpty(
+      today: today,
+      currency: currency,
+      otherBudgetLimits: perBudget?.budgetLimits ?? const [],
+      looseBills: loose,
+    );
+  }
+
+  /// The ended budget's next period and its line, or null when the bills or
+  /// budgets could not be read or it could not be worked out.
+  ({NextPeriodPlan plan, List<LineStop> stops})? _nextPeriod(
+    SafeToSpendEntity ended,
+    String activeId,
+    _LineInputs inputs,
+  ) {
+    final bills = inputs.bills;
+    final budgets = inputs.budgets;
+    if (bills == null || budgets == null) return null;
+    try {
+      final budget = budgets.firstWhere((b) => b.id == activeId);
+      final dates = StartNextPeriod.datesAfterPeriod(
+        budget.startDate,
+        budget.endDate,
+      );
+      final plan = NextPeriodPlanner(
+        enumerator: billOccurrenceEnumerator,
+        calculator: safeToSpendCalculator,
+      ).plan(
+        ended: budget,
+        start: dates.start,
+        end: dates.end,
+        bills: bills,
+        budgets: budgets,
+        today: ended.today,
+      );
+      final first = plan.firstDay;
+      final linked = {for (final c in first.commitments) c.billId};
+      return (
+        plan: plan,
+        stops: buildLineStops(
+          entity: first,
+          billsById: {
+            for (final bill in bills)
+              if (linked.contains(bill.id)) bill.id: bill,
+          },
+          unlinkedOccurrences: const [],
+          settleUps: inputs.overview?.upcoming ?? const [],
+        ),
+      );
+    } catch (error, stackTrace) {
+      _logRecovered('Could not plan the next period', error, stackTrace);
+      return null;
     }
   }
 

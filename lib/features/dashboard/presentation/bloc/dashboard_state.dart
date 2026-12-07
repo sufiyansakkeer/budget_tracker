@@ -13,6 +13,7 @@ import '../../domain/entities/repeat_purchase.dart';
 import '../../domain/entities/smart_insight_entity.dart';
 import '../../domain/entities/spending_pace.dart';
 import '../../domain/entities/today_expense.dart';
+import '../../domain/services/next_period_planner.dart';
 import '../line/line_stop.dart';
 
 abstract class DashboardState extends Equatable {
@@ -189,6 +190,17 @@ class DashboardNotRunning extends DashboardState {
   /// Daily limits of the other budgets that are running today.
   final List<BudgetDailyLimitEntity> otherBudgetLimits;
 
+  /// Not started: the stops on its line, from tomorrow to its end, as
+  /// [DashboardLoaded.lineStops]. Empty when ended or unreadable.
+  final List<LineStop> lineStops;
+
+  /// Ended: the period after it, ready to start in one tap. Null when not
+  /// ended, or when the bills or budgets could not be read.
+  final NextPeriodPlan? nextPeriod;
+
+  /// The stops on [nextPeriod]'s line, after its first day.
+  final List<LineStop> nextStops;
+
   const DashboardNotRunning({
     required this.activeBudgetId,
     required this.safeToSpend,
@@ -197,6 +209,9 @@ class DashboardNotRunning extends DashboardState {
     this.upcomingBillsUnavailable = false,
     this.hasBills = false,
     this.otherBudgetLimits = const [],
+    this.lineStops = const [],
+    this.nextPeriod,
+    this.nextStops = const [],
   });
 
   @override
@@ -208,11 +223,39 @@ class DashboardNotRunning extends DashboardState {
     upcomingBillsUnavailable,
     hasBills,
     otherBudgetLimits,
+    lineStops,
+    nextPeriod,
+    nextStops,
   ];
 }
 
+/// No budget is active: Home asks for one, next to what is still running.
 class DashboardEmpty extends DashboardState {
-  const DashboardEmpty();
+  /// The day it was loaded; null means the screen reads the clock.
+  final DateTime? today;
+
+  /// The currency a budget created here starts in (the app's).
+  final String currency;
+
+  /// Budgets running today, none of them active.
+  final List<BudgetDailyLimitEntity> otherBudgetLimits;
+
+  /// Bill occurrences in [currency] over the next [looseDays] days that no
+  /// budget sets aside, soonest first: what a new budget could set aside.
+  final List<(DateTime, BillEntity)> looseBills;
+
+  const DashboardEmpty({
+    this.today,
+    this.currency = 'INR',
+    this.otherBudgetLimits = const [],
+    this.looseBills = const [],
+  });
+
+  /// How far ahead [looseBills] looks: past the longest period offered.
+  static const int looseDays = 62;
+
+  @override
+  List<Object?> get props => [today, currency, otherBudgetLimits, looseBills];
 }
 
 class DashboardError extends DashboardState {

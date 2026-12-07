@@ -5,7 +5,6 @@ import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
 import 'package:monivo/features/dashboard/domain/entities/today_expense.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/notifications/notification_permission_notice.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
@@ -19,7 +18,6 @@ import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart'
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
 import 'package:monivo/features/dashboard/presentation/pages/dashboard_screen.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/safe_to_spend_breakdown_card.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 import 'package:monivo/features/settings/domain/entities/app_settings.dart';
 import 'package:monivo/features/settings/domain/repository/settings_repository.dart';
@@ -149,8 +147,8 @@ void main() {
     expect(find.text("Get Today's Safe Spending each morning"), findsOneWidget);
   });
 
-  testWidgets('a not-started active budget shows when it starts and what it '
-      'sets aside', (tester) async {
+  testWidgets('a not-started active budget previews its first day, not '
+      'for today', (tester) async {
     final entity = safeToSpend(
       today: DateTime(2026, 7, 25),
       commitments: [bill('rent', 12000, DateTime(2026, 8, 5), title: 'Rent')],
@@ -162,22 +160,22 @@ void main() {
 
     expect(find.byKey(const ValueKey('paused_b1')), findsOneWidget);
     expect(find.text('Not started'), findsOneWidget);
-    expect(find.text('This budget starts 1 Aug'), findsOneWidget);
+    expect(find.text('in 7 days'), findsOneWidget);
+    // (22,000 − 12,000) ÷ 31 days, floored.
+    expect(find.text('₹322.58'), findsNothing, reason: 'drawn in parts');
     expect(
-      find.text(
-        'Starts 1 Aug. ₹12,000 in bills will be set aside from this budget.',
-      ),
+      find.bySemanticsLabel(RegExp(r'first day’s Safe Spending: ₹322\.58')),
       findsOneWidget,
     );
-    // The breakdown of what it will set aside, without a forecast.
-    expect(find.byType(SafeToSpendBreakdownCard), findsOneWidget);
-    expect(find.text('Forecast'), findsNothing);
-    expect(find.text('Switch budget'), findsOneWidget);
-    // Not the old "blank body" or error view.
+    expect(find.textContaining('₹10,000'), findsOneWidget);
+    // No other budget runs today: said, so spending now isn't lost.
+    expect(find.byKey(const Key('noBudgetToday')), findsOneWidget);
+    expect(find.text('Start it today instead?'), findsOneWidget);
+    // The old card and breakdown are gone.
     expect(find.text("Couldn't load your dashboard"), findsNothing);
   });
 
-  testWidgets('on a tablet the secondary sections move into a second column', (
+  testWidgets('on a tablet Coming up moves into a second column', (
     tester,
   ) async {
     final entity = safeToSpend(today: DateTime(2026, 7, 25));
@@ -188,35 +186,27 @@ void main() {
 
     await pump(tester, state, width: 1000);
     final hero = tester.getRect(find.byKey(const ValueKey('paused_b1')));
-    final recent = tester.getRect(find.text('Recent'));
-    expect(recent.left, greaterThan(hero.right), reason: 'beside the hero');
-    expect(recent.top, lessThan(hero.bottom), reason: 'level with it');
+    final coming = tester.getRect(find.text('Coming up'));
+    expect(coming.left, greaterThan(hero.right), reason: 'beside the hero');
+    expect(coming.top, lessThan(hero.bottom), reason: 'level with it');
 
     await pump(tester, state);
     final phoneHero = tester.getRect(find.byKey(const ValueKey('paused_b1')));
-    final phoneRecent = tester.getRect(find.text('Recent'));
-    expect(phoneRecent.top, greaterThan(phoneHero.bottom), reason: 'below');
+    final phoneComing = tester.getRect(find.text('Coming up'));
+    expect(phoneComing.top, greaterThan(phoneHero.bottom), reason: 'below');
   });
 
-  testWidgets('an ended active budget reports its result, no breakdown', (
-    tester,
-  ) async {
+  testWidgets('an ended active budget says how it went; without a plan the '
+      'prefilled form starts the next period', (tester) async {
     final entity = safeToSpend(today: DateTime(2026, 9, 5), periodSpent: 20000);
     await pump(
       tester,
       DashboardNotRunning(activeBudgetId: 'b1', safeToSpend: entity),
     );
 
-    // Blueprint: a closed ring with the result in it, then the next period
-    // at the daily figure it would start at.
-    expect(find.text('Ended 31 Aug'), findsOneWidget);
+    expect(find.text('Groceries ended Mon 31 Aug'), findsOneWidget);
     expect(find.text('₹2,000 left'), findsOneWidget);
-    expect(find.byType(TargetRing), findsOneWidget);
-    // 1–30 Sep follows 1–31 Aug: 22,000 ÷ 30 = 733.33…, floored.
-    expect(find.text('Start next period at ₹733.33 a day'), findsOneWidget);
-    expect(find.text('Switch budget'), findsOneWidget);
-    expect(find.text('New budget'), findsOneWidget);
-    expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
+    expect(find.text('Start next period'), findsOneWidget);
   });
 
   // A bill no budget sets aside is a stop on the line (with "Link bills"
@@ -261,7 +251,6 @@ void main() {
     // The budget is the chip at the top, said once.
     expect(find.text('Groceries'), findsOneWidget);
     // The full working is one tap away, not always open on the page.
-    expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
 
     final row = find.byKey(const Key('comingUp_notLinked_netflix'));
     await tester.ensureVisible(row);
@@ -345,7 +334,6 @@ void main() {
     expect(find.byKey(const ValueKey('paused_b1')), findsOneWidget);
     expect(find.textContaining('ended'), findsNothing);
     expect(find.text("Today's Safe Spending isn't available"), findsOneWidget);
-    expect(find.byType(SafeToSpendBreakdownCard), findsNothing);
 
     await tester.tap(find.text('Try again'));
     await tester.pump();
@@ -438,7 +426,6 @@ void main() {
       // The platform and line replace the bar and the ring; the budget's
       // map is in how it's worked out, so Home has one map.
       expect(find.byKey(const Key('lineRow')), findsOneWidget);
-      expect(find.byType(TargetRing), findsNothing);
       expect(find.byType(MoneyMap), findsNothing);
       final tomorrow = find.text('Tomorrow about');
       expect(tomorrow, findsOneWidget);
@@ -560,15 +547,17 @@ void main() {
     });
   });
 
-  testWidgets('no budget: an empty ring and one line (blueprint)', (
+  testWidgets('no budget: Home asks how much and until when', (
     tester,
   ) async {
-    await pump(tester, const DashboardEmpty());
+    await pump(tester, DashboardEmpty(today: DateTime(2026, 12, 9)));
 
-    expect(find.text('No target yet'), findsOneWidget);
-    expect(find.byType(TargetRing), findsOneWidget);
-    expect(find.text('Set a daily target'), findsOneWidget);
-    expect(find.text('Create budget'), findsOneWidget);
-    expect(find.text('Open budgets'), findsOneWidget);
+    expect(find.text('No budget yet'), findsOneWidget);
+    expect(find.text('How much is your budget?'), findsOneWidget);
+    expect(find.text('When does it end?'), findsOneWidget);
+    final create = find.widgetWithText(FilledButton, 'Create budget');
+    expect(create, findsOneWidget);
+    expect(tester.widget<FilledButton>(create).onPressed, isNull);
+    expect(find.text('More options'), findsOneWidget);
   });
 }

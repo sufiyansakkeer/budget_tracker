@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
 import 'package:monivo/features/dashboard/presentation/pages/evening_review_screen.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/target_ring.dart';
 
 import '../widgets/safe_to_spend_fixtures.dart';
 
@@ -49,7 +48,6 @@ void main() {
     ));
 
     expect(find.text('Today, reviewed'), findsOneWidget);
-    expect(find.byType(TargetRing), findsNothing);
     expect(find.text('₹430 left', findRichText: true), findsOneWidget);
     expect(
       find.text('Tomorrow, if nothing more is spent today'),
@@ -96,7 +94,6 @@ void main() {
   testWidgets('no running budget: says so', (tester) async {
     await pump(tester, null);
     expect(find.text('No budget is running today'), findsOneWidget);
-    expect(find.byType(TargetRing), findsNothing);
     expect(find.text('Done for today'), findsNothing);
   });
 

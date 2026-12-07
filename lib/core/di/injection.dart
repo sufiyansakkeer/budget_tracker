@@ -358,6 +358,8 @@ Future<void> initDependencyInjection({
       getRepeatPurchasesUseCase: getIt<GetRepeatPurchasesUseCase>(),
       getPayLaterOverviewUseCase: getIt<GetPayLaterOverviewUseCase>(),
       billOccurrenceEnumerator: getIt<BillOccurrenceEnumerator>(),
+      safeToSpendCalculator: getIt<SafeToSpendCalculator>(),
+      appCurrency: () => getIt<CurrencyProvider>().currencyCode,
     ),
   );
 

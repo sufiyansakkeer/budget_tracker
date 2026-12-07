@@ -4,6 +4,7 @@ import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../../budget/presentation/widgets/money_map.dart';
 import '../line/home_copy.dart';
 import '../line/home_sheets.dart';
@@ -125,6 +126,16 @@ class SafeToSpendWorkingList extends StatelessWidget {
           '=',
           HomeCopy.todaysSafe,
           LineCopy.safeFull(e.dailySafeToSpend, c),
+          strong: true,
+        ),
+      ],
+      // Before it starts: the first day's share, if nothing changes.
+      if (e.status == SafeToSpendStatus.notStarted && e.totalDays > 0) ...[
+        l('÷', HomeCopy.daysInPeriod(e), HomeCopy.daysValue(e)),
+        l(
+          '=',
+          HomeCopy.firstDaysSafe,
+          LineCopy.safeFull(e.freeToSpend / e.totalDays, c),
           strong: true,
         ),
       ],

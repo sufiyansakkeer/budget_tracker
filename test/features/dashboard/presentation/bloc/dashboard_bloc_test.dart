@@ -25,6 +25,7 @@ import 'package:monivo/features/dashboard/domain/usecases/get_spending_targets_u
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
+import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class MockGetSmartInsightsUseCase implements GetSmartInsightsUseCase {
@@ -471,12 +472,14 @@ void main() {
         billRepository: FakeBillRepository(),
       );
 
-      final expected = const [DashboardLoading(), DashboardEmpty()];
-
-      expectLater(bloc.stream, emitsInOrder(expected));
+      final future = expectLater(
+        bloc.stream,
+        emitsInOrder([const DashboardLoading(), isA<DashboardEmpty>()]),
+      );
 
       bloc.add(const DashboardLoadData());
 
+      await future;
       await bloc.close();
     },
   );
@@ -608,6 +611,14 @@ void main() {
             activeBudgetId: 'active-budget',
             safeToSpend: notStarted,
             recentExpenses: tRecentExpenses,
+            // Its line, from tomorrow: only the end, no bills.
+            lineStops: [
+              LineStop(
+                day: DateTime(2026, 9, 30),
+                kind: LineStopKind.end,
+                title: '',
+              ),
+            ],
           ),
         ]),
       );
@@ -637,7 +648,7 @@ void main() {
 
       final future = expectLater(
         bloc.stream,
-        emitsInOrder(const [DashboardLoading(), DashboardEmpty()]),
+        emitsInOrder([const DashboardLoading(), DashboardEmpty(today: today)]),
       );
 
       bloc.add(const DashboardLoadData());

@@ -18,7 +18,13 @@ class HomeTitleBar extends StatefulWidget {
   /// Budgets running today, the active one included.
   final int budgetCount;
   final DateTime today;
-  final VoidCallback onOpen;
+
+  /// Opens the switcher. Null when there is no budget to switch to: the
+  /// name is then a plain heading ("No budget yet").
+  final VoidCallback? onOpen;
+
+  /// Said instead of "{name}, one of {n} budgets. Switch budget".
+  final String? semanticsLabel;
 
   const HomeTitleBar({
     super.key,
@@ -26,6 +32,7 @@ class HomeTitleBar extends StatefulWidget {
     required this.budgetCount,
     required this.today,
     required this.onOpen,
+    this.semanticsLabel,
   });
 
   @override
@@ -110,6 +117,21 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
         children: [
           // The button's padding sits outside the page's start edge, so the
           // name lines up with everything under it.
+          if (widget.onOpen == null)
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppSizes.touchTarget,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: 1,
+                child: Semantics(
+                  header: true,
+                  child: Text(widget.budgetName, style: nameStyle),
+                ),
+              ),
+            )
+          else
           Transform.translate(
             offset: Offset(
               Directionality.of(context) == TextDirection.rtl ? 12 : -12,
@@ -117,7 +139,8 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
             ),
             child: Semantics(
               button: true,
-              label: HomeCopy.titleBarSemantics(widget.budgetName, n),
+              label: widget.semanticsLabel ??
+                  HomeCopy.titleBarSemantics(widget.budgetName, n),
               excludeSemantics: true,
               onTap: widget.onOpen,
               child: AnimatedScale(
