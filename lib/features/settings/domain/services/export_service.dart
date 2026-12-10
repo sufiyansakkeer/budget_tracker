@@ -83,11 +83,37 @@ class ExportService {
 
   /// Collects the complete application data as a JSON-serializable map.
   /// This stays pure so it can be unit tested.
-  Future<Map<String, Object?>> collectJsonData() async {
+  ///
+  /// Every table of data a backup carries, so Import brings all of it back.
+  /// Settings (theme, currency, reminders) stay with each phone, so they
+  /// are left out. Read in one transaction, as a backup is: a row written
+  /// mid-export is either wholly in the file or not at all, so no purchase,
+  /// payment or bill payment points at a row the file lacks.
+  Future<Map<String, Object?>> collectJsonData() =>
+      _database.transaction(_readJsonData);
+
+  Future<Map<String, Object?>> _readJsonData() async {
     final expenses = await (_database.select(_database.expenses)).get();
     final categories = await (_database.select(_database.categories)).get();
     final budgets = await (_database.select(_database.budgets)).get();
-    final settingsRows = await (_database.select(_database.settings)).get();
+    final recurringExpenses = await (_database.select(
+      _database.recurringExpenses,
+    )).get();
+    final savingsGoals = await (_database.select(_database.savingsGoals)).get();
+    final bills = await (_database.select(_database.bills)).get();
+    final billPayments = await (_database.select(_database.billPayments)).get();
+    final payLaterAccounts = await (_database.select(
+      _database.payLaterAccounts,
+    )).get();
+    final payLaterEntries = await (_database.select(
+      _database.payLaterEntries,
+    )).get();
+    final payLaterPayments = await (_database.select(
+      _database.payLaterPayments,
+    )).get();
+    final payLaterAllocations = await (_database.select(
+      _database.payLaterAllocations,
+    )).get();
 
     return <String, Object?>{
       // Marks an export, so Restore can tell it from a backup and point to
@@ -98,7 +124,26 @@ class ExportService {
       'budgets': budgets.map(DataCodec.encodeBudget).toList(),
       'categories': categories.map(DataCodec.encodeCategory).toList(),
       'expenses': expenses.map(DataCodec.encodeExpense).toList(),
-      'settings': {for (final s in settingsRows) s.key: s.value},
+      'recurringExpenses': recurringExpenses
+          .map(DataCodec.encodeRecurringExpense)
+          .toList(),
+      'savingsGoals': savingsGoals.map(DataCodec.encodeSavingsGoal).toList(),
+      'bills': bills.map(DataCodec.encodeBill).toList(),
+      'billPayments': billPayments.map(DataCodec.encodeBillPayment).toList(),
+      // Pay later: tabs, which purchases are on them, payments, and how
+      // each payment is split across purchases.
+      'payLaterAccounts': payLaterAccounts
+          .map(DataCodec.encodePayLaterAccount)
+          .toList(),
+      'payLaterEntries': payLaterEntries
+          .map(DataCodec.encodePayLaterEntry)
+          .toList(),
+      'payLaterPayments': payLaterPayments
+          .map(DataCodec.encodePayLaterPayment)
+          .toList(),
+      'payLaterAllocations': payLaterAllocations
+          .map(DataCodec.encodePayLaterAllocation)
+          .toList(),
     };
   }
 
@@ -125,12 +170,12 @@ class ExportService {
     );
   }
 
-  /// Exports budgets, categories, expenses and settings as a data file and
-  /// opens the share sheet.
+  /// Exports all app data (budgets, categories, expenses, bills, Pay later
+  /// tabs), but not the settings, as a data file and opens the share sheet.
   ///
-  /// This is an export, not a backup: it leaves out bills and is meant for
-  /// other apps or Import. It used to be named and shared as "Monivo
-  /// Backup", which Restore then rejected as damaged.
+  /// This is an export, not a backup: Import merges it into this device's
+  /// data, where Restore would replace it. It used to be named and shared
+  /// as "Monivo Backup", which Restore then rejected as damaged.
   Future<ExportResult> exportJson({Rect? shareOrigin}) async {
     final data = await collectJsonData();
 

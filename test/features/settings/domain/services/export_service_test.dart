@@ -91,7 +91,8 @@ void main() {
       expect(rows.any((r) => r.contains('exp-1')), isFalse);
     });
 
-    test('collectJsonData includes schema version and settings', () async {
+    test('collectJsonData includes schema version and no settings', () async {
+      // Theme, currency and reminders stay with each phone.
       await database
           .into(database.settings)
           .insert(SettingsCompanion.insert(key: 'themeMode', value: 'dark'));
@@ -102,7 +103,7 @@ void main() {
       expect(data.containsKey('budgets'), isTrue);
       expect(data.containsKey('categories'), isTrue);
       expect(data.containsKey('expenses'), isTrue);
-      expect(data['settings'], containsPair('themeMode', 'dark'));
+      expect(data.containsKey('settings'), isFalse);
     });
 
     test('collectJsonData exports the schema v8 fields', () async {

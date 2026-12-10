@@ -43,7 +43,7 @@ class BackupSummary {
 }
 
 /// The file picked for Restore is a Monivo file, but not a backup: a data
-/// export, which leaves out bills and is meant for Import. Its [message] is
+/// export, which Import merges in rather than replacing. Its [message] is
 /// written for people.
 class WrongFileKindException implements Exception {
   final String message;
@@ -343,9 +343,8 @@ class BackupService {
     final (payload, readErrors) = await _read(path);
     if (payload != null && isExport(payload)) {
       throw const WrongFileKindException(
-        'This is a Monivo export, not a backup, so it has no bills and '
-        "can't replace your data. To add its records, use Import instead. "
-        'Nothing was changed.',
+        "This is a Monivo export, not a backup, so it can't replace your "
+        'data. To add its records, use Import instead. Nothing was changed.',
       );
     }
     final errors = payload == null ? readErrors : _validatePayload(payload);

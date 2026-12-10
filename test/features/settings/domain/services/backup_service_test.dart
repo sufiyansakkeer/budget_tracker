@@ -752,18 +752,18 @@ void main() {
       expect(await database.select(database.expenses).get(), hasLength(2));
     });
 
-    test('export and import ignore pay later tables', () async {
+    test('export and import carry pay later tables', () async {
       await seedTab(database);
 
-      // The data export carries no tab data.
+      // The data export carries every Pay later table.
       final export = await ExportService(database: database).collectJsonData();
       expect(
         export.keys.where((k) => k.toLowerCase().contains('paylater')),
-        isEmpty,
+        hasLength(4),
       );
 
-      // Importing a full backup brings its expenses in as ordinary
-      // expenses: no tab, payment or allocation is written.
+      // Importing a full backup brings its tabs in with their purchases,
+      // payments and allocations.
       final backupPath = await writePayload(
         await backupService.buildBackupPayload(),
       );
@@ -775,10 +775,10 @@ void main() {
       ).importJson(backupPath);
       expect(await target.select(target.expenses).get(), hasLength(2));
       expect(await payLaterCounts(target), {
-        'accounts': 0,
-        'entries': 0,
-        'payments': 0,
-        'allocations': 0,
+        'accounts': 1,
+        'entries': 2,
+        'payments': 1,
+        'allocations': 2,
       });
 
       // Importing over a database with tabs leaves them as they were.

@@ -377,7 +377,7 @@ void main() {
         AppTheme.lightTheme.colorScheme.error,
       );
       expect(
-        tester.widget<Text>(find.text('Import expenses')).style?.color,
+        tester.widget<Text>(find.text('Import data')).style?.color,
         isNot(AppTheme.lightTheme.colorScheme.error),
       );
     });

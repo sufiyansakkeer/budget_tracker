@@ -441,6 +441,32 @@ class ImportService {
         );
       }
     }
+
+    // A zero or negative payment would show as credit the user never had.
+    // A bill's amount fits its own currency; payment splits are worked out
+    // by the app, so any decimals pass.
+    for (final table in const [
+      'bills',
+      'billPayments',
+      'payLaterPayments',
+      'payLaterAllocations',
+    ]) {
+      final rows = (data[table] as List?) ?? const [];
+      for (var i = 0; i < rows.length; i++) {
+        final item = rows[i];
+        final currency = item is Map && table == 'bills'
+            ? item['currency']
+            : null;
+        if (item is! Map ||
+            FileRecordRules.amount(
+                  item['amount'],
+                  currency: currency is String ? currency : null,
+                ) !=
+                null) {
+          throw FormatException('Invalid amount in $table[$i].');
+        }
+      }
+    }
   }
 
   /// Returns the id of an existing budget, creating a default one if none exists.
@@ -496,8 +522,17 @@ class ImportService {
   ///   (its `updatedAt`), so an old export never rolls back a later edit;
   /// - a budget keeps its currency: amounts already in it were recorded in
   ///   it (`BudgetCurrencyLockedException`);
+  /// - a Pay later tab or payment is likewise added, or updated from a newer
+  ///   copy, and a tab keeps its currency;
+  /// - a purchase already on a tab here stays on it, and a payment's split
+  ///   is kept only where the payment and purchase share a tab;
   /// - a Pay later purchase stays in a budget in its tab's currency, else
   ///   nothing is imported;
+  /// - a bill is added or updated from a newer copy, linked only to a budget
+  ///   this device has; bill payments, recurring expenses and savings goals
+  ///   are added when new;
+  /// - settings are never read: theme, currency and reminders stay this
+  ///   phone's;
   /// - every tab is reconciled before the import commits, as after restore.
   Future<({int added, int updated, int unchanged})> _upsertAll(
     Map<String, Object?> data,
@@ -533,6 +568,25 @@ class ImportService {
             .insertOnConflictUpdate(DataCodec.decodeCategory(map));
       }
 
+      // Pay later tabs, as budgets: a tab keeps its currency, since its
+      // purchases and payments were recorded in it.
+      final storedTabs = {
+        for (final t
+            in await _database.select(_database.payLaterAccounts).get())
+          t.id: t,
+      };
+      for (final map in records('payLaterAccounts')) {
+        final row = DataCodec.decodePayLaterAccount(map);
+        final stored = storedTabs[row.id.value];
+        if (stored == null) {
+          await _database.into(_database.payLaterAccounts).insert(row);
+        } else if (newer(row.updatedAt, stored.updatedAt)) {
+          await (_database.update(_database.payLaterAccounts)
+                ..where((t) => t.id.equals(stored.id)))
+              .write(row.copyWith(currency: const Value.absent()));
+        }
+      }
+
       final budgetCurrency = {
         for (final b in await _database.select(_database.budgets).get())
           b.id: b.currency,
@@ -542,7 +596,11 @@ class ImportService {
             in await _database.select(_database.payLaterAccounts).get())
           t.id: t.currency,
       };
+      // Which tab each purchase is on: this device's link wins over the
+      // file's, so an import never moves a purchase to another tab.
       final tabOfPurchase = {
+        for (final map in records('payLaterEntries'))
+          map['expenseId'] as String: map['accountId'] as String,
         for (final e in await _database.select(_database.payLaterEntries).get())
           e.expenseId: e.accountId,
       };
@@ -583,6 +641,97 @@ class ImportService {
           )..where((e) => e.id.equals(stored.id))).write(row);
           updated++;
         }
+      }
+
+      // The rest of Pay later, after the purchases its rows point at.
+      for (final map in records('payLaterEntries')) {
+        await _database
+            .into(_database.payLaterEntries)
+            .insert(
+              DataCodec.decodePayLaterEntry(map),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+      final storedPayments = {
+        for (final p
+            in await _database.select(_database.payLaterPayments).get())
+          p.id: p,
+      };
+      for (final map in records('payLaterPayments')) {
+        final row = DataCodec.decodePayLaterPayment(map);
+        final stored = storedPayments[row.id.value];
+        if (stored == null) {
+          await _database.into(_database.payLaterPayments).insert(row);
+        } else if (newer(row.updatedAt, stored.updatedAt)) {
+          await (_database.update(
+            _database.payLaterPayments,
+          )..where((p) => p.id.equals(stored.id))).write(row);
+        }
+      }
+      // A split is kept only where its payment and purchase are on the same
+      // tab here; one this device already has is left as it is.
+      final tabOfPayment = {
+        for (final p
+            in await _database.select(_database.payLaterPayments).get())
+          p.id: p.accountId,
+      };
+      for (final map in records('payLaterAllocations')) {
+        final tab = tabOfPayment[map['paymentId']];
+        if (tab == null || tab != tabOfPurchase[map['expenseId']]) continue;
+        await _database
+            .into(_database.payLaterAllocations)
+            .insert(
+              DataCodec.decodePayLaterAllocation(map),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+
+      // Bills, as budgets: added, or updated from a newer copy. A bill
+      // links only to a budget this device has, else it is left unlinked.
+      final storedBills = {
+        for (final b in await _database.select(_database.bills).get()) b.id: b,
+      };
+      for (final map in records('bills')) {
+        final row = DataCodec.decodeBill(
+          map,
+          budgetId: budgetCurrency.containsKey(map['budgetId'])
+              ? map['budgetId'] as String
+              : null,
+        );
+        final stored = storedBills[row.id.value];
+        if (stored == null) {
+          await _database.into(_database.bills).insert(row);
+        } else if (newer(row.updatedAt, stored.updatedAt)) {
+          await (_database.update(
+            _database.bills,
+          )..where((b) => b.id.equals(stored.id))).write(row);
+        }
+      }
+      // Rows with no edit time: added when new, else this device's copy
+      // stays.
+      for (final map in records('billPayments')) {
+        await _database
+            .into(_database.billPayments)
+            .insert(
+              DataCodec.decodeBillPayment(map),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+      for (final map in records('recurringExpenses')) {
+        await _database
+            .into(_database.recurringExpenses)
+            .insert(
+              DataCodec.decodeRecurringExpense(map),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+      for (final map in records('savingsGoals')) {
+        await _database
+            .into(_database.savingsGoals)
+            .insert(
+              DataCodec.decodeSavingsGoal(map),
+              mode: InsertMode.insertOrIgnore,
+            );
       }
 
       await _reconcileTabs.all();

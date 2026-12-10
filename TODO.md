@@ -33,6 +33,8 @@ hand on a phone:
       screen gets stuck.
 - [ ] **Large text** — at the largest system font size, the dashboard, expense
       form and reports stay readable without clipping.
+- [ ] **Screen readers** — a full pass with TalkBack and with VoiceOver. Neither
+      has been run (`docs/ux-remediation-progress.md`).
 
 ## iOS builds
 
@@ -63,7 +65,6 @@ several still declare an iOS 9–12 minimum.
   qualified class name in `home_widget_service.dart` and
   `home_widget_shortcut.dart`, the ProGuard keep rule) was left alone, since
   changing it moves every Kotlin file for no user benefit.
-- **No `LICENSE` file.**
 - **`recurring_expenses` and `savings_goals` tables have no feature.** They are
   in the schema and are backed up, but nothing reads or writes them. Removing
   them needs a migration with no user benefit; leave until a feature needs them.
@@ -73,30 +74,14 @@ several still declare an iOS 9–12 minimum.
   there are no transfers, so the safe-to-spend engine deducts the whole savings
   goal for the whole period (`SafeToSpendEntity.savingsContributionsTracked` is
   always false). The app never shows progress toward the goal.
-- **The budget list's remaining amount can be stale after a restore or
-  import.** `BudgetCard` shows the stored `budgets.remaining_amount`. Expense
-  writes recompute it. Restore and JSON import write the value from the file,
-  and CSV import adds expenses without recomputing it. The dashboard and the
-  safe-to-spend figures use SQL period totals and are not affected.
-- **Native widgets do not floor the daily amount.** `HomeWidgetService` writes
-  it with two decimals, and Android (`%,.0f`) and iOS round it themselves, so
-  the widget can show a whole unit more than the dashboard's floored figure.
-- **Backup restore fails for tagged expenses.** `tags` is exported as the
-  stored JSON string but read back as a `List`, so restoring a backup that
-  contains a tagged expense throws a type error, and the transaction rolls
-  back.
-- **Bills list summary mixes currencies.** The totals row in
-  `bills_list_screen.dart` adds bill amounts across currencies and labels the
-  sum with the first bill's currency.
-- **Kept-aside and savings inputs accept two decimals,** like the existing
-  amount field, so OMR's third decimal cannot be typed.
 - **No "move bills" prompt** after creating, duplicating or archiving a
   budget. Unlinked bills are surfaced by the dashboard's "Not linked" notice
   and its Link bills sheet instead.
-- **Legacy pooled figure.** `GetSpendingTargetsUseCase.combinedDailyTarget`
-  and the deprecated `call()` paths still compute a bill-blind figure across
-  budgets. No production surface shows them, and they are kept only for
-  existing test doubles.
+- **The launch animation swallows the first tap.** While it runs, an opaque
+  `GestureDetector` in `lib/core/splash/splash_host.dart` covers the app, and a
+  tap only skips ahead, so a tap on + after a cold start needs repeating.
+- **No launcher shortcut.** Long-pressing the app icon offers no "Add expense"
+  action.
 - **Vestigial notification preferences.** `NotificationSettings` still carries
   `overspendingAlertsEnabled`, `noExpenseReminderEnabled` and quiet hours. They
   are persisted but nothing schedules them, and the toggles are not in Settings.
