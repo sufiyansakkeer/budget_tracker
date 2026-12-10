@@ -43,10 +43,10 @@ class DataFormatSheet extends StatelessWidget {
             DataFormat.json: (
               title: _jsonTitle,
               detail:
-                  'Budgets, categories, expenses and settings in one '
-                  'structured file, for other apps or to import into '
-                  'Monivo later. Not a backup: it leaves out bills, so use '
-                  'Back up to keep everything.',
+                  'All your data in one file: budgets, expenses, bills and '
+                  'Pay later tabs. Settings stay on this phone. Import adds '
+                  'it to what is on a phone; to replace everything, use '
+                  'Back up and Restore.',
             ),
           },
         ),

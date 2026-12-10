@@ -45,17 +45,17 @@ class DataChoiceSheet extends StatelessWidget {
       key: Key('settingsSheetExportJson'),
       icon: Icons.data_object_rounded,
       title: 'Export a data file (JSON)',
-      detail: "Your expenses, for another app. Can't be restored.",
+      detail: "All your data, to import later. Can't be restored.",
     ),
   ];
 
-  /// Import expenses, or restore a backup (last, in red).
+  /// Import data, or restore a backup (last, in red).
   static const inOptions = [
     DataChoiceOption(
       choice: DataChoice.import,
       key: Key('settingsSheetImport'),
       icon: Icons.download_rounded,
-      title: 'Import expenses',
+      title: 'Import data',
       detail:
           'From a spreadsheet (CSV) or data file (JSON). Adds to what is '
           'here.',

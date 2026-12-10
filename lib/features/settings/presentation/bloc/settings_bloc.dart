@@ -370,12 +370,15 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     final result = await importDataUseCase(event.path, json: event.json);
     switch (result) {
       case SettingsSuccess(:final data):
-        // Budgets and expenses were written: tabs stay mounted, so tell them
-        // (dashboard, widget, morning notification, bills' budget names) to
-        // re-read.
+        // Budgets, expenses, bills and Pay later tabs were written: tabs
+        // stay mounted, so tell them (dashboard, widget, morning
+        // notification, bills, Pay later) to re-read. The bills and Pay
+        // later buses also re-schedule their reminders. Settings are not
+        // in the file, so nothing else re-reads.
         RefreshBuses.budgets.notifyChanged();
         RefreshBuses.expenses.notifyChanged();
         RefreshBuses.bills.notifyChanged();
+        RefreshBuses.payLater.notifyChanged();
         emit(state.copyWith(isBusy: false, infoMessage: importMessage(data)));
       case SettingsError(:final failure):
         emit(

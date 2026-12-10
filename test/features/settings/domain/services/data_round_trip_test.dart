@@ -109,8 +109,7 @@ void main() {
     expect(await _rows(target.payLaterAllocations, target), hasLength(2));
   });
 
-  test('a data export imports budgets, categories and expenses as they '
-      'were', () async {
+  test('a data export imports every table but settings as it was', () async {
     final path = await write(
       await ExportService(database: source).collectJsonData(),
     );
@@ -135,6 +134,84 @@ void main() {
     expect(
       await _rows(target.expenses, target),
       await _rows(source.expenses, source),
+    );
+    // Settings (theme, currency, reminders) stay with each phone.
+    expect(await _rows(target.settings, target), isEmpty);
+    expect(
+      await _rows(target.recurringExpenses, target),
+      await _rows(source.recurringExpenses, source),
+    );
+    expect(
+      await _rows(target.savingsGoals, target),
+      await _rows(source.savingsGoals, source),
+    );
+    expect(
+      await _rows(target.bills, target),
+      await _rows(source.bills, source),
+    );
+    expect(
+      await _rows(target.billPayments, target),
+      await _rows(source.billPayments, source),
+    );
+    // Tabs, which purchases are on them, payments and how each payment is
+    // split: the import reconciles every tab, and the seeded allocations
+    // are already reconciled, so they come back exactly as they were.
+    expect(
+      await _rows(target.payLaterAccounts, target),
+      await _rows(source.payLaterAccounts, source),
+    );
+    expect(
+      await _rows(target.payLaterEntries, target),
+      await _rows(source.payLaterEntries, source),
+    );
+    expect(
+      await _rows(target.payLaterPayments, target),
+      await _rows(source.payLaterPayments, source),
+    );
+    expect(
+      await _rows(target.payLaterAllocations, target),
+      await _rows(source.payLaterAllocations, source),
+    );
+    expect(await _rows(target.payLaterAccounts, target), hasLength(2));
+    expect(await _rows(target.payLaterAllocations, target), hasLength(2));
+  });
+
+  test('importing the same export again changes nothing', () async {
+    final path = await write(
+      await ExportService(database: source).collectJsonData(),
+    );
+    final import = ImportService(
+      database: target,
+      reconcileTabs: reconcileTabsOn(target),
+    );
+
+    await import.importJson(path);
+    final report = await import.importJson(path);
+
+    expect(report.imported, 0);
+    expect(
+      await _rows(target.bills, target),
+      await _rows(source.bills, source),
+    );
+    expect(
+      await _rows(target.billPayments, target),
+      await _rows(source.billPayments, source),
+    );
+    expect(
+      await _rows(target.payLaterAccounts, target),
+      await _rows(source.payLaterAccounts, source),
+    );
+    expect(
+      await _rows(target.payLaterEntries, target),
+      await _rows(source.payLaterEntries, source),
+    );
+    expect(
+      await _rows(target.payLaterPayments, target),
+      await _rows(source.payLaterPayments, source),
+    );
+    expect(
+      await _rows(target.payLaterAllocations, target),
+      await _rows(source.payLaterAllocations, source),
     );
   });
 }

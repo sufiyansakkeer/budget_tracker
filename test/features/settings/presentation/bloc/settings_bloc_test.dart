@@ -616,14 +616,22 @@ void main() {
         (_) async => const SettingsSuccess(ImportReport(imported: 12)),
       );
       final counts = listenToBuses();
+      // A data file carries Pay later tabs too; the bus also makes the tab
+      // reminders re-schedule.
+      var payLaterChanges = 0;
+      final sub = RefreshBuses.payLater.changes.listen(
+        (_) => payLaterChanges++,
+      );
+      addTearDown(sub.cancel);
 
       final bloc = buildBloc();
       bloc.add(const SettingsImportEvent(path: '/data.json', json: true));
-      await Future<void>.delayed(Duration.zero);
+      await bloc.stream.firstWhere((s) => s.infoMessage != null);
 
       // A JSON import now counts what it added, like a CSV one.
       expect(bloc.state.infoMessage, 'Imported 12 expenses.');
       expect(counts, {'budgets': 1, 'expenses': 1, 'bills': 1});
+      expect(payLaterChanges, 1);
       await bloc.close();
     });
 
