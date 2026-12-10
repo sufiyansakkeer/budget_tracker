@@ -458,7 +458,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ? 'Never backed up'
                       : 'Last backed up '
                             '${AppDates.weekday(backedUp, now: SettingsScreen.clock())}',
-                  subtitle: 'A full backup, or your expenses as a file',
+                  subtitle: 'A full backup, or your data as a file',
                   trailing: const Icon(Icons.chevron_right),
                   enabled: dataEnabled,
                   onTap: () => _backUpOrExport(rowContext, bloc),
@@ -468,7 +468,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 key: const Key('settingsImportOrRestore'),
                 icon: Icons.download_rounded,
                 title: 'Import or restore',
-                subtitle: 'Add expenses from a file, or restore a backup',
+                subtitle: 'Add data from a file, or restore a backup',
                 trailing: const Icon(Icons.chevron_right),
                 enabled: dataEnabled,
                 onTap: () => _importOrRestore(context, bloc),
