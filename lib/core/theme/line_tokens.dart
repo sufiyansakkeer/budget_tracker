@@ -17,12 +17,12 @@ import 'contrast.dart';
 /// card (`cardTheme.color`, spec `surface`), `colorScheme.onSurface` (spec
 /// `fg`) and `colorScheme.onSurfaceVariant` (spec `muted`).
 ///
-/// The Default palette is authored to the spec exactly ([light], [dark]).
-/// The other palettes derive theirs ([LineTokens.derive]): their own primary
-/// becomes [brand], [action] and [brandInk], each moved in lightness only as
-/// far as the spec's contrast pairs (§1.2) need; the money and status
-/// colours ([bills], [kept], [keptInk], [savings], [over], [spent]) are
-/// shared with Default so they mean the same in every palette.
+/// Every shipped palette is authored: Default to the spec exactly ([light],
+/// [dark]), the others with their own line and money colours, chosen with
+/// their ground and held to the spec's contrast pairs (§1.2), line against
+/// over at the spec's 2:1. A palette with no written tokens derives them
+/// ([LineTokens.derive]): its primary becomes [brand], [action] and
+/// [brandInk], and the money colours are Default's.
 ///
 /// Access with `context.line` or [LineTokens.of].
 @immutable
@@ -141,6 +141,234 @@ class LineTokens extends ThemeExtension<LineTokens> {
     scrimOpacity: 0.6,
   );
 
+  /// Iris (violet on slate), light.
+  static const LineTokens irisLight = LineTokens(
+    brand: Color(0xFF926DF9),
+    action: Color(0xFF926DF9),
+    onBrand: Color(0xFF09152C),
+    brandInk: Color(0xFF6949BA),
+    bills: Color(0xFF067F94),
+    kept: Color(0xFFEDB417),
+    keptInk: Color(0xFF7E5E01),
+    savings: Color(0xFF14874E),
+    over: Color(0xFF88032D),
+    spent: Color(0xFF09152C),
+    raised: Color(0xFFDFE8F8),
+    hair: Color(0xFFCEDAEE),
+    track: Color(0xFF6D81A5),
+    focus: Color(0xFF016F82),
+    navBg: Color(0xFFFCFDFF),
+    scrim: Color(0xFF09152C),
+    scrimOpacity: 0.5,
+  );
+
+  /// Iris (violet on slate), dark.
+  static const LineTokens irisDark = LineTokens(
+    brand: Color(0xFFA286FD),
+    action: Color(0xFFAD97FF),
+    onBrand: Color(0xFF070F1F),
+    brandInk: Color(0xFFBFB1FF),
+    bills: Color(0xFF6ADDF7),
+    kept: Color(0xFFF7C243),
+    keptInk: Color(0xFFF7C243),
+    savings: Color(0xFF66C189),
+    over: Color(0xFFFECBD7),
+    spent: Color(0xFF9DABC5),
+    raised: Color(0xFF1C2941),
+    hair: Color(0xFF2F3D58),
+    track: Color(0xFF617291),
+    focus: Color(0xFF11CDED),
+    navBg: Color(0xFF101B2F),
+    scrim: Color(0xFF000000),
+    scrimOpacity: 0.6,
+  );
+
+  /// Delft (blue on porcelain), light.
+  static const LineTokens delftLight = LineTokens(
+    brand: Color(0xFF457CE5),
+    action: Color(0xFF457CE5),
+    onBrand: Color(0xFF0E1624),
+    brandInk: Color(0xFF335FB4),
+    bills: Color(0xFF028380),
+    kept: Color(0xFFE8B616),
+    keptInk: Color(0xFF7B5F01),
+    savings: Color(0xFF4E822C),
+    over: Color(0xFF88032D),
+    spent: Color(0xFF0E1624),
+    raised: Color(0xFFF2E6D7),
+    hair: Color(0xFFE5D7C3),
+    track: Color(0xFF967B57),
+    focus: Color(0xFF08726F),
+    navBg: Color(0xFFFFFCF9),
+    scrim: Color(0xFF0E1624),
+    scrimOpacity: 0.5,
+  );
+
+  /// Delft (blue on porcelain), dark.
+  static const LineTokens delftDark = LineTokens(
+    brand: Color(0xFF6496F4),
+    action: Color(0xFF72A3FE),
+    onBrand: Color(0xFF140E07),
+    brandInk: Color(0xFF9BBEFE),
+    bills: Color(0xFF37BAB6),
+    kept: Color(0xFFF3C443),
+    keptInk: Color(0xFFF3C443),
+    savings: Color(0xFF86BD67),
+    over: Color(0xFFFECAD7),
+    spent: Color(0xFFAC9F91),
+    raised: Color(0xFF30281C),
+    hair: Color(0xFF453B2F),
+    track: Color(0xFF7B7061),
+    focus: Color(0xFF13D1CD),
+    navBg: Color(0xFF211A10),
+    scrim: Color(0xFF000000),
+    scrimOpacity: 0.6,
+  );
+
+  /// Lagoon (aqua on deep teal), light.
+  static const LineTokens lagoonLight = LineTokens(
+    brand: Color(0xFF029AA1),
+    action: Color(0xFF029AA1),
+    onBrand: Color(0xFF001A21),
+    brandInk: Color(0xFF007176),
+    bills: Color(0xFF6B66B4),
+    kept: Color(0xFFEDB417),
+    keptInk: Color(0xFF7E5E01),
+    savings: Color(0xFF4E822C),
+    over: Color(0xFF88032D),
+    spent: Color(0xFF001A21),
+    raised: Color(0xFFDAEBF1),
+    hair: Color(0xFFC7DEE5),
+    track: Color(0xFF5B8897),
+    focus: Color(0xFF5D52B4),
+    navBg: Color(0xFFFAFDFF),
+    scrim: Color(0xFF001A21),
+    scrimOpacity: 0.5,
+  );
+
+  /// Lagoon (aqua on deep teal), dark.
+  static const LineTokens lagoonDark = LineTokens(
+    brand: Color(0xFF42E5ED),
+    action: Color(0xFF4EF3FC),
+    onBrand: Color(0xFF001218),
+    brandInk: Color(0xFF67D1D7),
+    bills: Color(0xFF9D99ED),
+    kept: Color(0xFFF7C243),
+    keptInk: Color(0xFFF7C243),
+    savings: Color(0xFF89BC6D),
+    over: Color(0xFFE66E6D),
+    spent: Color(0xFFBEAE9D),
+    raised: Color(0xFF042F3A),
+    hair: Color(0xFF1A434F),
+    track: Color(0xFF4E7987),
+    focus: Color(0xFFB0ADFF),
+    navBg: Color(0xFF001F28),
+    scrim: Color(0xFF000000),
+    scrimOpacity: 0.6,
+  );
+
+  /// Gilt (gold on bottle green), light.
+  static const LineTokens giltLight = LineTokens(
+    brand: Color(0xFFAC8501),
+    action: Color(0xFFAC8501),
+    onBrand: Color(0xFF001C11),
+    brandInk: Color(0xFF604A01),
+    bills: Color(0xFF3275B4),
+    kept: Color(0xFFE0A4EE),
+    keptInk: Color(0xFF814A8D),
+    savings: Color(0xFF448335),
+    over: Color(0xFF88032D),
+    spent: Color(0xFF001C11),
+    raised: Color(0xFFE0EBE5),
+    hair: Color(0xFFCFDDD6),
+    track: Color(0xFF6D877B),
+    focus: Color(0xFF0465AF),
+    navBg: Color(0xFFFBFDFC),
+    scrim: Color(0xFF001C11),
+    scrimOpacity: 0.5,
+  );
+
+  /// Gilt (gold on bottle green), dark.
+  static const LineTokens giltDark = LineTokens(
+    brand: Color(0xFFFBCB4C),
+    action: Color(0xFFFFD66E),
+    onBrand: Color(0xFF01140C),
+    brandInk: Color(0xFFF0D081),
+    bills: Color(0xFF67AAED),
+    kept: Color(0xFFEDB1FB),
+    keptInk: Color(0xFFEDB1FB),
+    savings: Color(0xFF81BD74),
+    over: Color(0xFFE76E6E),
+    spent: Color(0xFFA0B7AC),
+    raised: Color(0xFF063223),
+    hair: Color(0xFF1C4636),
+    track: Color(0xFF507D69),
+    focus: Color(0xFF7CBDFF),
+    navBg: Color(0xFF012116),
+    scrim: Color(0xFF000000),
+    scrimOpacity: 0.6,
+  );
+
+  /// Jade (jade on graphite), light.
+  static const LineTokens jadeLight = LineTokens(
+    brand: Color(0xFF049E74),
+    action: Color(0xFF049E74),
+    onBrand: Color(0xFF101817),
+    brandInk: Color(0xFF014F39),
+    bills: Color(0xFF4371B7),
+    kept: Color(0xFFE7B369),
+    keptInk: Color(0xFF855904),
+    savings: Color(0xFF9256A0),
+    over: Color(0xFF88032D),
+    spent: Color(0xFF101817),
+    raised: Color(0xFFE1EAE9),
+    hair: Color(0xFFD0DCDA),
+    track: Color(0xFF6F8682),
+    focus: Color(0xFF2460B7),
+    navBg: Color(0xFFFBFDFD),
+    scrim: Color(0xFF101817),
+    scrimOpacity: 0.5,
+  );
+
+  /// Jade (jade on graphite), dark.
+  static const LineTokens jadeDark = LineTokens(
+    brand: Color(0xFF00AE80),
+    action: Color(0xFF41B88E),
+    onBrand: Color(0xFF0B1110),
+    brandInk: Color(0xFF93E2C1),
+    bills: Color(0xFF74A6EF),
+    kept: Color(0xFFF5C076),
+    keptInk: Color(0xFFF5C076),
+    savings: Color(0xFFCC91DA),
+    over: Color(0xFFFECBD7),
+    spent: Color(0xFFADBFBF),
+    raised: Color(0xFF232B2A),
+    hair: Color(0xFF363F3E),
+    track: Color(0xFF6A7472),
+    focus: Color(0xFF8AB9FF),
+    navBg: Color(0xFF161D1C),
+    scrim: Color(0xFF000000),
+    scrimOpacity: 0.6,
+  );
+
+  /// The written tokens of every authored palette. Each palette here keeps
+  /// its own money colours (they are chosen with its ground, not copied
+  /// from Default), and its line stands 2:1 from over, the spec's target
+  /// (§1.2). A palette missing from this map is derived ([LineTokens.derive]).
+  static const Map<ColorPalette, ({LineTokens light, LineTokens dark})>
+  _authored = {
+    ColorPalette.defaultPalette: (light: light, dark: dark),
+    ColorPalette.auroraVioletPalette: (light: irisLight, dark: irisDark),
+    ColorPalette.midnightIndigo: (light: delftLight, dark: delftDark),
+    ColorPalette.lagoon: (light: lagoonLight, dark: lagoonDark),
+    ColorPalette.oliveGrove: (light: giltLight, dark: giltDark),
+    ColorPalette.graphiteCopper: (light: jadeLight, dark: jadeDark),
+  };
+
+  /// Whether [palette]'s tokens are written out rather than derived.
+  static bool isAuthored(ColorPalette palette) =>
+      _authored.containsKey(palette);
+
   /// The Default palette's tokens for [brightness].
   static LineTokens standard(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;
@@ -160,8 +388,11 @@ class LineTokens extends ThemeExtension<LineTokens> {
     Brightness brightness,
     AppColorTokens tokens,
   ) {
+    final written = _authored[palette];
+    if (written != null) {
+      return brightness == Brightness.dark ? written.dark : written.light;
+    }
     final reference = standard(brightness);
-    if (palette == ColorPalette.defaultPalette) return reference;
 
     final bg = tokens.background;
     final surface = tokens.card;

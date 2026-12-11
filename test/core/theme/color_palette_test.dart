@@ -6,6 +6,7 @@ import 'package:monivo/core/theme/app_colors_extension.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/color_palettes.dart';
 import 'package:monivo/core/theme/contrast.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
 
 void main() {
@@ -348,44 +349,29 @@ void main() {
           }
         });
 
-        // Colour belongs to accents and selection. The page and the
-        // container levels keep at most a cast of the palette's hue, so no
-        // palette paints every card pink or navy. Default is exempt: the
-        // spec authors its dark ground as deep enamel blue and its track as a
-        // 3:1 slate (docs/design/design-spec.md §1.1); its levels are pinned
-        // exactly in theme_contrast_test.dart instead. Aurora Violet's dark
-        // theme is exempt too: its ground is authored as a deep indigo-black
-        // that every level carries on purpose, beside the indigo and violet
-        // containers. The engine still caps that ground's saturation (0.3).
-        final tintedOnPurpose =
-            palette == ColorPalette.auroraVioletPalette &&
-            brightness == Brightness.dark;
-        test(
-          '$where surfaces stay near-neutral',
-          () {
-            if (palette == ColorPalette.defaultPalette) return;
-            final tokens = AppColorTokens.fromPalette(palette, brightness);
-            final levels = {
-              'background': tokens.background,
-              'card': tokens.card,
-              'surfaceContainer': tokens.surfaceContainer,
-              'surfaceContainerHigh': tokens.surfaceContainerHigh,
-              'surfaceContainerHighest': tokens.surfaceContainerHighest,
-            };
-            for (final level in levels.entries) {
-              expect(
-                _channelSpread(level.value),
-                lessThanOrEqualTo(20),
-                reason: '$where ${level.key} reads as a colour',
-              );
-            }
-          },
-          skip: tintedOnPurpose
-              ? 'Aurora Violet dark is tinted indigo on purpose: its ground '
-                    '(171526) and containers (2B2170, 0B4556, 0D4F38) are '
-                    'authored in the palette hue'
-              : false,
-        );
+        // Colour belongs to accents and selection. A derived palette's page
+        // and container levels keep at most a cast of its hue, so it never
+        // paints every card pink or navy. Authored palettes are exempt: their
+        // grounds are tinted enamels on purpose, written level by level
+        // (AppColorTokens._authored), like Default's (design-spec.md §1.1).
+        test('$where surfaces stay near-neutral', () {
+          if (LineTokens.isAuthored(palette)) return;
+          final tokens = AppColorTokens.fromPalette(palette, brightness);
+          final levels = {
+            'background': tokens.background,
+            'card': tokens.card,
+            'surfaceContainer': tokens.surfaceContainer,
+            'surfaceContainerHigh': tokens.surfaceContainerHigh,
+            'surfaceContainerHighest': tokens.surfaceContainerHighest,
+          };
+          for (final level in levels.entries) {
+            expect(
+              _channelSpread(level.value),
+              lessThanOrEqualTo(20),
+              reason: '$where ${level.key} reads as a colour',
+            );
+          }
+        });
 
         test('$where gradient is a short sweep of the primary', () {
           final colors = getPaletteColors(palette);

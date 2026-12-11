@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/theme/app_colors_extension.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/contrast.dart';
 import 'package:monivo/core/theme/line_tokens.dart';
@@ -169,6 +170,11 @@ void main() {
         expectPairs(
           themeOf(palette, brightness),
           '${palette.name}/${brightness.name}',
+          // The spec's target for the line against over is 2:1 (§1.2); the
+          // other palettes are written to it. Default clears 3:1.
+          floors: palette == ColorPalette.defaultPalette
+              ? const {}
+              : const {'over/brand': 2.0},
         );
       }
     }
@@ -210,45 +216,49 @@ void main() {
     );
   });
 
-  test('derived palettes share the Default money and status colours', () {
-    for (final brightness in Brightness.values) {
-      final reference = lineOf(
-        themeOf(ColorPalette.defaultPalette, brightness),
-      );
-      for (final palette in ColorPalette.values) {
-        final t = lineOf(themeOf(palette, brightness));
+  // Every shipped palette is authored like Default: its scheme primary is
+  // its brandInk (the line's text ink), and its AppColorTokens levels sit
+  // where its line tokens put them (raised = inset, hair = hairline,
+  // track = the 3:1 border).
+  test('every palette is authored, with its scheme and levels in step', () {
+    for (final palette in ColorPalette.values) {
+      expect(LineTokens.isAuthored(palette), isTrue, reason: palette.name);
+      for (final brightness in Brightness.values) {
+        final theme = themeOf(palette, brightness);
+        final t = lineOf(theme);
+        final tokens = theme.extension<AppColorTokens>()!;
         final where = '${palette.name}/${brightness.name}';
-        expect(t.over, reference.over, reason: where);
-        expect(t.bills, reference.bills, reason: where);
-        expect(t.kept, reference.kept, reason: where);
-        expect(t.keptInk, reference.keptInk, reason: where);
-        expect(t.savings, reference.savings, reason: where);
-        expect(t.spent, reference.spent, reason: where);
+        expect(theme.colorScheme.primary, t.brandInk, reason: where);
+        expect(tokens.surfaceContainer, t.raised, reason: where);
+        expect(tokens.divider, t.hair, reason: where);
+        expect(tokens.outline, t.track, reason: where);
       }
     }
   });
 
-  test('derived palettes take their brand from their own primary', () {
-    for (final palette in ColorPalette.values) {
-      if (palette == ColorPalette.defaultPalette) continue;
-      for (final brightness in Brightness.values) {
-        final theme = themeOf(palette, brightness);
-        final t = lineOf(theme);
-        final where = '${palette.name}/${brightness.name}';
-        final primaryHue = HSLColor.fromColor(theme.colorScheme.primary).hue;
-        for (final (name, c) in [
-          ('brand', t.brand),
-          ('action', t.action),
-          ('brandInk', t.brandInk),
-        ]) {
-          final gap = (HSLColor.fromColor(c).hue - primaryHue).abs();
-          expect(
-            gap > 180 ? 360 - gap : gap,
-            lessThanOrEqualTo(2),
-            reason: '$where $name left the primary hue',
-          );
-        }
-      }
+  // The picked line of each palette (light, dark), so a value edit that
+  // moves it is a decision, not an accident.
+  test('each palette keeps its picked line', () {
+    const picked = {
+      ColorPalette.defaultPalette: ('#F5501A', '#C94716'),
+      ColorPalette.auroraVioletPalette: ('#926DF9', '#A286FD'),
+      ColorPalette.midnightIndigo: ('#457CE5', '#6496F4'),
+      ColorPalette.lagoon: ('#029AA1', '#42E5ED'),
+      ColorPalette.oliveGrove: ('#AC8501', '#FBCB4C'),
+      ColorPalette.graphiteCopper: ('#049E74', '#00AE80'),
+    };
+    expect(picked.keys.toSet(), ColorPalette.values.toSet());
+    for (final MapEntry(key: palette, value: (light, dark)) in picked.entries) {
+      expect(
+        hex(lineOf(themeOf(palette, Brightness.light)).brand),
+        light,
+        reason: '${palette.name}/light',
+      );
+      expect(
+        hex(lineOf(themeOf(palette, Brightness.dark)).brand),
+        dark,
+        reason: '${palette.name}/dark',
+      );
     }
   });
 
