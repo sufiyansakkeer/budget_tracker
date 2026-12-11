@@ -55,7 +55,7 @@ class ExpenseSearchBar extends StatelessWidget {
                 color: theme.colorScheme.onSurface,
               ),
               decoration: InputDecoration(
-                hintText: ActivityCopy.search,
+                hintText: ActivityCopy.searchHint,
                 filled: false,
                 suffixIcon: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: controller,

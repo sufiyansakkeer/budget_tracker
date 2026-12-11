@@ -166,6 +166,10 @@ void main() {
       const Offset(-500, 0),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('deleteExpenseConfirm')));
+    await tester.pumpAndSettle();
+    // The delete ran and failed.
+    expect(find.text("Couldn't delete the expense. Try again."), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 

@@ -77,21 +77,35 @@ void main() {
       expect(find.byKey(const Key('receiptPicker')), findsOneWidget);
     });
 
-    testWidgets('renders missing file message when path has no file', (
-      tester,
-    ) async {
+    testWidgets('a missing photo: the plain notice with Choose another and '
+        'Remove receipt, which clears it with Undo', (tester) async {
+      String? path = '/nonexistent/receipt.jpg';
       await tester.pumpWidget(
         wrap(
-          ReceiptPicker(
-            receiptPath: '/nonexistent/receipt.jpg',
-            onChanged: (_) {},
+          StatefulBuilder(
+            builder: (context, setState) => ReceiptPicker(
+              receiptPath: path,
+              onChanged: (p) => setState(() => path = p),
+            ),
           ),
         ),
       );
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Receipt file is missing'), findsOneWidget);
+      expect(find.text('Receipt file is missing'), findsNothing);
+      expect(find.text('This photo isn’t on this phone'), findsOneWidget);
+      expect(find.byKey(const Key('chooseAnotherReceipt')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('removeMissingReceipt')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(path, isNull);
+      expect(find.text('Receipt removed'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('undoReceiptRemoved')));
+      await tester.pumpAndSettle();
+      expect(path, '/nonexistent/receipt.jpg');
     });
 
     // UX-064: a 12 MP photo was decoded at full size for a 180 dp preview,

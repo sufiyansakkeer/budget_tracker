@@ -9,7 +9,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/constants/app_motion.dart';
 import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/feedback/app_haptics.dart';
-import '../../../../../core/theme/app_colors_extension.dart';
 import '../../../../../core/theme/app_typography.dart';
 import '../../../../../core/theme/line_tokens.dart';
 import '../../../../../core/widgets/app_money.dart';
@@ -22,6 +21,7 @@ import '../../../domain/entities/activity_extra.dart';
 import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_entity.dart';
 import '../../../domain/entities/expense_group.dart';
+import '../../../domain/entities/expense_tag.dart';
 import '../../../domain/usecases/calculate_expense_summary_usecase.dart';
 import '../../../domain/usecases/group_expenses_usecase.dart';
 import '../../bloc/expense_bloc.dart';
@@ -48,6 +48,9 @@ import '../../widgets/expense_undo.dart';
 import '../../widgets/move_expense_sheet.dart';
 import '../../widgets/paid_bill.dart';
 import '../widgets/summary_card.dart';
+import '../widgets/swipe_to_delete.dart';
+import '../../quick_add/add_copy.dart';
+import '../../widgets/delete_expense_dialog.dart';
 import '../widgets/activity_status.dart';
 import '../widgets/sort_filter_sheet.dart';
 import '../../../../dashboard/presentation/line/home_sheets.dart'
@@ -124,7 +127,46 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   /// The search field is open (blueprint: a search button in the header).
   bool _searching = false;
 
-  void _openSearch() => setState(() => _searching = true);
+  /// While the search is shown, Back closes it first (its query too), as
+  /// on the app's other layered screens; the next Back leaves Activity.
+  LocalHistoryEntry? _searchEntry;
+
+  void _openSearch() {
+    setState(() => _searching = true);
+    _holdSearchOnBack();
+  }
+
+  void _holdSearchOnBack() {
+    if (_searchEntry != null || !mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    final entry = LocalHistoryEntry(
+      onRemove: () {
+        _searchEntry = null;
+        if (mounted) _endSearch();
+      },
+    );
+    _searchEntry = entry;
+    route.addLocalHistoryEntry(entry);
+  }
+
+  /// The search's back arrow: the same as the first Back.
+  void _closeSearch() {
+    final entry = _searchEntry;
+    if (entry != null) {
+      entry.remove();
+    } else {
+      _endSearch();
+    }
+  }
+
+  void _endSearch() {
+    _searchController.clear();
+    context.read<ExpenseHistoryBloc>().add(
+      const ExpenseHistorySearchChanged(''),
+    );
+    setState(() => _searching = false);
+  }
 
   // ── Wide windows: the list and the picked expense's details ────────────
 
@@ -257,7 +299,10 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       var i = 0;
       _entering = {
         for (final e in loaded)
-          if (!_knownIds.contains(e.id)) e.id: i++,
+          if (!_knownIds.contains(e.id) &&
+              !_comingBack.containsKey(e.id) &&
+              !_tinted.contains(e.id))
+            e.id: i++,
       };
     }
     _knownIds = ids;
@@ -316,7 +361,15 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         if (first == null || e.date.isBefore(first)) first = e.date;
       }
     }
-    final tags = <String>{for (final e in state.allExpenses) ...e.tags}.toList()
+    // One entry per tag, case and a stored "#" ignored; the first
+    // spelling stays.
+    final byKey = <String, String>{};
+    for (final e in state.allExpenses) {
+      for (final t in e.tags) {
+        byKey.putIfAbsent(ExpenseTag.key(t), () => ExpenseTag.shown(t));
+      }
+    }
+    final tags = byKey.values.toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     final result = await SortFilterSheet.show(
       context,
@@ -353,24 +406,83 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   }
 
   /// Swipes per expense, part of its row's key: a row that comes back (its
-  /// delete failed) needs a fresh Dismissible, not the one already dismissed.
+  /// delete failed) needs a fresh swipe, not the one already folded away.
   final Map<String, int> _swipes = {};
 
-  /// Bumped when a swipe passes the point where letting go deletes, so
-  /// that row's bin nudges.
+  /// Bumped when a swipe passes the point where letting go asks, so that
+  /// row's bin nudges.
   final Map<String, ValueNotifier<int>> _binNudges = {};
 
   /// Swiped rows the user confirmed through the payments dialog, so their
   /// delete offers no Undo.
   final Set<String> _confirmedDeletes = {};
 
-  /// Deletes right away and lets the SnackBar offer "Undo" — no dialog.
-  /// [undoable] is false for a tab purchase whose delete the user already
-  /// confirmed (it moved payment money), which offers no Undo.
+  /// Expenses whose Undo is restoring them on this list, by id.
+  final Map<String, ExpenseEntity> _comingBack = {};
+
+  /// Rows back from an Undo that tint as they reappear (this frame only;
+  /// the tint plays on).
+  final Set<String> _tinted = {};
+
+  /// Once a restore has landed and the list has read it again: a row back
+  /// on the list tints for 200 ms in place of a notice (a screen reader
+  /// has heard "Lunch ₹120 is back"); one the search or filters hide says
+  /// so in a notice.
+  Future<void> _settleBack(ScaffoldMessengerState messenger) async {
+    if (_comingBack.isEmpty) return;
+    final history = context.read<ExpenseHistoryBloc>();
+    bool listed(ExpenseHistoryState s) =>
+        s.allExpenses.any((e) => _comingBack.containsKey(e.id));
+    var state = history.state;
+    if (!listed(state)) {
+      try {
+        state = await history.stream
+            .firstWhere(listed)
+            .timeout(const Duration(seconds: 3));
+      } on TimeoutException {
+        state = history.state;
+      } on StateError {
+        state = history.state;
+      }
+    }
+    if (!mounted) return;
+    final present = {for (final e in state.allExpenses) e.id};
+    final shown = {for (final e in state.visibleExpenses) e.id};
+    final back = [
+      for (final MapEntry(key: id, value: e) in _comingBack.entries)
+        if (present.contains(id)) e,
+    ];
+    if (back.isEmpty) return;
+    _comingBack.removeWhere((id, _) => present.contains(id));
+    final inSight = [
+      for (final e in back)
+        if (shown.contains(e.id)) e.id,
+    ];
+    final hidden = [
+      for (final e in back)
+        if (!shown.contains(e.id))
+          (title: _titleOf(e), amount: e.amount, currency: _currencyOf(e)),
+    ];
+    if (inSight.isNotEmpty) {
+      setState(() => _tinted.addAll(inSight));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _tinted.removeAll(inSight);
+      });
+    }
+    if (hidden.isNotEmpty && messenger.mounted) {
+      AppSnack.showOn(messenger, AddCopy.back(hidden));
+    }
+  }
+
+  /// Deletes an expense the user has said to delete, and lets the notice
+  /// offer "Undo". [undoable] is false for a tab purchase whose delete the
+  /// user confirmed in the payments question (it moved payment money),
+  /// which offers no Undo.
   ///
   /// The row is dropped from the list first so it is gone in the same frame;
   /// the real delete follows and its refresh confirms the list. Undo
-  /// restores the expense, which then slides back in as a new row.
+  /// restores the expense: back on the list it tints in place
+  /// ([_settleBack]).
   void _deleteWithUndo(ExpenseEntity expense, {bool undoable = true}) {
     final expenseBloc = context.read<ExpenseBloc?>();
     if (expenseBloc == null) return;
@@ -395,22 +507,31 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   /// Undo.
   Future<bool?> _askBeforeDelete(
     ExpenseBloc expenseBloc,
-    ExpenseEntity expense,
-  ) async {
+    ExpenseEntity expense, {
+    Offset? origin,
+  }) async {
     // A second swipe or long-press while the first is still checking (or
     // its dialog is open) must not start another delete.
     if (!_deleteChecks.add(expense.id)) return null;
     try {
-      return await _checkPaymentsBeforeDelete(expenseBloc, expense);
+      return await _checkPaymentsBeforeDelete(
+        expenseBloc,
+        expense,
+        origin: origin,
+      );
     } finally {
       _deleteChecks.remove(expense.id);
     }
   }
 
+  /// A tab purchase with payments keeps its own question (where the
+  /// payment money goes), so it is never asked twice; any other expense
+  /// gets "Delete Lunch?" with what it does to today.
   Future<bool?> _checkPaymentsBeforeDelete(
     ExpenseBloc expenseBloc,
-    ExpenseEntity expense,
-  ) async {
+    ExpenseEntity expense, {
+    Offset? origin,
+  }) async {
     final PurchaseChangeImpact? impact;
     try {
       impact = await expenseBloc.tabPurchases.impactOf(
@@ -425,7 +546,24 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       return null;
     }
     if (!mounted) return null;
-    if (impact == null || !impact.touchesPayments) return true;
+    if (impact == null || !impact.touchesPayments) {
+      final today = await expenseBloc.todayWithout(expense);
+      if (!mounted) return null;
+      final history = context.read<ExpenseHistoryBloc>().state;
+      final delete = await DeleteExpenseDialog.show(
+        context,
+        expense: expense,
+        name: _titleOf(expense),
+        categoryName: _findCategory(
+          history.categories,
+          expense.categoryId,
+        )?.name,
+        currency: _currencyOf(expense),
+        today: today,
+        origin: origin,
+      );
+      return delete ? true : null;
+    }
     final confirmed = await PurchaseImpactDialog.show(
       context,
       impact: impact,
@@ -434,24 +572,70 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     return confirmed ? false : null;
   }
 
-  /// Whether a swiped row may leave. The delete itself happens once the row
-  /// has finished animating out (see [_buildDismissibleRow]); deleting here
-  /// would refresh the list mid-animation and make the rows below jump.
-  Future<bool> _confirmDismiss(ExpenseEntity expense) async {
+  /// Whether a swiped row (held open while it asks) may leave. The delete
+  /// itself happens once the row has folded away (see
+  /// [_buildDismissibleRow]); deleting here would refresh the list
+  /// mid-animation and make the rows below jump.
+  Future<bool> _confirmSwipe(ExpenseEntity expense, Offset? origin) async {
     final expenseBloc = context.read<ExpenseBloc?>();
     if (expenseBloc == null) return false;
-    AppHaptics.threshold();
-    final undoable = await _askBeforeDelete(expenseBloc, expense);
+    final undoable = await _askBeforeDelete(
+      expenseBloc,
+      expense,
+      origin: origin,
+    );
     if (undoable == null || !mounted) return false;
+    AppHaptics.confirm();
     if (!undoable) _confirmedDeletes.add(expense.id);
     return true;
+  }
+
+  /// Delete from the long-press actions or a screen reader's Delete
+  /// action: the same question as a swipe; the row then leaves at once.
+  Future<void> _deleteAsked(ExpenseEntity expense, Offset? origin) async {
+    final expenseBloc = context.read<ExpenseBloc?>();
+    if (expenseBloc == null) return;
+    final undoable = await _askBeforeDelete(
+      expenseBloc,
+      expense,
+      origin: origin,
+    );
+    if (undoable == null || !mounted) return;
+    AppHaptics.confirm();
+    _deleteWithUndo(expense, undoable: undoable);
+  }
+
+  /// The centre of the row [rowContext] draws, where the question grows
+  /// from; null once the row is gone.
+  static Offset? _centreOf(BuildContext rowContext) {
+    if (!rowContext.mounted) return null;
+    final box = rowContext.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    return box.localToGlobal(box.size.center(Offset.zero));
+  }
+
+  /// What a notice or the question calls [expense]: its note, else its
+  /// category's name.
+  String _titleOf(ExpenseEntity expense) {
+    final note = expense.note?.trim() ?? '';
+    if (note.isNotEmpty) return note;
+    final categories = context.read<ExpenseHistoryBloc>().state.categories;
+    return _findCategory(categories, expense.categoryId)?.name ?? '';
+  }
+
+  /// The currency of [expense]'s budget.
+  String? _currencyOf(ExpenseEntity expense) {
+    final history = context.read<ExpenseHistoryBloc>().state;
+    return history.budgetMap[expense.budgetId]?.currency ??
+        history.budgetCurrency;
   }
 
   Future<void> _showRowActions(
     ExpenseEntity expense,
     ExpenseCategory? category,
-    BudgetEntity? budget,
-  ) async {
+    BudgetEntity? budget, {
+    Offset? Function()? origin,
+  }) async {
     AppHaptics.selection();
     // Whether there is anywhere to move it, and the bill a payment paid.
     // Either may be unreadable; the sheet still opens.
@@ -493,12 +677,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           ),
         );
       case ExpenseRowAction.delete:
-        final expenseBloc = context.read<ExpenseBloc?>();
-        if (expenseBloc == null) return;
-        final undoable = await _askBeforeDelete(expenseBloc, expense);
-        if (undoable == null || !mounted) return;
-        AppHaptics.confirm();
-        _deleteWithUndo(expense, undoable: undoable);
+        await _deleteAsked(expense, origin?.call());
     }
   }
 
@@ -634,18 +813,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         listener: (context, state) {
           final moving = _moving;
           _moving = null;
-          final history = context.read<ExpenseHistoryBloc>().state;
-          String titleOf(ExpenseEntity expense) {
-            final note = expense.note?.trim() ?? '';
-            return note.isNotEmpty
-                ? note
-                : _findCategory(history.categories, expense.categoryId)?.name ??
-                      '';
-          }
-
-          String? currencyOf(ExpenseEntity expense) =>
-              history.budgetMap[expense.budgetId]?.currency ??
-              history.budgetCurrency;
+          final titleOf = _titleOf;
+          final currencyOf = _currencyOf;
           if (moving != null &&
               state.status == ExpenseBlocStatus.success &&
               state.lastAction == ExpenseAction.updated) {
@@ -664,6 +833,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           // A swiped row leaves the list before its delete runs; when the
           // delete fails, read the list again so the row comes back.
           if (state.status == ExpenseBlocStatus.error) {
+            _comingBack.clear();
             context.read<ExpenseHistoryBloc>().add(
               const ExpenseHistoryRefresh(),
             );
@@ -681,13 +851,16 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               deleted,
               title: titleOf(deleted),
               currency: currencyOf(deleted),
-              onUndo: () =>
-                  expenseBloc.add(ExpenseRestore(deleted, link: link)),
+              onUndo: () {
+                _comingBack[deleted.id] = deleted;
+                expenseBloc.add(ExpenseRestore(deleted, link: link));
+              },
             );
           } else if (state.status == ExpenseBlocStatus.success &&
               state.lastAction == ExpenseAction.restored) {
-            // The row coming back in place is the answer; Undo has said
-            // what came back to a screen reader.
+            // The row coming back in place is the answer (it tints); Undo
+            // has said what came back to a screen reader.
+            _settleBack(messenger);
           } else if (state.status == ExpenseBlocStatus.error &&
               ExpenseUndo.showInLiveBatch(messenger, state.message!)) {
             // Shown at once in the delete notice, which keeps its Undo.
@@ -857,16 +1030,18 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     return state.dayTargets.keys.reduce((a, b) => a.isAfter(b) ? a : b);
   }
 
-  /// Spec §3.3 item 2: "December, ₹6,000 spent in 9 days" (the budget's
-  /// Period Spending over the days of its period so far). Null in a
-  /// combined view, whose summary says it instead.
+  /// Spec §3.3 item 2: "December ⌄" as a 48 dp button to the budget menu,
+  /// then "₹6,000 spent in 9 days" (the budget's Period Spending over the
+  /// days of its period so far) as its own sentence: beside the button when
+  /// they fit, under it when not (large text), so no line starts with
+  /// punctuation. Null in a combined view, whose summary says it instead.
   Widget? _lead(ExpenseHistoryState state) {
     final name = state.budgetName;
     if (state.isCombinedMode || name == null) return null;
     _totalsFor(state);
     final theme = Theme.of(context);
+    final line = context.line;
     final parts = ActivityCopy.lead(
-      name,
       AppMoney.format(_periodTotal, currency: state.budgetCurrency),
       state.dayTargets.isEmpty ? null : state.dayTargets.length,
     );
@@ -875,54 +1050,90 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       height: 1.45,
       color: theme.colorScheme.onSurfaceVariant,
     );
-    // "December" opens the budget menu (switch budget, view budgets
-    // together, About this list); the rest of the sentence follows it.
-    final link = Semantics(
-      button: true,
-      label: 'Budget shown: $name. Change budget',
-      excludeSemantics: true,
-      onTap: _openBudgetMenu,
-      child: GestureDetector(
-        key: const Key('activityBudgetLink'),
-        behavior: HitTestBehavior.opaque,
+    final ink = theme.colorScheme.onSurface;
+    final shape = RoundedRectangleBorder(
+      borderRadius: AppSpacing.borderRadiusSm,
+    );
+    // Drawn like Home's budget switcher: the name bold with a chevron, the
+    // target the full 48 dp and the word's width plus 8 dp each side.
+    final button = Transform.translate(
+      offset: Offset(
+        Directionality.of(context) == TextDirection.rtl ? 8 : -8,
+        0,
+      ),
+      child: Semantics(
+        button: true,
+        label: 'Budget shown: $name. Change budget',
+        excludeSemantics: true,
         onTap: _openBudgetMenu,
-        child: Text(
-          name,
-          style: base.copyWith(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
-            decoration: TextDecoration.underline,
-            decorationColor: context.line.brand,
-            decorationThickness: 2,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: shape,
+          child: InkWell(
+            key: const Key('activityBudgetLink'),
+            onTap: _openBudgetMenu,
+            customBorder: shape,
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: line.raised,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppSizes.touchTarget,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: base.copyWith(
+                          color: ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: AppSizes.inlineIcon(context, AppSizes.iconLg),
+                      color: ink,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
+      ),
+    );
+    final sentence = Padding(
+      // Under the button (large text) it starts where the name starts.
+      padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xxs),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: parts.amount,
+              style: AppTypography.figureAt(
+                context.appTypography.moneyBody,
+                size: 15,
+                weight: FontWeight.w700,
+              ).copyWith(color: ink),
+            ),
+            TextSpan(text: parts.after),
+          ],
+        ),
+        style: base,
       ),
     );
     return Padding(
       key: const Key('activityLead'),
       padding: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.xxs),
       child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.end,
-        children: [
-          link,
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: parts.before.substring(name.length)),
-                TextSpan(
-                  text: parts.amount,
-                  style: AppTypography.figureAt(
-                    context.appTypography.moneyBody,
-                    size: 15,
-                    weight: FontWeight.w700,
-                  ).copyWith(color: theme.colorScheme.onSurface),
-                ),
-                TextSpan(text: parts.after),
-              ],
-            ),
-            style: base,
-          ),
-        ],
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [button, sentence],
       ),
     );
   }
@@ -1017,6 +1228,10 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
 
   Widget _buildScroll(BuildContext context, ExpenseHistoryState state) {
     _totalsFor(state);
+    // Shown with a query kept from before, Back still closes the search.
+    if ((_searching || state.query.isNotEmpty) && _searchEntry == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _holdSearchOnBack());
+    }
     return RefreshIndicator(
       onRefresh: _refresh,
       // Each sliver keeps its own padding; the body only adds the gutters
@@ -1042,13 +1257,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                     onClear: () => context.read<ExpenseHistoryBloc>().add(
                       const ExpenseHistorySearchChanged(''),
                     ),
-                    onBack: () {
-                      _searchController.clear();
-                      context.read<ExpenseHistoryBloc>().add(
-                        const ExpenseHistorySearchChanged(''),
-                      );
-                      setState(() => _searching = false);
-                    },
+                    onBack: _closeSearch,
                   ),
                 )
               else
@@ -1089,6 +1298,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     final currency = state.mixesCurrencies ? null : state.displayCurrency;
     final shown = state.visibleExpenses.length;
     final narrowed = filter.isActive || state.query.isNotEmpty;
+    final searchAmount = state.searchAmount;
     final count = ActivityCopy.countLine(
       shown: shown,
       total: state.allExpenses.length,
@@ -1097,6 +1307,12 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       amount: currency == null
           ? null
           : AppMoney.format(state.summary.totalAmount, currency: currency),
+      tags: state.searchTags,
+      amountOf: searchAmount == null
+          ? null
+          : currency == null
+          ? state.query.trim()
+          : AppMoney.format(searchAmount, currency: currency),
     );
     void set(ExpenseHistoryFilter f) =>
         bloc.add(ExpenseHistoryFilterChanged(f));
@@ -1124,7 +1340,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       for (final tag in filter.tags)
         (
           key: 'tag_$tag',
-          label: '#$tag',
+          label: ExpenseTag.label(tag),
           onRemove: () => set(filter.copyWithoutTag(tag)),
         ),
       if (filter.receiptOnly)
@@ -1672,82 +1888,89 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     String? currency, {
     bool ranked = false,
   }) {
-    final dismissDuration = AppMotion.respectReducedMotion(
-      context,
-      AppMotion.standard,
-    );
-    return Dismissible(
-      key: Key(
-        _swipes.containsKey(expense.id)
-            ? 'dismiss_${expense.id}_${_swipes[expense.id]}'
-            : 'dismiss_${expense.id}',
-      ),
-      direction: DismissDirection.endToStart,
-      movementDuration: dismissDuration,
-      resizeDuration: dismissDuration,
-      // Past the point where letting go deletes: a tick you can feel and
-      // a nudge of the bin, before letting go.
-      onUpdate: (details) {
-        if (details.reached && !details.previousReached) {
-          AppHaptics.threshold();
-          _binNudges.putIfAbsent(expense.id, () => ValueNotifier(0)).value++;
-        }
+    final theme = Theme.of(context);
+    // The underlay is ink, not crimson: crimson is kept for over.
+    final underInk = theme.colorScheme.onSurface;
+    final onInk = theme.scaffoldBackgroundColor;
+    return Builder(
+      builder: (rowContext) {
+        Offset? origin() => _centreOf(rowContext);
+        return _BackTint(
+          play: _tinted.contains(expense.id),
+          child: SwipeToDelete(
+            key: Key(
+              _swipes.containsKey(expense.id)
+                  ? 'dismiss_${expense.id}_${_swipes[expense.id]}'
+                  : 'dismiss_${expense.id}',
+            ),
+            // Past the point where letting go asks: a tick you can feel and
+            // a nudge of the bin, before letting go.
+            onReached: () {
+              AppHaptics.threshold();
+              _binNudges.putIfAbsent(expense.id, () => ValueNotifier(0)).value++;
+            },
+            confirm: () => _confirmSwipe(expense, origin()),
+            onDeleted: () => _deleteWithUndo(
+              expense,
+              undoable: !_confirmedDeletes.remove(expense.id),
+            ),
+            background: Container(
+              alignment: AlignmentDirectional.centerEnd,
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.lg),
+              decoration: BoxDecoration(
+                color: underInk,
+                borderRadius: AppSpacing.borderRadiusSm,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Delete',
+                    style: theme.textTheme.labelLarge?.copyWith(color: onInk),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  _BinNudge(
+                    trigger: _binNudges.putIfAbsent(
+                      expense.id,
+                      () => ValueNotifier(0),
+                    ),
+                    child: Icon(Icons.delete_rounded, color: onInk),
+                  ),
+                ],
+              ),
+            ),
+            child: ExpenseHistoryItem(
+              expense: expense,
+              category: category,
+              budgetName: budget?.name,
+              tabName: state.extras.tabNameByExpense[expense.id],
+              // One list across days: each row says its day, not its time.
+              when: ranked ? AppDates.weekday(expense.date) : null,
+              currency: currency,
+              matchedTag: state.searchTagOf(expense),
+              onInfoTap: state.isCombinedMode
+                  ? () => BudgetInfoBottomSheet.show(
+                      context: context,
+                      expense: expense,
+                      budget: budget,
+                      categoryName: category?.name,
+                    )
+                  : null,
+              onTap: () => _openExpense(expense.id),
+              selected: _shownPickId == null
+                  ? null
+                  : expense.id == _shownPickId,
+              onLongPress: () => _showRowActions(
+                expense,
+                category,
+                budget,
+                origin: origin,
+              ),
+              onDelete: () => _deleteAsked(expense, origin()),
+            ),
+          ),
+        );
       },
-      confirmDismiss: (_) => _confirmDismiss(expense),
-      onDismissed: (_) => _deleteWithUndo(
-        expense,
-        undoable: !_confirmedDeletes.remove(expense.id),
-      ),
-      background: Container(
-        alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsetsDirectional.only(end: AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: context.appColors.error,
-          borderRadius: AppSpacing.borderRadiusSm,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Delete',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onError,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            _BinNudge(
-              trigger: _binNudges.putIfAbsent(
-                expense.id,
-                () => ValueNotifier(0),
-              ),
-              child: Icon(
-                Icons.delete_rounded,
-                color: Theme.of(context).colorScheme.onError,
-              ),
-            ),
-          ],
-        ),
-      ),
-      child: ExpenseHistoryItem(
-        expense: expense,
-        category: category,
-        budgetName: budget?.name,
-        tabName: state.extras.tabNameByExpense[expense.id],
-        // One list across days: each row says its day, not its time.
-        when: ranked ? AppDates.weekday(expense.date) : null,
-        currency: currency,
-        onInfoTap: state.isCombinedMode
-            ? () => BudgetInfoBottomSheet.show(
-                context: context,
-                expense: expense,
-                budget: budget,
-                categoryName: category?.name,
-              )
-            : null,
-        onTap: () => _openExpense(expense.id),
-        selected: _shownPickId == null ? null : expense.id == _shownPickId,
-        onLongPress: () => _showRowActions(expense, category, budget),
-      ),
     );
   }
 
@@ -1809,8 +2032,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           '• Highest and lowest amount rank one list across every day\n'
           '• Each expense belongs to one budget and counts toward that '
           'budget’s Today’s Safe Spending\n'
-          '• Swipe an expense left to delete it; Undo is offered for 4 '
-          'seconds\n'
+          '• Swipe an expense left to delete it: it asks first, and Undo is '
+          'offered for 4 seconds after\n'
           '• Press and hold an expense to edit, duplicate, move or delete it',
     );
   }
@@ -1987,4 +2210,72 @@ class _BinNudgeState extends State<_BinNudge>
     ),
     child: widget.child,
   );
+}
+
+/// A row back from an Undo: it tints with the raised colour and clears
+/// over 200 ms ([AppMotion.standard], ease out) when [play] is set as it
+/// appears; with reduced motion it simply appears.
+class _BackTint extends StatefulWidget {
+  final bool play;
+  final Widget child;
+
+  const _BackTint({required this.play, required this.child});
+
+  @override
+  State<_BackTint> createState() => _BackTintState();
+}
+
+class _BackTintState extends State<_BackTint>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: AppMotion.standard,
+    value: 1,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.play && _c.value == 1 && !_c.isAnimating) _start();
+  }
+
+  @override
+  void didUpdateWidget(_BackTint old) {
+    super.didUpdateWidget(old);
+    if (widget.play && !old.play) _start();
+  }
+
+  void _start() {
+    if (AppMotion.isReduced(context)) return;
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final raised = context.line.raised;
+    return AnimatedBuilder(
+      animation: _c,
+      child: widget.child,
+      builder: (context, child) {
+        // The same box at rest (clear), so the row below keeps its state.
+        final t = AppMotion.lineOut.transform(_c.value);
+        return DecoratedBox(
+          key: const Key('rowBackTint'),
+          decoration: BoxDecoration(
+            color: t >= 1
+                ? null
+                : raised.withValues(alpha: raised.a * (1 - t)),
+            borderRadius: AppSpacing.borderRadiusSm,
+          ),
+          child: child,
+        );
+      },
+    );
+  }
 }

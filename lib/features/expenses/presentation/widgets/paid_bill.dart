@@ -31,6 +31,30 @@ abstract final class PaidBill {
   static String moveHint(String title) =>
       'Paid bill: $title. Moving it unlinks it from the bill.';
 
-  static String deleteHint(String title) =>
-      'Paid bill: $title. The bill stays paid.';
+  /// Under Move on its details: a move can't be put back on the bill.
+  static const String moveRowHint = 'Unlinks the bill. Can’t be undone.';
+
+  /// What deleting or moving a bill payment does, said once, under the
+  /// bill it is about: "If you delete or move this expense, Gas cylinder
+  /// stays paid. ₹950 goes back to Free to spend and today’s amount
+  /// becomes ₹911.36." [amount] is the payment, formatted; [today] the
+  /// engine's change to today ("Today’s amount becomes ", "₹911.36"), null
+  /// when today doesn't change (the payment is outside a running period),
+  /// and then the money sentence is left out too.
+  static String effectHint(
+    String title, {
+    required String amount,
+    ({String lead, String figure})? today,
+  }) {
+    final paid = 'If you delete or move this expense, $title stays paid.';
+    if (today == null) return paid;
+    final lead = today.lead;
+    final change = '${lead[0].toLowerCase()}${lead.substring(1)}';
+    return '$paid $amount goes back to Free to spend and $change'
+        '${today.figure}.';
+  }
+
+  /// The long-press sheet's Delete hint, worded as on the details:
+  /// "Gas cylinder stays paid." (The sheet doesn't read today's figures.)
+  static String deleteHint(String title) => '$title stays paid.';
 }

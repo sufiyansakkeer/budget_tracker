@@ -132,6 +132,35 @@ class GetSafeToSpendUseCase {
     return inputs[budget.id];
   }
 
+  /// Today's Safe Spending of [budgetId] now ([before]) and as it would be
+  /// once an expense of [amount] dated [date] is deleted ([after]), from
+  /// [SafeToSpendCalculator.withoutExpense]; [committed] for a bill
+  /// payment. Null when the budget doesn't exist or isn't running today,
+  /// where a delete moves nothing today.
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  withoutExpense({
+    required String budgetId,
+    required double amount,
+    required DateTime date,
+    bool committed = false,
+    DateTime? referenceDate,
+  }) async {
+    final input = await inputFor(
+      budgetId: budgetId,
+      referenceDate: referenceDate,
+    );
+    if (input == null) return null;
+    final before = _calculator.calculate(input);
+    if (!before.isRunning) return null;
+    final after = _calculator.withoutExpense(
+      input,
+      amount: amount,
+      date: date,
+      committed: committed,
+    );
+    return (before: before, after: after);
+  }
+
   /// One read of bills and committed spending for all of [budgets], then
   /// each budget's statistics, as engine inputs keyed by budget id.
   Future<Map<String, SafeToSpendInput>> _inputs(

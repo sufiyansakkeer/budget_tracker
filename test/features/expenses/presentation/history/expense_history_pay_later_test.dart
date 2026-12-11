@@ -132,6 +132,8 @@ void main() {
 
     await swipe(tester);
     expect(find.text('Delete this purchase?'), findsOneWidget);
+    // Its own question only: never asked twice.
+    expect(find.byKey(const Key('deleteExpenseDialog')), findsNothing);
     expect(purchases.impactQueries.single.deleting, isTrue);
 
     await tester.tap(inDialog('Cancel'));
@@ -155,13 +157,19 @@ void main() {
     expect(find.byKey(const Key('undoDeleteAction')), findsNothing);
   });
 
-  testWidgets('history swipe on an unpaid tab purchase deletes at once, and '
-      'Undo puts it back on its tab', (tester) async {
+  testWidgets('history swipe on an unpaid tab purchase asks once, deletes, '
+      'and Undo puts it back on its tab', (tester) async {
     purchases.impactFor = (q) => unpaid;
     await pump(tester);
 
-    await swipe(tester, settle: false);
-    expect(find.byType(AlertDialog), findsNothing);
+    await swipe(tester);
+    expect(find.text('Delete Lunch?'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(purchases.calls, isNot(contains('delete:a')));
+    await tester.tap(find.byKey(const Key('deleteExpenseConfirm')));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(purchases.calls, contains('delete:a'));
 
     await tester.tap(find.byKey(const Key('undoDeleteAction')));

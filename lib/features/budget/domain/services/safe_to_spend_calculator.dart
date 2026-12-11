@@ -401,6 +401,60 @@ class SafeToSpendCalculator {
     );
   }
 
+  /// [calculate] as it would be once an expense of [amount] dated [date] is
+  /// deleted. [committed]: it is a bill payment (`bill_id` set), which the
+  /// period's set-aside payments count too. An expense outside the period
+  /// counts nowhere, so nothing moves; one dated today also leaves today's
+  /// spending, so it moves what is left today, while one from another day
+  /// of the period moves today's amount.
+  SafeToSpendEntity withoutExpense(
+    SafeToSpendInput input, {
+    required double amount,
+    required DateTime date,
+    bool committed = false,
+  }) {
+    final day = DateTime(date.year, date.month, date.day);
+    final inPeriod =
+        BudgetCalculationService.calendarDaysBetween(day, input.startDate) <=
+            0 &&
+        BudgetCalculationService.calendarDaysBetween(input.endDate, day) <= 0;
+    if (!inPeriod || amount == 0) return calculate(input);
+    final isToday =
+        day.year == input.today.year &&
+        day.month == input.today.month &&
+        day.day == input.today.day;
+
+    final money = MoneyMath.forCurrency(input.currency);
+    double less(double total) =>
+        money.toAmount(money.toUnits(total) - money.toUnits(amount));
+
+    return calculate(
+      SafeToSpendInput(
+        budgetId: input.budgetId,
+        budgetName: input.budgetName,
+        currency: input.currency,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        today: input.today,
+        budgetAmount: input.budgetAmount,
+        periodSpent: less(input.periodSpent),
+        todaySpent: isToday ? less(input.todaySpent) : input.todaySpent,
+        committedSpentInPeriod: committed
+            ? less(input.committedSpentInPeriod)
+            : input.committedSpentInPeriod,
+        committedSpentToday: committed && isToday
+            ? less(input.committedSpentToday)
+            : input.committedSpentToday,
+        commitments: input.commitments,
+        currencyExcluded: input.currencyExcluded,
+        unlinked: input.unlinked,
+        reservedAmount: input.reservedAmount,
+        savingsTarget: input.savingsTarget,
+        thresholds: input.thresholds,
+      ),
+    );
+  }
+
   /// Each day's target from the start of the period to today, for a
   /// running budget ([today] from [calculate]); empty otherwise.
   ///

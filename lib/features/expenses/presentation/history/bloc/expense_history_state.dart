@@ -9,6 +9,8 @@ import '../../../domain/entities/expense_entity.dart';
 import '../../../domain/entities/expense_history_filter.dart';
 import '../../../domain/entities/expense_history_sort.dart';
 import '../../../domain/entities/expense_history_summary.dart';
+import '../../../domain/entities/expense_tag.dart';
+import '../../../domain/usecases/search_expenses_usecase.dart';
 
 export '../../../domain/entities/expense_history_filter.dart';
 export '../../../domain/entities/expense_history_sort.dart';
@@ -229,6 +231,35 @@ class ExpenseHistoryState extends Equatable {
 
   /// A combined view of budgets in different currencies.
   bool get mixesCurrencies => summaryByCurrency.length > 1;
+
+  /// The tags a "#" search matched among the shown expenses, with the
+  /// app's "#" ("#work"), in the order they first appear; empty for any
+  /// other search.
+  List<String> get searchTags {
+    if (SearchExpensesUseCase.tagQuery(query) == null) return const [];
+    final seen = <String, String>{};
+    for (final e in visibleExpenses) {
+      final tag = SearchExpensesUseCase.matchedTag(e, query);
+      if (tag != null) seen.putIfAbsent(ExpenseTag.key(tag), () => tag);
+    }
+    return [for (final t in seen.values) ExpenseTag.label(t)];
+  }
+
+  /// The tag of [expense] a "#" search matched, as shown ("work"), for its
+  /// row; null for any other search.
+  String? searchTagOf(ExpenseEntity expense) =>
+      SearchExpensesUseCase.matchedTag(expense, query);
+
+  /// The amount a number search looked for, when every shown expense
+  /// matched by its amount (not by a name containing the number).
+  double? get searchAmount {
+    final value = SearchExpensesUseCase.amountQuery(query);
+    if (value == null || visibleExpenses.isEmpty) return null;
+    final all = visibleExpenses.every(
+      (e) => SearchExpensesUseCase.matchesAmount(e, value),
+    );
+    return all ? value : null;
+  }
 
   /// Compact label for selected budgets (e.g. "Food \u2022 Travel \u2022 Shopping +2").
   String get selectedBudgetsLabel {

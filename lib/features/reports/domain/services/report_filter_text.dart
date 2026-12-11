@@ -1,3 +1,4 @@
+import '../../../expenses/domain/entities/expense_tag.dart';
 import '../entities/report_data.dart';
 import '../entities/report_period.dart';
 
@@ -19,7 +20,7 @@ abstract final class ReportFilterText {
             categoryId,
       if (filter.minAmount != null) 'Min ${money(filter.minAmount!)}',
       if (filter.maxAmount != null) 'Max ${money(filter.maxAmount!)}',
-      for (final tag in filter.tags) '#$tag',
+      for (final tag in filter.tags) ExpenseTag.label(tag),
       if (filter.receiptOnly) 'Has receipt',
     ];
     return parts.isEmpty ? null : 'Filtered: ${parts.join(' · ')}';

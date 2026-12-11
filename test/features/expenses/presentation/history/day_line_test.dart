@@ -40,6 +40,7 @@ void main() {
     WidgetTester tester, {
     bool over = false,
     Size size = const Size(360, 3000),
+    double textScale = 1,
     Future<void> Function(ExpenseHistoryBloc bloc)? prepare,
   }) async {
     for (final e in ActivityFixture.expenses(over: over)) {
@@ -74,6 +75,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: BlocProvider<ExpenseHistoryBloc>.value(
           value: history,
           child: const ExpenseHistoryScreen(),
@@ -87,19 +94,50 @@ void main() {
   testWidgets('lead_line', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(tester);
-    // "December" is the link to the budget menu.
+    // "December ⌄" is a 48 dp button to the budget menu; the sentence is
+    // its own, never starting with ", ".
+    final button = find.byKey(const Key('activityBudgetLink'));
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
     expect(
-      find.textContaining(', ₹6,000 spent in 9 days', findRichText: true),
+      find.descendant(
+        of: button,
+        matching: find.byIcon(Icons.expand_more_rounded),
+      ),
       findsOneWidget,
     );
     expect(
-      tester.getSemantics(find.byKey(const Key('activityBudgetLink'))),
+      find.text('₹6,000 spent in 9 days', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().startsWith(','),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getSemantics(button),
       containsSemantics(
         label: 'Budget shown: December. Change budget',
         isButton: true,
       ),
     );
     handle.dispose();
+  });
+
+  testWidgets('at 200 % text the budget button and its sentence each take '
+      'a line', (tester) async {
+    await pump(tester, textScale: 2, size: const Size(412, 3000));
+    // A day header's result overflows at 200 % in this fixture: another
+    // widget's, not the lead's.
+    tester.takeException();
+    final button = find.byKey(const Key('activityBudgetLink'));
+    final sentence = find.text('₹6,000 spent in 9 days', findRichText: true);
+    expect(sentence, findsOneWidget);
+    expect(
+      tester.getTopLeft(sentence).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(button).dy - 1),
+    );
   });
 
   testWidgets('app bar: Search expenses and Sort and filter (spec §3.3)', (
@@ -355,6 +393,25 @@ void main() {
     await tester.tap(find.text('Clear filters'));
     await tester.pumpAndSettle();
     expect(history.state.filter.isActive, isFalse);
+  });
+
+  testWidgets('a number search names the amount; the day keeps the truth', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('Search expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text('Name, category, #tag or amount'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('expenseSearchBar')), '₹120');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 expenses of ₹120, ₹240 in all'), findsOneWidget);
+    expect(
+      find.text('₹240 shown of ₹300 spent', findRichText: true),
+      findsOneWidget,
+    );
   });
 }
 

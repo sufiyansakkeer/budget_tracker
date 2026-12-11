@@ -259,6 +259,27 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     return null;
   }
 
+  /// Today's Safe Spending of [expense]'s budget now and once [expense] is
+  /// deleted, for the delete question ("Left today becomes ₹688.18."); null
+  /// when there is nothing to say (no running budget) or it can't be read.
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?> todayWithout(
+    ExpenseEntity expense,
+  ) async {
+    final useCase = safeToSpend;
+    if (useCase == null) return null;
+    try {
+      return await useCase.withoutExpense(
+        budgetId: expense.budgetId,
+        amount: expense.amount,
+        date: expense.date,
+        committed: expense.billId != null,
+      );
+    } catch (e) {
+      debugPrint('[error] Reading Safe Spending before a delete: $e');
+      return null;
+    }
+  }
+
   /// What a note calls [expense]: its note, else its category's name.
   String _titleOf(ExpenseEntity expense) {
     final note = expense.note?.trim() ?? '';

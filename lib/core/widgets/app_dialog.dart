@@ -9,6 +9,10 @@ import '../constants/app_motion.dart';
 /// colour and label), with a gentle scale-and-fade: in over
 /// [AppMotion.dialog] on [AppMotion.lineOut], out over [AppMotion.dialogExit]
 /// on [AppMotion.lineIn]. Respects reduced-motion settings.
+///
+/// With an [origin] (a point in global coordinates, such as the centre of
+/// the row or button it is about) the dialog grows out of that point and
+/// shrinks back into it.
 class AppDialog {
   AppDialog._();
 
@@ -19,10 +23,18 @@ class AppDialog {
     bool useRootNavigator = true,
     bool useSafeArea = true,
     Color? barrierColor,
+    Offset? origin,
   }) {
     final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
     final themes = InheritedTheme.capture(from: context, to: navigator.context);
     final reduce = AppMotion.isReduced(context);
+    final screen = MediaQuery.maybeSizeOf(navigator.context);
+    final from = origin == null || screen == null || screen.isEmpty
+        ? null
+        : Alignment(
+            (origin.dx / screen.width * 2 - 1).clamp(-1.0, 1.0),
+            (origin.dy / screen.height * 2 - 1).clamp(-1.0, 1.0),
+          );
 
     return navigator.push<T>(
       _AppDialogRoute<T>(
@@ -54,7 +66,10 @@ class AppDialog {
               return FadeTransition(
                 opacity: eased,
                 child: ScaleTransition(
-                  scale: eased.drive(Tween<double>(begin: 0.96, end: 1)),
+                  alignment: from ?? Alignment.center,
+                  scale: eased.drive(
+                    Tween<double>(begin: from == null ? 0.96 : 0.8, end: 1),
+                  ),
                   child: child,
                 ),
               );

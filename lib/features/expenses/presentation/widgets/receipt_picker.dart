@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/theme/app_tone.dart';
+import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/theme/line_type.dart';
@@ -202,34 +203,82 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
     );
   }
 
+  /// The photo's file is gone: the app's plain notice in ink (not an
+  /// error), with Choose another and Remove receipt.
   Widget _buildMissing(ThemeData theme, {Key? key}) {
-    return AppCard(
+    return MissingReceiptNotice(
       key: key,
-      color: theme.colorScheme.errorContainer,
-      showBorder: false,
-      borderRadius: AppSpacing.borderRadiusMd,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.smd,
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline_rounded, color: theme.colorScheme.error),
-          const SizedBox(width: AppSpacing.smd),
-          Expanded(
-            child: Text(
-              'Receipt file is missing',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onErrorContainer,
-              ),
+      onChooseAnother: _showPicker,
+      onRemove: _removeMissing,
+    );
+  }
+
+  /// Clears a missing receipt at once, with "Receipt removed · Undo".
+  void _removeMissing() {
+    final old = widget.receiptPath;
+    final messenger = ScaffoldMessenger.of(context);
+    widget.onChanged(null);
+    if (old == null) return;
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('receiptRemovedSnackBar'),
+      actionKey: const Key('undoReceiptRemoved'),
+      message: const TextSpan(text: MissingReceiptNotice.removed),
+      onUndo: () {
+        if (mounted) widget.onChanged(old);
+      },
+    );
+  }
+}
+
+/// "This photo isn’t on this phone": a receipt whose file is gone (deleted,
+/// or the expense came from another phone's backup), as the app's plain
+/// notice in ink, with Remove receipt (and Choose another where a photo
+/// can be picked).
+class MissingReceiptNotice extends StatelessWidget {
+  static const String title = 'This photo isn’t on this phone';
+  static const String message =
+      'It may have been deleted, or it came from another phone’s backup.';
+  static const String remove = 'Remove receipt';
+  static const String chooseAnother = 'Choose another';
+  static const String removed = 'Receipt removed';
+
+  final VoidCallback? onChooseAnother;
+  final VoidCallback onRemove;
+
+  const MissingReceiptNotice({
+    super.key,
+    this.onChooseAnother,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final removeButton = TextButton(
+      key: const Key('removeMissingReceipt'),
+      onPressed: onRemove,
+      child: const Text(remove),
+    );
+    final choose = onChooseAnother;
+    return AppNotice(
+      tone: AppTone.neutral,
+      icon: Icons.hide_image_outlined,
+      title: title,
+      message: message,
+      action: choose == null
+          ? removeButton
+          : Wrap(
+              spacing: AppSpacing.md,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                LineOutlineButton(
+                  key: const Key('chooseAnotherReceipt'),
+                  label: chooseAnother,
+                  onPressed: choose,
+                ),
+                removeButton,
+              ],
             ),
-          ),
-          TextButton(
-            onPressed: _showPicker,
-            child: const Text('Choose another'),
-          ),
-        ],
-      ),
     );
   }
 }

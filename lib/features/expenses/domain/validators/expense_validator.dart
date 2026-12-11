@@ -2,6 +2,7 @@ import '../../../../core/currency/money_input.dart';
 import '../../../../core/currency/money_math.dart';
 import '../entities/expense_entity.dart';
 import '../entities/expense_failure.dart';
+import '../entities/expense_tag.dart';
 import '../../../../core/constants/app_copy.dart';
 
 /// Reusable, pure validation logic for expense inputs.
@@ -123,4 +124,17 @@ class ExpenseValidator {
     }
     return null;
   }
+
+  /// Validates a tag as it is added, counted as shown (no "#"). Only new
+  /// or changed tags are checked, so an older, longer tag still passes
+  /// when its expense is edited ([check] doesn't look at tags).
+  static String? validateNewTag(String tag) {
+    if (ExpenseTag.shown(tag).runes.length > ExpenseTag.maxLength) {
+      return tagTooLong;
+    }
+    return null;
+  }
+
+  static const String tagTooLong =
+      'Tags can be up to ${ExpenseTag.maxLength} characters';
 }

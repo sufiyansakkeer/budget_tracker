@@ -5,6 +5,7 @@ import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_history_filter.dart';
+import '../../../domain/entities/expense_tag.dart';
 import '../../../domain/entities/quick_date_preset.dart';
 import '../../widgets/category_visuals.dart';
 import '../../../../../core/currency/money_input.dart';
@@ -106,10 +107,10 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
   }
 
   void _addTag() {
-    final tag = _tagController.text.trim();
+    final tag = ExpenseTag.shown(_tagController.text);
     if (tag.isEmpty) return;
     setState(() {
-      if (!_tags.contains(tag)) _tags.add(tag);
+      if (!_tags.any((t) => ExpenseTag.same(t, tag))) _tags.add(tag);
       _tagController.clear();
     });
   }
@@ -325,7 +326,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                       children: [
                         for (final tag in _tags)
                           InputChip(
-                            label: Text('#$tag'),
+                            label: Text(ExpenseTag.label(tag)),
                             onDeleted: () => setState(() => _tags.remove(tag)),
                           ),
                       ],

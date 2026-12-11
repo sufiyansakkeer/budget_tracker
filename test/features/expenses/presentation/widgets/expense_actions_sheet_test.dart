@@ -103,7 +103,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('expenseAction_delete')),
-        matching: find.text('Paid bill: Rent. The bill stays paid.'),
+        matching: find.text('Rent stays paid.'),
       ),
       findsOneWidget,
     );

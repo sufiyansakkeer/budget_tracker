@@ -28,6 +28,9 @@ class AddChip extends StatefulWidget {
   /// After the label: the × of a removable chip ("#work ×").
   final IconData? trailingIcon;
 
+  /// Draws a 2 dp ink outline: the tag a duplicate was caught as.
+  final bool outlined;
+
   /// Null: an action, not a choice.
   final bool? selected;
   final bool compact;
@@ -40,6 +43,7 @@ class AddChip extends StatefulWidget {
     this.semanticsLabel,
     this.icon,
     this.trailingIcon,
+    this.outlined = false,
     this.selected,
     this.compact = false,
     this.tooltip,
@@ -63,8 +67,11 @@ class _AddChipState extends State<AddChip> {
         : theme.colorScheme.onSurface;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(LineShapes.round),
-      side: on
-          ? BorderSide(color: theme.colorScheme.onSurface, width: 1.5)
+      side: on || widget.outlined
+          ? BorderSide(
+              color: theme.colorScheme.onSurface,
+              width: widget.outlined ? 2 : 1.5,
+            )
           : BorderSide(color: line.track, width: 1.5),
     );
     final reduced = AppMotion.isReduced(context);
@@ -105,17 +112,23 @@ class _AddChipState extends State<AddChip> {
                           Icon(widget.icon, size: 18, color: ink),
                           const SizedBox(width: 6),
                         ],
-                        Text(
-                          widget.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          style:
-                              (theme.textTheme.titleSmall ?? const TextStyle())
-                                  .copyWith(
-                                    fontSize: widget.compact ? 14 : 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: ink,
-                                  ),
+                        // Shrinks with an ellipsis in a bounded row, so
+                        // the × always shows.
+                        Flexible(
+                          child: Text(
+                            widget.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                (theme.textTheme.titleSmall ??
+                                        const TextStyle())
+                                    .copyWith(
+                                      fontSize: widget.compact ? 14 : 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: ink,
+                                    ),
+                          ),
                         ),
                         if (widget.trailingIcon != null) ...[
                           const SizedBox(width: 6),
