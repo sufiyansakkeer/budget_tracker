@@ -265,7 +265,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Link bills'), findsOneWidget);
+    expect(find.text('Link Netflix to Groceries'), findsOneWidget);
   });
 
   testWidgets('"How it’s worked out" opens the working down to today\'s '

@@ -161,12 +161,45 @@ class GetSafeToSpendUseCase {
     return (before: before, after: after);
   }
 
+  /// Today's Safe Spending of [budgetId] now ([before]) and as it would be
+  /// once the bill [billId] is linked to it ([after]): its occurrences in
+  /// the period set aside, as [LinkBillsToBudgetUseCase] would leave them.
+  /// Null when the budget doesn't exist, isn't running today, or the bills
+  /// can't be read.
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  withBillLinked({
+    required String budgetId,
+    required String billId,
+    DateTime? referenceDate,
+  }) async {
+    final budget = await _budgetRepository.getBudgetById(budgetId);
+    if (budget == null) return null;
+    final day = referenceDate ?? _clock();
+    final before = (await _inputs([budget], referenceDate: day))[budget.id];
+    if (before == null || before.commitments == null) return null;
+    final after = (await _inputs(
+      [budget],
+      referenceDate: day,
+      billsAs: (bills) => [
+        for (final b in bills)
+          b.id == billId ? b.copyWith(budgetId: budget.id) : b,
+      ],
+    ))[budget.id];
+    if (after == null) return null;
+    final now = _calculator.calculate(before);
+    if (!now.isRunning) return null;
+    return (before: now, after: _calculator.calculate(after));
+  }
+
   /// One read of bills and committed spending for all of [budgets], then
   /// each budget's statistics, as engine inputs keyed by budget id.
+  /// [billsAs], when given, changes the bills read before they are used
+  /// (a link not yet made).
   Future<Map<String, SafeToSpendInput>> _inputs(
     List<BudgetEntity> budgets, {
     required DateTime referenceDate,
     List<BudgetEntity>? allBudgets,
+    List<BillEntity> Function(List<BillEntity>)? billsAs,
   }) async {
     if (budgets.isEmpty) return const {};
     final today = DateTime(
@@ -175,7 +208,8 @@ class GetSafeToSpendUseCase {
       referenceDate.day,
     );
 
-    final bills = await _readBills();
+    final read = await _readBills();
+    final bills = read == null || billsAs == null ? read : billsAs(read);
     final budgetsById = <String, BudgetEntity>{
       if (bills != null)
         for (final b in allBudgets ?? await _budgetRepository.getAllBudgets())

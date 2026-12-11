@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
@@ -68,6 +70,19 @@ class _LineListRowState extends State<LineListRow> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final reduced = AppMotion.isReduced(context);
     final onTap = widget.onTap == null ? null : _tap;
+    final large = AppSizes.isLargeText(context);
+    final titleStyle = LineType.rowTitle.copyWith(
+      fontWeight: FontWeight.w700,
+      color: ink,
+    );
+    final amountStyle = AppTypography.figureAt(
+      type.moneyBody,
+      size: 16,
+      weight: FontWeight.w800,
+    ).copyWith(color: ink);
+    final stateStyle = LineType.status.copyWith(
+      color: widget.loud ? ink : muted,
+    );
 
     return Semantics(
       button: true,
@@ -95,74 +110,145 @@ class _LineListRowState extends State<LineListRow> {
                 constraints: const BoxConstraints(minHeight: 60),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: widget.leadingWidth,
-                        child: Center(child: widget.leading),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
+                  child: large
+                      ? _stacked(
+                          context,
+                          onTap: onTap,
+                          muted: muted,
+                          titleStyle: titleStyle,
+                          amountStyle: amountStyle,
+                          stateStyle: stateStyle,
+                        )
+                      : Row(
                           children: [
-                            Text(
-                              widget.title,
-                              style: LineType.rowTitle.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: ink,
+                            SizedBox(
+                              width: widget.leadingWidth,
+                              child: Center(child: widget.leading),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(widget.title, style: titleStyle),
+                                  if (widget.sub != null)
+                                    Text(
+                                      widget.sub!,
+                                      style: LineType.meta.copyWith(
+                                        color: muted,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                            if (widget.sub != null)
-                              Text(
-                                widget.sub!,
-                                style: LineType.meta.copyWith(color: muted),
+                            const SizedBox(width: 12),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (widget.amount != null)
+                                  Text(widget.amount!, style: amountStyle),
+                                if (widget.state != null)
+                                  Text(
+                                    widget.state!,
+                                    textAlign: TextAlign.end,
+                                    style: stateStyle,
+                                  ),
+                              ],
+                            ),
+                            // It opens something: a chevron says so.
+                            if (onTap != null) ...[
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: muted,
                               ),
+                            ],
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.amount != null)
-                            Text(
-                              widget.amount!,
-                              style: AppTypography.figureAt(
-                                type.moneyBody,
-                                size: 16,
-                                weight: FontWeight.w800,
-                              ).copyWith(color: ink),
-                            ),
-                          if (widget.state != null)
-                            Text(
-                              widget.state!,
-                              textAlign: TextAlign.end,
-                              style: LineType.status.copyWith(
-                                color: widget.loud ? ink : muted,
-                              ),
-                            ),
-                        ],
-                      ),
-                      // It opens something: a chevron says so.
-                      if (onTap != null) ...[
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: muted,
-                        ),
-                      ],
-                    ],
-                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// At large text the row is one start-aligned column, so the title gets
+  /// the whole width and no word is split: the title, then the amount and
+  /// its state on one line ("₹2,200 · Set aside"), then the sub with its
+  /// dates kept whole. The shape and the chevron stay at the two ends,
+  /// beside the title's first line.
+  Widget _stacked(
+    BuildContext context, {
+    required VoidCallback? onTap,
+    required Color muted,
+    required TextStyle titleStyle,
+    required TextStyle amountStyle,
+    required TextStyle stateStyle,
+  }) {
+    final firstLine = MediaQuery.textScalerOf(
+      context,
+    ).scale(titleStyle.fontSize! * titleStyle.height!);
+    final amount = widget.amount;
+    final state = widget.state;
+    final sub = widget.sub;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: widget.leadingWidth,
+          height: firstLine,
+          child: Center(child: widget.leading),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(widget.title, style: titleStyle),
+              if (amount != null || state != null)
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      if (amount != null) TextSpan(text: amount),
+                      if (amount != null && state != null)
+                        TextSpan(
+                          text: ' · ',
+                          style: stateStyle.copyWith(color: muted),
+                        ),
+                      if (state != null)
+                        TextSpan(text: state, style: stateStyle),
+                    ],
+                  ),
+                  style: amountStyle,
+                ),
+              if (sub != null)
+                Text(
+                  AppDates.keepTogether(sub),
+                  style: LineType.meta.copyWith(color: muted),
+                ),
+            ],
+          ),
+        ),
+        if (onTap != null) ...[
+          const SizedBox(width: 4),
+          SizedBox(
+            height: firstLine,
+            child: Center(
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: AppSizes.inlineIcon(context, 18),
+                color: muted,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

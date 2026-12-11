@@ -121,6 +121,9 @@ class FakeComingUpPay extends ComingUpPay {
   final Map<String, ComingUpBill> bills;
   final Map<String, TabLedger> ledgers;
   bool ok;
+
+  /// What linking a not-linked bill would do to today's amount.
+  ({String before, String after})? link;
   final List<(String, DateTime)> paid = [];
   final List<String> settled = [];
 
@@ -128,7 +131,14 @@ class FakeComingUpPay extends ComingUpPay {
     this.bills = const {},
     this.ledgers = const {},
     this.ok = true,
+    this.link,
   });
+
+  @override
+  Future<({String before, String after})?> linkPreview(
+    ComingUpItem item,
+    SafeToSpendEntity entity,
+  ) async => link;
 
   @override
   Future<ComingUpBill?> bill(

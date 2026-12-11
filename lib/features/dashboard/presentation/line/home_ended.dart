@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../../../../core/constants/app_spacing.dart';
 
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/date_range_format.dart';
@@ -180,7 +184,13 @@ class _KeyRow extends StatelessWidget {
 /// one tap"): what it is (amount, dates, bills set aside, kept aside and
 /// savings goal), the figure it starts at, its line, and the one tap that
 /// starts it, with Undo. After an overspend, changing the amount leads.
-class NextPeriodReady extends StatelessWidget {
+///
+/// One tap starts one period: from the frame of the tap both buttons
+/// ignore taps; if the start takes longer than [busyAfter], the start
+/// button says "Starting December…" with a spinner (keeping its fill and
+/// size) and the other greys out, until Home moves on. A start that fails
+/// gives both back.
+class NextPeriodReady extends StatefulWidget {
   final SafeToSpendEntity ended;
   final NextPeriodPlan plan;
   final List<LineStop> stops;
@@ -192,9 +202,70 @@ class NextPeriodReady extends StatelessWidget {
     required this.stops,
   });
 
+  /// A quick start never flickers through the busy look.
+  static const Duration busyAfter = Duration(milliseconds: 150);
+
+  @override
+  State<NextPeriodReady> createState() => _NextPeriodReadyState();
+}
+
+class _NextPeriodReadyState extends State<NextPeriodReady> {
+  /// Set on the frame of the tap: both buttons ignore taps from then.
+  bool _starting = false;
+
+  /// The start has run past [NextPeriodReady.busyAfter]: it says so.
+  bool _showBusy = false;
+  Timer? _busyTimer;
+
+  @override
+  void dispose() {
+    _busyTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    if (_starting) return;
+    _starting = true;
+    _busyTimer = Timer(NextPeriodReady.busyAfter, () {
+      if (mounted) setState(() => _showBusy = true);
+    });
+    final ok = await HomeBudgetActions.startNext(
+      context,
+      widget.plan,
+      endedId: widget.ended.budgetId,
+    );
+    _busyTimer?.cancel();
+    if (!mounted) return;
+    // Started: Home moves on to the new period. Until it does, the buttons
+    // keep ignoring taps, so a second tap can't start it again. Failed:
+    // both come back (the reason is said).
+    setState(() {
+      _starting = ok;
+      _showBusy = false;
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant NextPeriodReady old) {
+    super.didUpdateWidget(old);
+    // Another period to start (Undo brought the ended one back).
+    if (old.plan != widget.plan || old.ended != widget.ended) {
+      _starting = false;
+    }
+  }
+
+  void _change() {
+    if (_starting) return;
+    StartNextPeriod.open(context, widget.ended.budgetId);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ended = widget.ended;
+    final plan = widget.plan;
+    final stops = widget.stops;
     final theme = Theme.of(context);
+    final stacked = AppSizes.isLargeText(context);
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final r = EndedResult(ended);
@@ -256,24 +327,39 @@ class NextPeriodReady extends StatelessWidget {
         ),
     ];
 
+    // The start button keeps its look while it runs; after busyAfter its
+    // words become "Starting December…" with a spinner.
+    Widget startLabel(String words) => _showBusy
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // In the button's own text colour.
+              Builder(
+                builder: (context) => SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: DefaultTextStyle.of(context).style.color,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(child: Text(NotRunningCopy.starting(b.name))),
+            ],
+          )
+        : Text(words);
+    final changeOff = _showBusy;
     final start = FilledButton(
       key: const Key('startNextPeriod'),
       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-      onPressed: () =>
-          HomeBudgetActions.startNext(context, plan, endedId: ended.budgetId),
-      child: Text(
-        r.over
-            ? NotRunningCopy.startAsItIs(b.name)
-            : NotRunningCopy.start(b.name),
-      ),
+      onPressed: _start,
+      child: startLabel(NotRunningCopy.start(b.name)),
     );
     final change = OutlinedButton(
       key: const Key('changeNextPeriod'),
       style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-      onPressed: () => StartNextPeriod.open(context, ended.budgetId),
-      child: Text(
-        r.over ? NotRunningCopy.changeAmountFirst : NotRunningCopy.changeFirst,
-      ),
+      onPressed: changeOff ? null : _change,
+      child: const Text(NotRunningCopy.changeFirst),
     );
     // After an overspend the amount is the first thing to look at.
     final Widget lead = r.over
@@ -282,7 +368,7 @@ class NextPeriodReady extends StatelessWidget {
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
             ),
-            onPressed: () => StartNextPeriod.open(context, ended.budgetId),
+            onPressed: changeOff ? null : _change,
             child: const Text(NotRunningCopy.changeAmountFirst),
           )
         : start;
@@ -292,12 +378,8 @@ class NextPeriodReady extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
             ),
-            onPressed: () => HomeBudgetActions.startNext(
-              context,
-              plan,
-              endedId: ended.budgetId,
-            ),
-            child: Text(NotRunningCopy.startAsItIs(b.name)),
+            onPressed: _start,
+            child: startLabel(NotRunningCopy.startAsItIs(b.name)),
           )
         : change;
 
@@ -331,17 +413,25 @@ class NextPeriodReady extends StatelessWidget {
           MergeSemantics(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
+              // At large text the value goes under its label, as FactRows
+              // does, so neither is squeezed to a word a line.
+              child: Flex(
+                direction: stacked ? Axis.vertical : Axis.horizontal,
+                crossAxisAlignment: stacked
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: LineType.body.copyWith(color: muted),
+                  if (stacked)
+                    Text(label, style: LineType.body.copyWith(color: muted))
+                  else
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: LineType.body.copyWith(color: muted),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
+                  if (!stacked) const SizedBox(width: 12),
                   Text(
                     value,
                     semanticsLabel: CurrencyFormatter.speechLabel(value),

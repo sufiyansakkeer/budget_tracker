@@ -224,7 +224,8 @@ abstract final class HomeBudgetActions {
 
   /// Starts [plan]: creates its budget and links its bills in one
   /// transaction, then makes it active in place of [endedId], with Undo.
-  static Future<void> startNext(
+  /// False (and said) when it could not be started.
+  static Future<bool> startNext(
     BuildContext context,
     NextPeriodPlan plan, {
     required String endedId,
@@ -254,7 +255,7 @@ abstract final class HomeBudgetActions {
       if (messenger != null) {
         AppSnack.showOn(messenger, NotRunningCopy.startFailed);
       }
-      return;
+      return false;
     }
     // The ended period's ending folds into one row on the new period's
     // Home until midnight (the spec).
@@ -262,7 +263,7 @@ abstract final class HomeBudgetActions {
     AppHaptics.confirm();
     RefreshBuses.budgets.notifyChanged();
     if (plan.links.isNotEmpty) RefreshBuses.bills.notifyChanged();
-    if (messenger == null) return;
+    if (messenger == null) return true;
     late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
     bar = AppSnack.showOn(
       messenger,
@@ -272,6 +273,7 @@ abstract final class HomeBudgetActions {
       onAction: () =>
           _undoNext(messenger, plan, bar.closed, id: id, endedId: endedId),
     );
+    return true;
   }
 
   /// Puts each bill back on the budget it was linked to, moves anything

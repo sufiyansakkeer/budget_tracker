@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../constants/app_copy.dart';
 import '../constants/app_motion.dart';
@@ -31,7 +34,14 @@ import 'app_money.dart';
 ///
 /// [hero] is the larger look for a screen whose main input is the amount
 /// (the expense form, a payment, onboarding): bigger figures, a soft glow
-/// while focused and a clear button.
+/// while focused and a clear button. Its figure grows with the text size
+/// up to [heroMaxScale] (the symbol up to 30 dp), then shrinks to the
+/// width it has (never below [heroMinFigure]), so no digit is ever cut;
+/// past that it scrolls. While not focused the figure is grouped
+/// ("28,000"); while typing it stays plain, so the caret never jumps over
+/// a comma. The controller always holds the plain digits. A hint given as
+/// words ([hintText]) is a sentence: regular weight, at the full text
+/// size, over up to two lines.
 class AppAmountField extends StatefulWidget {
   final TextEditingController controller;
 
@@ -102,6 +112,24 @@ class AppAmountField extends StatefulWidget {
     this.bare,
   });
 
+  /// The most the hero figure grows with the text size (54 dp from 36).
+  static const double heroMaxScale = 1.5;
+
+  /// The hero symbol's largest size.
+  static const double heroMaxSymbol = 30;
+
+  /// The smallest the hero figure shrinks to fit its width.
+  static const double heroMinFigure = 32;
+
+  /// [plain] digits grouped as the app's sentences group them: "28000" →
+  /// "28,000", "150000.75" → "150,000.75". Anything else is left as is.
+  static String grouped(String plain) {
+    final match = RegExp(r'^(\d+)(\.\d*)?$').firstMatch(plain);
+    final whole = match == null ? null : int.tryParse(match[1]!);
+    if (match == null || whole == null) return plain;
+    return '${NumberFormat.decimalPattern().format(whole)}${match[2] ?? ''}';
+  }
+
   /// The prefix for [currency], or null while it is unknown.
   static String? symbolFor(String? currency) =>
       currency == null || currency.isEmpty
@@ -132,11 +160,24 @@ class _AppAmountFieldState extends State<AppAmountField> {
 
   FocusNode get _node => widget.focusNode ?? (_ownedNode ??= FocusNode());
 
+  /// The hero's own text: the plain digits while focused, grouped while
+  /// not. [AppAmountField.controller] always holds the plain digits.
+  TextEditingController? _display;
+
+  /// Set while one controller is being brought in line with the other.
+  bool _syncing = false;
+
   @override
   void initState() {
     super.initState();
     _node.addListener(_onFocusChanged);
     _focused = _node.hasFocus;
+    if (widget.hero && widget.bare == null) {
+      _display = TextEditingController();
+      _display!.addListener(_fromDisplay);
+      widget.controller.addListener(_toDisplay);
+      _toDisplay();
+    }
   }
 
   @override
@@ -147,16 +188,52 @@ class _AppAmountFieldState extends State<AppAmountField> {
       _node.addListener(_onFocusChanged);
       _focused = _node.hasFocus;
     }
+    if (_display != null && oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_toDisplay);
+      widget.controller.addListener(_toDisplay);
+      _toDisplay();
+    }
   }
 
   void _onFocusChanged() {
     if (!mounted || _focused == _node.hasFocus) return;
     setState(() => _focused = _node.hasFocus);
+    _toDisplay();
+  }
+
+  /// The controller's digits into the hero's text: plain while focused
+  /// (caret kept, or at the end), grouped while not.
+  void _toDisplay() {
+    final display = _display;
+    if (display == null || _syncing) return;
+    final value = widget.controller.value;
+    final text = _focused ? value.text : AppAmountField.grouped(value.text);
+    if (display.text == text) return;
+    _syncing = true;
+    display.value = _focused && value.selection.isValid
+        ? value
+        : TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+    _syncing = false;
+  }
+
+  /// What is typed in the hero, into the controller (plain while typing).
+  void _fromDisplay() {
+    final display = _display;
+    if (display == null || _syncing || !_focused) return;
+    if (widget.controller.value == display.value) return;
+    _syncing = true;
+    widget.controller.value = display.value;
+    _syncing = false;
   }
 
   @override
   void dispose() {
     _node.removeListener(_onFocusChanged);
+    widget.controller.removeListener(_toDisplay);
+    _display?.dispose();
     _ownedNode?.dispose();
     super.dispose();
   }
@@ -287,49 +364,70 @@ class _AppAmountFieldState extends State<AppAmountField> {
       );
     }
 
-    final field = TextFormField(
-      controller: widget.controller,
-      focusNode: _node,
-      autofocus: widget.autofocus,
-      keyboardType: TextInputType.numberWithOptions(decimal: decimals > 0),
-      textInputAction: widget.textInputAction,
-      // The iOS decimal pad has no Done key: a tap anywhere else closes it.
-      onTapOutside: (_) => _node.unfocus(),
-      inputFormatters: [_formatter(decimals)],
-      style: amountStyle,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        hintText: widget.hintText ?? AppAmountField.zeroFor(widget.currency),
-        // A hint still has to be readable; 20% opacity is ~1.5:1.
-        hintStyle: amountStyle?.copyWith(color: scheme.onSurfaceVariant),
-        helperText: widget.helperText,
-        helperMaxLines: 2,
-        prefixIcon: widget.prefixIcon == null ? null : Icon(widget.prefixIcon),
-        prefixText: symbol == null || symbol.isEmpty ? null : '$symbol ',
-        prefixStyle:
-            (hero ? theme.textTheme.headlineSmall : theme.textTheme.titleLarge)
-                ?.copyWith(color: scheme.onSurfaceVariant),
-        // Taller, never inset: the label and the amount keep the page's
-        // one start edge, as every other underlined field does.
-        contentPadding: hero
-            ? const EdgeInsets.symmetric(vertical: AppSpacing.mlg)
-            : null,
-        errorText: widget.errorText,
-        suffixIcon: hero ? _clearButton() : null,
-      ),
-      autovalidateMode: widget.autovalidateMode,
-      validator: widget.validator ?? (_) => widget.errorText,
-      onChanged: _onChanged,
-      onFieldSubmitted: widget.onSubmitted,
-    );
+    final prefixStyle =
+        (hero ? theme.textTheme.headlineSmall : theme.textTheme.titleLarge)
+            ?.copyWith(color: scheme.onSurfaceVariant);
+    final prefix = symbol == null || symbol.isEmpty ? null : '$symbol ';
+    Widget field({TextStyle? figure, TextStyle? prefixAt}) {
+      final style = figure ?? amountStyle;
+      final words = hero && widget.hintText != null;
+      final validator = widget.validator ?? (_) => widget.errorText;
+      return TextFormField(
+        controller: _display ?? widget.controller,
+        focusNode: _node,
+        autofocus: widget.autofocus,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimals > 0),
+        textInputAction: widget.textInputAction,
+        // The iOS decimal pad has no Done key: a tap anywhere else closes it.
+        onTapOutside: (_) => _node.unfocus(),
+        inputFormatters: [_formatter(decimals)],
+        style: style,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: widget.hintText ?? AppAmountField.zeroFor(widget.currency),
+          // A hint still has to be readable; 20% opacity is ~1.5:1. Words
+          // are a sentence to read: regular weight at the full text size,
+          // never shrunk to the figure's rules or read as a typed value.
+          hintStyle: words
+              ? theme.textTheme.bodyLarge?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                )
+              : style?.copyWith(color: scheme.onSurfaceVariant),
+          hintMaxLines: words ? 2 : null,
+          helperText: widget.helperText,
+          helperMaxLines: 2,
+          prefixIcon: widget.prefixIcon == null
+              ? null
+              : Icon(widget.prefixIcon),
+          prefixText: prefix,
+          prefixStyle: prefixAt ?? prefixStyle,
+          // Taller, never inset: the label and the amount keep the page's
+          // one start edge, as every other underlined field does.
+          contentPadding: hero
+              ? const EdgeInsets.symmetric(vertical: AppSpacing.mlg)
+              : null,
+          errorText: widget.errorText,
+          suffixIcon: hero ? _clearButton() : null,
+        ),
+        autovalidateMode: widget.autovalidateMode,
+        // The screen's rules read the plain digits, never the grouped ones.
+        validator: (_) => validator(widget.controller.text),
+        onChanged: (_) => _onChanged(widget.controller.text),
+        onFieldSubmitted: widget.onSubmitted == null
+            ? null
+            : (_) => widget.onSubmitted!(widget.controller.text),
+      );
+    }
+
     final line = _pasteLine(symbol, decimals, theme);
     if (!hero) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [field, line],
+        children: [field(), line],
       );
     }
+    final fitted = _fitted(amountStyle, prefixStyle, prefix, field);
 
     // The amount is the screen's main input: a soft primary glow while
     // focused makes that unmistakable. Nothing animates while typing.
@@ -359,13 +457,76 @@ class _AppAmountFieldState extends State<AppAmountField> {
             ),
           ),
         ),
-        field,
+        fitted,
       ],
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [glowing, line],
+    );
+  }
+
+  /// The hero field with its figure capped at [AppAmountField.heroMaxScale]
+  /// of the text size and the symbol at [AppAmountField.heroMaxSymbol],
+  /// then shrunk to the width it has, down to
+  /// [AppAmountField.heroMinFigure]. It fits on each keystroke, with no
+  /// animation, so nothing below it moves.
+  Widget _fitted(
+    TextStyle? figure,
+    TextStyle? prefix,
+    String? prefixText,
+    Widget Function({TextStyle? figure, TextStyle? prefixAt}) field,
+  ) {
+    final base = figure?.fontSize;
+    final prefixBase = prefix?.fontSize;
+    if (base == null || prefixBase == null) return field();
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    // The field scales what it is given by the text size, so each size is
+    // set at what gives [want] on screen.
+    double unscaled(double want) => want / (scaler.scale(want) / want);
+    final symbol = math.min(
+      scaler.scale(prefixBase),
+      AppAmountField.heroMaxSymbol,
+    );
+    final capped = math.min(
+      scaler.scale(base),
+      base * AppAmountField.heroMaxScale,
+    );
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _display ?? widget.controller,
+      builder: (context, value, _) => LayoutBuilder(
+        builder: (context, constraints) {
+          double width(String text, TextStyle style, double size) =>
+              TextPainter.computeWidth(
+                text: TextSpan(
+                  text: text,
+                  style: style.copyWith(fontSize: size),
+                ),
+                textDirection: direction,
+              );
+          var size = capped;
+          if (value.text.isNotEmpty && constraints.hasBoundedWidth) {
+            final room =
+                constraints.maxWidth -
+                (prefixText == null ? 0 : width(prefixText, prefix!, symbol)) -
+                AppSizes.touchTarget -
+                4;
+            final needed = width(value.text, figure!, capped);
+            if (needed > room && room > 0) {
+              size = math.max(
+                AppAmountField.heroMinFigure,
+                (capped * room / needed).floorToDouble(),
+              );
+            }
+          }
+          return field(
+            figure: figure!.copyWith(fontSize: unscaled(size)),
+            prefixAt: prefix!.copyWith(fontSize: unscaled(symbol)),
+          );
+        },
+      ),
     );
   }
 

@@ -18,6 +18,8 @@ void main() {
     ComingUpPay.instance = FakeComingUpPay(
       bills: {'electricity': payElectricity, 'phone': payPhone},
       ledgers: {'ravi': raviLedger()},
+      // Linking Phone sets its ₹399 aside: 19,100 − 399 over 22 days.
+      link: (before: '₹868.18', after: '₹850.04'),
     );
   });
   tearDown(() {

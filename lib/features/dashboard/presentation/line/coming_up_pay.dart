@@ -21,6 +21,7 @@ import '../../../pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 import '../../../pay_later/presentation/widgets/settle_up.dart';
 import '../../domain/usecases/get_safe_to_spend_usecase.dart';
 import 'coming_up.dart';
+import 'line_copy.dart';
 import 'line_stop.dart';
 
 /// A bill Coming up's sheet can pay from the budget Home shows.
@@ -120,6 +121,35 @@ class ComingUpPay {
       );
     } catch (e) {
       debugPrint('[error] Reading a Coming up bill: $e');
+      return null;
+    }
+  }
+
+  /// What linking [item]'s bill to [entity]'s budget does to today, before
+  /// the tap: Today's Safe Spending now and once linked, from the engine
+  /// ([GetSafeToSpendUseCase.withBillLinked]). Null for a bill already
+  /// linked, a budget not running today, or when it can't be read.
+  Future<({String before, String after})?> linkPreview(
+    ComingUpItem item,
+    SafeToSpendEntity entity,
+  ) async {
+    final id = item.id;
+    if (id == null || item.kind != LineStopKind.notLinked) return null;
+    if (!getIt.isRegistered<GetSafeToSpendUseCase>()) return null;
+    try {
+      final figures = await getIt<GetSafeToSpendUseCase>().withBillLinked(
+        budgetId: entity.budgetId,
+        billId: id,
+        referenceDate: entity.today,
+      );
+      if (figures == null) return null;
+      final code = entity.currency;
+      return (
+        before: LineCopy.safeFull(figures.before.dailySafeToSpend, code),
+        after: LineCopy.safeFull(figures.after.dailySafeToSpend, code),
+      );
+    } catch (e) {
+      debugPrint('[error] Reading what linking a bill does: $e');
       return null;
     }
   }

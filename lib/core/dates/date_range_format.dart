@@ -73,6 +73,18 @@ abstract final class AppDates {
   /// "Nov '26", for chart axes that span years.
   static String monthShortYear(DateTime d) => _monthShortYear.format(d);
 
+  static final RegExp _dayMonth = RegExp(r'\b(\d{1,2}) ([A-Z][a-z]{2})\b');
+  static final RegExp _weekdayDay = RegExp(r'\b([A-Z][a-z]{2}) (\d{1,2} )');
+  static final RegExp _inDays = RegExp(r'\bin (\d+) (days?|weeks?|months?)\b');
+
+  /// [text] with each date and "in 3 days" held together by no-break
+  /// spaces ("Mon 28 Dec", "28 Dec", "in 12 days"), so large text breaks a
+  /// line between them, never inside one. Everything else wraps as before.
+  static String keepTogether(String text) => text
+      .replaceAllMapped(_dayMonth, (m) => '${m[1]} ${m[2]}')
+      .replaceAllMapped(_weekdayDay, (m) => '${m[1]} ${m[2]}')
+      .replaceAllMapped(_inDays, (m) => 'in ${m[1]} ${m[2]}');
+
   /// The time of day in the device's 12- or 24-hour format ("9:00 AM" or
   /// "09:00").
   static String time(BuildContext context, DateTime t) =>

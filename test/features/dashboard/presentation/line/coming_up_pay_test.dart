@@ -176,7 +176,7 @@ void main() {
     // 18,401 ÷ 21 = about ₹876.23.
     expect(sheetText('₹169.18'), findsWidgets);
     expect(sheetText('About ₹876.23'), findsOneWidget);
-    expect(sheetText('Link bills'), findsOneWidget);
+    expect(sheetText('Link Phone to December'), findsOneWidget);
     expect(sheetText('Change amount'), findsOneWidget);
     expect(sheetText('Change amount or date'), findsNothing);
 
@@ -190,6 +190,30 @@ void main() {
     await tester.tap(find.byKey(const Key('comingUpPay')));
     await tester.pump();
     expect(pay.paid, [('phone', DateTime(2026, 12, 5))]);
+    await runOut(tester);
+  });
+
+  testWidgets('a bill not linked says what linking it does to today, '
+      'above its link', (tester) async {
+    pay.link = (before: '₹850.04', after: '₹818.27');
+    await pumpHome(tester, homeWithPhone());
+    await tester.tap(
+      find.byKey(const Key('comingUp_notLinked_phone_2026-12-05')),
+    );
+    await tester.pumpAndSettle();
+
+    final effect = find.byKey(const Key('comingUpLinkEffect'));
+    expect(effect, findsOneWidget);
+    expect(
+      sheetText(
+        'Linking sets it aside. Today’s amount ₹850.04\u00A0→\u00A0₹818.27.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(effect).dy,
+      lessThan(tester.getTopLeft(sheetText('Link Phone to December')).dy),
+    );
     await runOut(tester);
   });
 

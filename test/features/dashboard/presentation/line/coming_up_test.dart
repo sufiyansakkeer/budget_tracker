@@ -263,13 +263,16 @@ void main() {
       expect(focusInside(tester, row), isTrue);
     });
 
-    testWidgets('the not-linked row offers Link bills', (tester) async {
+    testWidgets('the not-linked row offers to link that bill alone', (
+      tester,
+    ) async {
       await pumpHome(tester, homeState(HomeScenario.home));
       await tester.tap(
         find.byKey(const Key('comingUp_notLinked_netflix_2026-12-21')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Link bills'), findsOneWidget);
+      expect(find.text('Link Netflix to December'), findsOneWidget);
+      expect(find.text('Link bills'), findsNothing);
     });
 
     testWidgets('overdue and due-today bills come first, named so', (

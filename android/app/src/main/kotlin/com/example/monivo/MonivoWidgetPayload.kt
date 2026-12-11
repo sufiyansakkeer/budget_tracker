@@ -40,7 +40,7 @@ internal class WidgetPayload private constructor(
 
     companion object {
         const val KEY = "home_widget_payload"
-        private const val VERSION = 2
+        private const val VERSION = 3
 
         /** The stored payload, or null when there is none or it can't be read. */
         fun read(prefs: SharedPreferences): WidgetPayload? = try {
@@ -110,13 +110,16 @@ internal object NewCurrencySigns {
 internal sealed interface WidgetContent
 
 /**
- * A sentence to act on: no budget, an error, out of date, or not set up.
- * [short] stands in for [title] in the smallest sizes.
+ * A sentence to act on: a budget that starts later or has ended, no budget,
+ * an error, out of date, or not set up. [short] stands in for [title] in the
+ * smallest sizes. [action], when set ("Start December"), takes the Add
+ * button's place and opens the app, where that action lives.
  */
 internal data class WidgetMessage(
     val title: String,
     val body: String,
     val short: String = title,
+    val action: String? = null,
 ) : WidgetContent {
     companion object {
         fun parse(json: JSONObject): WidgetMessage {
@@ -125,6 +128,9 @@ internal data class WidgetMessage(
                 title = title,
                 body = json.optString("body"),
                 short = json.optString("short", title),
+                action = json.optJSONObject("action")
+                    ?.optString("label")
+                    ?.takeIf { it.isNotEmpty() },
             )
         }
     }

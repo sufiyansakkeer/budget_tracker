@@ -311,11 +311,17 @@ void main() {
   });
 
   group('HomeWidgetService.buildPayload', () {
-    BudgetEntity budget({DateTime? start, DateTime? end}) => BudgetEntity(
-      id: 'b1',
-      name: 'Groceries',
-      monthlyAmount: 22000,
-      remainingAmount: 22000,
+    BudgetEntity budget({
+      DateTime? start,
+      DateTime? end,
+      String id = 'b1',
+      String name = 'Groceries',
+      double amount = 22000,
+    }) => BudgetEntity(
+      id: id,
+      name: name,
+      monthlyAmount: amount,
+      remainingAmount: amount,
       currency: 'INR',
       startDate: start ?? DateTime(2026, 8, 1),
       endDate: end ?? DateTime(2026, 8, 31),
@@ -330,6 +336,10 @@ void main() {
             repository: repository,
             calculationService: BudgetCalculationService(),
             safeToSpend: fakeSafeToSpendUseCase(repository, clock: () => today),
+          ),
+          getSafeToSpendUseCase: fakeSafeToSpendUseCase(
+            repository,
+            clock: () => today,
           ),
           palette: () async => ColorPalette.oliveGrove,
         );
@@ -386,16 +396,73 @@ void main() {
       );
     });
 
-    test('an active budget that has not started is "no budget"', () async {
-      final later = budget(
-        start: DateTime(2026, 9, 1),
-        end: DateTime(2026, 9, 30),
+    // September: ₹30,000 over 1–30 Sep, nothing set aside, so ₹1,000.00 a
+    // day. Personal: ₹5,000 over 1–31 Aug, nothing spent, 22 days left.
+    final september = budget(
+      id: 'sep',
+      name: 'September',
+      amount: 30000,
+      start: DateTime(2026, 9, 1),
+      end: DateTime(2026, 9, 30),
+    );
+    final personal = budget(id: 'p', name: 'Personal', amount: 5000);
+
+    test(
+      'an active budget that starts later says when, in Home\'s words',
+      () async {
+        final repository = FakeBudgetRepository()
+          ..budget = september
+          ..budgets = [september];
+        final p = await service(repository).buildPayload(today);
+
+        expect(p['state'], 'notStarted');
+        expect(section(p, 'message'), {
+          'title': 'September starts Tue 1 Sep',
+          'body': '₹1,000.00 a day from then, if nothing changes. Not for today.',
+          'short': 'Starts 1 Sep',
+        });
+        expect(p.containsKey('safe'), isFalse);
+      },
+    );
+
+    test(
+      'names the budget that runs today while the active one waits',
+      () async {
+        final repository = FakeBudgetRepository()
+          ..budget = september
+          ..budgets = [september, personal];
+        final p = await service(repository).buildPayload(today);
+        final message = section(p, 'message');
+
+        expect(p['state'], 'notStarted');
+        expect(
+          message['body'],
+          '₹1,000.00 a day from then, if nothing changes. Not for today. '
+          'Personal runs today: ₹227.27 safe today.',
+        );
+        expect(message['short'], 'Starts 1 Sep\nPersonal ₹227');
+      },
+    );
+
+    test('an active budget that ended offers the next one', () async {
+      final july = budget(
+        id: 'jul',
+        name: 'July',
+        start: DateTime(2026, 7, 1),
+        end: DateTime(2026, 7, 31),
       );
       final repository = FakeBudgetRepository()
-        ..budget = later
-        ..budgets = [later];
+        ..budget = july
+        ..budgets = [july];
       final p = await service(repository).buildPayload(today);
-      expect(p['state'], 'noBudget');
+
+      expect(p['state'], 'ended');
+      expect(section(p, 'message'), {
+        'title': 'July ended Fri 31 Jul',
+        'body': 'August is ready to start.',
+        'short': 'Start August',
+        'action': {'label': 'Start August'},
+      });
     });
   });
 

@@ -230,7 +230,21 @@ internal class WidgetRenderer(
         if (layout != WidgetLayout.MESSAGE_FULL) {
             views.setViewVisibility(R.id.widget_add, View.GONE)
         }
-        addButton(views, short = false)
+        val action = m.action
+        if (action == null) {
+            addButton(views, short = false)
+        } else {
+            actionButton(views, action)
+        }
+    }
+
+    /** The message's own action ("Start December") in the button: it opens the app. */
+    private fun actionButton(views: RemoteViews, label: String) {
+        views.setOnClickPendingIntent(R.id.widget_add, openApp)
+        views.setContentDescription(R.id.widget_add, label)
+        image(views, R.id.widget_add_bg) { it.accent }
+        views.setViewVisibility(R.id.widget_add_icon, View.GONE)
+        text(views, R.id.widget_add_label, label) { it.onAccent }
     }
 
     private fun addButton(views: RemoteViews, short: Boolean) {

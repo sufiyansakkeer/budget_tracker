@@ -205,4 +205,29 @@ void main() {
       expect(BudgetPeriodCopy.when(old, now), contains('2025'));
     });
   });
+
+  group('AppDates.keepTogether', () {
+    test(
+      'joins a day and its month, a weekday and its day, and "in n days"',
+      () {
+        expect(
+          AppDates.keepTogether('Tue 15 Dec, in 6 days'),
+          'Tue\u00A015\u00A0Dec, in\u00A06\u00A0days',
+        );
+        expect(
+          AppDates.keepTogether('After December, Thu 31 Dec'),
+          'After December, Thu\u00A031\u00A0Dec',
+        );
+        expect(AppDates.keepTogether('in 1 week'), 'in\u00A01\u00A0week');
+      },
+    );
+
+    test('leaves other words and numbers alone', () {
+      expect(
+        AppDates.keepTogether('December keeps its last 3 days.'),
+        'December keeps its last 3 days.',
+      );
+      expect(AppDates.keepTogether('₹2,200 Set aside'), '₹2,200 Set aside');
+    });
+  });
 }

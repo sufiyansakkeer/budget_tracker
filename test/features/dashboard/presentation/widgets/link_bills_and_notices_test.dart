@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
+import 'package:monivo/features/bills/domain/entities/bill_failure.dart';
+import 'package:monivo/features/bills/domain/entities/bill_snapshot.dart';
+import 'package:monivo/features/bills/domain/usecases/link_bills_to_budget_usecase.dart';
+import 'package:monivo/features/bills/domain/usecases/restore_bill_snapshot_usecase.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/currency_excluded_summary.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/unlinked_commitment_summary.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_linkable_bills_usecase.dart';
@@ -177,4 +182,107 @@ void main() {
       });
     });
   });
+
+  group('LinkBillsSheet.linkOne', () {
+    final netflix = BillEntity(
+      id: 'netflix',
+      title: 'Netflix',
+      amount: 649,
+      currency: 'INR',
+      category: BillCategory.utilities,
+      dueDate: DateTime(2026, 12, 21),
+      createdAt: DateTime(2026, 1, 1),
+      updatedAt: DateTime(2026, 1, 1),
+    );
+
+    testWidgets('links that bill alone, names it, and Undo puts it back', (
+      tester,
+    ) async {
+      final restore = _FakeRestore(netflix);
+      final link = _FakeLink(netflix);
+      await getIt.reset();
+      getIt
+        ..registerSingleton<RestoreBillSnapshotUseCase>(restore)
+        ..registerSingleton<LinkBillsToBudgetUseCase>(link);
+      addTearDown(getIt.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => LinkBillsSheet.linkOne(
+                  context,
+                  budgetId: 'dec',
+                  budgetName: 'December',
+                  billId: 'netflix',
+                ),
+                child: const Text('link'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('link'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(link.calls.single.$1, 'dec');
+      expect(link.calls.single.$2, ['netflix']);
+      expect(find.byKey(const Key('billLinkedSnack')), findsOneWidget);
+      expect(
+        find.text('Netflix ₹649 linked to December', findRichText: true),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('undoLinkBill')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(restore.restored.single.bill, netflix);
+      expect(find.text('Netflix unlinked'), findsOneWidget);
+    });
+  });
+}
+
+class _FakeRestore implements RestoreBillSnapshotUseCase {
+  final BillEntity bill;
+  final List<BillSnapshot> restored = [];
+
+  _FakeRestore(this.bill);
+
+  @override
+  Future<BillResult<BillSnapshot>> capture(String billId) async =>
+      BillSuccess(BillSnapshot(bill: bill));
+
+  @override
+  Future<BillResult<BillEntity>> call(
+    BillSnapshot before, {
+    String? recordedExpenseId,
+  }) async {
+    restored.add(before);
+    return BillSuccess(before.bill);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeLink implements LinkBillsToBudgetUseCase {
+  final BillEntity bill;
+  final List<(String, List<String>)> calls = [];
+
+  _FakeLink(this.bill);
+
+  @override
+  Future<BillResult<List<BillEntity>>> call({
+    required String budgetId,
+    required List<String> billIds,
+  }) async {
+    calls.add((budgetId, billIds));
+    return BillSuccess([bill]);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -50,34 +50,58 @@ abstract final class HomeSheets {
     VoidCallback? onLinkBills,
     ComingUpPay? pay,
   }) async {
-    if (pay != null) {
-      // The bill is read before the sheet rises, so it opens at its height.
-      if (_opening) return;
-      _opening = true;
-      final TabLedger? ledger;
-      final ComingUpBill? bill;
-      try {
+    // A bill not linked, with its own id, is linked on its own: "Link
+    // Netflix to December", with what it does to today said first.
+    final linkOne =
+        item.kind == LineStopKind.notLinked &&
+        item.id != null &&
+        onLinkBills != null;
+    if (pay == null && !linkOne) {
+      return _linksOnly(
+        context,
+        item: item,
+        entity: entity,
+        onOpenBill: onOpenBill,
+        onOpenTab: onOpenTab,
+        onLinkBills: onLinkBills,
+      );
+    }
+    // The bill is read before the sheet rises, so it opens at its height.
+    if (_opening) return;
+    _opening = true;
+    TabLedger? ledger;
+    ComingUpBill? bill;
+    ({String before, String after})? link;
+    try {
+      if (pay != null) {
         ledger = pay.ledger(context, item);
         bill = ledger == null ? await pay.bill(item, entity) : null;
-      } finally {
-        _opening = false;
       }
-      if (!context.mounted) return;
-      if (bill != null || ledger != null) {
-        return _pays(
-          context,
-          item: item,
-          entity: entity,
-          pay: pay,
-          bill: bill,
-          ledger: ledger,
-          onOpenBill: onOpenBill,
-          onOpenTab: onOpenTab,
-          onLinkBills: onLinkBills,
-        );
+      if (linkOne) {
+        link = await (pay ?? ComingUpPay.instance).linkPreview(item, entity);
       }
+    } finally {
+      _opening = false;
     }
     if (!context.mounted) return;
+    final linkLabel = linkOne
+        ? HomeCopy.linkBill(item.title, entity.budgetName)
+        : HomeCopy.linkBills;
+    if (pay != null && (bill != null || ledger != null)) {
+      return _pays(
+        context,
+        item: item,
+        entity: entity,
+        pay: pay,
+        bill: bill,
+        ledger: ledger,
+        onOpenBill: onOpenBill,
+        onOpenTab: onOpenTab,
+        onLinkBills: onLinkBills,
+        linkLabel: linkLabel,
+        link: link,
+      );
+    }
     return _linksOnly(
       context,
       item: item,
@@ -85,6 +109,8 @@ abstract final class HomeSheets {
       onOpenBill: onOpenBill,
       onOpenTab: onOpenTab,
       onLinkBills: onLinkBills,
+      linkLabel: linkLabel,
+      link: link,
     );
   }
 
@@ -98,6 +124,8 @@ abstract final class HomeSheets {
     VoidCallback? onOpenBill,
     VoidCallback? onOpenTab,
     VoidCallback? onLinkBills,
+    String linkLabel = HomeCopy.linkBills,
+    ({String before, String after})? link,
   }) {
     final messenger = ScaffoldMessenger.of(context);
     final reduced = AppMotion.isReduced(context);
@@ -165,6 +193,8 @@ abstract final class HomeSheets {
         onOpenBill: thenClose(sheet, onOpenBill),
         onOpenTab: thenClose(sheet, onOpenTab),
         onLinkBills: thenClose(sheet, onLinkBills),
+        linkLabel: linkLabel,
+        link: link,
       ),
     );
   }
@@ -211,6 +241,8 @@ abstract final class HomeSheets {
     VoidCallback? onOpenBill,
     VoidCallback? onOpenTab,
     VoidCallback? onLinkBills,
+    String linkLabel = HomeCopy.linkBills,
+    ({String before, String after})? link,
   }) {
     final today = entity.today.dateOnly;
     final sub = switch (item.kind) {
@@ -233,11 +265,7 @@ abstract final class HomeSheets {
         HomeCopy.openTab,
         onOpenTab,
       ),
-      LineStopKind.notLinked => (
-        Icons.link_rounded,
-        HomeCopy.linkBills,
-        onLinkBills,
-      ),
+      LineStopKind.notLinked => (Icons.link_rounded, linkLabel, onLinkBills),
       LineStopKind.end => null,
     };
     return TitledSheet.show(
@@ -260,6 +288,11 @@ abstract final class HomeSheets {
                     item.currency ?? entity.currency,
                   ),
           ),
+          if (link != null && action != null && action.$3 != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 28, top: 2),
+              child: LinkEffect(before: link.before, after: link.after),
+            ),
           if (action != null && action.$3 != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -199,6 +201,9 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
     // At 200 % text the footer would leave little room for the choice, so
     // the link moves to the end of the rows.
     final large = MediaQuery.textScalerOf(context).scale(10) >= 18;
+    // At large text a date never breaks inside itself ("Mon 28 / Dec").
+    String unbroken(String text) =>
+        AppSizes.isLargeText(context) ? AppDates.keepTogether(text) : text;
 
     return Semantics(
       scopesRoute: true,
@@ -217,7 +222,9 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    NewPeriodCopy.question(widget.current, widget.today),
+                    unbroken(
+                      NewPeriodCopy.question(widget.current, widget.today),
+                    ),
                     style: LineType.bodyLarge.copyWith(color: ink),
                   ),
                   const SizedBox(height: 12),
@@ -231,8 +238,8 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                           if (i > 0) const SizedBox(height: 8),
                           _OptionRow(
                             key: Key('newPeriodOption_${option.when.name}'),
-                            title: option.title,
-                            detail: option.detail,
+                            title: unbroken(option.title),
+                            detail: unbroken(option.detail),
                             selected: i == _picked,
                             onTap: () => setState(() => _picked = i),
                           ),
@@ -307,7 +314,7 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                                   ).copyWith(color: ink),
                                 ),
                                 TextSpan(
-                                  text: '  ${NewPeriodCopy.when(o)}',
+                                  text: unbroken('  ${NewPeriodCopy.when(o)}'),
                                   style: LineType.rowTitle.copyWith(color: ink),
                                 ),
                               ],
