@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../constants/app_motion.dart';
+import '../navigation/tab_back_gesture.dart';
 
 /// How a page arrives.
 ///
@@ -254,19 +255,41 @@ class AppPageRoute<T> extends PageRoute<T> {
 /// from where the pages are, so nothing ever jumps back to fully opaque or
 /// fully transparent mid-flight. Reduced motion swaps tabs instantly.
 ///
+/// Android's predictive back previews the way home ([TabBackGesture]):
+/// while the user swipes back on the root of another tab, Today shows
+/// behind it and the tab shrinks over it, with e = ease-out(progress):
+/// 10 dp × e toward the swipe, scale 1 − 0.08 × e and 24 dp × e corners.
+/// Let go and the tab carries on toward the swipe (48 dp, scale 0.9, gone
+/// by 60 % of [AppMotion.navOut] + 40 ms) while Today stays settled; slide
+/// back and the shell eases the progress back to 0. Reduced motion has no
+/// preview (the shell does not claim the gesture).
+///
 /// Every slot keeps the same wrapper chain in every state (Offstage,
-/// IgnorePointer, ExcludeFocus, ExcludeSemantics, AnimatedBuilder, Opacity,
-/// Transform, RepaintBoundary, TickerMode): swapping a wrapper in or out
-/// would remount the branch's Navigator and lose the tab's state.
+/// IgnorePointer, ExcludeFocus, ExcludeSemantics, FadeTransition,
+/// AnimatedBuilder, Transform, ClipRRect, RepaintBoundary, TickerMode):
+/// swapping a wrapper in or out would remount the branch's Navigator and
+/// lose the tab's state.
 class FadeThroughBranchContainer extends StatefulWidget {
   final int currentIndex;
   final List<Widget> children;
+
+  /// The back gesture to preview; the app's own by default.
+  final TabBackGesture? backGesture;
 
   const FadeThroughBranchContainer({
     super.key,
     required this.currentIndex,
     required this.children,
+    this.backGesture,
   });
+
+  /// The tab Back previews: Today.
+  static const int home = 0;
+
+  /// The committed tab's exit: [AppMotion.standard] in all, of which it
+  /// moves for the first 60 % and is gone by 36 %.
+  static const double commitMove = 0.6;
+  static const double commitFade = 0.36;
 
   /// Fraction of the change spent moving the leaving page out.
   static final double outgoingFraction =
@@ -295,10 +318,32 @@ class _FadeThroughBranchContainerState extends State<FadeThroughBranchContainer>
   /// Motion of the leaving tab for the change in flight.
   _BranchMotion _outgoing = const _BranchMotion.hidden();
 
+  TabBackGesture get _back => widget.backGesture ?? TabBackGesture.instance;
+
+  /// Whether Today shows behind the current tab for a back preview.
+  bool _previewing = false;
+
   @override
   void initState() {
     super.initState();
     _controller.addStatusListener(_onStatus);
+    _back.addListener(_onBack);
+  }
+
+  void _onBack() {
+    // Held through a commit until the switch home lands.
+    final previewing =
+        (_back.previewing || _back.committed) &&
+        _current != FadeThroughBranchContainer.home &&
+        !AppMotion.isReduced(context);
+    if (previewing != _previewing) setState(() => _previewing = previewing);
+  }
+
+  /// The back preview's shape for the current tab at [progress].
+  _Shape _previewShape(double progress) {
+    final e = AppMotion.lineOut.transform(progress);
+    final side = _back.fromLeft ? 1.0 : -1.0;
+    return _Shape(dx: side * 10 * e, scale: 1 - 0.08 * e, radius: 24 * e);
   }
 
   void _onStatus(AnimationStatus status) {
@@ -310,10 +355,22 @@ class _FadeThroughBranchContainerState extends State<FadeThroughBranchContainer>
   @override
   void didUpdateWidget(covariant FadeThroughBranchContainer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final oldBack = oldWidget.backGesture ?? TabBackGesture.instance;
+    if (!identical(oldBack, _back)) {
+      oldBack.removeListener(_onBack);
+      _back.addListener(_onBack);
+    }
     if (widget.currentIndex != _current) _switchTo(widget.currentIndex);
   }
 
   void _switchTo(int index) {
+    if (_back.committed &&
+        index == FadeThroughBranchContainer.home &&
+        _previewing) {
+      _commitHome();
+      return;
+    }
+    _previewing = false;
     if (AppMotion.isReduced(context)) {
       setState(() {
         _previous = null;
@@ -370,14 +427,52 @@ class _FadeThroughBranchContainerState extends State<FadeThroughBranchContainer>
     _controller.forward(from: 0);
   }
 
+  /// Back let go: the tab carries on from the preview's shape toward the
+  /// swipe and fades, while Today, already behind it, stays settled.
+  void _commitHome() {
+    final from = _previewShape(_back.progress);
+    final side = _back.fromLeft ? 1.0 : -1.0;
+    setState(() {
+      _previewing = false;
+      _previous = _current;
+      _current = FadeThroughBranchContainer.home;
+      _incoming = const _BranchMotion.settled();
+      _outgoing = _BranchMotion(
+        opacityFrom: 1,
+        opacityTo: 0,
+        dxFrom: from.dx,
+        dxTo: side * 48,
+        scaleFrom: from.scale,
+        scaleTo: 0.9,
+        radiusFrom: from.radius,
+        radiusTo: 24,
+        curve: const Interval(
+          0,
+          FadeThroughBranchContainer.commitMove,
+          curve: AppMotion.lineIn,
+        ),
+        opacityCurve: const Interval(
+          0,
+          FadeThroughBranchContainer.commitFade,
+          curve: AppMotion.lineIn,
+        ),
+      );
+    });
+    _controller.forward(from: 0);
+  }
+
   @override
   void dispose() {
+    _back.removeListener(_onBack);
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    const home = FadeThroughBranchContainer.home;
+    // Today behind the current tab, settled, while Back previews it.
+    final behind = _previewing && _current != home && _previous != home;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -386,18 +481,33 @@ class _FadeThroughBranchContainerState extends State<FadeThroughBranchContainer>
             // Slots keep their position and widget type in every state so a
             // change of role never remounts the branch's Navigator.
             active: i == _current,
-            visible: i == _current || i == _previous,
+            visible: i == _current || i == _previous || (behind && i == home),
             animation: _controller,
             motion: i == _current
                 ? _incoming
                 : i == _previous
                 ? _outgoing
+                : behind && i == home
+                ? const _BranchMotion.settled()
                 : const _BranchMotion.hidden(),
+            preview: _previewing && i == _current
+                ? () => _previewShape(_back.progress)
+                : null,
+            previewListenable: _back,
             child: widget.children[i],
           ),
       ],
     );
   }
+}
+
+/// A branch's sideways offset, scale and corner radius.
+class _Shape {
+  final double dx;
+  final double scale;
+  final double radius;
+
+  const _Shape({required this.dx, this.scale = 1, this.radius = 0});
 }
 
 /// Opacity and sideways offset of one branch over a change, sampled by
@@ -407,14 +517,26 @@ class _BranchMotion {
   final double opacityTo;
   final double dxFrom;
   final double dxTo;
+  final double scaleFrom;
+  final double scaleTo;
+  final double radiusFrom;
+  final double radiusTo;
   final Curve curve;
+
+  /// The fade's own timing, when it differs from the move's.
+  final Curve? opacityCurve;
 
   const _BranchMotion({
     required this.opacityFrom,
     required this.opacityTo,
     required this.dxFrom,
     required this.dxTo,
+    this.scaleFrom = 1,
+    this.scaleTo = 1,
+    this.radiusFrom = 0,
+    this.radiusTo = 0,
     required this.curve,
+    this.opacityCurve,
   });
 
   /// Fully visible and at rest.
@@ -437,15 +559,28 @@ class _BranchMotion {
         curve: Curves.linear,
       );
 
-  double opacityAt(double t) => _lerp(opacityFrom, opacityTo, _eased(t));
+  double opacityAt(double t) => _lerp(
+    opacityFrom,
+    opacityTo,
+    (opacityCurve ?? curve).transform(t.clamp(0.0, 1.0)),
+  );
 
   /// [opacityAt] as an [Animatable], for a [FadeTransition].
   Animatable<double> get opacity => Tween<double>(
     begin: opacityFrom,
     end: opacityTo,
-  ).chain(CurveTween(curve: curve));
+  ).chain(CurveTween(curve: opacityCurve ?? curve));
 
   double dxAt(double t) => _lerp(dxFrom, dxTo, _eased(t));
+
+  _Shape shapeAt(double t) {
+    final e = _eased(t);
+    return _Shape(
+      dx: _lerp(dxFrom, dxTo, e),
+      scale: _lerp(scaleFrom, scaleTo, e),
+      radius: _lerp(radiusFrom, radiusTo, e),
+    );
+  }
 
   double _eased(double t) => curve.transform(t.clamp(0.0, 1.0));
 
@@ -457,6 +592,10 @@ class _Branch extends StatelessWidget {
   final bool visible;
   final Animation<double> animation;
   final _BranchMotion motion;
+
+  /// The back preview's shape, read each frame, while it shows.
+  final _Shape Function()? preview;
+  final Listenable previewListenable;
   final Widget child;
 
   const _Branch({
@@ -464,6 +603,8 @@ class _Branch extends StatelessWidget {
     required this.visible,
     required this.animation,
     required this.motion,
+    required this.preview,
+    required this.previewListenable,
     required this.child,
   });
 
@@ -488,14 +629,28 @@ class _Branch extends StatelessWidget {
             child: FadeTransition(
               opacity: animation.drive(motion.opacity),
               child: AnimatedBuilder(
-                animation: animation,
+                animation: Listenable.merge([animation, previewListenable]),
                 child: RepaintBoundary(
                   child: TickerMode(enabled: active, child: child),
                 ),
-                builder: (context, child) => Transform.translate(
-                  offset: Offset(motion.dxAt(animation.value), 0),
-                  child: child,
-                ),
+                builder: (context, child) {
+                  final shape =
+                      preview?.call() ?? motion.shapeAt(animation.value);
+                  return Transform(
+                    alignment: Alignment.center,
+                    transform: Matrix4.translationValues(shape.dx, 0, 0)
+                      ..multiply(
+                        Matrix4.diagonal3Values(shape.scale, shape.scale, 1),
+                      ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(shape.radius),
+                      clipBehavior: shape.radius > 0
+                          ? Clip.antiAlias
+                          : Clip.none,
+                      child: child,
+                    ),
+                  );
+                },
               ),
             ),
           ),

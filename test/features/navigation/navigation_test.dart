@@ -6,6 +6,7 @@ import 'package:monivo/core/navigation/animated_bottom_navigation.dart';
 import 'package:monivo/core/navigation/app_nav_destinations.dart';
 import 'package:monivo/core/navigation/app_nav_rail.dart';
 import 'package:monivo/core/navigation/nav_add_button.dart';
+import 'package:monivo/core/navigation/nav_glide.dart';
 import 'package:monivo/core/router/app_page_transitions.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/router/app_shell.dart';
@@ -14,6 +15,8 @@ import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/core/widgets/app_window.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
+
+import '../../helpers/dock_pill.dart';
 
 /// The dock (spec §3 navigation, decision D3): Today / Activity / + /
 /// Reports / Plan, with Plan holding Budget | Bills | Pay later and a gear
@@ -211,38 +214,33 @@ void main() {
         expect(node.hasFlag(SemanticsFlag.isSelected), isFalse, reason: id);
       }
 
-      // The pill: 56 × 30 `raised`, with a 3 dp `brand` bar at its foot.
-      expect(pillOf('today'), findsOneWidget);
-      expect(tester.getSize(pillOf('today')), const Size(56, 30));
-      final pill = tester.widget<DecoratedBox>(pillOf('today'));
-      expect((pill.decoration as BoxDecoration).color, lineLight.raised);
-      final barFinder = find.descendant(
-        of: pillOf('today'),
-        matching: find.byKey(const Key('nav_pill_bar')),
-      );
-      expect(tester.getSize(barFinder).height, 3);
-      expect(
-        tester.getRect(barFinder).bottom,
-        tester.getRect(pillOf('today')).bottom,
-      );
-      expect(tester.widget<ColoredBox>(barFinder).color, lineLight.brand);
-      for (final id in ['activity', 'reports', 'plan']) {
-        expect(pillOf(id), findsNothing, reason: id);
-      }
+      // The pill: 56 × 30 `raised` behind Today's icon, with a 3 dp
+      // `brand` bar at its foot.
+      expect(dockPillOn(tester), 'today');
+      expect(dockPillRect(tester).width, closeTo(56, 0.01));
+      expect(dockPillRect(tester).height, 30);
+      final pill = dockPillPainter(tester);
+      expect(pill.fill, lineLight.raised);
+      expect(pill.bar, lineLight.brand);
+      expect(GlidePainter.barHeight, 3);
+      expect(pill.border, isNull, reason: 'light keeps no border');
+      expect(dockLitTab(tester), 'today');
 
-      // The mark switches at once, between the two moves: not while the
-      // old page is still leaving (80 ms), and without animating.
+      // The tap is heard at once; the pill glides over 200 ms, and the
+      // tab lights between the two page moves, when the old page has gone.
       await tester.tap(find.byKey(const Key('nav_reports')));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(pillOf('today'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 41));
-      expect(pillOf('reports'), findsOneWidget);
-      expect(pillOf('today'), findsNothing);
-      expect(tester.getSize(pillOf('reports')), const Size(56, 30));
-      await tester.pumpAndSettle();
       final reports = tester.getSemantics(find.byKey(const Key('nav_reports')));
       expect(reports.hasFlag(SemanticsFlag.isSelected), isTrue);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(dockPillOn(tester), isNull, reason: 'between tabs');
+      expect(dockLitTab(tester), 'today');
+      await tester.pump(const Duration(milliseconds: 41));
+      expect(dockLitTab(tester), 'reports');
+      await tester.pumpAndSettle();
+      expect(dockPillOn(tester), 'reports');
+      expect(dockPillRect(tester).width, closeTo(56, 0.01));
+      expect(dockPillRect(tester).height, 30);
       handle.dispose();
     });
 
@@ -274,7 +272,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(bar(tester).selectedIndex, 3);
-        expect(pillOf('plan'), findsOneWidget);
+        expect(dockPillOn(tester), 'plan');
         expect(planTabs(tester).index, tab.index);
         expect(find.text('${tab.id} body'), findsOneWidget);
         expect(
@@ -397,7 +395,8 @@ void main() {
       await pumpApp(tester, reduce: true);
       await tester.tap(find.byKey(const Key('nav_plan')));
       await tester.pump();
-      expect(pillOf('plan'), findsOneWidget);
+      expect(dockPillOn(tester), 'plan');
+      expect(dockLitTab(tester), 'plan');
       expect(tester.hasRunningAnimations, isFalse);
       expect(find.text('budget body'), findsOneWidget);
     });

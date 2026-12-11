@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/constants/app_motion.dart';
+import 'package:monivo/core/navigation/tab_back_gesture.dart';
 import 'package:monivo/core/router/app_page_transitions.dart';
 
 /// A tab body whose State remembers how many times it was mounted and a
@@ -30,13 +31,14 @@ class _TabState extends State<_Tab> {
 void main() {
   setUp(_TabState.mounts.clear);
 
-  Widget harness(int index, {bool reduceMotion = false}) {
+  Widget harness(int index, {bool reduceMotion = false, TabBackGesture? back}) {
     return MediaQuery(
       data: MediaQueryData(disableAnimations: reduceMotion),
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: FadeThroughBranchContainer(
           currentIndex: index,
+          backGesture: back,
           children: const [
             _Tab('home', key: ValueKey('home')),
             _Tab('expenses', key: ValueKey('expenses')),
@@ -113,6 +115,29 @@ void main() {
       .transform
       .getTranslation()
       .x;
+
+  Transform transformOf(WidgetTester tester, String name) =>
+      tester.widget<Transform>(
+        find
+            .ancestor(
+              of: tab(name),
+              matching: find.byType(Transform, skipOffstage: false),
+            )
+            .first,
+      );
+
+  double scaleOf(WidgetTester tester, String name) =>
+      transformOf(tester, name).transform.storage[0];
+
+  ClipRRect clipOf(WidgetTester tester, String name) =>
+      tester.widget<ClipRRect>(
+        find
+            .ancestor(
+              of: tab(name),
+              matching: find.byType(ClipRRect, skipOffstage: false),
+            )
+            .first,
+      );
 
   bool semanticsExcluded(WidgetTester tester, String name) => tester
       .widget<ExcludeSemantics>(
@@ -196,6 +221,7 @@ void main() {
     const chain = [
       TickerMode,
       RepaintBoundary,
+      ClipRRect,
       Transform,
       AnimatedBuilder,
       FadeTransition,
@@ -277,5 +303,106 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
     expect(isOffstage(tester, 'settings'), isFalse);
     expect(isOffstage(tester, 'home'), isTrue);
+  });
+
+  group('Android back preview', () {
+    testWidgets('Today shows behind and the tab shrinks with the thumb; '
+        'sliding back puts it away', (tester) async {
+      final back = TabBackGesture.forTest();
+      await tester.pumpWidget(harness(2, back: back));
+      expect(isOffstage(tester, 'home'), isTrue);
+
+      back
+        ..start(fromLeft: true)
+        ..update(0.5);
+      await tester.pump();
+      final e = AppMotion.lineOut.transform(0.5);
+      expect(isOffstage(tester, 'home'), isFalse);
+      expect(opacityOf(tester, 'home'), 1);
+      expect(dxOf(tester, 'home'), 0);
+      expect(scaleOf(tester, 'home'), 1);
+      expect(semanticsExcluded(tester, 'home'), isTrue);
+      expect(scaleOf(tester, 'reports'), closeTo(1 - 0.08 * e, 0.001));
+      expect(
+        clipOf(tester, 'reports').borderRadius,
+        BorderRadius.circular(24 * e),
+      );
+      expect(clipOf(tester, 'reports').clipBehavior, Clip.antiAlias);
+      // Scaled about its centre, shifted 10 dp × e toward the swipe.
+      final m = transformOf(tester, 'reports');
+      expect(m.alignment, Alignment.center);
+      expect(dxOf(tester, 'reports'), closeTo(10 * e, 0.01));
+
+      back
+        ..settle()
+        ..update(0)
+        ..end();
+      await tester.pump();
+      expect(isOffstage(tester, 'home'), isTrue);
+      expect(scaleOf(tester, 'reports'), 1);
+      expect(clipOf(tester, 'reports').clipBehavior, Clip.none);
+      expect(_TabState.mounts, {
+        'home': 1,
+        'expenses': 1,
+        'reports': 1,
+        'settings': 1,
+      });
+    });
+
+    testWidgets('a commit carries the tab on toward the swipe while Today '
+        'stays settled', (tester) async {
+      final back = TabBackGesture.forTest();
+      await tester.pumpWidget(harness(3, back: back));
+      back
+        ..start(fromLeft: false)
+        ..update(0.6);
+      await tester.pump();
+      final e = AppMotion.lineOut.transform(0.6);
+      expect(dxOf(tester, 'settings'), closeTo(-10 * e, 0.01));
+
+      back.commit();
+      await tester.pumpWidget(harness(0, back: back));
+      // Picked up where the preview left it.
+      expect(dxOf(tester, 'settings'), closeTo(-10 * e, 0.01));
+      expect(scaleOf(tester, 'settings'), closeTo(1 - 0.08 * e, 0.001));
+      expect(opacityOf(tester, 'home'), 1);
+      expect(dxOf(tester, 'home'), 0);
+      expect(semanticsExcluded(tester, 'settings'), isTrue);
+      back.consumeCommit();
+
+      // Gone by 72 ms; at 48 dp and 0.9 by 120 ms.
+      await tester.pump(const Duration(milliseconds: 72));
+      expect(opacityOf(tester, 'settings'), closeTo(0, 0.005));
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(dxOf(tester, 'settings'), closeTo(-48, 0.05));
+      expect(scaleOf(tester, 'settings'), closeTo(0.9, 0.001));
+      expect(opacityOf(tester, 'home'), 1);
+      await tester.pumpAndSettle();
+      expect(isOffstage(tester, 'settings'), isTrue);
+      expect(scaleOf(tester, 'settings'), 1);
+    });
+
+    testWidgets('reduced motion shows no preview', (tester) async {
+      final back = TabBackGesture.forTest();
+      await tester.pumpWidget(harness(2, back: back, reduceMotion: true));
+      back
+        ..start(fromLeft: true)
+        ..update(0.5);
+      await tester.pump();
+      expect(isOffstage(tester, 'home'), isTrue);
+      expect(scaleOf(tester, 'reports'), 1);
+    });
+
+    testWidgets('a tap on Today is a plain switch, not a back commit', (
+      tester,
+    ) async {
+      final back = TabBackGesture.forTest();
+      await tester.pumpWidget(harness(2, back: back));
+      await tester.pumpWidget(harness(0, back: back));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(scaleOf(tester, 'reports'), 1);
+      expect(dxOf(tester, 'reports'), lessThan(0), reason: 'out to the start');
+      await tester.pumpAndSettle();
+    });
   });
 }

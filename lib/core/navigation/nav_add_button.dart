@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
@@ -20,6 +22,11 @@ import 'add_success_signal.dart';
 /// the start: the plus fades out over 120 ms (ease-in) as the tick scales
 /// 0.6 → 1 and fades in over 160 ms (ease-out), and the reverse on the way
 /// back. With reduced motion the icons swap at once; the dwell stays.
+///
+/// Holding it in the dock draws an `fg` ring round the circle, inside the
+/// `nav-bg` ring, from 120 ms into the hold until the long press lands at
+/// 500 ms, so the shortcut shows itself before it opens. Letting go early
+/// takes the ring back over 120 ms. Reduced motion draws no ring.
 class NavAddButton extends StatefulWidget {
   final VoidCallback onPressed;
 
@@ -57,6 +64,10 @@ class NavAddButton extends StatefulWidget {
   /// How long the tick shows.
   static const Duration tickDwell = Duration(milliseconds: 1400);
 
+  /// The hold: the ring starts at [holdRingStart] and is full when the
+  /// long press lands ([kLongPressTimeout], 500 ms).
+  static const Duration holdRingStart = Duration(milliseconds: 120);
+
   @override
   State<NavAddButton> createState() => _NavAddButtonState();
 }
@@ -73,6 +84,47 @@ class _NavAddButtonState extends State<NavAddButton>
     duration: const Duration(milliseconds: 160),
   );
   Timer? _back;
+
+  /// The hold, 0 → 1 over [kLongPressTimeout]; the ring shows from
+  /// [NavAddButton.holdRingStart].
+  late final AnimationController _hold = AnimationController(
+    vsync: this,
+    duration: kLongPressTimeout,
+  );
+
+  bool get _holdRing =>
+      widget.docked &&
+      widget.onLongPress != null &&
+      !AppMotion.isReduced(context);
+
+  void _onHighlight(bool pressed) {
+    setState(() => _pressed = pressed);
+    // Dragged off: the hold is over.
+    if (!pressed) _releaseHold();
+  }
+
+  /// The hold's clock starts at the touch itself: the ink's highlight
+  /// waits for the long press to be ruled out, so it comes late.
+  void _startHold(PointerDownEvent _) {
+    if (_holdRing) _hold.forward(from: 0);
+  }
+
+  void _releaseHold([PointerEvent? _]) {
+    if (_hold.value == 0 || _hold.status == AnimationStatus.reverse) return;
+    // The visible ring goes back over 120 ms, then the clock resets.
+    final start = _HoldRingPainter.startFraction;
+    if (_hold.value <= start) {
+      _hold.value = 0;
+      return;
+    }
+    _hold
+        .animateBack(start, duration: AppMotion.micro, curve: AppMotion.lineOut)
+        .whenComplete(() {
+          if (mounted && _hold.status != AnimationStatus.forward) {
+            _hold.value = 0;
+          }
+        });
+  }
 
   // Going: the plus fades out over 120 of the 160 ms on ease-in; the tick
   // fades and grows on ease-out. Coming back the tick leaves over 120 ms on
@@ -120,6 +172,7 @@ class _NavAddButtonState extends State<NavAddButton>
     _plusOut.dispose();
     _tickIn.dispose();
     _tick.dispose();
+    _hold.dispose();
     super.dispose();
   }
 
@@ -172,62 +225,79 @@ class _NavAddButtonState extends State<NavAddButton>
       child: Tooltip(
         message: 'Add expense',
         excludeFromSemantics: true,
-        child: AnimatedScale(
-          scale: _pressed ? 0.94 : 1,
-          duration: AppMotion.respectReducedMotion(context, AppMotion.micro),
-          curve: AppMotion.lineOut,
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: ShapeDecoration(
-              shape: CircleBorder(
-                side: _focused
-                    ? BorderSide(
-                        color: line.focus,
-                        width: 3,
-                        strokeAlign: BorderSide.strokeAlignOutside,
-                      )
-                    : BorderSide.none,
+        child: Listener(
+          onPointerDown: _startHold,
+          onPointerUp: _releaseHold,
+          onPointerCancel: _releaseHold,
+          child: CustomPaint(
+            key: const Key('nav_add_hold_ring'),
+            foregroundPainter: widget.docked
+                ? _HoldRingPainter(
+                    hold: _hold,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  )
+                : null,
+            child: AnimatedScale(
+              scale: _pressed ? 0.94 : 1,
+              duration: AppMotion.respectReducedMotion(
+                context,
+                AppMotion.micro,
               ),
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  // CSS lists the ring first (on top); Flutter paints the
-                  // list in order, so the shadow goes first.
-                  if (widget.docked && !dark)
-                    BoxShadow(
-                      color: line.scrim,
-                      offset: const Offset(0, 6),
-                      blurRadius: 14,
-                      spreadRadius: -6,
+              curve: AppMotion.lineOut,
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: ShapeDecoration(
+                  shape: CircleBorder(
+                    side: _focused
+                        ? BorderSide(
+                            color: line.focus,
+                            width: 3,
+                            strokeAlign: BorderSide.strokeAlignOutside,
+                          )
+                        : BorderSide.none,
+                  ),
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      // CSS lists the ring first (on top); Flutter paints the
+                      // list in order, so the shadow goes first.
+                      if (widget.docked && !dark)
+                        BoxShadow(
+                          color: line.scrim,
+                          offset: const Offset(0, 6),
+                          blurRadius: 14,
+                          spreadRadius: -6,
+                        ),
+                      if (widget.docked)
+                        BoxShadow(
+                          color: line.navBg,
+                          spreadRadius: NavAddButton.ring,
+                        ),
+                    ],
+                  ),
+                  child: Material(
+                    color: line.action,
+                    shape: shape,
+                    child: InkWell(
+                      customBorder: shape,
+                      onTap: widget.onPressed,
+                      onLongPress: widget.onLongPress,
+                      onHighlightChanged: _onHighlight,
+                      onFocusChange: (value) =>
+                          setState(() => _focused = value),
+                      splashFactory: NoSplash.splashFactory,
+                      highlightColor: Colors.transparent,
+                      focusColor: Colors.transparent,
+                      hoverColor: Colors.transparent,
+                      child: SizedBox.square(
+                        dimension: widget.docked
+                            ? NavAddButton.size
+                            : NavAddButton.railSize,
+                        child: ExcludeSemantics(child: icons),
+                      ),
                     ),
-                  if (widget.docked)
-                    BoxShadow(
-                      color: line.navBg,
-                      spreadRadius: NavAddButton.ring,
-                    ),
-                ],
-              ),
-              child: Material(
-                color: line.action,
-                shape: shape,
-                child: InkWell(
-                  customBorder: shape,
-                  onTap: widget.onPressed,
-                  onLongPress: widget.onLongPress,
-                  onHighlightChanged: (value) =>
-                      setState(() => _pressed = value),
-                  onFocusChange: (value) => setState(() => _focused = value),
-                  splashFactory: NoSplash.splashFactory,
-                  highlightColor: Colors.transparent,
-                  focusColor: Colors.transparent,
-                  hoverColor: Colors.transparent,
-                  child: SizedBox.square(
-                    dimension: widget.docked
-                        ? NavAddButton.size
-                        : NavAddButton.railSize,
-                    child: ExcludeSemantics(child: icons),
                   ),
                 ),
               ),
@@ -237,4 +307,44 @@ class _NavAddButtonState extends State<NavAddButton>
       ),
     );
   }
+}
+
+/// The hold ring: an arc from the top, clockwise, in the middle of the
+/// `nav-bg` ring, from [NavAddButton.holdRingStart] of the hold to its end.
+class _HoldRingPainter extends CustomPainter {
+  final Animation<double> hold;
+  final Color color;
+
+  _HoldRingPainter({required this.hold, required this.color})
+    : super(repaint: hold);
+
+  static const double stroke = 3;
+
+  /// Where on the hold's clock the ring starts.
+  static final double startFraction =
+      NavAddButton.holdRingStart.inMicroseconds /
+      kLongPressTimeout.inMicroseconds;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final start = startFraction;
+    final p = ((hold.value - start) / (1 - start)).clamp(0.0, 1.0);
+    if (p <= 0) return;
+    final radius = size.shortestSide / 2 + NavAddButton.ring / 2;
+    canvas.drawArc(
+      Rect.fromCircle(center: size.center(Offset.zero), radius: radius),
+      -math.pi / 2,
+      2 * math.pi * p,
+      false,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HoldRingPainter old) =>
+      old.hold != hold || old.color != color;
 }
