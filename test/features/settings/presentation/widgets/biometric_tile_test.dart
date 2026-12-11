@@ -1,3 +1,5 @@
+import 'package:monivo/core/platform/phone_settings.dart';
+import 'package:monivo/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:monivo/features/settings/presentation/widgets/biometric_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -143,6 +145,33 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('no screen lock: says so, with the way to set one up', (
+      tester,
+    ) async {
+      var setUp = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BiometricTile(
+              enabled: false,
+              message: SettingsBloc.noScreenLockMessage,
+              onChanged: (_) {},
+              onSetUpLock: () => setUp++,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text(SettingsBloc.noScreenLockMessage), findsOneWidget);
+      // The switch can't turn on until there is a lock.
+      expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+
+      await tester.tap(find.byKey(const Key('setUpScreenLock')));
+      await tester.pump();
+      expect(setUp, 1);
+      expect(find.text(PhoneSettings.screenLockLabel), findsOneWidget);
     });
   });
 }

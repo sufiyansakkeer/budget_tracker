@@ -76,11 +76,13 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
       case CategoryArchiveRequest(category: final c):
         _archiving = c;
         bloc.add(CategorySetArchived(c.id, archived: true));
-      case CategoryDeleteRequest(category: final c):
+      case CategoryDeleteRequest(category: final c, :final discardsChanges):
         final confirmed = await ConfirmationDialog.show(
           context: context,
           title: 'Delete ${c.name}?',
-          message: 'No expense uses it. This can’t be undone.',
+          message:
+              'No expense uses it. This can’t be undone.'
+              '${discardsChanges ? ' Your unsaved changes go with it.' : ''}',
           confirmLabel: 'Delete',
         );
         if (confirmed && context.mounted) bloc.add(CategoryDelete(c.id));

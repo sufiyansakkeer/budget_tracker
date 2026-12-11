@@ -215,6 +215,86 @@ void main() {
         await tester.pump();
       }
 
+      Future<void> tapArchive(WidgetTester tester) async {
+        final archive = find.text('Archive Coffee');
+        await tester.ensureVisible(archive);
+        await tester.tap(archive);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('Archive with a rename typed asks first, and Keep editing '
+          'keeps the name', (tester) async {
+        final result = await openSheet(
+          tester,
+          category: cat('c', name: 'Coffee', isSystem: false),
+          usage: 4,
+        );
+        await typeName(tester, 'Coffee and tea');
+
+        await tapArchive(tester);
+        expect(find.text('Archive without saving?'), findsOneWidget);
+        expect(
+          find.text('Coffee will be archived under its old name.'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Keep editing'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CategoryFormSheet), findsOneWidget);
+        expect(find.widgetWithText(TextField, 'Coffee and tea'), findsOne);
+        expect(result(), isNull);
+
+        await tapArchive(tester);
+        await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
+        await tester.pumpAndSettle();
+        expect(result(), isA<CategoryArchiveRequest>());
+      });
+
+      testWidgets('an icon-only change is named as the icon', (tester) async {
+        await openSheet(
+          tester,
+          category: cat('c', name: 'Coffee', isSystem: false),
+          usage: 4,
+        );
+        final icon = find.byKey(const Key('categoryIcon_fitness_center'));
+        await tester.ensureVisible(icon);
+        await tester.tap(icon);
+        await tester.pumpAndSettle();
+
+        await tapArchive(tester);
+        expect(
+          find.text('Coffee will be archived under its old icon.'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('with nothing changed, Archive is one tap', (tester) async {
+        final result = await openSheet(
+          tester,
+          category: cat('c', name: 'Coffee', isSystem: false),
+          usage: 4,
+        );
+        await tapArchive(tester);
+        expect(find.text('Archive without saving?'), findsNothing);
+        expect(result(), isA<CategoryArchiveRequest>());
+      });
+
+      testWidgets('Delete with unsaved changes carries them to its one '
+          'question', (tester) async {
+        final result = await openSheet(
+          tester,
+          category: cat('c', name: 'Coffee', isSystem: false),
+          usage: 0,
+        );
+        await typeName(tester, 'Coffee beans');
+        final delete = find.text('Delete Coffee');
+        await tester.ensureVisible(delete);
+        await tester.tap(delete);
+        await tester.pumpAndSettle();
+        final request = result() as CategoryDeleteRequest;
+        expect(request.discardsChanges, isTrue);
+      });
+
       testWidgets('an untouched sheet swipes away at once', (tester) async {
         await openSheet(tester);
         await swipeDown(tester);
@@ -369,6 +449,31 @@ void main() {
 
       expect(find.text('Coffee'), findsNothing);
       expect(find.text('Category deleted'), findsOneWidget);
+    });
+
+    testWidgets('a delete with unsaved edits says they go with it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('category_row_custom')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('categoryNameField')),
+        'Coffee beans',
+      );
+      await tester.pump();
+      final delete = find.text('Delete Coffee');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete Coffee?'), findsOneWidget);
+      expect(
+        find.textContaining('Your unsaved changes go with it.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('every row says how many expenses use it', (tester) async {

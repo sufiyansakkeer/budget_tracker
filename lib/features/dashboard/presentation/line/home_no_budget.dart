@@ -20,6 +20,7 @@ import '../../../budget/domain/services/budget_names.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
 import '../../../settings/presentation/bloc/settings_bloc.dart';
 import '../../../settings/presentation/bloc/settings_event.dart';
+import '../../../settings/presentation/widgets/data_file_flows.dart';
 import '../../../settings/presentation/widgets/restore_backup_flow.dart';
 import '../../domain/services/bill_occurrence_enumerator.dart';
 import '../../domain/services/next_period_planner.dart';
@@ -280,7 +281,9 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
       final path = await RestoreBackupFlow.pickAndConfirm(
         context,
         preview: settings.restoreDataUseCase.preview,
-        onRefused: show,
+        backUp: (sheetContext) =>
+            DataFileFlows.backUpAndReport(sheetContext, settings),
+        lastBackupAt: settings.backupRecord?.lastBackupAt,
       );
       if (path == null || !mounted) return;
       final done = settings.stream

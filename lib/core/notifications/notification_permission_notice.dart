@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import '../di/injection.dart';
+import '../platform/phone_settings.dart';
 import '../platform/system_ui_session.dart';
 import '../theme/app_tone.dart';
 import '../widgets/app_animated_size.dart';
 import '../widgets/app_notice.dart';
+import '../widgets/app_snack.dart';
+import '../widgets/line_outline_button.dart';
 
 /// Whether the system lets Monivo post notifications, and the request for
 /// it. Registered in DI over the notification service; tests pass their own.
@@ -45,6 +48,10 @@ class NotificationPermissionNotice extends StatefulWidget {
     this.permission,
   });
 
+  /// Said when the notice folds away because notifications came on.
+  static const String allowedNow =
+      'Notifications are on. Reminders will arrive.';
+
   @override
   State<NotificationPermissionNotice> createState() =>
       _NotificationPermissionNoticeState();
@@ -56,7 +63,7 @@ class _NotificationPermissionNoticeState
   bool _blocked = false;
 
   /// The system answered a request with "no": only the phone's Settings
-  /// can allow notifications now, so the notice says where.
+  /// can allow notifications now, so the notice opens them.
   bool _refused = false;
 
   NotificationPermission? get _permission =>
@@ -89,7 +96,16 @@ class _NotificationPermissionNoticeState
     if (permission == null || !widget.remindersOn) return;
     try {
       final allowed = await permission.isAllowed();
-      if (mounted) setState(() => _blocked = !allowed);
+      if (!mounted) return;
+      // Back from the phone's Settings with notifications on: the notice
+      // folds away and says it worked.
+      if (allowed && _blocked) {
+        AppSnack.show(context, NotificationPermissionNotice.allowedNow);
+      }
+      setState(() {
+        _blocked = !allowed;
+        if (allowed) _refused = false;
+      });
     } catch (e) {
       // Unknown: say nothing rather than warn wrongly.
       debugPrint('[error] Reading the notification permission: $e');
@@ -125,11 +141,22 @@ class _NotificationPermissionNoticeState
                 icon: Icons.notifications_off_outlined,
                 title: 'Notifications are blocked for Monivo',
                 message: _refused
-                    ? "Reminders won't arrive. Open your phone's Settings, "
-                          'find Monivo and turn on notifications.'
+                    ? "Reminders won't arrive until notifications are on."
                     : "Reminders won't arrive until you allow notifications.",
                 action: _refused
-                    ? null
+                    ? Padding(
+                        padding: const EdgeInsets.only(
+                          top: AppSpacing.xs,
+                          bottom: AppSpacing.sm,
+                        ),
+                        child: LineOutlineButton(
+                          key: const Key('openNotificationSettings'),
+                          label: 'Open notification settings',
+                          onPressed: () => PhoneSettings.open(
+                            PhoneSettingsPage.notifications,
+                          ),
+                        ),
+                      )
                     : TextButton(
                         onPressed: _request,
                         child: const Text('Allow notifications'),

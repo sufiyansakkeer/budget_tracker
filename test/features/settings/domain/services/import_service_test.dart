@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/database/app_database.dart';
 import 'package:monivo/core/database/default_categories.dart';
 import 'package:monivo/features/expenses/data/models/expense_model.dart';
+import 'package:monivo/features/settings/domain/entities/csv_import_preview.dart';
 import 'package:monivo/features/settings/domain/entities/import_report.dart';
 import 'package:monivo/features/settings/domain/services/export_service.dart';
 import 'package:monivo/features/settings/domain/services/import_service.dart';
@@ -219,7 +220,8 @@ void main() {
 
         final report = await importService.importCsv(file.path);
 
-        expect(report, const ImportReport(imported: 1, duplicates: 1));
+        expect((report.imported, report.duplicates), (1, 1));
+        expect(report.addedExpenseIds, ['r1']);
       });
 
       test('UX-008: a row whose currency differs from its budget is skipped, '
@@ -234,7 +236,7 @@ void main() {
 
         final report = await importService.importCsv(file.path);
 
-        expect(report, const ImportReport(imported: 1, otherCurrency: 1));
+        expect((report.imported, report.otherCurrency), (1, 1));
         final expenses = await (database.select(database.expenses)).get();
         expect(expenses.single.amount, 100);
       });
@@ -253,7 +255,7 @@ void main() {
 
           final report = await importService.importCsv(file.path);
 
-          expect(report, const ImportReport(imported: 1, otherCurrency: 1));
+          expect((report.imported, report.otherCurrency), (1, 1));
           final expenses = await (database.select(database.expenses)).get();
           expect(expenses.single.budgetId, 'omr');
         },
@@ -273,8 +275,8 @@ void main() {
         // SEC-08: the budget made for the import covers this month, so the
         // 2024 row is said to fall outside it.
         expect(
-          report,
-          const ImportReport(imported: 1, otherCurrency: 1, outsidePeriod: 1),
+          (report.imported, report.otherCurrency, report.outsidePeriod),
+          (1, 1, 1),
         );
         final budgets = await (database.select(database.budgets)).get();
         expect(budgets.single.currency, 'OMR');
@@ -354,6 +356,140 @@ void main() {
       });
     });
 
+    group('the spreadsheet preview', () {
+      Future<void> seed(String id, DateTime start, DateTime end) => database
+          .into(database.budgets)
+          .insert(
+            BudgetsCompanion.insert(
+              id: id,
+              name: id,
+              monthlyAmount: 30000,
+              remainingAmount: 30000,
+              currency: 'INR',
+              startDate: start,
+              endDate: end,
+            ),
+          );
+
+      Future<String> csv(String name, String body) async {
+        final file = File('${Directory.systemTemp.path}/$name');
+        await file.writeAsString(body);
+        return file.path;
+      }
+
+      test('names every skipped row by its reason and row number', () async {
+        await seed('December', DateTime(2026, 12, 1), DateTime(2026, 12, 31));
+        await database
+            .into(database.expenses)
+            .insert(
+              ExpensesCompanion.insert(
+                id: 'here',
+                budgetId: 'December',
+                amount: 50,
+                categoryId: 'food',
+                date: DateTime(2026, 12, 2),
+              ),
+            );
+        final path = await csv(
+          'reasons.csv',
+          'id,amount,currency,categoryId,date\n'
+              'a,100,INR,food,2026-12-02\n' // row 2
+              'here,50,INR,food,2026-12-02\n' // row 3: already here
+              'b,,INR,food,2026-12-03\n' // row 4: no amount
+              'c,abc,INR,food,2026-12-03\n' // row 5: unreadable
+              'd,9,USD,food,2026-12-04\n', // row 6: no USD budget
+        );
+
+        final preview = await importService.previewCsv(path);
+        final plan = preview.plan();
+
+        expect(preview.skipped[CsvSkip.alreadyHere], [3]);
+        expect(preview.skipped[CsvSkip.noAmount], [4]);
+        expect(preview.skipped[CsvSkip.unreadable], [5]);
+        expect(
+          [
+            ...?preview.skipped[CsvSkip.otherCurrency],
+            ...plan.otherCurrencyRows,
+          ],
+          [6],
+        );
+        expect(plan.count, 1);
+        // Nothing is written by the preview.
+        expect(await database.select(database.expenses).get(), hasLength(1));
+      });
+
+      test(
+        'the default budget is the one whose dates cover the rows',
+        () async {
+          await seed('November', DateTime(2026, 11, 1), DateTime(2026, 11, 30));
+          await seed('December', DateTime(2026, 12, 1), DateTime(2026, 12, 31));
+          await seed(
+            'Goa trip',
+            DateTime(2026, 12, 20),
+            DateTime(2026, 12, 27),
+          );
+          final path = await csv(
+            'cover.csv',
+            'amount,categoryId,date\n'
+                '100,food,2026-12-02\n'
+                '200,food,2026-12-08\n',
+          );
+
+          final preview = await importService.previewCsv(path);
+
+          expect(preview.defaultTarget?.id, 'December');
+          expect(preview.plan().outsideRows, isEmpty);
+          // Choosing another budget says which rows fall outside it.
+          expect(preview.plan('November').outsideRows, [2, 3]);
+        },
+      );
+
+      test('the chosen budget gets the rows, and Undo takes out exactly '
+          'them', () async {
+        await seed('November', DateTime(2026, 11, 1), DateTime(2026, 11, 30));
+        await seed('December', DateTime(2026, 12, 1), DateTime(2026, 12, 31));
+        await database
+            .into(database.expenses)
+            .insert(
+              ExpensesCompanion.insert(
+                id: 'mine',
+                budgetId: 'December',
+                amount: 75,
+                categoryId: 'food',
+                date: DateTime(2026, 12, 1),
+              ),
+            );
+        final path = await csv(
+          'chosen.csv',
+          'amount,categoryId,date\n'
+              '100,food,2026-12-02\n'
+              '200,food,2026-12-08\n',
+        );
+
+        final preview = await importService.previewCsv(path);
+        final report = await importService.importPreview(
+          preview,
+          targetBudgetId: 'November',
+        );
+
+        expect(report.imported, 2);
+        expect(report.undoable, isTrue);
+        expect(report.groups.single.budgetId, 'November');
+        expect(report.groups.single.total, 300);
+        expect(report.outsidePeriod, 2);
+        final written = await database.select(database.expenses).get();
+        expect(
+          written.where((e) => e.id != 'mine').map((e) => e.budgetId),
+          everyElement('November'),
+        );
+
+        await importService.undoImport(report.addedExpenseIds);
+
+        final left = await database.select(database.expenses).get();
+        expect(left.map((e) => e.id), ['mine']);
+      });
+    });
+
     group('importJson', () {
       test('imports a data-only JSON payload', () async {
         final payload = {
@@ -387,7 +523,13 @@ void main() {
 
         final report = await importService.importJson(file.path);
 
-        expect(report, const ImportReport());
+        // No expenses, but the budget it added and the category it
+        // replaced are counted, and a file that changed them can't be
+        // undone.
+        expect(report.imported, 0);
+        expect(report.budgets.added, ['Personal']);
+        expect(report.categories.updated, ['Food']);
+        expect(report.undoable, isFalse);
         final budgets = await (database.select(database.budgets)).get();
         expect(budgets.length, 1);
         expect(budgets.first.id, 'budget-x');
@@ -473,6 +615,53 @@ void main() {
           await file.writeAsString(jsonEncode(payload));
           await importService.importJson(file.path);
         }
+
+        Future<ImportReport> reportOf(Map<String, Object?> payload) async {
+          final file = File('${tempDir.path}/report.json');
+          await file.writeAsString(jsonEncode(payload));
+          return importService.importJson(file.path);
+        }
+
+        test('a file of new expenses only can be undone exactly', () async {
+          final report = await reportOf({
+            'expenses': [
+              expenseJson({
+                'id': 'e1',
+                'updatedAt': DateTime(2026, 8, 20, 9).toIso8601String(),
+              }),
+              expenseJson({'id': 'e2'}),
+              expenseJson({'id': 'e3', 'amount': 15}),
+            ],
+          });
+
+          expect(report.imported, 2);
+          expect(report.duplicates, 1);
+          expect(report.addedExpenseIds..sort(), ['e2', 'e3']);
+          expect(report.groups.single.budgetName, 'Home');
+          expect(report.groups.single.total, 225);
+          expect(report.undoable, isTrue);
+
+          await importService.undoImport(report.addedExpenseIds);
+          final left = await database.select(database.expenses).get();
+          expect(left.map((e) => e.id), ['e1']);
+        });
+
+        test(
+          'a file that updates a record counts it and offers no Undo',
+          () async {
+            final report = await reportOf({
+              'budgets': [budgetJson({})],
+              'expenses': [
+                expenseJson({'id': 'e2'}),
+              ],
+            });
+
+            expect(report.imported, 1);
+            expect(report.budgets.updated, ['Home renamed']);
+            expect(report.budgets.added, isEmpty);
+            expect(report.undoable, isFalse);
+          },
+        );
 
         test(
           'an older export without the keys keeps the stored values',

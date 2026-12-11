@@ -48,7 +48,10 @@ class CategoryArchiveRequest extends CategorySheetResult {
 /// Delete this category (one the person made that no expense uses).
 class CategoryDeleteRequest extends CategorySheetResult {
   final ExpenseCategory category;
-  const CategoryDeleteRequest(this.category);
+
+  /// The sheet had unsaved edits, which the delete drops too.
+  final bool discardsChanges;
+  const CategoryDeleteRequest(this.category, {this.discardsChanges = false});
 }
 
 /// The icons a category can have, by theme, for "Show all 43 icons".
@@ -254,6 +257,37 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
     );
   }
 
+  /// Archives [c]; with unsaved edits, asks first, from the button, which
+  /// of them the archive leaves behind. Archive never saves them: one
+  /// button would change two things.
+  Future<void> _archive(BuildContext buttonContext, ExpenseCategory c) async {
+    final navigator = Navigator.of(context);
+    if (_isDirty) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      final renamed = _name.text != c.name;
+      final reiconed = _icon != _initialIcon;
+      final old = renamed && reiconed
+          ? 'old name and icon'
+          : renamed
+          ? 'old name'
+          : 'old icon';
+      final box = buttonContext.findRenderObject() as RenderBox?;
+      final archive = await ConfirmationDialog.show(
+        context: context,
+        title: 'Archive without saving?',
+        message: '${c.name} will be archived under its $old.',
+        confirmLabel: 'Archive',
+        cancelLabel: 'Keep editing',
+        isDestructive: true,
+        origin: box == null || !box.attached
+            ? null
+            : box.localToGlobal(box.size.center(Offset.zero)),
+      );
+      if (!archive || !mounted) return;
+    }
+    navigator.pop(CategoryArchiveRequest(c));
+  }
+
   /// The one way out, said once: what it is, then the outline button.
   Widget? _wayOut(BuildContext context) {
     final c = widget.category;
@@ -293,16 +327,20 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
               ),
             ),
             const SizedBox(height: AppSpacing.smd),
-            LineOutlineButton(
-              key: Key(deletable ? 'deleteCategoryButton' : 'archiveCategory'),
-              label: deletable ? 'Delete ${c.name}' : 'Archive ${c.name}',
-              icon: deletable
-                  ? Icons.delete_outline_rounded
-                  : Icons.archive_outlined,
-              onPressed: () => Navigator.of(context).pop(
-                deletable
-                    ? CategoryDeleteRequest(c)
-                    : CategoryArchiveRequest(c),
+            Builder(
+              builder: (buttonContext) => LineOutlineButton(
+                key: Key(
+                  deletable ? 'deleteCategoryButton' : 'archiveCategory',
+                ),
+                label: deletable ? 'Delete ${c.name}' : 'Archive ${c.name}',
+                icon: deletable
+                    ? Icons.delete_outline_rounded
+                    : Icons.archive_outlined,
+                onPressed: () => deletable
+                    ? Navigator.of(
+                        context,
+                      ).pop(CategoryDeleteRequest(c, discardsChanges: _isDirty))
+                    : _archive(buttonContext, c),
               ),
             ),
           ],

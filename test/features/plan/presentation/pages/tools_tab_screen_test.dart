@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/platform/phone_settings.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/currency_converter/domain/entities/exchange_rate_failure.dart';
 import 'package:monivo/features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
@@ -16,6 +17,7 @@ import '../../helpers/tools_tab_fakes.dart';
 /// Plan's Tools tab: "Convert a price" (the converter sheet), then the
 /// widget, app lock, backup and export rows with their states in words.
 void main() {
+  final previousOpener = PhoneSettings.opener;
   setUp(() => ToolsTabScreen.clock = () => toolsNoon);
   tearDown(() => ToolsTabScreen.clock = DateTime.now);
 
@@ -170,23 +172,35 @@ void main() {
       expect(find.text('Last backed up Thu 24 Sep'), findsOne);
     });
 
-    testWidgets('no screen lock on the phone: says so, no button', (
-      tester,
-    ) async {
+    testWidgets('no screen lock on the phone: says so, with the way to '
+        'set one up', (tester) async {
+      final opened = <PhoneSettingsPage>[];
+      PhoneSettings.opener = (page) async {
+        opened.add(page);
+        return false;
+      };
+      addTearDown(() => PhoneSettings.opener = previousOpener);
+      final settings = toolsSettingsBloc(
+        const SettingsState(
+          status: SettingsStatus.loaded,
+          biometricMessage: SettingsBloc.noScreenLockMessage,
+        ),
+      );
       await pump(
         tester,
-        toolsTab(
-          converter: await converter(tester),
-          settings: toolsSettingsBloc(
-            const SettingsState(
-              status: SettingsStatus.loaded,
-              biometricMessage: SettingsBloc.noScreenLockMessage,
-            ),
-          ),
-        ),
+        toolsTab(converter: await converter(tester), settings: settings),
       );
       expect(find.text(SettingsBloc.noScreenLockMessage), findsOne);
       expect(find.byKey(const Key('toolsTurnOnLock')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('toolsSetUpScreenLock')));
+      await tester.pumpAndSettle();
+      expect(opened, [PhoneSettingsPage.screenLock]);
+      // Back from Settings, the row reads the lock again.
+      expect(
+        settings.added.whereType<SettingsRecheckLockEvent>(),
+        hasLength(1),
+      );
     });
 
     testWidgets('each row reads as one sentence', (tester) async {

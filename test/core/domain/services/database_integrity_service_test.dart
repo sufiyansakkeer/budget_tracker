@@ -75,6 +75,11 @@ void main() {
         expect(orphanIssues.length, 1);
         expect(orphanIssues.first.entityId, 'exp-orphan');
         expect(orphanIssues.first.description, contains('budget'));
+        // With no note, the expense is named by its category.
+        expect(orphanIssues.first.problem, IntegrityProblem.expenseBudgetGone);
+        expect(orphanIssues.first.name, 'Food');
+        expect(orphanIssues.first.amount, 100);
+        expect(orphanIssues.first.date, DateTime(2026, 8, 1));
       },
     );
 
@@ -479,6 +484,11 @@ void main() {
         expect(issues, hasLength(1));
         expect(issues.single.table, 'bills');
         expect(issues.single.description, contains('gone'));
+        // Named as the app names it, for the records check sheet.
+        expect(issues.single.problem, IntegrityProblem.billBudgetGone);
+        expect(issues.single.name, 'Bill bill-orphan');
+        expect(issues.single.amount, 50);
+        expect(issues.single.currency, 'OMR');
       });
 
       test('detects a negative reserve or savings goal', () async {

@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/services/database_integrity_service.dart';
+import '../../features/settings/domain/services/import_today_figures.dart';
 import '../../features/settings/data/datasource/backup_record.dart';
 import '../../features/settings/data/datasource/settings_local_datasource.dart';
 import '../../features/settings/data/datasource/settings_local_datasource_impl.dart';
@@ -38,6 +39,8 @@ import '../biometric/app_lock_event.dart';
 import '../../features/budget/data/datasource/budget_local_datasource.dart';
 import '../../features/budget/data/datasource/budget_local_datasource_impl.dart';
 import '../../features/budget/data/repository/budget_repository_impl.dart';
+import '../../features/budget/domain/entities/budget_error.dart';
+import '../../features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../features/budget/domain/repository/budget_repository.dart';
 import '../../features/budget/domain/services/budget_calculation_service.dart';
 import '../../features/budget/domain/services/safe_to_spend_calculator.dart';
@@ -659,6 +662,31 @@ Future<void> initDependencyInjection({
       scheduleNotificationsUseCase: getIt<ScheduleNotificationsUseCase>(),
       integrityService: getIt<DatabaseIntegrityService>(),
       backupRecord: getIt<BackupRecord>(),
+      todayFigures: ImportTodayFigures(
+        active: () async {
+          final budget = await getIt<BudgetRepository>().getActiveBudget();
+          if (budget == null) return null;
+          final result = await getIt<GetSafeToSpendUseCase>()(
+            budgetId: budget.id,
+          );
+          return result is BudgetSuccess<SafeToSpendEntity> &&
+                  result.data.isRunning
+              ? _todayFigure(result.data)
+              : null;
+        },
+        withExpenses: (budgetId, added) async {
+          final run = await getIt<GetSafeToSpendUseCase>().withExpensesAdded(
+            budgetId: budgetId,
+            added: added,
+          );
+          return run == null
+              ? null
+              : (
+                  before: _todayFigure(run.before),
+                  after: _todayFigure(run.after),
+                );
+        },
+      ),
       // The lock bloc is a singleton above the router; telling it here makes
       // the toggle take effect without a restart.
       onLockPreferenceChanged: (enabled) =>
@@ -930,3 +958,13 @@ Future<void> initDependencyInjection({
     ),
   );
 }
+
+/// An engine result as an import's preview and result say it.
+TodayFigure _todayFigure(SafeToSpendEntity e) => TodayFigure(
+  budgetId: e.budgetId,
+  budgetName: e.budgetName,
+  currency: e.currency,
+  daily: e.dailySafeToSpend,
+  leftToday: e.remainingToday,
+  overToday: e.overToday,
+);

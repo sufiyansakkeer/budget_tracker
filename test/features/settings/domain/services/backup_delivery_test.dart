@@ -143,38 +143,31 @@ void main() {
       }
     });
 
+    // The use case hands back what happened to the file; Settings words
+    // it (SettingsBloc.exportMessage).
     for (final csv in [true, false]) {
-      final kind = csv ? 'CSV' : 'data file';
-      test('a closed share sheet is not "$kind exported"', () async {
-        await seed();
-        final delivery = _Delivery(FileDeliveryOutcome.cancelled);
-        final useCase = ExportDataUseCase(
-          exportService: ExportService(database: database, delivery: delivery),
-        );
+      final kind = csv ? 'spreadsheet' : 'data file';
+      for (final outcome in FileDeliveryOutcome.values) {
+        test('a $kind export reports $outcome as it is', () async {
+          await seed();
+          final delivery = _Delivery(outcome);
+          final useCase = ExportDataUseCase(
+            exportService: ExportService(
+              database: database,
+              delivery: delivery,
+            ),
+          );
 
-        final result = await useCase(csv: csv);
+          final result = await useCase(csv: csv);
 
-        expect((result as SettingsSuccess<String>).data, 'Export cancelled.');
-        expect(delivery.destination, FileDestination.share);
-        expect(delivery.extension, csv ? 'csv' : 'json');
-        await delivery.file!.delete();
-      });
-
-      test('a shared $kind says so', () async {
-        await seed();
-        final delivery = _Delivery(FileDeliveryOutcome.shared);
-        final useCase = ExportDataUseCase(
-          exportService: ExportService(database: database, delivery: delivery),
-        );
-
-        final result = await useCase(csv: csv);
-
-        expect(
-          (result as SettingsSuccess<String>).data,
-          csv ? 'CSV exported.' : 'Data file exported.',
-        );
-        await delivery.file!.delete();
-      });
+          expect(
+            (result as SettingsSuccess<FileDeliveryOutcome>).data,
+            outcome,
+          );
+          expect(delivery.extension, csv ? 'csv' : 'json');
+          await delivery.file!.delete();
+        });
+      }
     }
   });
 

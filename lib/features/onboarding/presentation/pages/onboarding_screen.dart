@@ -270,7 +270,6 @@ class _OnboardingViewState extends State<_OnboardingView>
       final path = await RestoreBackupFlow.pickAndConfirm(
         context,
         preview: settings.restoreDataUseCase.preview,
-        onRefused: show,
       );
       if (path == null || !mounted) return;
       setState(() => _restoring = true);

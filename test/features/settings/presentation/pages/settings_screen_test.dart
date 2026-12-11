@@ -14,6 +14,11 @@ import 'package:monivo/core/feedback/app_haptics.dart';
 import 'package:monivo/core/notifications/notification_permission_notice.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
+import 'package:monivo/features/settings/domain/entities/csv_import_preview.dart';
+import 'package:monivo/features/settings/domain/entities/import_report.dart';
+import 'package:monivo/features/settings/domain/services/import_today_figures.dart';
+import 'package:monivo/features/settings/presentation/widgets/csv_import_sheet.dart';
+import 'package:monivo/features/settings/presentation/widgets/import_result_sheet.dart';
 import 'package:monivo/features/settings/domain/entities/notification_settings.dart';
 import 'package:monivo/features/settings/domain/entities/theme_mode_entity.dart';
 import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.dart';
@@ -74,6 +79,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
     }
     return (settings, themeBloc);
+  }
+
+  Future<void> pumpWith(
+    WidgetTester tester,
+    StaticSettingsBloc settings,
+  ) async {
+    final themeBloc = StaticThemeBloc(const ThemeState());
+    addTearDown(themeBloc.close);
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(720, 9000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: settingsScreen(settings: settings, theme: themeBloc),
+      ),
+    );
+    await tester.pumpAndSettle();
   }
 
   String time(WidgetTester tester, int hour, int minute) => TimeOfDay(
@@ -413,32 +436,245 @@ void main() {
       );
     });
 
-    for (final (file, json) in const [
-      ('expenses.csv', false),
-      ('monivo.JSON', true),
-    ]) {
-      testWidgets('import reads $file as ${json ? 'JSON' : 'CSV'}', (
-        tester,
-      ) async {
-        final picker = _FakeFilePicker('/files/$file');
+    testWidgets('a data file asks once, then imports', (tester) async {
+      final picker = _FakeFilePicker('/files/monivo.JSON');
+      final previous = _swapFilePicker(picker);
+      addTearDown(() => _swapFilePicker(previous));
+      final (settings, _) = await pump(tester);
+
+      await openIn(tester);
+      await tester.tap(find.byKey(const Key('settingsSheetImport')));
+      await tester.pumpAndSettle();
+      expect(picker.extensions, ['csv', 'json'], reason: 'one picker');
+      expect(find.text('Import this data file?'), findsOneWidget);
+
+      await tester.tap(find.text('Import'));
+      await tester.pumpAndSettle();
+      expect(
+        settings.received,
+        contains(
+          const SettingsImportEvent(path: '/files/monivo.JSON', json: true),
+        ),
+      );
+    });
+
+    group('a spreadsheet is previewed before anything is written', () {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final december = CsvImportBudget(
+        id: 'dec',
+        name: 'December',
+        currency: 'USD',
+        amount: 30000,
+        startDate: today.subtract(const Duration(days: 20)),
+        endDate: today.add(const Duration(days: 10)),
+      );
+      final personal = CsvImportBudget(
+        id: 'personal',
+        name: 'Personal',
+        currency: 'USD',
+        amount: 5000,
+        startDate: today.subtract(const Duration(days: 60)),
+        endDate: today.subtract(const Duration(days: 30)),
+      );
+      CsvImportRow row(int n, double amount, int daysAgo) => CsvImportRow(
+        row: n,
+        id: null,
+        amount: amount,
+        categoryId: 'food',
+        budgetId: null,
+        currency: null,
+        note: null,
+        hasTime: false,
+        tags: '',
+        date: today.subtract(Duration(days: daysAgo)),
+        time: today.subtract(Duration(days: daysAgo)),
+      );
+      final preview = CsvImportPreview(
+        path: '/files/expenses.csv',
+        rows: [row(2, 100, 3), row(3, 40, 2)],
+        skipped: const {
+          CsvSkip.alreadyHere: [4],
+          CsvSkip.noAmount: [15],
+        },
+        budgets: [december, personal],
+      );
+
+      Future<StaticSettingsBloc> open(
+        WidgetTester tester, {
+        ImportTodayFigures? figures,
+      }) async {
+        final picker = _FakeFilePicker('/files/expenses.csv');
         final previous = _swapFilePicker(picker);
         addTearDown(() => _swapFilePicker(previous));
-        final (settings, _) = await pump(tester);
-
+        final settings = StaticSettingsBloc(
+          loadedSettings,
+          importDataUseCase: FakeImportDataUseCase(preview: preview),
+          todayFigures: figures,
+        );
+        addTearDown(settings.close);
+        await pumpWith(tester, settings);
         await openIn(tester);
         await tester.tap(find.byKey(const Key('settingsSheetImport')));
         await tester.pumpAndSettle();
-        expect(picker.extensions, ['csv', 'json'], reason: 'one picker');
-        expect(find.text('Import this file?'), findsOneWidget);
+        return settings;
+      }
 
-        await tester.tap(find.text('Import'));
+      testWidgets('count, budget, every skipped row, then Import', (
+        tester,
+      ) async {
+        final settings = await open(tester);
+
+        expect(find.text(CsvImportSheet.title), findsOneWidget);
+        expect(find.text('2 expenses'), findsOneWidget);
+        expect(find.textContaining(r'$140 in all'), findsOneWidget);
+        expect(find.text('December'), findsOneWidget);
+        expect(find.textContaining('Its dates cover every row.'), findsOne);
+        expect(find.text('2 rows will be skipped'), findsOneWidget);
+        expect(
+          find.text(
+            '1 is already in Monivo (row 4). 1 has no amount (row 15).',
+          ),
+          findsOneWidget,
+        );
+        expect(settings.received.whereType<SettingsImportEvent>(), isEmpty);
+
+        await tester.tap(find.byKey(const Key('csvImportConfirm')));
         await tester.pumpAndSettle();
         expect(
           settings.received,
-          contains(SettingsImportEvent(path: '/files/$file', json: json)),
+          contains(
+            SettingsImportEvent(
+              path: '/files/expenses.csv',
+              preview: preview,
+              targetBudgetId: 'dec',
+            ),
+          ),
         );
       });
-    }
+
+      testWidgets('Change picks another budget, and says what falls '
+          'outside it', (tester) async {
+        final settings = await open(tester);
+
+        await tester.tap(find.byKey(const Key('csvImportInto')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('csvImportTarget_personal')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Personal'), findsOneWidget);
+        expect(find.text('2 rows outside its budget’s dates'), findsOne);
+        await tester.tap(find.byKey(const Key('csvImportConfirm')));
+        await tester.pumpAndSettle();
+        expect(
+          settings.received
+              .whereType<SettingsImportEvent>()
+              .single
+              .targetBudgetId,
+          'personal',
+        );
+      });
+
+      testWidgets('it says what the rows do to today', (tester) async {
+        TodayFigure figure(double daily, double left) => TodayFigure(
+          budgetId: 'dec',
+          budgetName: 'December',
+          currency: 'USD',
+          daily: daily,
+          leftToday: left,
+        );
+        await open(
+          tester,
+          figures: ImportTodayFigures(
+            active: () async => null,
+            withExpenses: (id, added) async {
+              expect(id, 'dec');
+              expect(added, hasLength(2));
+              return (
+                before: figure(868.18, 568.18),
+                after: figure(861.82, 561.82),
+              );
+            },
+          ),
+        );
+
+        expect(
+          find.text(
+            r'They’re dated before today, so Today’s Safe Spending goes '
+            r'from $868.18 to $861.82, leaving $561.82 for today.',
+          ),
+          findsOneWidget,
+        );
+      });
+    });
+
+    testWidgets('a spreadsheet import ends on its notice, with Undo', (
+      tester,
+    ) async {
+      final settings = StaticSettingsBloc(loadedSettings);
+      addTearDown(settings.close);
+      await pumpWith(tester, settings);
+
+      settings.push(
+        loadedSettings.copyWith(
+          importOutcome: ImportOutcome(
+            json: false,
+            fileName: 'expenses.csv',
+            report: ImportReport(
+              imported: 12,
+              addedExpenseIds: const ['a', 'b'],
+              undoable: true,
+              groups: [
+                ImportedGroup(
+                  budgetId: 'dec',
+                  budgetName: 'December',
+                  currency: 'INR',
+                  dates: List.filled(12, DateTime(2026, 12, 2)),
+                  total: 2140,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('12 expenses ₹2,140 imported'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('importUndoAction')));
+      await tester.pump();
+      expect(
+        settings.received,
+        contains(const SettingsUndoImportEvent(['a', 'b'])),
+      );
+    });
+
+    testWidgets('a data file import ends on its result sheet', (tester) async {
+      final settings = StaticSettingsBloc(loadedSettings);
+      addTearDown(settings.close);
+      await pumpWith(tester, settings);
+
+      settings.push(
+        loadedSettings.copyWith(
+          importOutcome: const ImportOutcome(
+            json: true,
+            fileName: 'monivo_export.json',
+            report: ImportReport(
+              duplicates: 41,
+              budgets: ImportedKind(added: ['Goa trip'], updated: ['Personal']),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 budget added'), findsOneWidget);
+      expect(
+        find.text('From monivo_export.json. ${ImportResultSheet.newerKept}'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('importResultUndo')), findsNothing);
+    });
 
     testWidgets('while busy the rows are disabled and a progress line shows', (
       tester,

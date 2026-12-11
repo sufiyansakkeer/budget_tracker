@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/platform/phone_settings.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/events/refresh_bus.dart';
@@ -272,6 +273,8 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
     final String line;
     if (state.isBiometricBusy) {
       line = 'Authenticating…';
+    } else if (noLock) {
+      line = [state.biometricMessage!, ?PhoneSettings.screenLockHint].join(' ');
     } else if (state.biometricMessage != null) {
       line = state.biometricMessage!;
     } else {
@@ -283,8 +286,18 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
       title: title,
       state: line,
       spokenState: noLock ? line : 'off',
+      actionBelow: noLock,
       action: noLock
-          ? null
+          ? LineOutlineButton(
+              key: const Key('toolsSetUpScreenLock'),
+              label: PhoneSettings.screenLockLabel,
+              onPressed: () async {
+                // Back from the phone's settings, the row reads again and
+                // gets its Turn on back once there is a lock.
+                await PhoneSettings.open(PhoneSettingsPage.screenLock);
+                if (mounted) bloc.add(const SettingsRecheckLockEvent());
+              },
+            )
           : LineOutlineButton(
               key: const Key('toolsTurnOnLock'),
               label: 'Turn on',
@@ -359,6 +372,10 @@ class ToolRow extends StatelessWidget {
   final Widget? action;
   final VoidCallback? onTap;
 
+  /// Puts [action] under the words, as at large text, for a long label
+  /// beside a long line.
+  final bool actionBelow;
+
   const ToolRow({
     super.key,
     required this.icon,
@@ -367,6 +384,7 @@ class ToolRow extends StatelessWidget {
     this.spokenState,
     this.action,
     this.onTap,
+    this.actionBelow = false,
   });
 
   @override
@@ -375,7 +393,8 @@ class ToolRow extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final line = context.line;
-    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final stacked =
+        actionBelow || MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
     final words = Semantics(
       label: '$title, ${spokenState ?? state}',

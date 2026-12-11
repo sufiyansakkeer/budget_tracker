@@ -110,11 +110,23 @@ void main() {
     test('restore rejects a backup with a newer schema version', () async {
       final file = File('${Directory.systemTemp.path}/bad_backup.json');
       await file.writeAsString(
-        '{"type":"monivo_backup","metadata":{"schemaVersion":99},'
+        '{"type":"monivo_backup","metadata":{"schemaVersion":99,'
+        '"appVersion":"1.1.0"},'
         '"data":{"budgets":[],"categories":[],"expenses":[],"settings":{}}}',
       );
 
-      expect(() => backupService.restore(file.path), throwsFormatException);
+      // The file is fine: the app is out of date, and the refusal says
+      // which version made it.
+      await expectLater(
+        () => backupService.restore(file.path),
+        throwsA(
+          isA<NewerBackupException>().having(
+            (e) => e.backupVersion,
+            'backupVersion',
+            '1.1.0',
+          ),
+        ),
+      );
     });
 
     test('restore handles a corrupted backup file', () async {

@@ -163,6 +163,26 @@ class GetSafeToSpendUseCase {
   }
 
   /// Today's Safe Spending of [budgetId] now ([before]) and as it would be
+  /// once [added] expenses are recorded in it ([after]), from
+  /// [SafeToSpendCalculator.withExpensesAdded]: an import's preview. Null
+  /// when the budget doesn't exist or isn't running today.
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  withExpensesAdded({
+    required String budgetId,
+    required List<({double amount, DateTime date})> added,
+    DateTime? referenceDate,
+  }) async {
+    final input = await inputFor(
+      budgetId: budgetId,
+      referenceDate: referenceDate,
+    );
+    if (input == null) return null;
+    final before = _calculator.calculate(input);
+    if (!before.isRunning) return null;
+    return (before: before, after: _calculator.withExpensesAdded(input, added));
+  }
+
+  /// Today's Safe Spending of [budgetId] now ([before]) and as it would be
   /// once the bill [billId] is linked to it ([after]): its occurrences in
   /// the period set aside, as [LinkBillsToBudgetUseCase] would leave them.
   /// Null when the budget doesn't exist, isn't running today, or the bills

@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:ui' show Rect;
 
 import 'package:equatable/equatable.dart';
 
+import '../../domain/entities/csv_import_preview.dart';
 import '../../domain/entities/notification_settings.dart';
+import '../../domain/entities/settings_failure.dart';
 import '../../../../core/files/file_delivery_service.dart';
 
 /// Base class for all settings events.
@@ -63,15 +66,34 @@ class SettingsExportEvent extends SettingsEvent {
   List<Object?> get props => [csv];
 }
 
-/// Imports data from a file.
+/// Imports data from a file: a data file (JSON) as it is, a spreadsheet
+/// from its [preview], the rows that name no budget going into
+/// [targetBudgetId].
 class SettingsImportEvent extends SettingsEvent {
   final String path;
   final bool json;
+  final CsvImportPreview? preview;
+  final String? targetBudgetId;
 
-  const SettingsImportEvent({required this.path, this.json = false});
+  const SettingsImportEvent({
+    required this.path,
+    this.json = false,
+    this.preview,
+    this.targetBudgetId,
+  });
 
   @override
-  List<Object?> get props => [path, json];
+  List<Object?> get props => [path, json, preview, targetBudgetId];
+}
+
+/// Takes the expenses an import added back out.
+class SettingsUndoImportEvent extends SettingsEvent {
+  final List<String> expenseIds;
+
+  const SettingsUndoImportEvent(this.expenseIds);
+
+  @override
+  List<Object?> get props => [expenseIds];
 }
 
 /// Creates a backup and saves it to the device or shares it.
@@ -82,7 +104,12 @@ class SettingsBackupEvent extends SettingsEvent {
   /// Not part of the event's identity.
   final Rect? shareOrigin;
 
-  const SettingsBackupEvent(this.destination, {this.shareOrigin});
+  /// When given, the outcome is told here instead of in a notice: the
+  /// screen that asked (Restore's "Back up this phone first") says it in
+  /// place. Not part of the event's identity.
+  final Completer<SettingsResult<FileDeliveryOutcome>>? reply;
+
+  const SettingsBackupEvent(this.destination, {this.shareOrigin, this.reply});
 
   @override
   List<Object?> get props => [destination];
@@ -121,4 +148,10 @@ class SettingsClearMessageEvent extends SettingsEvent {
 /// Runs the database integrity check and reports the result.
 class SettingsCheckIntegrityEvent extends SettingsEvent {
   const SettingsCheckIntegrityEvent();
+}
+
+/// Reads again whether the phone has a screen lock (back from its
+/// settings).
+class SettingsRecheckLockEvent extends SettingsEvent {
+  const SettingsRecheckLockEvent();
 }

@@ -26,20 +26,88 @@ class BackupMetadata {
 }
 
 /// What a backup holds, read before Restore replaces anything, so the
-/// confirmation can say which file was picked.
+/// confirmation can say which file was picked. Also what this phone holds,
+/// counted the same way, to set beside it.
 class BackupSummary {
-  /// When the backup was made; null when the file doesn't say.
+  /// When the backup was made; null when the file doesn't say (and for
+  /// this phone).
   final DateTime? createdAt;
   final int budgets;
   final int expenses;
   final int bills;
+  final int payLaterTabs;
+
+  /// The date of the newest expense; null with none.
+  final DateTime? newestExpense;
 
   const BackupSummary({
     required this.createdAt,
     required this.budgets,
     required this.expenses,
     required this.bills,
+    this.payLaterTabs = 0,
+    this.newestExpense,
   });
+}
+
+/// A backup set beside this phone, before Restore replaces anything: what
+/// each holds, and what this phone has that the backup doesn't, which a
+/// restore would lose.
+class RestorePreview {
+  final BackupSummary backup;
+  final BackupSummary phone;
+
+  /// Records on this phone the backup doesn't have, by kind.
+  final int lostBudgets;
+  final int lostExpenses;
+  final int lostBills;
+  final int lostPayLaterTabs;
+
+  /// When this phone's newest expense was last written; null with none. A
+  /// backup made after it holds every expense on the phone.
+  final DateTime? phoneLastWrite;
+
+  const RestorePreview({
+    required this.backup,
+    required this.phone,
+    this.lostBudgets = 0,
+    this.lostExpenses = 0,
+    this.lostBills = 0,
+    this.lostPayLaterTabs = 0,
+    this.phoneLastWrite,
+  });
+
+  /// Whether a restore would lose anything on this phone.
+  bool get losesAnything =>
+      lostBudgets + lostExpenses + lostBills + lostPayLaterTabs > 0;
+}
+
+/// The backup was made by a newer Monivo, whose data this app can't read
+/// yet. The file is fine: the app is out of date.
+class NewerBackupException implements Exception {
+  /// The version that made the backup, when the file says.
+  final String? backupVersion;
+
+  /// This phone's version, when it can be read.
+  final String? appVersion;
+
+  const NewerBackupException({this.backupVersion, this.appVersion});
+
+  /// "It was made with Monivo 1.1.0. This phone has 1.0.5. Update Monivo,
+  /// then restore it.", or the plain sentence when a version is unknown.
+  String get message {
+    final made = backupVersion;
+    final here = appVersion;
+    if (made == null || here == null) {
+      return 'This backup is from a newer version of Monivo. Update Monivo, '
+          'then restore it.';
+    }
+    return 'It was made with Monivo $made. This phone has $here. Update '
+        'Monivo, then restore it.';
+  }
+
+  @override
+  String toString() => message;
 }
 
 /// The file picked for Restore is a Monivo file, but not a backup: a data
@@ -317,19 +385,76 @@ class BackupService {
   /// What the backup at [path] holds, read without writing anything. Throws
   /// as [restore] does for an export or a file that fails validation, so
   /// Restore can refuse it before asking to replace the data.
-  Future<BackupSummary> readSummary(String path) async {
-    final payload = await _validatedPayload(path);
+  Future<BackupSummary> readSummary(String path) async =>
+      _summaryOf(await _validatedPayload(path));
+
+  BackupSummary _summaryOf(Map<String, Object?> payload) {
     final meta = payload['metadata'] as Map<String, Object?>;
     final data = payload['data'] as Map<String, Object?>;
     int count(String key) => switch (data[key]) {
       final List<Object?> rows => rows.length,
       _ => 0,
     };
+    DateTime? newest;
+    for (final row in (data['expenses'] as List?) ?? const []) {
+      final date = row is Map ? DateTime.tryParse('${row['date']}') : null;
+      if (date != null && (newest == null || date.isAfter(newest))) {
+        newest = date;
+      }
+    }
     return BackupSummary(
       createdAt: DateTime.tryParse(meta['createdAt']?.toString() ?? ''),
       budgets: count('budgets'),
       expenses: count('expenses'),
       bills: count('bills'),
+      payLaterTabs: count('payLaterAccounts'),
+      newestExpense: newest,
+    );
+  }
+
+  /// The backup at [path] beside this phone, read without writing anything.
+  /// Throws as [readSummary] does.
+  Future<RestorePreview> preview(String path) async {
+    final payload = await _validatedPayload(path);
+    final backup = _summaryOf(payload);
+    final data = payload['data'] as Map<String, Object?>;
+    Set<String> fileIds(String key) => {
+      for (final row in (data[key] as List?) ?? const [])
+        if (row is Map && row['id'] is String) row['id'] as String,
+    };
+
+    final budgets = await _database.select(_database.budgets).get();
+    final expenses = await _database.select(_database.expenses).get();
+    final bills = await _database.select(_database.bills).get();
+    final tabs = await _database.select(_database.payLaterAccounts).get();
+    int lost(Iterable<String> ids, String key) {
+      final inFile = fileIds(key);
+      return ids.where((id) => !inFile.contains(id)).length;
+    }
+
+    DateTime? newest;
+    DateTime? lastWrite;
+    for (final e in expenses) {
+      if (newest == null || e.date.isAfter(newest)) newest = e.date;
+      if (lastWrite == null || e.updatedAt.isAfter(lastWrite)) {
+        lastWrite = e.updatedAt;
+      }
+    }
+    return RestorePreview(
+      backup: backup,
+      phone: BackupSummary(
+        createdAt: null,
+        budgets: budgets.length,
+        expenses: expenses.length,
+        bills: bills.length,
+        payLaterTabs: tabs.length,
+        newestExpense: newest,
+      ),
+      lostBudgets: lost(budgets.map((b) => b.id), 'budgets'),
+      lostExpenses: lost(expenses.map((e) => e.id), 'expenses'),
+      lostBills: lost(bills.map((b) => b.id), 'bills'),
+      lostPayLaterTabs: lost(tabs.map((t) => t.id), 'payLaterAccounts'),
+      phoneLastWrite: lastWrite,
     );
   }
 
@@ -337,7 +462,8 @@ class BackupService {
   /// The file is read and decoded once, off the UI isolate.
   ///
   /// Throws [WrongFileKindException] when [path] holds a Monivo export, so
-  /// Restore can say which action to use instead of calling it damaged, and
+  /// Restore can say which action to use instead of calling it damaged,
+  /// [NewerBackupException] when a newer Monivo made it, and
   /// [FormatException] when it fails validation.
   Future<Map<String, Object?>> _validatedPayload(String path) async {
     final (payload, readErrors) = await _read(path);
@@ -345,6 +471,18 @@ class BackupService {
       throw const WrongFileKindException(
         "This is a Monivo export, not a backup, so it can't replace your "
         'data. To add its records, use Import instead. Nothing was changed.',
+      );
+    }
+    final meta = payload?['metadata'];
+    if (payload?['type'] == 'monivo_backup' &&
+        meta is Map<String, Object?> &&
+        ((meta['schemaVersion'] as num?)?.toInt() ?? 0) >
+            _database.schemaVersion) {
+      final made = meta['appVersion']?.toString();
+      final here = await _appVersionResolver();
+      throw NewerBackupException(
+        backupVersion: made == null || made == unknownAppVersion ? null : made,
+        appVersion: here == unknownAppVersion ? null : here,
       );
     }
     final errors = payload == null ? readErrors : _validatePayload(payload);

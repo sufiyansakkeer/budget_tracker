@@ -1,7 +1,9 @@
 package com.example.monivo
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngine
@@ -46,6 +48,38 @@ class MainActivity : FlutterFragmentActivity() {
 				result.success(null)
 			} else {
 				result.notImplemented()
+			}
+		}
+
+		// The phone's own settings pages a notice points to
+		// (lib/core/platform/phone_settings.dart): Monivo's notification
+		// settings, and the screen-lock settings App lock needs.
+		MethodChannel(
+			flutterEngine.dartExecutor.binaryMessenger,
+			"monivo/phone_settings",
+		).setMethodCallHandler { call, result ->
+			val intent = when (call.method) {
+				"notifications" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+					Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+						.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+				} else {
+					Intent(
+						Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+						Uri.fromParts("package", packageName, null),
+					)
+				}
+				"screenLock" -> Intent(Settings.ACTION_SECURITY_SETTINGS)
+				else -> null
+			}
+			if (intent == null) {
+				result.notImplemented()
+			} else {
+				try {
+					startActivity(intent)
+					result.success(true)
+				} catch (e: Exception) {
+					result.success(false)
+				}
 			}
 		}
 

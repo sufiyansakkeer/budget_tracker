@@ -52,6 +52,40 @@ final _history = {
 void main() {
   final calculator = SafeToSpendCalculator(BudgetCalculationService());
 
+  group('withExpensesAdded (what an import would do)', () {
+    test('rows dated before today lower today\'s amount at once', () {
+      final before = calculator.calculate(_input());
+      final after = calculator.withExpensesAdded(_input(), [
+        (amount: 140, date: DateTime(2026, 10, 3)),
+        (amount: 100, date: DateTime(2026, 10, 5)),
+      ]);
+      expect(after.dailySafeToSpend, lessThan(before.dailySafeToSpend));
+      expect(after.todaySpent, before.todaySpent);
+      expect(after, calculator.calculate(_input(periodSpent: 34897 + 240.0)));
+    });
+
+    test('a row dated today counts in today\'s spending too', () {
+      final after = calculator.withExpensesAdded(_input(), [
+        (amount: 30, date: _today),
+      ]);
+      expect(
+        after,
+        calculator.calculate(
+          _input(periodSpent: 34897 + 30.0, todaySpent: 570 + 30.0),
+        ),
+      );
+    });
+
+    test('rows outside the period move nothing', () {
+      expect(
+        calculator.withExpensesAdded(_input(), [
+          (amount: 500, date: DateTime(2026, 9, 30)),
+        ]),
+        calculator.calculate(_input()),
+      );
+    });
+  });
+
   group('withoutExpense (what a delete would leave)', () {
     test('a delete of today\'s ₹120 keeps today\'s amount, adds to left', () {
       final before = calculator.calculate(_input());
