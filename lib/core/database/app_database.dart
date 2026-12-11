@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../currency/whole_units.dart';
 import 'default_categories.dart';
 
 part 'app_database.g.dart';
@@ -318,7 +319,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration {
@@ -484,6 +485,12 @@ class AppDatabase extends _$AppDatabase {
           }
           await _bagForShopping();
         }
+        if (from < 12) {
+          // Typed money takes the currency's own decimals now (yen none);
+          // amounts saved with sen move to whole yen, never optimistically.
+          // Data only, in one transaction: all of it or none.
+          await transaction(moveToWholeUnits);
+        }
       },
       beforeOpen: (details) async {
         developer.log(
@@ -568,6 +575,177 @@ class AppDatabase extends _$AppDatabase {
         updates: {categories},
       );
     }
+  }
+
+  /// Moves every amount saved with a fraction in a currency that has none
+  /// (yen) to whole units, never optimistically ([WholeUnits]): expenses,
+  /// bills, bill payments, Pay later payments, Kept aside and the Savings
+  /// goal round up (anything under 1 becomes 1); the budget's amount rounds
+  /// down; Pay later allocations round up, then the last of each payment
+  /// is trimmed so they never add up to more than it, and none to more
+  /// than its expense; the remaining amount is worked out again over the
+  /// budget's period. A row's currency is its own, or its budget's or tab's.
+  /// Recurring expenses and savings goals carry no currency and stay.
+  ///
+  /// Run once by the v12 upgrade, and after a restore or import of a file
+  /// written before it. Idempotent: whole amounts are left as they are.
+  Future<void> moveToWholeUnits() async {
+    final codes = <String>{
+      for (final table in const [
+        'budgets',
+        'bills',
+        'bill_payments',
+        'pay_later_accounts',
+      ])
+        for (final row in await customSelect(
+          'SELECT DISTINCT currency FROM $table',
+        ).get())
+          row.read<String>('currency'),
+    }.where(WholeUnits.applies).toList();
+    if (codes.isEmpty) return;
+    final inList = List.filled(codes.length, '?').join(', ');
+    final vars = [for (final c in codes) Variable<String>(c)];
+
+    Future<void> round(
+      String select,
+      String table,
+      String column,
+      double Function(double) to,
+    ) async {
+      for (final row in await customSelect(select, variables: vars).get()) {
+        final amount = row.readNullable<double>('amount');
+        if (amount == null) continue;
+        final whole = to(amount);
+        if (whole == amount) continue;
+        await customUpdate(
+          'UPDATE $table SET $column = ? WHERE id = ?',
+          variables: [
+            Variable<double>(whole),
+            Variable<String>(row.read('id')),
+          ],
+        );
+      }
+    }
+
+    await round(
+      'SELECT e.id, e.amount FROM expenses e '
+          'JOIN budgets b ON b.id = e.budget_id WHERE b.currency IN ($inList)',
+      'expenses',
+      'amount',
+      WholeUnits.up,
+    );
+    await round(
+      'SELECT id, amount FROM bills WHERE currency IN ($inList)',
+      'bills',
+      'amount',
+      WholeUnits.up,
+    );
+    await round(
+      'SELECT id, amount FROM bill_payments WHERE currency IN ($inList)',
+      'bill_payments',
+      'amount',
+      WholeUnits.up,
+    );
+    await round(
+      'SELECT p.id, p.amount FROM pay_later_payments p '
+          'JOIN pay_later_accounts a ON a.id = p.account_id '
+          'WHERE a.currency IN ($inList)',
+      'pay_later_payments',
+      'amount',
+      WholeUnits.up,
+    );
+    await round(
+      'SELECT id, monthly_amount AS amount FROM budgets '
+          'WHERE currency IN ($inList)',
+      'budgets',
+      'monthly_amount',
+      WholeUnits.down,
+    );
+    await round(
+      'SELECT id, reserved_amount AS amount FROM budgets '
+          'WHERE currency IN ($inList)',
+      'budgets',
+      'reserved_amount',
+      WholeUnits.up,
+    );
+    await round(
+      'SELECT id, savings_target AS amount FROM budgets '
+          'WHERE currency IN ($inList)',
+      'budgets',
+      'savings_target',
+      WholeUnits.up,
+    );
+
+    // Allocations, per payment in the order they were made.
+    final allocations = await customSelect(
+      'SELECT al.id, al.payment_id, al.expense_id, al.amount, '
+      'p.amount AS payment, e.amount AS expense '
+      'FROM pay_later_allocations al '
+      'JOIN pay_later_payments p ON p.id = al.payment_id '
+      'JOIN pay_later_accounts a ON a.id = p.account_id '
+      'JOIN expenses e ON e.id = al.expense_id '
+      'WHERE a.currency IN ($inList) '
+      'ORDER BY al.payment_id, al.created_at, al.id',
+      variables: vars,
+    ).get();
+    final byPayment = <String, List<QueryRow>>{};
+    for (final row in allocations) {
+      byPayment.putIfAbsent(row.read('payment_id'), () => []).add(row);
+    }
+    final whole = <String, double>{};
+    final expenseOf = <String, String>{};
+    final expenseAmount = <String, double>{};
+    for (final rows in byPayment.values) {
+      final amounts = WholeUnits.allocations([
+        for (final r in rows) r.read<double>('amount'),
+      ], rows.first.read<double>('payment'));
+      for (final (i, r) in rows.indexed) {
+        final id = r.read<String>('id');
+        whole[id] = amounts[i];
+        expenseOf[id] = r.read('expense_id');
+        expenseAmount[r.read('expense_id')] = r.read<double>('expense');
+      }
+    }
+    // No expense is paid past its amount: trim its latest allocations.
+    for (final MapEntry(key: expense, value: amount) in expenseAmount.entries) {
+      final ids = [
+        for (final r in allocations.reversed)
+          if (r.read<String>('expense_id') == expense) r.read<String>('id'),
+      ];
+      var over = ids.fold<double>(0, (sum, id) => sum + whole[id]!) - amount;
+      for (final id in ids) {
+        if (over <= 0) break;
+        final cut = over < whole[id]! ? over : whole[id]!;
+        whole[id] = whole[id]! - cut;
+        over -= cut;
+      }
+    }
+    for (final row in allocations) {
+      final id = row.read<String>('id');
+      final amount = whole[id]!;
+      if (amount <= 0) {
+        await customUpdate(
+          'DELETE FROM pay_later_allocations WHERE id = ?',
+          variables: [Variable<String>(id)],
+        );
+      } else if (amount != row.read<double>('amount')) {
+        await customUpdate(
+          'UPDATE pay_later_allocations SET amount = ? WHERE id = ?',
+          variables: [Variable<double>(amount), Variable<String>(id)],
+        );
+      }
+    }
+
+    // Remaining: the budget's amount less what was spent in its period
+    // (dates are stored as each day's local midnight).
+    await customUpdate(
+      'UPDATE budgets SET remaining_amount = monthly_amount - COALESCE(('
+      'SELECT SUM(e.amount) FROM expenses e WHERE e.budget_id = budgets.id '
+      'AND e.date >= budgets.start_date '
+      'AND e.date < budgets.end_date + 86400), 0) '
+      'WHERE currency IN ($inList)',
+      variables: vars,
+    );
   }
 
   /// Built-in Shopping moves from the cart (Grocery's icon) to the bag,

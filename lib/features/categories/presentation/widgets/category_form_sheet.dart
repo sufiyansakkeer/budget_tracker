@@ -218,7 +218,6 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
           : "What you entered hasn't been saved.",
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
-      icon: Icons.edit_off_outlined,
       isDestructive: true,
     );
   }

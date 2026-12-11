@@ -66,7 +66,6 @@ class DataChoiceSheet extends StatelessWidget {
       icon: Icons.settings_backup_restore_rounded,
       title: 'Restore from backup',
       detail: 'Replaces everything on this phone. You see what is in it first.',
-      destructive: true,
     ),
   ];
 
@@ -117,13 +116,10 @@ class DataChoiceSheet extends StatelessWidget {
                     key: option.key,
                     leading: IconTile(
                       icon: option.icon,
-                      color: option.destructive
-                          ? scheme.error
-                          : scheme.onSurfaceVariant,
+                      color: scheme.onSurfaceVariant,
                       size: AppSizes.avatarSm,
                     ),
                     title: option.title,
-                    titleColor: option.destructive ? scheme.error : null,
                     subtitleWidget: Text(option.detail, style: muted),
                     semanticLabel: '${option.title}. ${option.detail}',
                     trailing: Icon(
@@ -149,15 +145,11 @@ class DataChoiceOption {
   final String title;
   final String detail;
 
-  /// Restore: red, because it replaces what is on the phone.
-  final bool destructive;
-
   const DataChoiceOption({
     required this.choice,
     required this.key,
     required this.icon,
     required this.title,
     required this.detail,
-    this.destructive = false,
   });
 }

@@ -382,12 +382,25 @@ void main() {
       expect(find.text('Not used yet'), findsOneWidget);
     });
 
-    testWidgets('Restore brings an archived category back', (tester) async {
+    testWidgets('Unarchive brings an archived category back, by name', (
+      tester,
+    ) async {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('restore_old')));
+      // "Restore" is kept for backups.
+      expect(find.text('Restore'), findsNothing);
+      final unarchive = find.byKey(const Key('restore_old'));
+      expect(
+        find.descendant(of: unarchive, matching: find.text('Unarchive')),
+        findsOneWidget,
+      );
+      await tester.tap(unarchive);
       await tester.pumpAndSettle();
       expect(repo.store['old']!.isArchived, isFalse);
+      expect(
+        find.text('${repo.store['old']!.name} unarchived'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('an error uses the default snackbar', (tester) async {

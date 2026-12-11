@@ -762,6 +762,10 @@ class BackupService {
             .insert(DataCodec.decodePayLaterAllocation(map));
       }
 
+      // A backup written before schema 12 can hold yen with sen: they move
+      // to whole yen as the upgrade moved this device's (whole ones stay).
+      await _database.moveToWholeUnits();
+
       // Re-derive the automatic allocations from what was restored (a file
       // edited by hand, or written mid-change). Its own transaction nests
       // here as a savepoint, so a failure rolls the whole restore back.

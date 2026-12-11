@@ -22,6 +22,7 @@ import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/fact_rows.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../../../core/widgets/refused_key_note.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
@@ -162,6 +163,16 @@ class _BillPaySheetState extends State<BillPaySheet> {
   late final DateTime _now = BillPaySheet.clock();
   late DateTime _date = _today;
   late AmountEntry _entry = AmountEntry.of(widget.bill.amount, _currency);
+
+  /// Says why a pad key did nothing.
+  final RefusedKeyController _refused = RefusedKeyController();
+
+  @override
+  void dispose() {
+    _refused.dispose();
+    super.dispose();
+  }
+
   late List<BudgetEntity> _budgets = widget.budgets;
   late String _budgetId = widget.budgetId;
 
@@ -328,10 +339,12 @@ class _BillPaySheetState extends State<BillPaySheet> {
   }
 
   void _onKey(AmountPadKey key) {
+    final from = _replaceOnType && key is! BackspaceKey
+        ? _entry.clear()
+        : _entry;
+    if (from.refusal(key) case final why?) return _refused.refuse(why);
     setState(() {
-      var entry = _replaceOnType && key is! BackspaceKey
-          ? _entry.clear()
-          : _entry;
+      var entry = from;
       _replaceOnType = false;
       entry = switch (key) {
         DigitKey(:final digit) => entry.digit(digit),
@@ -474,6 +487,7 @@ class _BillPaySheetState extends State<BillPaySheet> {
           currency: _currency,
           open: _padOpen,
           onTap: _openPad,
+          refused: _refused,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
@@ -938,12 +952,14 @@ class _AmountButton extends StatelessWidget {
   final String currency;
   final bool open;
   final VoidCallback onTap;
+  final RefusedKeyController refused;
 
   const _AmountButton({
     required this.entry,
     required this.currency,
     required this.open,
     required this.onTap,
+    required this.refused,
   });
 
   @override
@@ -974,50 +990,56 @@ class _AmountButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
           child: Column(
             children: [
-              SizedBox(
-                height: 64,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, right: 4),
-                          child: Text(
-                            CurrencyFormatter.symbolFor(currency),
-                            style: AppTypography.figureAt(
-                              typography.addAmount,
-                              size: 26,
-                            ).copyWith(color: color),
-                          ),
-                        ),
-                        Text(
-                          entry.isEmpty ? '0' : entry.display,
-                          style: figure,
-                        ),
-                        if (open)
+              // Why a pad key did nothing shows in the line under the
+              // figure; "tap to change" while the pad is folded.
+              RefusedKeyNote(
+                controller: refused,
+                figure: SizedBox(
+                  height: 64,
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Padding(
-                            padding: const EdgeInsets.only(left: 4, top: 9),
-                            child: SizedBox(
-                              width: 3,
-                              height: 43,
-                              child: ColoredBox(color: context.line.brand),
+                            padding: const EdgeInsets.only(top: 8, right: 4),
+                            child: Text(
+                              CurrencyFormatter.symbolFor(currency),
+                              style: AppTypography.figureAt(
+                                typography.addAmount,
+                                size: 26,
+                              ).copyWith(color: color),
                             ),
                           ),
-                      ],
+                          Text(
+                            entry.isEmpty ? '0' : entry.display,
+                            style: figure,
+                          ),
+                          if (open)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4, top: 9),
+                              child: SizedBox(
+                                width: 3,
+                                height: 43,
+                                child: ColoredBox(color: context.line.brand),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
+                idle: open
+                    ? null
+                    : Text(
+                        'tap to change',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
               ),
-              if (!open)
-                Text(
-                  'tap to change',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
             ],
           ),
         ),

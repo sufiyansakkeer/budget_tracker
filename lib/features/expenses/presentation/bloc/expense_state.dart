@@ -47,8 +47,9 @@ class ExpenseState extends Equatable {
   final TabLinkSnapshot? lastDeletedLink;
 
   /// After an add dated today in a running period: that budget's Today's
-  /// Safe Spending with the expense counted, for "₹627 left today". Null
-  /// otherwise, or when it couldn't be read.
+  /// Safe Spending with the expense counted, for "₹627 left today"; after a
+  /// move ([ExpenseUpdate.movedFrom]) of one dated today, the budget it
+  /// left. Null otherwise, or when it couldn't be read.
   final SafeToSpendEntity? afterAdd;
 
   /// Default date captured once when the Add Expense form is initialized.

@@ -341,7 +341,7 @@ void main() {
       );
       await pumpDetails(tester, rent(budgetId: 'household', isPaid: true));
 
-      await tapButton(tester, 'Mark as unpaid');
+      await tapButton(tester, 'Mark unpaid');
       expect(
         find.text(
           '"Rent" will go back to unpaid and the expense "Bill: Rent" '
@@ -349,7 +349,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Mark unpaid'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Mark unpaid'));
       await tester.pumpAndSettle();
 
       expect(bills.store['rent']!.isPaid, isFalse);
@@ -377,7 +377,7 @@ void main() {
       );
       await pumpDetails(tester, rent(budgetId: 'household', isPaid: true));
 
-      await tapButton(tester, 'Mark as unpaid');
+      await tapButton(tester, 'Mark unpaid');
       expect(find.textContaining('are kept'), findsNothing);
       expect(
         find.text(
@@ -386,7 +386,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Mark unpaid'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Mark unpaid'));
       await tester.pumpAndSettle();
 
       expect(bills.store['rent']!.isPaid, isFalse);
@@ -446,7 +446,7 @@ void main() {
     ) async {
       await pumpDetails(tester, rent(isPaid: true));
 
-      await tapButton(tester, 'Mark as unpaid');
+      await tapButton(tester, 'Mark unpaid');
       expect(
         find.text(
           '"Rent" will go back to unpaid. Expenses already recorded for it '

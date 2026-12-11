@@ -14,6 +14,7 @@ import '../../../../core/widgets/app_amount_pad.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../../../core/widgets/refused_key_note.dart';
 import '../../../budget/domain/repository/budget_repository.dart';
 import '../../../expenses/presentation/quick_add/amount_entry.dart';
 import '../../../expenses/presentation/quick_add/quick_add_sheet.dart';
@@ -168,6 +169,15 @@ class _ConvertSheetState extends State<ConvertSheet> {
 
   late AmountEntry _entry;
 
+  /// Says why a pad key did nothing.
+  final RefusedKeyController _refused = RefusedKeyController();
+
+  @override
+  void dispose() {
+    _refused.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -209,6 +219,7 @@ class _ConvertSheetState extends State<ConvertSheet> {
   }
 
   void _onKey(AmountPadKey key) {
+    if (_entry.refusal(key) case final why?) return _refused.refuse(why);
     setState(() {
       _entry = switch (key) {
         DigitKey(:final digit) => _entry.digit(digit),
@@ -403,22 +414,26 @@ class _ConvertSheetState extends State<ConvertSheet> {
         ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 4,
-        children: [
-          amount,
-          _Pill(
-            key: const Key('convertFrom'),
-            label: state.source.code,
-            semanticLabel: 'Currency: ${state.source.name}. Change',
-            onPressed: () => _pick(state, from: true),
-          ),
-        ],
+    // Why a pad key did nothing shows in the line under the amount.
+    return RefusedKeyNote(
+      controller: _refused,
+      figure: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            amount,
+            _Pill(
+              key: const Key('convertFrom'),
+              label: state.source.code,
+              semanticLabel: 'Currency: ${state.source.name}. Change',
+              onPressed: () => _pick(state, from: true),
+            ),
+          ],
+        ),
       ),
     );
   }

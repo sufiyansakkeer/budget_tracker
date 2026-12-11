@@ -52,10 +52,10 @@ abstract final class KnownViewCopy {
   /// What archiving means for it, and where Reports keeps it.
   static String archivedNote({required int expenses, required bool ended}) =>
       '${expenses == 0 ? 'Nothing is set aside from it.' : 'Its ${KnownViewCopy.expenses(expenses)} ${expenses == 1 ? 'is' : 'are'} kept and nothing is set aside from it.'} '
-      'Restore it to add expenses to it again.'
+      'Unarchive it to record expenses again.'
       '${ended ? ' Reports keeps it under Earlier budgets.' : ''}';
 
-  static String restore(String name) => 'Restore $name';
+  static String restore(String name) => 'Unarchive $name';
   static String seeInReports(String name) => 'See $name in Reports';
 }
 

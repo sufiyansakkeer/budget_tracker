@@ -11,9 +11,10 @@ import 'exact_decimal.dart';
 /// ints, and converts the result back with [toAmount].
 ///
 /// The unit is 10^-[digits] where [digits] is the currency's minor-unit count
-/// but never fewer than 2: the expense and bill forms accept two decimals for
-/// every currency, so a JPY expense of 100.5 must not be rounded away before
-/// it is summed.
+/// but never fewer than 2: amounts were stored at two decimals for every
+/// currency before typed money took the currency's own (schema 12), so a
+/// JPY amount of 100.5 in an older file must not be rounded away before it
+/// is summed or moved to whole yen.
 ///
 /// Range: the forms and use cases accept amounts below [maxAmount], at most
 /// 10^15 units (the app's currencies have at most 3 decimals). [toUnits] refuses anything above [maxUnits]

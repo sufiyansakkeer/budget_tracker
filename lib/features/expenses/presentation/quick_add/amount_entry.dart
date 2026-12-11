@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../../../../core/currency/money_input.dart';
+import '../../../../core/widgets/app_amount_pad.dart';
 import '../../domain/validators/expense_validator.dart';
 
 /// What has been typed on the amount pad, kept as text so a trailing "."
@@ -75,6 +76,27 @@ class AmountEntry {
     return AmountEntry._('$text$d', maxFractionDigits);
   }
 
+  /// Why [key] would change nothing, as every pad says it under its
+  /// figure ("2 decimals at most", "Digits only", "12 digits at most",
+  /// "One decimal point only"); null when the key lands. Delete always
+  /// lands (on nothing it does nothing, which needs no word).
+  String? refusal(AmountPadKey key) {
+    switch (key) {
+      case BackspaceKey():
+        return null;
+      case DecimalKey():
+        if (!allowsDecimal) return AmountRefusalCopy.digitsOnly;
+        if (text.contains('.')) return AmountRefusalCopy.onePoint;
+        return null;
+      case DigitKey(digit: final d):
+        if (digit(d) != this) return null;
+        if (_fraction != null) {
+          return AmountRefusalCopy.decimalsAtMost(maxFractionDigits);
+        }
+        return text == '0' ? null : AmountRefusalCopy.wholeDigits;
+    }
+  }
+
   AmountEntry decimal() {
     if (!allowsDecimal || text.contains('.')) return this;
     return AmountEntry._(text.isEmpty ? '0.' : '$text.', maxFractionDigits);
@@ -103,4 +125,19 @@ class AmountEntry {
 
   @override
   int get hashCode => Object.hash(text, maxFractionDigits);
+}
+
+/// Why an amount pad refused a key, the same on every pad (onboarding's
+/// words).
+abstract final class AmountRefusalCopy {
+  static const String onePoint = 'One decimal point only';
+  static const String digitsOnly = 'Digits only';
+
+  /// "12 digits at most": [AmountEntry.maxWholeDigits], the most whole
+  /// digits below MoneyMath's largest amount.
+  static const String wholeDigits =
+      '${AmountEntry.maxWholeDigits} digits at most';
+
+  /// "2 decimals at most" (3 for OMR).
+  static String decimalsAtMost(int n) => '$n decimals at most';
 }

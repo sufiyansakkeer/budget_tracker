@@ -246,7 +246,6 @@ class _BillFormScreenState extends State<BillFormScreen> {
           : "What you entered hasn't been saved.",
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
-      icon: Icons.edit_off_outlined,
       isDestructive: true,
     );
     if (discard && mounted) _close();
@@ -392,7 +391,6 @@ class _BillFormScreenState extends State<BillFormScreen> {
           : 'The amount $amount will mean ${budget.currency} $amount. '
                 "Edit the amount if that's wrong.",
       confirmLabel: 'Change to ${budget.currency}',
-      icon: Icons.currency_exchange_rounded,
     );
     if (!mounted) return;
     if (confirmed) {

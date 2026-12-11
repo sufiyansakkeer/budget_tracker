@@ -27,6 +27,7 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../../../core/widgets/refused_key_note.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/services/budget_calculation_service.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
@@ -170,6 +171,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   bool _tabsFailed = false;
 
   String? _amountError;
+
+  /// Says why a pad key did nothing.
+  final RefusedKeyController _refused = RefusedKeyController();
   String? _categoryError;
   String? _dateError;
   String? _tabError;
@@ -219,6 +223,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   void dispose() {
     _announceTimer?.cancel();
     _note.dispose();
+    _refused.dispose();
     super.dispose();
   }
 
@@ -231,6 +236,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   }
 
   void _onKey(AmountPadKey key) {
+    if (_entry.refusal(key) case final why?) return _refused.refuse(why);
     setState(() {
       _entry = switch (key) {
         DigitKey(:final digit) => _entry.digit(digit),
@@ -455,7 +461,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       message: "What you entered hasn't been saved.",
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
-      icon: Icons.edit_off_outlined,
       isDestructive: true,
     );
     if (discard && mounted) Navigator.of(context).pop();
@@ -594,13 +599,19 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _AmountDisplay(
-          entry: _entry,
-          currency: currency,
-          hasError: _amountError != null,
+        // Why a key did nothing shows in the line under the figure, which
+        // also carries the amount's error.
+        RefusedKeyNote(
+          controller: _refused,
+          figure: _AmountDisplay(
+            entry: _entry,
+            currency: currency,
+            hasError: _amountError != null,
+          ),
+          idle: _amountError == null
+              ? null
+              : Center(child: _CenteredError(message: _amountError!)),
         ),
-        if (_amountError != null)
-          Center(child: _CenteredError(message: _amountError!)),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
           child: AddNoteField(controller: _note),

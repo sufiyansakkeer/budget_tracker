@@ -75,7 +75,7 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
       (event, emit) => _write(
         emit,
         (id) => manageTab.unarchive(id),
-        done: 'Tab unarchived',
+        done: '${state.ledger?.tab.name ?? 'Tab'} unarchived',
         failed: "Couldn't unarchive the tab. Try again.",
         what: 'Unarchiving a tab',
       ),

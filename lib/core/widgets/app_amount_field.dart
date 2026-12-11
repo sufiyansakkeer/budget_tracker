@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../constants/app_copy.dart';
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import '../currency/currency_formatter.dart';
 import '../currency/money_input.dart';
 import '../currency/money_input_formatter.dart';
+import '../currency/pasted_amount.dart';
+import 'app_money.dart';
 
 /// The app's one money input (UX-110): every amount the user types goes
 /// through it.
@@ -20,6 +23,11 @@ import '../currency/money_input_formatter.dart';
 ///   is a fill, never text).
 /// * Each screen keeps its own rules through [validator] (checked by the
 ///   enclosing [Form]) or [errorText] (set by the screen after a save).
+/// * A paste with words or signs around its amount ("Rs. 1,200.50", a bank
+///   SMS) puts the amount in. When it can't, a line under the field says
+///   why, or offers a bank SMS's two or three amounts as buttons named by
+///   its own words ("₹1,200.50 debited"); nothing is ever guessed. The
+///   line shows only right after such a paste and clears on the next edit.
 ///
 /// [hero] is the larger look for a screen whose main input is the amount
 /// (the expense form, a payment, onboarding): bigger figures, a soft glow
@@ -60,6 +68,11 @@ class AppAmountField extends StatefulWidget {
   final IconData? prefixIcon;
   final bool hero;
 
+  /// Whether a pasted fraction in a currency with no decimals (yen) rounds
+  /// down, as for a budget, which never holds more than was given. A
+  /// spending rounds up.
+  final bool roundsDown;
+
   /// The Add sheet's big figure, for a screen that draws no field around
   /// it (the full expense form): no box and no label, the amount centred
   /// in [bare]'s figure style, the symbol before it in its symbol style.
@@ -85,6 +98,7 @@ class AppAmountField extends StatefulWidget {
     this.textInputAction = TextInputAction.done,
     this.prefixIcon,
     this.hero = false,
+    this.roundsDown = false,
     this.bare,
   });
 
@@ -109,6 +123,12 @@ class AppAmountField extends StatefulWidget {
 class _AppAmountFieldState extends State<AppAmountField> {
   FocusNode? _ownedNode;
   bool _focused = false;
+
+  /// What the last paste couldn't put in, or rounded; null otherwise.
+  PastedAmount? _paste;
+
+  /// Set while a rounded paste is being put in, so that edit keeps its line.
+  bool _keepPaste = false;
 
   FocusNode get _node => widget.focusNode ?? (_ownedNode ??= FocusNode());
 
@@ -141,6 +161,102 @@ class _AppAmountFieldState extends State<AppAmountField> {
     super.dispose();
   }
 
+  MoneyInputFormatter _formatter(int decimals) => MoneyInputFormatter(
+    decimals,
+    currency: widget.currency,
+    roundsUp: !widget.roundsDown,
+    onPaste: _onPaste,
+  );
+
+  void _onPaste(PastedAmount paste) {
+    if (!mounted) return;
+    if (paste is PastedRounded) {
+      _keepPaste = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _keepPaste = false);
+    }
+    setState(() => _paste = paste);
+  }
+
+  void _onChanged(String value) {
+    if (!_keepPaste && _paste != null) setState(() => _paste = null);
+    widget.onChanged?.call(value);
+  }
+
+  /// Puts one of a bank SMS's amounts in, as if it had been pasted alone.
+  void _choose(String digits, int decimals) {
+    setState(() => _paste = null);
+    final value = _formatter(decimals).formatEditUpdate(
+      TextEditingValue.empty,
+      TextEditingValue(
+        text: digits,
+        selection: TextSelection.collapsed(offset: digits.length),
+      ),
+    );
+    widget.controller.value = value;
+    widget.onChanged?.call(value.text);
+  }
+
+  /// The line under the field after a paste it couldn't put in as is.
+  Widget _pasteLine(String? symbol, int decimals, ThemeData theme) {
+    final paste = _paste;
+    if (paste == null) return const SizedBox.shrink();
+    final scheme = theme.colorScheme;
+    final style = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurface);
+    final currency = widget.currency;
+    double amountOf(String digits) =>
+        double.tryParse(
+          _formatter(decimals)
+              .formatEditUpdate(
+                TextEditingValue.empty,
+                TextEditingValue(text: digits),
+              )
+              .text,
+        ) ??
+        0;
+    final Widget line = switch (paste) {
+      PastedChoices(:final choices) => Wrap(
+        spacing: AppSpacing.sm,
+        children: [
+          for (final choice in choices)
+            OutlinedButton(
+              key: ValueKey('pastedChoice_${choice.digits}'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: scheme.onSurface,
+                minimumSize: const Size(48, 48),
+                textStyle: theme.textTheme.labelLarge?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              onPressed: () => _choose(choice.digits, decimals),
+              child: Text(
+                [
+                  AppMoney.format(amountOf(choice.digits), currency: currency),
+                  if (choice.word != null) choice.word!,
+                ].join(' '),
+              ),
+            ),
+        ],
+      ),
+      _ => Text(switch (paste) {
+        PastedRounded(:final digits) => ValidationCopy.pastedWhole(
+          MoneyInput.wholeName(currency),
+          AppMoney.format(double.parse(digits), currency: currency),
+        ),
+        PastedOtherCurrency(:final name) => ValidationCopy.pastedOtherCurrency(
+          name,
+          symbol == null || symbol.isEmpty ? (currency ?? '') : symbol,
+        ),
+        PastedTooMany() => ValidationCopy.pastedTooMany,
+        _ => ValidationCopy.pastedNothing,
+      }, style: style),
+    };
+    return Padding(
+      key: const Key('pastedAmountLine'),
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Semantics(liveRegion: true, child: line),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -158,10 +274,16 @@ class _AppAmountFieldState extends State<AppAmountField> {
     if (bare != null) {
       // As wide as what is typed, so the symbol and the figure are centred
       // together ("₹220"), never the symbol pinned to the start.
-      return Center(
-        child: IntrinsicWidth(
-          child: _bareField(bare, symbol, decimals, scheme),
-        ),
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Center(
+            child: IntrinsicWidth(
+              child: _bareField(bare, symbol, decimals, scheme),
+            ),
+          ),
+          _pasteLine(symbol, decimals, theme),
+        ],
       );
     }
 
@@ -169,11 +291,11 @@ class _AppAmountFieldState extends State<AppAmountField> {
       controller: widget.controller,
       focusNode: _node,
       autofocus: widget.autofocus,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType: TextInputType.numberWithOptions(decimal: decimals > 0),
       textInputAction: widget.textInputAction,
       // The iOS decimal pad has no Done key: a tap anywhere else closes it.
       onTapOutside: (_) => _node.unfocus(),
-      inputFormatters: [MoneyInputFormatter(decimals)],
+      inputFormatters: [_formatter(decimals)],
       style: amountStyle,
       decoration: InputDecoration(
         labelText: widget.label,
@@ -197,16 +319,23 @@ class _AppAmountFieldState extends State<AppAmountField> {
       ),
       autovalidateMode: widget.autovalidateMode,
       validator: widget.validator ?? (_) => widget.errorText,
-      onChanged: widget.onChanged,
+      onChanged: _onChanged,
       onFieldSubmitted: widget.onSubmitted,
     );
-    if (!hero) return field;
+    final line = _pasteLine(symbol, decimals, theme);
+    if (!hero) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [field, line],
+      );
+    }
 
     // The amount is the screen's main input: a soft primary glow while
     // focused makes that unmistakable. Nothing animates while typing.
     // The glow fades by opacity alone (spec §5: transform and opacity).
     final glow = _focused && widget.errorText == null;
-    return Stack(
+    final glowing = Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
@@ -233,6 +362,11 @@ class _AppAmountFieldState extends State<AppAmountField> {
         field,
       ],
     );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [glowing, line],
+    );
   }
 
   Widget _bareField(
@@ -245,10 +379,10 @@ class _AppAmountFieldState extends State<AppAmountField> {
       controller: widget.controller,
       focusNode: _node,
       autofocus: widget.autofocus,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType: TextInputType.numberWithOptions(decimal: decimals > 0),
       textInputAction: widget.textInputAction,
       onTapOutside: (_) => _node.unfocus(),
-      inputFormatters: [MoneyInputFormatter(decimals)],
+      inputFormatters: [_formatter(decimals)],
       style: bare.figure,
       decoration: InputDecoration(
         filled: false,
@@ -267,7 +401,7 @@ class _AppAmountFieldState extends State<AppAmountField> {
       ),
       autovalidateMode: widget.autovalidateMode,
       validator: widget.validator ?? (_) => widget.errorText,
-      onChanged: widget.onChanged,
+      onChanged: _onChanged,
       onFieldSubmitted: widget.onSubmitted,
     );
   }
@@ -289,7 +423,7 @@ class _AppAmountFieldState extends State<AppAmountField> {
               icon: const Icon(Icons.close_rounded),
               onPressed: () {
                 widget.controller.clear();
-                widget.onChanged?.call('');
+                _onChanged('');
               },
               tooltip: 'Clear amount',
             ),

@@ -466,7 +466,6 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
           "${tab.name}'s credit goes down by ${format(creditLost)}.",
       ].join(' '),
       confirmLabel: 'Delete',
-      icon: Icons.delete_rounded,
       isDestructive: true,
     );
     if (confirmed && mounted) {
@@ -520,7 +519,6 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
           '"${ledger.tab.name}" has no purchases or payments, so nothing '
           'else changes.',
       confirmLabel: 'Delete',
-      icon: Icons.delete_rounded,
       isDestructive: true,
     );
     if (confirmed && mounted) _bloc.add(const TabDetailDeleteRequested());

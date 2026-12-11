@@ -561,7 +561,7 @@ void main() {
       });
     });
 
-    testWidgets('an archived budget offers neither, only Restore', (
+    testWidgets('an archived budget offers neither, only Unarchive', (
       tester,
     ) async {
       await register([household, oldTrip], 'household');
@@ -570,7 +570,7 @@ void main() {
       expect(find.byKey(const Key('budgetAddExpense')), findsNothing);
       expect(find.byKey(const Key('budgetMakeActive')), findsNothing);
       expect(find.byKey(const Key('budgetArchivedView')), findsOneWidget);
-      expect(find.text('Restore Old trip'), findsOneWidget);
+      expect(find.text('Unarchive Old trip'), findsOneWidget);
       // It ended, so Reports has it.
       expect(find.text('See Old trip in Reports'), findsOneWidget);
 

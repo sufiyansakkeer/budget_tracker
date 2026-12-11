@@ -294,14 +294,36 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('a later message still uses the usual transition', (
-      tester,
-    ) async {
+    testWidgets('a plain message waits for the Undo; a later one still '
+        'uses the usual transition', (tester) async {
       final m = await pump(tester);
       show(m);
       await tester.pump();
       AppSnack.showOn(m, 'Saved');
-      // The undo one goes at once; the new one fades in over 200 ms.
+      await tester.pump();
+      // The Undo stays: a plain message never takes it away.
+      expect(find.textContaining('Dinner', findRichText: true), findsOneWidget);
+      expect(find.text('Saved'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(AppSnack.undoDuration);
+      await tester.pump(AppSnack.undoExit);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.textContaining('Dinner', findRichText: true), findsNothing);
+      expect(find.text('Saved'), findsOneWidget);
+
+      AppSnack.showOn(m, 'Exported');
+      // The waiting one goes; the new one fades in over 200 ms.
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Exported'), findsOneWidget);
+    });
+
+    testWidgets('an action replaces the Undo, as any other', (tester) async {
+      final m = await pump(tester);
+      show(m);
+      await tester.pump();
+      AppSnack.showOn(m, 'Saved', actionLabel: 'Open', onAction: () {});
       await tester.pump();
       expect(find.textContaining('Dinner', findRichText: true), findsNothing);
       expect(find.text('Saved'), findsOneWidget);

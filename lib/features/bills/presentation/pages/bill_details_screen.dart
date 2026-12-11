@@ -199,7 +199,6 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
           '"${bill.title}" and its scheduled reminders will be removed. '
           'Expenses you already recorded are kept.',
       confirmLabel: 'Delete',
-      icon: Icons.delete_rounded,
       isDestructive: true,
     );
     if (confirmed && mounted) {
@@ -714,7 +713,7 @@ class _Details extends StatelessWidget {
             key: const ValueKey('paidActions'),
             alignment: AlignmentDirectional.centerStart,
             child: LineOutlineButton(
-              label: 'Mark as unpaid',
+              label: 'Mark unpaid',
               icon: Icons.undo_rounded,
               onPressed: busy ? null : onMarkUnpaid,
             ),

@@ -189,7 +189,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'Records from the ${json ? 'JSON' : 'CSV'} file will be merged '
           'into your existing data.',
       confirmLabel: 'Import',
-      icon: Icons.download_rounded,
       isDestructive: false,
     );
     if (confirm) bloc.add(SettingsImportEvent(path: path, json: json));

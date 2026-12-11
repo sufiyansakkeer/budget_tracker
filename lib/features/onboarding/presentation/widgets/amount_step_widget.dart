@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -49,7 +50,7 @@ abstract final class AmountCopy {
 
   /// Refused keys (shown for [noteFor]).
   static const String onePoint = 'One decimal point only';
-  static const String nineDigits = '9 digits at most';
+  static const String twelveDigits = '12 digits at most';
   static const String digitsOnly = 'Digits only';
   static String decimalsAtMost(int n) => '$n decimals at most';
 
@@ -116,8 +117,9 @@ const Duration _flagFor = Duration(milliseconds: 1800);
 /// The live region speaks once typing pauses this long.
 const Duration _speakAfter = Duration(milliseconds: 900);
 
-/// The most whole digits the figure takes.
-const int _maxWholeDigits = 9;
+/// The most whole digits the figure takes: every pad's one limit, the
+/// most below MoneyMath's largest amount.
+const int _maxWholeDigits = 12;
 
 /// The figure: 52 sp, never above 72 dp; the sign 24 sp, never above 34.
 const double _figureSize = 52;
@@ -200,7 +202,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
   static String? _refusal(String next, String code) {
     final dot = next.indexOf('.');
     final whole = dot < 0 ? next : next.substring(0, dot);
-    if (whole.length > _maxWholeDigits) return AmountCopy.nineDigits;
+    if (whole.length > _maxWholeDigits) return AmountCopy.twelveDigits;
     final allowed = MoneyInput.padDecimals(code);
     if (dot >= 0 && next.length - dot - 1 > allowed) {
       return AmountCopy.decimalsAtMost(allowed);
@@ -266,6 +268,13 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
       if (mounted) setState(() => _note = null);
     });
     if (!hint && !_reduced) _figureNudge.forward(from: 0);
+    // Polite, as every pad's reason: said once, as the key is refused.
+    if (!hint) {
+      SemanticsService.announce(
+        message,
+        Directionality.maybeOf(context) ?? TextDirection.ltr,
+      );
+    }
     _reveal(_subKey);
   }
 

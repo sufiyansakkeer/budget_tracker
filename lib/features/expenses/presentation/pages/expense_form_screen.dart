@@ -382,7 +382,6 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           : "What you entered hasn't been saved.",
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
-      icon: Icons.edit_off_outlined,
       isDestructive: true,
     );
     if (discard && mounted) _close();
@@ -745,7 +744,6 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           'is in ${budget.currency} before saving.',
       confirmLabel: 'Save in ${budget.currency}',
       cancelLabel: 'Go back',
-      icon: Icons.currency_exchange_rounded,
     );
   }
 

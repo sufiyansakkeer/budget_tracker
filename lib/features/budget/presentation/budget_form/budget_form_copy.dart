@@ -94,8 +94,8 @@ abstract final class BudgetFormCopy {
 
   /// An archived budget's preview: as its page, no engine figures.
   static const String archived =
-      'Archived, so it has no Today’s Safe Spending. Restore it to add '
-      'expenses to it again.';
+      'Archived, so it has no Today’s Safe Spending. Unarchive it to record '
+      'expenses again.';
 
   /// "Ended Mon 30 Nov. It has no Today’s Safe Spending."
   static String ended(DateTime end) =>

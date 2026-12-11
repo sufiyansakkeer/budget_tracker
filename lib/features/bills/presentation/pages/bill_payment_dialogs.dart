@@ -47,7 +47,6 @@ class BillPaymentDialogs {
                 'occurrence.'
           : '$lead"${bill.title}" will be marked as paid.',
       confirmLabel: 'Mark paid',
-      icon: Icons.check_circle_rounded,
     );
     if (confirmed) bills.add(BillMarkPaid(bill.id));
     return confirmed;
@@ -85,13 +84,12 @@ class BillPaymentDialogs {
           'amount. Use this only if you paid it from money outside this '
           'budget.${_nextOccurrence(bill)}',
       confirmLabel: 'Mark paid',
-      icon: Icons.check_circle_outline_rounded,
     );
     if (confirmed) bills.add(BillMarkPaid(bill.id));
     return confirmed;
   }
 
-  /// "Mark as unpaid": names the expense that recorded the payment, which
+  /// "Mark unpaid": names the expense that recorded the payment, which
   /// is deleted with it so the bill is set aside again without also
   /// counting as spent.
   static Future<void> markUnpaid(BuildContext context, BillEntity bill) async {
@@ -113,10 +111,9 @@ class BillPaymentDialogs {
 
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Mark as unpaid?',
+      title: 'Mark unpaid?',
       message: unpaidMessage(bill, expenses),
       confirmLabel: 'Mark unpaid',
-      icon: Icons.undo_rounded,
       isDestructive: expenses == null || expenses.isNotEmpty,
     );
     if (confirmed) bloc.add(BillMarkUnpaid(bill.id));

@@ -207,7 +207,7 @@ void main() {
     expect(expenses.store, isEmpty);
     expect(bills.store['rent'], original);
     expect(bills.payments, isEmpty);
-    expect(onDetails(find.text('Mark as unpaid')), findsNothing);
+    expect(onDetails(find.text('Mark unpaid')), findsNothing);
   });
 
   // Failed on the old code: delete showed "Bill deleted" with no Undo.
@@ -232,7 +232,7 @@ void main() {
 
     expect(bills.store['rent'], original);
     expect(bills.payments, [earlierPayment]);
-    expect(find.text('Bill restored'), findsOneWidget);
+    expect(find.text('Rent is back'), findsOneWidget);
     expect(find.text('Rent'), findsOneWidget);
   });
 }

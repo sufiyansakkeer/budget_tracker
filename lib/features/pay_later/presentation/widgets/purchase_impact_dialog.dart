@@ -36,7 +36,6 @@ abstract final class PurchaseImpactDialog {
       message: message(impact, deleting: deleting),
       confirmLabel: deleting ? 'Delete' : 'Save',
       cancelLabel: 'Cancel',
-      icon: deleting ? Icons.delete_outline_rounded : Icons.payments_outlined,
       isDestructive: deleting,
     );
   }

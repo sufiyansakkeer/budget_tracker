@@ -3,11 +3,16 @@ import 'package:monivo/core/currency/money_input.dart';
 import 'package:monivo/core/constants/app_copy.dart';
 
 void main() {
-  test('allows each currency its minor units, never fewer than two', () {
+  test('typed money takes the currency’s own decimals, as the pads do', () {
     expect(MoneyInput.maxDecimals('OMR'), 3);
     expect(MoneyInput.maxDecimals('INR'), 2);
-    expect(MoneyInput.maxDecimals('JPY'), 2);
+    expect(MoneyInput.maxDecimals('JPY'), 0);
     expect(MoneyInput.maxDecimals(null), 2);
+  });
+
+  test('yen with sen says so in plain words', () {
+    expect(MoneyInput.decimalsError('1500.75', 'JPY'), 'Yen has no decimals.');
+    expect(MoneyInput.decimalsError('1500', 'JPY'), isNull);
   });
 
   test('the pad offers only what the currency uses', () {

@@ -12,8 +12,10 @@ import '../theme/line_tokens.dart';
 /// * Undo after an add ([presentUndo], spec §5) stays [undoDuration]
 ///   (4 s) with a countdown line, and moves on its own (see there).
 ///
-/// A new snackbar always replaces the one on screen rather than queueing
-/// behind it, so the message shown is about what the user just did.
+/// A new snackbar replaces the one on screen rather than queueing behind
+/// it, so the message shown is about what the user just did. The one
+/// exception is a live Undo ([presentUndo]): a plain message waits behind
+/// it instead of taking that Undo away.
 /// Placement comes from the theme (`snackBarTheme`, which `AppShell` lifts
 /// above a tab's add button).
 abstract final class AppSnack {
@@ -94,10 +96,26 @@ abstract final class AppSnack {
   );
 
   /// Replaces the current snackbar with [snackBar] (one built by [bar]).
+  ///
+  /// While an Undo notice ([presentUndo]) is up, a plain message (no
+  /// action) waits behind it and shows, in place, once that notice has
+  /// gone; one with an action replaces it, as any other.
   static ScaffoldFeatureController<SnackBar, SnackBarClosedReason> present(
     ScaffoldMessengerState messenger,
     SnackBar snackBar,
   ) {
+    if (_liveUndo[messenger] != null) {
+      if (snackBar.action == null) {
+        // The Undo notice runs the messenger's controller with no
+        // animation; the same style keeps that controller.
+        return messenger.showSnackBar(
+          snackBar,
+          snackBarAnimationStyle: AnimationStyle.noAnimation,
+        );
+      }
+      // Plain messages waiting behind the Undo are older than this one.
+      messenger.clearSnackBars();
+    }
     // With reduced motion the snackbar appears and goes in place (spec §5);
     // it still stays its full time. The old one goes at once too, so the
     // messenger's controller is idle when its style changes below.
@@ -146,6 +164,10 @@ abstract final class AppSnack {
   /// leaves over its 160 ms exit (in place with reduced motion). With
   /// a screen reader on it waits for Undo or a swipe, as Material's action
   /// snackbars do, and shows no countdown.
+  ///
+  /// [updates], when given, changes the notice in place while it is up:
+  /// its words become [UndoNoticeUpdates.message] and its countdown starts
+  /// again ([message] is then its first words).
   static ScaffoldFeatureController<SnackBar, SnackBarClosedReason> presentUndo(
     ScaffoldMessengerState messenger, {
     required InlineSpan message,
@@ -153,13 +175,16 @@ abstract final class AppSnack {
     String undoLabel = 'Undo',
     Key? key,
     Key actionKey = const Key('undoAddAction'),
+    UndoNoticeUpdates? updates,
   }) {
+    // Plain messages waiting behind a live Undo are older than this one.
+    if (_liveUndo[messenger] != null) messenger.clearSnackBars();
     // At once, so the messenger's controller is idle when its style
     // changes below.
     messenger.removeCurrentSnackBar();
     final persist =
         MediaQuery.maybeAccessibleNavigationOf(messenger.context) ?? false;
-    return messenger.showSnackBar(
+    final controller = messenger.showSnackBar(
       SnackBar(
         key: key,
         content: _UndoSnack(
@@ -168,10 +193,12 @@ abstract final class AppSnack {
           undoLabel: undoLabel,
           actionKey: actionKey,
           persist: persist,
+          updates: updates,
         ),
         // The snackbar ends itself when its countdown and exit are done;
-        // this is a backstop.
-        duration: persist
+        // this is a backstop. One whose countdown can start again
+        // ([updates]) has none: the messenger's timer can't be restarted.
+        duration: persist || updates != null
             ? const Duration(days: 1)
             : undoDuration + undoExit + const Duration(milliseconds: 500),
         behavior: SnackBarBehavior.floating,
@@ -186,6 +213,35 @@ abstract final class AppSnack {
       ),
       snackBarAnimationStyle: AnimationStyle.noAnimation,
     );
+    _liveUndo[messenger] = controller;
+    controller.closed.whenComplete(() {
+      if (identical(_liveUndo[messenger], controller)) {
+        _liveUndo[messenger] = null;
+      }
+    });
+    return controller;
+  }
+
+  /// The Undo notice each messenger shows now, if any.
+  static final Expando<
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason>
+  >
+  _liveUndo = Expando();
+}
+
+/// Changes a live [AppSnack.presentUndo] notice in place: [update] gives it
+/// new words and starts its countdown again.
+class UndoNoticeUpdates extends ChangeNotifier {
+  InlineSpan _message;
+
+  UndoNoticeUpdates(this._message);
+
+  /// The words the notice shows now.
+  InlineSpan get message => _message;
+
+  void update(InlineSpan message) {
+    _message = message;
+    notifyListeners();
   }
 }
 
@@ -195,6 +251,7 @@ class _UndoSnack extends StatefulWidget {
   final String undoLabel;
   final Key actionKey;
   final bool persist;
+  final UndoNoticeUpdates? updates;
 
   const _UndoSnack({
     required this.message,
@@ -202,6 +259,7 @@ class _UndoSnack extends StatefulWidget {
     required this.undoLabel,
     required this.actionKey,
     required this.persist,
+    this.updates,
   });
 
   @override
@@ -229,12 +287,15 @@ class _UndoSnackState extends State<_UndoSnack> with TickerProviderStateMixin {
 
   bool _closing = false;
 
+  late InlineSpan _message = widget.updates?.message ?? widget.message;
+
   @override
   void initState() {
     super.initState();
     _countdown.addStatusListener((status) {
       if (status == AnimationStatus.completed) _leave();
     });
+    widget.updates?.addListener(_updated);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (AppMotion.isReduced(context)) {
@@ -250,9 +311,17 @@ class _UndoSnackState extends State<_UndoSnack> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.updates?.removeListener(_updated);
     _shown.dispose();
     _countdown.dispose();
     super.dispose();
+  }
+
+  /// New words; the countdown starts again.
+  void _updated() {
+    if (_closing || !mounted) return;
+    setState(() => _message = widget.updates!.message);
+    if (!widget.persist) _countdown.forward(from: 0);
   }
 
   Future<void> _leave() async {
@@ -319,12 +388,24 @@ class _UndoSnackState extends State<_UndoSnack> with TickerProviderStateMixin {
             child: Row(
               children: [
                 Expanded(
-                  child: Text.rich(
-                    widget.message,
-                    semanticsLabel: CurrencyFormatter.speechLabel(
-                      widget.message.toPlainText(),
+                  // New words cross-fade in 120 ms (in place with reduced
+                  // motion).
+                  child: AnimatedSwitcher(
+                    duration: AppMotion.isReduced(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 120),
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: AlignmentDirectional.centerStart,
+                      children: [...previous, if (current != null) current],
                     ),
-                    style: text,
+                    child: Text.rich(
+                      _message,
+                      key: ValueKey(_message.toPlainText()),
+                      semanticsLabel: CurrencyFormatter.speechLabel(
+                        _message.toPlainText(),
+                      ),
+                      style: text,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),

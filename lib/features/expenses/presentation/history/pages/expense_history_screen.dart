@@ -489,6 +489,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         expenseBloc.add(
           ExpenseUpdate(
             expense.copyWith(budgetId: target.id, updatedAt: DateTime.now()),
+            movedFrom: expense.budgetId,
           ),
         );
       case ExpenseRowAction.delete:
@@ -633,13 +634,29 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         listener: (context, state) {
           final moving = _moving;
           _moving = null;
+          final history = context.read<ExpenseHistoryBloc>().state;
+          String titleOf(ExpenseEntity expense) {
+            final note = expense.note?.trim() ?? '';
+            return note.isNotEmpty
+                ? note
+                : _findCategory(history.categories, expense.categoryId)?.name ??
+                      '';
+          }
+
+          String? currencyOf(ExpenseEntity expense) =>
+              history.budgetMap[expense.budgetId]?.currency ??
+              history.budgetCurrency;
           if (moving != null &&
               state.status == ExpenseBlocStatus.success &&
               state.lastAction == ExpenseAction.updated) {
+            final original = moving.original;
             ExpenseUndo.offerMoved(
               ScaffoldMessenger.of(context),
-              moving.original,
+              original,
+              title: titleOf(original),
+              currency: currencyOf(original),
               to: moving.name,
+              after: state.afterAdd,
             );
             expenseBloc.add(const ExpenseClearMessage());
             return;
@@ -657,25 +674,23 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           final link = state.lastDeletedLink;
           final messenger = ScaffoldMessenger.of(context);
           if (deleted != null) {
-            // "Lunch ₹120 deleted · Undo", like the notice after an add.
-            final history = context.read<ExpenseHistoryBloc>().state;
-            final note = deleted.note?.trim() ?? '';
+            // "Lunch ₹120 deleted · Undo", like the notice after an add; a
+            // delete made while it is up joins it.
             ExpenseUndo.offer(
               messenger,
               deleted,
-              title: note.isNotEmpty
-                  ? note
-                  : _findCategory(
-                          history.categories,
-                          deleted.categoryId,
-                        )?.name ??
-                        '',
-              currency:
-                  history.budgetMap[deleted.budgetId]?.currency ??
-                  history.budgetCurrency,
+              title: titleOf(deleted),
+              currency: currencyOf(deleted),
               onUndo: () =>
                   expenseBloc.add(ExpenseRestore(deleted, link: link)),
             );
+          } else if (state.status == ExpenseBlocStatus.success &&
+              state.lastAction == ExpenseAction.restored) {
+            // The row coming back in place is the answer; Undo has said
+            // what came back to a screen reader.
+          } else if (state.status == ExpenseBlocStatus.error &&
+              ExpenseUndo.showInLiveBatch(messenger, state.message!)) {
+            // Shown at once in the delete notice, which keeps its Undo.
           } else {
             AppSnack.present(messenger, AppSnack.bar(_quietMessage(state)));
           }
@@ -1743,7 +1758,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       ExpenseAction.created => 'Expense added',
       ExpenseAction.updated => 'Expense updated',
       ExpenseAction.deleted => 'Expense deleted',
-      ExpenseAction.restored => 'Expense restored',
+      ExpenseAction.restored => 'Expense is back',
       ExpenseAction.none => state.message!,
     };
   }

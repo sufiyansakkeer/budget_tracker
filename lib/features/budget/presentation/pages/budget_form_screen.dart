@@ -280,7 +280,6 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
           : "What you entered hasn't been saved.",
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
-      icon: Icons.edit_off_outlined,
       isDestructive: true,
     );
     if (discard && mounted) context.pop();
@@ -497,7 +496,6 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
           'instead.',
       confirmLabel: 'Change currency',
       cancelLabel: 'Keep $from',
-      icon: Icons.currency_exchange_rounded,
     );
   }
 
@@ -1129,6 +1127,8 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       key: const Key('budgetAmountField'),
       controller: _amountController,
       currency: _currency,
+      // A budget never holds more than was given.
+      roundsDown: true,
       label: _byDay ? BudgetFormCopy.daily : BudgetFormCopy.total,
       // The set-aside checks depend on the amount.
       onChanged: (_) => setState(() {}),

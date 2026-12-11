@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_amount_field.dart';
+import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_history_filter.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/filter_bottom_sheet.dart';
 
@@ -147,5 +148,136 @@ void main() {
     final min = find.widgetWithText(TextField, 'Min');
     await tester.enterText(min, '1,250.75');
     expect(tester.widget<TextField>(min).controller!.text, '1250.75');
+  });
+
+  group('a paste with words or signs around its amount', () {
+    Future<TextEditingController> rupeeField(
+      WidgetTester tester, {
+      String currency = 'INR',
+      bool roundsDown = false,
+      ValueChanged<String>? onChanged,
+    }) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        host(
+          AppAmountField(
+            controller: controller,
+            currency: currency,
+            roundsDown: roundsDown,
+            onChanged: onChanged,
+          ),
+        ),
+      );
+      await tester.showKeyboard(find.byType(EditableText));
+      return controller;
+    }
+
+    final line = find.byKey(const Key('pastedAmountLine'));
+
+    testWidgets('one amount goes straight in, with no line', (tester) async {
+      final controller = await rupeeField(tester);
+      for (final pasted in ['₹1,200.50', 'Rs. 1,200.50', 'INR 1,200.50']) {
+        expect(
+          await edit(tester, controller, before: '', after: pasted),
+          '1200.50',
+          reason: pasted,
+        );
+        expect(line, findsNothing);
+      }
+      // At the caret of what is already there, too.
+      expect(
+        await edit(tester, controller, before: '1', after: '1Rs. 5'),
+        '15',
+      );
+    });
+
+    testWidgets('OMR 7.125 in an OMR field', (tester) async {
+      final controller = await rupeeField(tester, currency: 'OMR');
+      expect(
+        await edit(tester, controller, before: '', after: 'OMR 7.125'),
+        '7.125',
+      );
+    });
+
+    testWidgets('a bank SMS offers its debit and its balance, by its own '
+        'words; the tapped one goes in and the line clears', (tester) async {
+      final changes = <String>[];
+      final controller = await rupeeField(tester, onChanged: changes.add);
+      expect(
+        await edit(
+          tester,
+          controller,
+          before: '',
+          after:
+              'Your A/c XX1234 is debited Rs. 1,200.50 on 05-12. Avl bal '
+              'Rs. 48,210.00',
+        ),
+        '',
+      );
+      expect(find.text('₹1,200.50 debited'), findsOneWidget);
+      expect(
+        find.text('${AppMoney.format(48210, currency: 'INR')} balance'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('pastedChoice_1,200.50')))
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+
+      await tester.tap(find.text('₹1,200.50 debited'));
+      await tester.pump();
+      expect(controller.text, '1200.50');
+      expect(changes.last, '1200.50');
+      expect(line, findsNothing);
+    });
+
+    testWidgets('another currency is never put in; the line says so', (
+      tester,
+    ) async {
+      final controller = await rupeeField(tester);
+      expect(await edit(tester, controller, before: '', after: r'$12.50'), '');
+      expect(find.text('That’s in dollars. Type it in ₹.'), findsOneWidget);
+      expect(
+        await edit(tester, controller, before: '', after: 'USD 12.50'),
+        '',
+      );
+      expect(find.text('That’s in USD. Type it in ₹.'), findsOneWidget);
+    });
+
+    testWidgets('no amount, or too many, says so; the next key clears it', (
+      tester,
+    ) async {
+      final controller = await rupeeField(tester);
+      await edit(tester, controller, before: '', after: 'Paid via UPI');
+      expect(find.text('No amount in that text.'), findsOneWidget);
+      await edit(tester, controller, before: '', after: '₹1 ₹2 ₹3 ₹4');
+      expect(find.text('Copy just the amount.'), findsOneWidget);
+      await edit(tester, controller, before: '', after: '5');
+      expect(line, findsNothing);
+    });
+
+    testWidgets('yen with sen rounds up for a spending, down for a budget, '
+        'and says so', (tester) async {
+      var controller = await rupeeField(tester, currency: 'JPY');
+      expect(
+        await edit(tester, controller, before: '', after: '¥1,500.40'),
+        '1501',
+      );
+      expect(
+        find.text(
+          'Yen has no decimals, so it’s ${AppMoney.format(1501, currency: 'JPY')}.',
+        ),
+        findsOneWidget,
+      );
+
+      controller = await rupeeField(tester, currency: 'JPY', roundsDown: true);
+      expect(
+        await edit(tester, controller, before: '', after: '1,500.40'),
+        '1500',
+      );
+    });
   });
 }

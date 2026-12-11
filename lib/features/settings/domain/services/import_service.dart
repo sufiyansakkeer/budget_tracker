@@ -230,6 +230,8 @@ class ImportService {
       throw const FormatException('No valid data rows found in CSV.');
     }
 
+    // Yen with sen in the file move to whole yen, as typed money is.
+    await _database.transaction(_database.moveToWholeUnits);
     await _refreshRemainingAmounts();
     return ImportReport(
       imported: importedCount,
@@ -372,6 +374,9 @@ class ImportService {
     });
 
     final written = await _upsertAll(data);
+    // A file written before schema 12 can hold yen with sen: they move to
+    // whole yen as the upgrade moved this device's (whole ones stay).
+    await _database.transaction(_database.moveToWholeUnits);
     await _refreshRemainingAmounts();
     return ImportReport(
       imported: written.added,

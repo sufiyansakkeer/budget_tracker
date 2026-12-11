@@ -480,6 +480,8 @@ void main() {
 
     await openMenu(tester, 'Unarchive');
     expect(repo.tabs['t1']!.isArchived, isFalse);
+    // The notice names what came back.
+    expect(find.text('${repo.tabs['t1']!.name} unarchived'), findsOneWidget);
     expect(find.byKey(const Key('tabAddButton')), findsOneWidget);
   });
 

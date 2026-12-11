@@ -47,9 +47,12 @@ abstract final class FileRecordRules {
       end.isBefore(start) ? 'It ends before it starts.' : null;
 
   static String? _decimals(double value, String? currency) {
+    // The precision amounts are stored at, not typed at: a file written
+    // before schema 12 can hold yen with sen, which the import then moves
+    // to whole yen ([AppDatabase.moveToWholeUnits]).
     final allowed = currency == null
         ? MoneyInput.anyCurrencyDecimals
-        : MoneyInput.maxDecimals(currency);
+        : MoneyMath.forCurrency(currency).digits;
     // Dart writes a double in its shortest exact form. Below 0.000001 that
     // form uses an exponent (1e-7), which is finer than any currency.
     final text = value.toString();

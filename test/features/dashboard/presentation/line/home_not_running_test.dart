@@ -304,6 +304,22 @@ void main() {
       expect(find.text('Add the money you have first'), findsNothing);
     });
 
+    testWidgets('Start over the limit says Monivo can’t hold it; nothing '
+        'is created', (tester) async {
+      await pump(tester, DashboardEmpty(today: today));
+      await tester.enterText(field(), '1000000000000');
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(find.text('That’s more than Monivo can hold'), findsOneWidget);
+      expect(tester.widget<EditableText>(field()).focusNode.hasFocus, isTrue);
+      expect(budgets.created, isEmpty);
+
+      await tester.enterText(field(), '500');
+      await tester.pumpAndSettle();
+      expect(find.text('That’s more than Monivo can hold'), findsNothing);
+    });
+
     testWidgets('“Set up on Today” from the + focuses the amount', (
       tester,
     ) async {

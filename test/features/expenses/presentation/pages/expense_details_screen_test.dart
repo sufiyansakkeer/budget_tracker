@@ -266,10 +266,20 @@ void main() {
     await tester.tap(find.byKey(const Key('moveExpenseBudgetButton')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('moveTarget_salalah')));
-    await tester.pumpAndSettle();
+    // The notice counts down 4 s and then closes: don't settle past it.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(expenses.store['e1']!.budgetId, 'salalah');
-    expect(find.text('Moved to Salalah'), findsOneWidget);
+    expect(
+      find.text(
+        'Dinner ${AppMoney.format(12.75, currency: 'OMR')} moved to '
+        'Salalah',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining(', from Salalah'), findsOneWidget);
 
     await tester.tap(find.text('Undo'));
@@ -296,7 +306,13 @@ void main() {
     await tester.tap(find.byKey(const Key('moveTarget_salalah')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Moved to Salalah'), findsOneWidget);
+    expect(
+      find.text(
+        'Dinner ${AppMoney.format(12.75, currency: 'OMR')} moved to '
+        'Salalah',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Undo'), findsNothing);
   });
 
@@ -398,7 +414,11 @@ void main() {
 
     await tester.tap(find.byKey(const Key('undoDeleteAction')));
     await tester.pumpAndSettle();
-    expect(find.text('Expense restored'), findsOneWidget);
+    // Out of sight (the details closed), so a notice names it.
+    expect(
+      find.text('Dinner ${AppMoney.format(12.75, currency: 'OMR')} is back'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an Undo that fails says so', (tester) async {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/feedback/row_undo.dart';
@@ -33,9 +34,14 @@ abstract final class ExpenseUndo {
   /// timed like the notice after an add (4 s with its countdown). [title]
   /// is what it was (the note), or its category's name. [link]: the Pay
   /// later tab link the delete removed, so Undo puts the purchase back on
-  /// its tab. Once Undo has run, [messenger] says "Expense restored" or why
-  /// it couldn't be. [onUndo] replaces the restore (the list restores on
-  /// its own bloc).
+  /// its tab. [onUndo] replaces the restore (the list restores on its own
+  /// bloc, and the row coming back in place is the answer).
+  ///
+  /// A delete made while this notice is up joins it: "Lunch and Auto to
+  /// office ₹240 deleted", then "3 expenses deleted, ₹300"; the countdown
+  /// starts again and one Undo puts them all back. Once Undo has run, rows
+  /// restored in place are announced ("Lunch ₹120 is back"); otherwise
+  /// [messenger] says so ("2 expenses are back"), or why they couldn't be.
   static void offer(
     ScaffoldMessengerState messenger,
     ExpenseEntity deleted, {
@@ -44,35 +50,52 @@ abstract final class ExpenseUndo {
     TabLinkSnapshot? link,
     VoidCallback? onUndo,
   }) {
-    AppSnack.presentUndo(
+    final item = _Deleted(
+      deleted,
+      (title: title, amount: deleted.amount, currency: currency),
+      link,
+      onUndo,
+    );
+    final live = _batch;
+    if (live != null && identical(live.messenger, messenger) && !live.done) {
+      live.items.add(item);
+      live.updates.update(TextSpan(text: live.words));
+      return;
+    }
+    final batch = _DeleteBatch(messenger, item);
+    _batch = batch;
+    final notice = AppSnack.presentUndo(
       messenger,
       key: const Key('undoDeleteSnackBar'),
       actionKey: const Key('undoDeleteAction'),
-      message: TextSpan(
-        text: AddCopy.deleted(
-          title: title,
-          amount: deleted.amount,
-          currency: currency,
-        ),
-      ),
+      message: batch.updates.message,
       undoLabel: AddCopy.undo,
-      onUndo:
-          onUndo ?? () => restore(deleted, link: link, messenger: messenger),
+      updates: batch.updates,
+      onUndo: batch.undo,
     );
+    notice.closed.whenComplete(() {
+      batch.done = true;
+      if (identical(_batch, batch)) _batch = null;
+    });
   }
 
-  /// The "deleted · Undo" SnackBar every delete shows; [AppSnack] holds
-  /// it longer than a plain message so there is time to tap Undo.
-  static SnackBar snackBar({
-    String message = 'Expense deleted',
-    required VoidCallback onUndo,
-  }) => AppSnack.bar(
-    message,
-    key: const Key('undoDeleteSnackBar'),
-    actionKey: const Key('undoDeleteAction'),
-    actionLabel: 'Undo',
-    onAction: onUndo,
-  );
+  /// Shows [message] (a failure) at once in the delete notice that is up
+  /// on [messenger], keeping its Undo for the deletes still waiting; false
+  /// when no delete notice is up.
+  static bool showInLiveBatch(
+    ScaffoldMessengerState messenger,
+    String message,
+  ) {
+    final live = _batch;
+    if (live == null || !identical(live.messenger, messenger) || live.done) {
+      return false;
+    }
+    live.updates.update(TextSpan(text: message));
+    return true;
+  }
+
+  /// The deletes the notice on screen can undo.
+  static _DeleteBatch? _batch;
 
   /// "Dinner ₹250 added. Left today ₹318.18" after [added] was saved, with
   /// Undo and its 4 s countdown (spec §5 demo 8), and the dock's +
@@ -131,28 +154,60 @@ abstract final class ExpenseUndo {
     AddSuccessSignal.instance.fire();
   }
 
-  /// "Moved to Home · Undo" after [original] was moved to [to], the same
-  /// from the list and from its details; [onUndone] runs once it is back.
+  /// "Lunch ₹120 moved to Home. Left today ₹688.18 · Undo" after
+  /// [original] was moved to [to], in the add notice's shape (4 s with its
+  /// countdown), the same from the list and from its details. [title] is
+  /// what it was (the note), or its category's name; [after] is Today's
+  /// Safe Spending of the budget it left. [onUndone] runs once it is back.
   /// A bill payment offers no Undo: the move unlinked it from its bill, and
-  /// moving it back can't link it again.
+  /// moving it back can't link it again; it still says what the move did.
   static void offerMoved(
     ScaffoldMessengerState messenger,
     ExpenseEntity original, {
+    required String title,
+    required String? currency,
     required String to,
+    SafeToSpendEntity? after,
     VoidCallback? onUndone,
   }) {
-    final message = 'Moved to $to';
+    final words = AddCopy.moved(
+      title: title,
+      amount: original.amount,
+      currency: currency,
+      to: to,
+      after: after,
+    );
+    final message = TextSpan(
+      children: [
+        TextSpan(text: words.lead),
+        if (words.figure != null)
+          TextSpan(
+            text: words.figure,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+      ],
+    );
     if (original.billId != null) {
-      AppSnack.present(messenger, AppSnack.bar(message));
+      AppSnack.present(
+        messenger,
+        AppSnack.bar(message.toPlainText(), key: const Key('movedSnackBar')),
+      );
       return;
     }
     void undo() => _run(
       ExpenseUpdate(original.copyWith(updatedAt: DateTime.now())),
       onDone: onUndone,
     );
-    final notice = AppSnack.present(
+    final notice = AppSnack.presentUndo(
       messenger,
-      snackBar(message: message, onUndo: undo),
+      key: const Key('movedSnackBar'),
+      actionKey: const Key('undoMoveAction'),
+      message: message,
+      undoLabel: AddCopy.undo,
+      onUndo: undo,
     );
     // The moved row offers Undo to screen readers while the notice is up.
     RowUndo.offer(
@@ -163,25 +218,12 @@ abstract final class ExpenseUndo {
     );
   }
 
-  /// Puts [expense] back and reports when that has finished; with
-  /// [messenger], also on screen: "Expense restored", or the failure.
-  static Future<void> restore(
+  /// Puts [expense] back, as Undo does, and gives the state the restore
+  /// finished in (success or error), or null when it didn't finish in time.
+  static Future<ExpenseState?> restore(
     ExpenseEntity expense, {
     TabLinkSnapshot? link,
-    ScaffoldMessengerState? messenger,
-  }) => _run(
-    ExpenseRestore(expense, link: link),
-    onOutcome: (outcome) {
-      if (messenger == null || outcome == null || !messenger.mounted) return;
-      final restored = outcome.status == ExpenseBlocStatus.success;
-      AppSnack.showOn(
-        messenger,
-        restored
-            ? 'Expense restored'
-            : outcome.message ?? "Couldn't restore the expense. Try again.",
-      );
-    },
-  );
+  }) => run(ExpenseRestore(expense, link: link));
 
   /// Deletes the expense an add created (a purchase on a tab comes off it
   /// too), and reports when that has finished.
@@ -223,5 +265,69 @@ abstract final class ExpenseUndo {
     onDone?.call();
     onOutcome?.call(outcome);
     await bloc.close();
+  }
+}
+
+/// One delete a notice can undo.
+final class _Deleted {
+  final ExpenseEntity expense;
+  final UndoneExpense words;
+  final TabLinkSnapshot? link;
+
+  /// Restores it on the list's own bloc (in place); null restores it on a
+  /// short-lived bloc (out of sight).
+  final VoidCallback? onUndo;
+
+  const _Deleted(this.expense, this.words, this.link, this.onUndo);
+}
+
+/// The deletes one notice holds, and its one Undo.
+final class _DeleteBatch {
+  final ScaffoldMessengerState messenger;
+  final List<_Deleted> items;
+  late final UndoNoticeUpdates updates = UndoNoticeUpdates(
+    TextSpan(text: words),
+  );
+
+  /// The notice has gone (timed out, undone or replaced).
+  bool done = false;
+
+  _DeleteBatch(this.messenger, _Deleted first) : items = [first];
+
+  String get words =>
+      AddCopy.deletedMany([for (final item in items) item.words]);
+
+  /// Puts every delete back. Rows that come back in place are the answer
+  /// (a screen reader hears what came back); otherwise one notice says it.
+  void undo() {
+    done = true;
+    final back = AddCopy.back([for (final item in items) item.words]);
+    if (items.every((item) => item.onUndo != null)) {
+      for (final item in items) {
+        item.onUndo!();
+      }
+      final direction =
+          Directionality.maybeOf(messenger.context) ?? TextDirection.ltr;
+      SemanticsService.announce(back, direction);
+      return;
+    }
+    unawaited(_restoreAll(back));
+  }
+
+  Future<void> _restoreAll(String back) async {
+    String? failed;
+    for (final item in items) {
+      if (item.onUndo case final onUndo?) {
+        onUndo();
+        continue;
+      }
+      final outcome = await ExpenseUndo.restore(item.expense, link: item.link);
+      if (outcome?.status != ExpenseBlocStatus.success) {
+        failed ??=
+            outcome?.message ?? "Couldn't restore the expense. Try again.";
+      }
+    }
+    if (!messenger.mounted) return;
+    AppSnack.showOn(messenger, failed ?? back);
   }
 }

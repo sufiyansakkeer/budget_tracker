@@ -392,7 +392,7 @@ void main() {
       );
     });
 
-    testWidgets('Import or restore: import first, restore last and in red', (
+    testWidgets('Import or restore: import first, restore last, both ink', (
       tester,
     ) async {
       await pump(tester);
@@ -402,9 +402,10 @@ void main() {
         top(tester, 'settingsSheetImport'),
         lessThan(top(tester, 'settingsSheetRestore')),
       );
+      // Crimson is kept for "over"; the subtitle says it replaces everything.
       expect(
         tester.widget<Text>(find.text('Restore from backup')).style?.color,
-        AppTheme.lightTheme.colorScheme.error,
+        isNot(AppTheme.lightTheme.colorScheme.error),
       );
       expect(
         tester.widget<Text>(find.text('Import data')).style?.color,

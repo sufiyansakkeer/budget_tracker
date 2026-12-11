@@ -369,7 +369,6 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
             '"${_budget?.name}" will be archived; its expenses are '
             'kept.$billsLine',
         confirmLabel: 'Archive',
-        icon: Icons.archive_outlined,
       );
       if (!confirmed || !mounted) return;
     }
@@ -399,6 +398,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   void _offerUndoArchive(String message, {required bool switchedAway}) {
     final manageBudget = _manageBudget;
     final id = widget.budgetId;
+    final name = _budget?.name;
     final messenger = ScaffoldMessenger.of(context);
     AppSnack.showOn(
       messenger,
@@ -410,10 +410,10 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
           await manageBudget.archive(id, archived: false);
           if (switchedAway) await manageBudget.setActive(id);
           RefreshBuses.budgets.notifyChanged();
-          done = 'Budget restored';
+          done = '${name ?? 'Budget'} unarchived';
         } catch (e) {
           debugPrint('[error] Undoing an archive: $e');
-          done = "Couldn't restore the budget. Try again.";
+          done = "Couldn't unarchive the budget. Try again.";
         }
         AppSnack.showOn(messenger, done);
       },
@@ -425,8 +425,8 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     RefreshBuses.budgets.notifyChanged();
     if (!mounted) return;
     setState(() => _budget = _budget?.copyWith(isArchived: false));
-    _notify('Budget restored');
-  }, failed: "Couldn't restore the budget.");
+    _notify('${_budget?.name ?? 'Budget'} unarchived');
+  }, failed: "Couldn't unarchive the budget.");
 
   Future<void> _duplicate() async {
     final budget = _budget!;
@@ -499,7 +499,6 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
           'recorded in it.$billsLine$tabsLine$switchLine This cannot be '
           'undone.',
       confirmLabel: 'Delete',
-      icon: Icons.delete_forever_rounded,
       isDestructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -595,7 +594,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                   ? Icons.unarchive_outlined
                   : Icons.archive_outlined,
             ),
-            title: Text(budget.isArchived ? 'Restore' : 'Archive'),
+            title: Text(budget.isArchived ? 'Unarchive' : 'Archive'),
           ),
         ),
         const PopupMenuItem(

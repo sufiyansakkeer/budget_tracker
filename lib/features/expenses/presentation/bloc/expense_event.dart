@@ -75,10 +75,20 @@ class ExpenseUpdate extends ExpenseEvent {
   /// off that tab. With neither, the edit saves exactly as before.
   final bool wasOnTab;
 
-  const ExpenseUpdate(this.expense, {this.tabId, this.wasOnTab = false});
+  /// A move: the budget the expense leaves. The success then carries that
+  /// budget's Today's Safe Spending ([ExpenseState.afterAdd]) for the
+  /// "moved" notice.
+  final String? movedFrom;
+
+  const ExpenseUpdate(
+    this.expense, {
+    this.tabId,
+    this.wasOnTab = false,
+    this.movedFrom,
+  });
 
   @override
-  List<Object?> get props => [expense, tabId, wasOnTab];
+  List<Object?> get props => [expense, tabId, wasOnTab, movedFrom];
 }
 
 /// Deletes an expense by id.

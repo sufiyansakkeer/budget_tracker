@@ -40,7 +40,6 @@ abstract final class RestoreBackupFlow {
               'Your current budgets, expenses, bills and settings will be '
               'replaced with this backup. This cannot be undone.',
           confirmLabel: 'Restore',
-          icon: Icons.settings_backup_restore_rounded,
           isDestructive: true,
         );
         return confirmed ? path : null;

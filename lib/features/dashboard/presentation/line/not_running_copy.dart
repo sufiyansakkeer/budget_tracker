@@ -72,6 +72,9 @@ abstract final class NotRunningCopy {
   static const String amountLabel = 'Amount';
   static const String amountHint = 'Money you have now';
   static const String addMoneyFirst = 'Add the money you have first';
+
+  /// Start with an amount at or over MoneyMath's largest amount.
+  static const String tooMuch = 'That’s more than Monivo can hold';
   static const String nextPay = 'Next pay arrives';
 
   /// Under "Next pay arrives": what the payday picked decides.

@@ -368,6 +368,10 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       case ExpenseSuccess():
         RefreshBuses.expenses.notifyChanged();
         if (onTab) RefreshBuses.payLater.notifyChanged();
+        final from = event.movedFrom;
+        final after = from == null
+            ? null
+            : await _todayAfterAdd(event.expense.copyWith(budgetId: from));
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.success,
@@ -375,6 +379,8 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
             message: 'Expense updated',
             lastAction: ExpenseAction.updated,
             clearLastDeleted: true,
+            afterAdd: after,
+            clearAfterAdd: after == null,
           ),
         );
       case ExpenseError(:final failure):
@@ -468,7 +474,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.success,
-            message: 'Expense restored',
+            message: 'Expense is back',
             lastAction: ExpenseAction.restored,
             clearLastDeleted: true,
           ),

@@ -448,6 +448,40 @@ void main() {
       },
     );
 
+    test('a backup from before schema 12 brings yen in whole: spending up, '
+        'the budget amount down', () async {
+      final path = await writePayload(
+        backupOf({
+          'budgets': [
+            budgetJson(
+              'tokyo',
+              extra: {
+                'currency': 'JPY',
+                'monthlyAmount': 120000.5,
+                'remainingAmount': 120000.5,
+                'reservedAmount': 300.2,
+              },
+            ),
+          ],
+          'bills': [
+            {
+              ...billJson('wifi', budgetId: 'tokyo'),
+              'currency': 'JPY',
+              'amount': 1500.75,
+            },
+          ],
+        }),
+      );
+
+      await backupService.restore(path);
+
+      final budget = await database.select(database.budgets).getSingle();
+      expect(budget.monthlyAmount, 120000);
+      expect(budget.reservedAmount, 301);
+      final bill = await database.select(database.bills).getSingle();
+      expect(bill.amount, 1501);
+    });
+
     test('integer JSON amounts restore as doubles', () async {
       final path = await writePayload(
         backupOf({

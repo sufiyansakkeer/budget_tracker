@@ -365,7 +365,7 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.success,
-            message: undo.deleted ? 'Bill restored' : 'Payment undone',
+            message: undo.deleted ? '${data.title} is back' : 'Payment undone',
             selectedBill: state.selectedBill?.id == data.id ? data : null,
           ),
         );

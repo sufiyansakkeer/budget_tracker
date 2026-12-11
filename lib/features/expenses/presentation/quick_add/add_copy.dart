@@ -186,6 +186,69 @@ abstract final class AddCopy {
       '${title.isEmpty ? '' : '$title '}'
       '${AppMoney.format(amount, currency: currency)} deleted';
 
+  /// The notice for deletes made while one Undo is up: one is [deleted];
+  /// two by name, "Lunch and Auto to office ₹240 deleted"; from three on
+  /// counted, "3 expenses deleted, ₹300". The total is left out when they
+  /// are in different currencies.
+  static String deletedMany(List<UndoneExpense> items) {
+    if (items.length == 1) {
+      final only = items.single;
+      return deleted(
+        title: only.title,
+        amount: only.amount,
+        currency: only.currency,
+      );
+    }
+    final total = _total(items);
+    final named =
+        items.length == 2 && items.every((item) => item.title.isNotEmpty);
+    if (named) {
+      return '${items[0].title} and ${items[1].title}'
+          '${total == null ? '' : ' $total'} deleted';
+    }
+    return '${items.length} expenses deleted'
+        '${total == null ? '' : ', $total'}';
+  }
+
+  /// What came back after Undo: "Lunch ₹120 is back", or "2 expenses are
+  /// back".
+  static String back(List<UndoneExpense> items) {
+    if (items.length != 1) return '${items.length} expenses are back';
+    final only = items.single;
+    return '${only.title.isEmpty ? '' : '${only.title} '}'
+        '${AppMoney.format(only.amount, currency: only.currency)} is back';
+  }
+
+  /// The notice after a move, shaped like [added]: "Lunch ₹120 moved to
+  /// Personal. Left today ₹688.18" (the figure bold). [after] is Today's
+  /// Safe Spending of the budget it left; without it, or when that budget
+  /// is over today, the words stop after the budget's name.
+  static ({String lead, String? figure}) moved({
+    required String title,
+    required double amount,
+    required String? currency,
+    required String to,
+    SafeToSpendEntity? after,
+  }) {
+    final lead =
+        '${title.isEmpty ? '' : '$title '}'
+        '${AppMoney.format(amount, currency: currency)} moved to $to';
+    if (after == null || after.overToday > 0) {
+      return (lead: lead, figure: null);
+    }
+    return (
+      lead: '$lead. Left today ',
+      figure: LineCopy.safeFull(after.remainingToday, after.currency),
+    );
+  }
+
+  static String? _total(List<UndoneExpense> items) {
+    final currency = items.first.currency;
+    if (items.any((item) => item.currency != currency)) return null;
+    final sum = items.fold<double>(0, (sum, item) => sum + item.amount);
+    return AppMoney.format(sum, currency: currency);
+  }
+
   /// Where the Add sheet saves: "To December, 1–30 Dec", the name bold.
   static ({String lead, String tail, String spoken}) savesTo(
     String budget,
@@ -200,3 +263,7 @@ abstract final class AddCopy {
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 }
+
+/// One expense an undo notice names: its note (or category's name), amount
+/// and currency.
+typedef UndoneExpense = ({String title, double amount, String? currency});

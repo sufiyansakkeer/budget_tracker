@@ -46,7 +46,7 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
     additionalNotes:
         '• Archiving hides a category when adding. Its expenses keep it '
         'and still count in Reports\n'
-        '• Restore an archived category at any time\n'
+        '• Unarchive an archived category at any time\n'
         '• At least one category always stays available',
   );
 
@@ -82,7 +82,6 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
           title: 'Delete ${c.name}?',
           message: 'No expense uses it. This can’t be undone.',
           confirmLabel: 'Delete',
-          icon: Icons.delete_outline_rounded,
         );
         if (confirmed && context.mounted) bloc.add(CategoryDelete(c.id));
     }
@@ -253,13 +252,13 @@ class _CategoryList extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Semantics(
-                    label: 'Restore ${c.name}',
+                    label: 'Unarchive ${c.name}',
                     excludeSemantics: true,
                     button: true,
                     onTap: () => onRestore(c),
                     child: LineTextLink(
                       key: Key('restore_${c.id}'),
-                      label: 'Restore',
+                      label: 'Unarchive',
                       onTap: () => onRestore(c),
                     ),
                   ),

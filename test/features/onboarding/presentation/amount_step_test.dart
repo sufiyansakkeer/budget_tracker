@@ -121,16 +121,31 @@ void main() {
     );
   });
 
-  testWidgets('a 10th digit is refused with "9 digits at most"', (
-    tester,
-  ) async {
+  testWidgets('a 13th digit is refused with "12 digits at most", the limit '
+      'every pad keeps', (tester) async {
+    final said = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler(
+      SystemChannels.accessibility,
+      (message) async {
+        final data = (message as Map)['data'] as Map;
+        if (data['message'] case final String m) said.add(m);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler(
+        SystemChannels.accessibility,
+        null,
+      ),
+    );
     final bloc = await _pump(tester);
-    await _type(tester, '1234567891');
-    expect(bloc.state.monthlyBudgetInput, '123456789');
-    expect(_rich('9 digits at most'), findsOneWidget);
+    await _type(tester, '1234567891234');
+    expect(bloc.state.monthlyBudgetInput, '123456789123');
+    expect(_rich('12 digits at most'), findsOneWidget);
+    expect(said, contains('12 digits at most'));
     // The note goes after 1.8 s.
     await tester.pump(const Duration(milliseconds: 1900));
-    expect(_rich('9 digits at most'), findsNothing);
+    expect(_rich('12 digits at most'), findsNothing);
   });
 
   testWidgets('a third INR decimal is refused with "2 decimals at most"', (
@@ -227,9 +242,9 @@ void main() {
   ) async {
     await loadAppFonts();
     final bloc = await _pump(tester, textScale: 2, size: const Size(360, 640));
-    await _type(tester, '1234567891');
+    await _type(tester, '1234567891234');
     await tester.pumpAndSettle();
-    expect(bloc.state.monthlyBudgetInput, '123456789');
+    expect(bloc.state.monthlyBudgetInput, '123456789123');
     final reason = tester.getRect(find.byKey(AmountStepWidget.reasonKey));
     final viewport = tester.getRect(find.byType(SingleChildScrollView));
     expect(reason.bottom, lessThanOrEqualTo(viewport.bottom));

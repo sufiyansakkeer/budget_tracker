@@ -262,6 +262,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     context.read<ExpenseBloc>().add(
       ExpenseUpdate(
         expense.copyWith(budgetId: selected.id, updatedAt: DateTime.now()),
+        movedFrom: expense.budgetId,
       ),
     );
   }
@@ -308,10 +309,16 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         final bloc = context.read<ExpenseBloc>();
         // The stored row: a move unlinks a bill payment from its bill.
         bloc.add(ExpenseLoadById(original.id));
+        final note = original.note?.trim() ?? '';
         ExpenseUndo.offerMoved(
           messenger,
           original,
+          title: note.isNotEmpty
+              ? note
+              : _categoryFor(state.categories, original.categoryId)?.name ?? '',
+          currency: _budgetFor(original)?.currency,
           to: name,
+          after: state.afterAdd,
           onUndone: () {
             if (mounted) bloc.add(ExpenseLoadById(original.id));
           },
