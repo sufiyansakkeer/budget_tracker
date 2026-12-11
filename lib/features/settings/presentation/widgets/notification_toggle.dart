@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/feedback/app_haptics.dart';
 import 'settings_tile.dart';
 
-/// A labelled switch used for enabling/disabling a notification type.
+/// A labelled settings switch: a reminder type, or Vibration.
 class NotificationToggle extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -28,7 +29,10 @@ class NotificationToggle extends StatelessWidget {
       title: Text(title, style: theme.textTheme.titleSmall),
       subtitle: subtitle != null ? Text(subtitle!) : null,
       value: value,
-      onChanged: onChanged,
+      onChanged: (v) {
+        AppHaptics.toggle(v);
+        onChanged(v);
+      },
     );
   }
 }

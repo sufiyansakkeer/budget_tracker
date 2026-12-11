@@ -584,12 +584,12 @@ void main() {
         final haptics = recordHaptics(tester);
         await open(tester, safeToSpend: specDay());
         await typeAmount(tester, '70');
-        expect(haptics, isEmpty);
+        expect(haptics.meanings, isEmpty);
         expect(find.text(note), findsOneWidget);
 
         // ₹700: 1,000 spent today, ₹131.82 over.
         await typeAmount(tester, '0');
-        expect(haptics, [thresholdHaptic]);
+        expect(haptics.meanings, [thresholdHaptic]);
         expect(rich('₹131.82'), findsOneWidget);
         expect(rich('over today'), findsOneWidget);
         expect(rich('was ₹568.18'), findsOneWidget);
@@ -598,7 +598,7 @@ void main() {
 
         // More keys past it: no more taps.
         await typeAmount(tester, '0');
-        expect(haptics, [thresholdHaptic]);
+        expect(haptics.meanings, [thresholdHaptic]);
       });
 
       testWidgets('going back under reverses it with no tap', (tester) async {
@@ -609,7 +609,7 @@ void main() {
 
         await tester.tap(find.byKey(const Key('amountPad_backspace')));
         await tester.pumpAndSettle();
-        expect(haptics, isEmpty);
+        expect(haptics.meanings, isEmpty);
         expect(rich('₹498.18'), findsOneWidget);
         expect(rich('left today'), findsOneWidget);
         expect(find.text(note), findsOneWidget);
@@ -617,7 +617,7 @@ void main() {
 
         // Crossing again taps again.
         await typeAmount(tester, '0');
-        expect(haptics, [thresholdHaptic]);
+        expect(haptics.meanings, [thresholdHaptic]);
       });
 
       testWidgets('the stop comes in and the overrun swells once', (
@@ -665,7 +665,7 @@ void main() {
         await tester.pump();
         await tester.tap(find.byKey(const Key('amountPad_0')));
         await tester.pump();
-        expect(haptics, [thresholdHaptic]);
+        expect(haptics.meanings, [thresholdHaptic]);
         // No cross-fade: one copy of each, straight away.
         expect(rich('over today'), findsOneWidget);
         expect(find.text('$note $share'), findsOneWidget);

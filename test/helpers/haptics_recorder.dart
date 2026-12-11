@@ -1,28 +1,46 @@
+import 'package:monivo/core/feedback/app_haptics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Records every haptic the app asks for, as the platform sees it
-/// ("HapticFeedbackType.lightImpact" for `AppHaptics.confirm`).
+/// Records every haptic the app asks for, by its kind as Android's
+/// `monivo/haptics` channel receives it ("confirm" for
+/// `AppHaptics.confirm`).
 ///
 /// It answers every other platform-channel call with null, as the test
 /// binding's default does.
 List<String> recordHaptics(WidgetTester tester) {
   final calls = <String>[];
   final messenger = tester.binding.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-    if (call.method == 'HapticFeedback.vibrate') {
-      calls.add(call.arguments as String);
-    }
+  const haptics = MethodChannel('monivo/haptics');
+  AppHaptics.resetForTest();
+  messenger.setMockMethodCallHandler(haptics, (call) async {
+    calls.add((call.arguments as Map)['kind'] as String);
     return null;
   });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async {
+    return null;
+  });
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(haptics, null);
+    messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    AppHaptics.resetForTest();
+  });
   return calls;
 }
 
+/// The haptics that carry a meaning: everything but pad keys going down.
+extension HapticMeanings on List<String> {
+  List<String> get meanings => where((h) => h != keyHaptic).toList();
+}
+
 /// What `AppHaptics.confirm` sends.
-const confirmHaptic = 'HapticFeedbackType.lightImpact';
+const confirmHaptic = 'confirm';
 
 /// What `AppHaptics.threshold` sends.
-const thresholdHaptic = 'HapticFeedbackType.mediumImpact';
+const thresholdHaptic = 'threshold';
+
+/// What `AppHaptics.key` sends.
+const keyHaptic = 'key';
+
+/// What `AppHaptics.reject` sends.
+const rejectHaptic = 'reject';

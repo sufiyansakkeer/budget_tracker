@@ -1641,7 +1641,10 @@ class _ToggleSection extends StatelessWidget {
           title: Text(title),
           subtitle: Text(subtitle),
           value: value,
-          onChanged: onChanged,
+          onChanged: (v) {
+            AppHaptics.toggle(v);
+            onChanged(v);
+          },
         ),
         AppFadeSwap(
           child: !value

@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:monivo/core/currency/currency_provider.dart';
 import 'package:monivo/features/app_update/domain/entities/app_update_result.dart';
 import 'package:monivo/features/app_update/domain/entities/update_status.dart';
@@ -8,6 +9,8 @@ import 'package:monivo/features/app_update/presentation/bloc/app_update_bloc.dar
 import 'package:monivo/features/app_update/presentation/bloc/app_update_state.dart';
 import 'package:monivo/core/files/file_delivery_service.dart';
 import 'package:monivo/core/di/injection.dart';
+import 'package:monivo/core/constants/preference_keys.dart';
+import 'package:monivo/core/feedback/app_haptics.dart';
 import 'package:monivo/core/notifications/notification_permission_notice.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
@@ -21,6 +24,7 @@ import 'package:monivo/features/settings/presentation/pages/settings_screen.dart
 
 import '../../../budget/presentation/pages/budget_form_screen_test.dart'
     show FakeSettingsRepository;
+import '../../../../helpers/haptics_recorder.dart';
 import 'settings_test_harness.dart';
 
 void main() {
@@ -86,7 +90,7 @@ void main() {
       final tops = [
         for (final title in const [
           'Reminders',
-          'Look',
+          'Look and feel',
           'Money',
           'Privacy',
           'Your data',
@@ -116,6 +120,32 @@ void main() {
       final value = tester.getRect(find.text(r'$ USD'));
       expect(value.top, greaterThanOrEqualTo(title.bottom));
       expect(value.left, title.left);
+    });
+  });
+
+  group('vibration', () {
+    testWidgets('the switch saves at once; on is felt once it is on', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      getIt.registerSingleton<SharedPreferences>(prefs);
+      final haptics = recordHaptics(tester);
+      await pump(tester);
+      final row = find.byKey(const Key('settingsHaptics'));
+      expect(find.text('Vibration'), findsOneWidget);
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(AppHaptics.enabled, isFalse);
+      expect(prefs.getBool(PreferenceKeys.hapticsEnabled), isFalse);
+      expect(haptics, ['toggleOff']);
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(AppHaptics.enabled, isTrue);
+      expect(prefs.getBool(PreferenceKeys.hapticsEnabled), isTrue);
+      expect(haptics, ['toggleOff', 'toggleOn']);
     });
   });
 

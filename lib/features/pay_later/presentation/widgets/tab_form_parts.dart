@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
@@ -430,7 +431,12 @@ class TabReminderRow extends StatelessWidget {
               ),
             ),
             value: value,
-            onChanged: onChanged,
+            onChanged: onChanged == null
+                ? null
+                : (v) {
+                    AppHaptics.toggle(v);
+                    onChanged!(v);
+                  },
           ),
         ),
       ),

@@ -2,6 +2,7 @@ package com.example.monivo
 
 import android.content.Intent
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -46,6 +47,51 @@ class MainActivity : FlutterFragmentActivity() {
 			} else {
 				result.notImplemented()
 			}
+		}
+
+		// The app's haptics (lib/core/feedback/app_haptics.dart), played with
+		// the system's own feedback constants so each one feels distinct.
+		MethodChannel(
+			flutterEngine.dartExecutor.binaryMessenger,
+			"monivo/haptics",
+		).setMethodCallHandler { call, result ->
+			if (call.method == "play") {
+				window.decorView.performHapticFeedback(
+					hapticConstant(call.argument<String>("kind")),
+				)
+				result.success(null)
+			} else {
+				result.notImplemented()
+			}
+		}
+	}
+
+	// The newest constant the phone knows for each kind; older phones get the
+	// closest older one. performHapticFeedback follows the phone's own
+	// touch-feedback setting.
+	private fun hapticConstant(kind: String?): Int {
+		val sdk = Build.VERSION.SDK_INT
+		val r = Build.VERSION_CODES.R
+		val u = Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+		return when (kind) {
+			"selection" -> if (sdk >= u) HapticFeedbackConstants.SEGMENT_TICK
+				else HapticFeedbackConstants.CLOCK_TICK
+			"tick" -> if (sdk >= u) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+				else HapticFeedbackConstants.TEXT_HANDLE_MOVE
+			"key" -> HapticFeedbackConstants.KEYBOARD_TAP
+			"edge" -> if (sdk >= u) HapticFeedbackConstants.SEGMENT_TICK
+				else HapticFeedbackConstants.CLOCK_TICK
+			"toggleOn" -> if (sdk >= u) HapticFeedbackConstants.TOGGLE_ON
+				else HapticFeedbackConstants.CLOCK_TICK
+			"toggleOff" -> if (sdk >= u) HapticFeedbackConstants.TOGGLE_OFF
+				else HapticFeedbackConstants.CLOCK_TICK
+			"confirm" -> if (sdk >= r) HapticFeedbackConstants.CONFIRM
+				else HapticFeedbackConstants.VIRTUAL_KEY
+			"threshold" -> if (sdk >= u) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+				else HapticFeedbackConstants.CONTEXT_CLICK
+			"reject" -> if (sdk >= r) HapticFeedbackConstants.REJECT
+				else HapticFeedbackConstants.LONG_PRESS
+			else -> HapticFeedbackConstants.CLOCK_TICK
 		}
 	}
 

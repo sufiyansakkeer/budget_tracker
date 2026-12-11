@@ -10,6 +10,7 @@ import '../../widgets/category_visuals.dart';
 import '../../../../../core/currency/money_input.dart';
 import '../../../../../core/widgets/app_amount_field.dart';
 import '../../../../../core/dates/date_range_format.dart';
+import '../../../../../core/feedback/app_haptics.dart';
 
 /// Bottom sheet for applying expense filters.
 ///
@@ -337,7 +338,10 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Only expenses with a receipt'),
                     value: _receiptOnly,
-                    onChanged: (value) => setState(() => _receiptOnly = value),
+                    onChanged: (value) {
+                      AppHaptics.toggle(value);
+                      setState(() => _receiptOnly = value);
+                    },
                   ),
                   const SizedBox(height: AppSpacing.sm),
                 ],

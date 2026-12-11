@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/app_copy.dart';
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_input.dart';
@@ -355,6 +356,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
 
   void _setMode(bool byDay) {
     if (byDay == _bloc.state.amountByDay) return;
+    AppHaptics.selection();
     _bloc.add(OnboardingAmountModeChangedEvent(byDay));
     if (_text.isEmpty) return;
     // The same digits now mean something else: flag the line that changed.

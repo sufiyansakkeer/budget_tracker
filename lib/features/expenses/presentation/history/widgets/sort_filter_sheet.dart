@@ -4,6 +4,7 @@ import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/currency/money_input.dart';
 import '../../../../../core/dates/calendar_dates.dart';
 import '../../../../../core/dates/date_range_format.dart';
+import '../../../../../core/feedback/app_haptics.dart';
 import '../../../../../core/theme/line_tokens.dart';
 import '../../../../../core/theme/line_type.dart';
 import '../../../../../core/widgets/app_amount_field.dart';
@@ -482,7 +483,10 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
               ),
             ),
             value: _filter.receiptOnly,
-            onChanged: (v) => _set(_filter.copyWithReceiptOnly(v)),
+            onChanged: (v) {
+              AppHaptics.toggle(v);
+              _set(_filter.copyWithReceiptOnly(v));
+            },
           ),
         ),
       ],

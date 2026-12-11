@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/app_money.dart';
@@ -178,6 +179,9 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                         touchCallback: (event, response) {
                           if (event is! FlTapUpEvent) return;
                           final index = response?.spot?.touchedBarGroupIndex;
+                          if (index != null && index != _selected) {
+                            AppHaptics.selection();
+                          }
                           setState(
                             () => _selected = index == _selected ? null : index,
                           );

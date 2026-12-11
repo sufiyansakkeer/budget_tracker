@@ -12,6 +12,8 @@ import 'core/notifications/notification_bloc.dart';
 import 'core/constants/build_flags.dart';
 import 'core/di/injection.dart' as di;
 import 'core/events/day_change_watcher.dart';
+import 'core/feedback/app_haptics.dart';
+import 'core/feedback/scroll_edge_haptics.dart';
 import 'core/events/refresh_bus.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
@@ -69,6 +71,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _registerFontLicense();
   await di.initDependencyInjection();
+  AppHaptics.load(di.getIt<SharedPreferences>());
 
   // ── Home Widget: App Group, launch check and callback ─────────────────
   // Platform calls only, started now so they overlap the theme read below;
@@ -376,7 +379,9 @@ class _SmartBudgetAppState extends State<SmartBudgetApp> {
                               UpdateDialogService.showOnLaunch(state.result);
                             }
                           },
-                          child: child ?? const SizedBox.shrink(),
+                          child: ScrollEdgeHaptics(
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         ),
                       );
                     },

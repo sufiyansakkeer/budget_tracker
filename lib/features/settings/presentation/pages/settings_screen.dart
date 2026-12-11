@@ -1,9 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/currency/currency_provider.dart';
 import '../../../../core/di/injection.dart' as di;
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/app_colors_extension.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/widgets/app_page_body.dart';
@@ -41,8 +43,8 @@ import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/platform/system_ui_session.dart';
 import '../../../../core/notifications/notification_permission_notice.dart';
 
-/// Settings in six groups: Reminders, Look, Money, Privacy, Your data and
-/// About. Your data is two rows split by direction, each opening a sheet:
+/// Settings in six groups: Reminders, Look and feel, Money, Privacy, Your
+/// data and About. Your data is two rows split by direction, each opening a sheet:
 /// copies going out (back up, export) and data coming in (import,
 /// restore). Opened from Plan's gear.
 class SettingsScreen extends StatefulWidget {
@@ -62,6 +64,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// How many categories there are, for the Categories row; null until
   /// read, or when it can't be.
   int? _categoryCount;
+
+  /// The Vibration switch.
+  bool _haptics = AppHaptics.enabled;
+
+  /// Turning Vibration on is felt once it is on; turning it off is felt
+  /// before it goes.
+  void _setHaptics(bool on) {
+    setState(() => _haptics = on);
+    AppHaptics.save(di.getIt<SharedPreferences>(), on);
+    if (on) AppHaptics.toggle(true);
+  }
 
   static const _privacy = InfoContent(
     title: 'What stays on this phone',
@@ -377,7 +390,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           SettingsSection(
-            title: 'Look',
+            title: 'Look and feel',
             children: [
               // Theme and palette are chosen together, on the page that
               // tries them on Today before Use.
@@ -388,6 +401,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: '$themeLabel, $paletteLabel',
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.pushUnique(AppRouter.palettePath),
+              ),
+              NotificationToggle(
+                key: const Key('settingsHaptics'),
+                icon: Icons.vibration,
+                title: 'Vibration',
+                subtitle: 'A light tap when you choose, save or reach '
+                    'the end of a list',
+                value: _haptics,
+                onChanged: _setHaptics,
               ),
             ],
           ),

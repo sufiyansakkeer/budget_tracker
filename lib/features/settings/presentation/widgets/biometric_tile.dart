@@ -4,6 +4,7 @@ import '../../../../core/biometric/biometric_gate_screen.dart';
 import '../../../../core/constants/app_spacing.dart';
 import 'settings_tile.dart';
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/feedback/app_haptics.dart';
 
 /// The App lock switch: the device's fingerprint, face or screen lock.
 ///
@@ -78,7 +79,12 @@ class BiometricTile extends StatelessWidget {
             : const SettingsIcon(Icons.fingerprint, key: ValueKey('idle')),
       ),
       value: enabled,
-      onChanged: isBusy ? null : onChanged,
+      onChanged: isBusy
+          ? null
+          : (v) {
+              AppHaptics.toggle(v);
+              onChanged(v);
+            },
     );
   }
 }
