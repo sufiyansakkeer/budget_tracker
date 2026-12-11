@@ -338,6 +338,7 @@ void main() {
               any,
               any,
               androidScheduleMode: anyNamed('androidScheduleMode'),
+              payload: anyNamed('payload'),
               matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
             ),
           ).called(1);
@@ -367,6 +368,7 @@ void main() {
             any,
             any,
             androidScheduleMode: anyNamed('androidScheduleMode'),
+            payload: anyNamed('payload'),
             matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
           ),
         ).called(1);
@@ -399,6 +401,7 @@ void main() {
             any,
             any,
             androidScheduleMode: anyNamed('androidScheduleMode'),
+            payload: anyNamed('payload'),
             matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
           ),
         ).called(1);
@@ -425,6 +428,7 @@ void main() {
             any,
             any,
             androidScheduleMode: anyNamed('androidScheduleMode'),
+            payload: anyNamed('payload'),
             matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
           ),
         ).called(1);
@@ -448,6 +452,7 @@ void main() {
             any,
             any,
             androidScheduleMode: anyNamed('androidScheduleMode'),
+            payload: anyNamed('payload'),
             matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
           ),
         );
@@ -513,6 +518,7 @@ void main() {
             any,
             any,
             androidScheduleMode: anyNamed('androidScheduleMode'),
+            payload: anyNamed('payload'),
             matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
           ),
         ).called(1);
@@ -548,6 +554,7 @@ void main() {
             any,
             any,
             androidScheduleMode: anyNamed('androidScheduleMode'),
+            payload: anyNamed('payload'),
             matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
           ),
         ).thenAnswer((invocation) async {
@@ -606,6 +613,30 @@ void main() {
             NotificationService.morningReminderId,
           ]),
         );
+      });
+
+      test('a bill reminder carries its bill and a Mark paid action', () async {
+        final rent = bills.store['rent']!;
+        await billReminders.scheduleReminder(rent);
+
+        final call = verify(
+          mockPlugin.zonedSchedule(
+            rent.notificationId,
+            any,
+            any,
+            any,
+            captureAny,
+            androidScheduleMode: anyNamed('androidScheduleMode'),
+            payload: captureAnyNamed('payload'),
+          ),
+        )..called(1);
+        final details = call.captured[0] as NotificationDetails;
+        expect(call.captured[1], 'bill:rent');
+        final action = details.android!.actions!.single;
+        expect(action.id, NotificationService.markPaidActionId);
+        expect(action.title, 'Mark paid');
+        // It opens the app, where the bill's pay sheet waits.
+        expect(action.showsUserInterface, isTrue);
       });
 
       test('bill reminders are opted into per bill, so they survive even '
@@ -881,6 +912,21 @@ void main() {
           expect(mornings().map((r) => r.repeat), everyElement(isNull));
         });
 
+        test('every morning notification opens Today when tapped', () async {
+          fakeSpendingTargetsUseCase.perBudgetResultFor = foodOn;
+
+          await serviceAt(DateTime.utc(2026, 8, 10, 21)).scheduleAll(settings);
+
+          final list = scheduled
+              .where((s) => NotificationService.isMorningId(s.id))
+              .toList();
+          expect(list, hasLength(NotificationService.morningReminderDays));
+          expect(
+            list.map((r) => r.payload),
+            everyElement(NotificationService.morningPayload),
+          );
+        });
+
         test('the evening result: spent of today\'s amount, over today, and '
             'bills unavailable', () {
           final base =
@@ -1016,6 +1062,8 @@ void main() {
 
     group('pay later reminders: restore and tap routing', () {
       late List<String> opened;
+      late List<BillReminderTap> bills;
+      late int mornings;
       late int reviews;
       late List<String> order;
       late NotificationService service;
@@ -1028,10 +1076,15 @@ void main() {
         notifications: NotificationSettings(notificationsEnabled: false),
       );
 
-      NotificationResponse tap(String? payload) => NotificationResponse(
-        notificationResponseType: NotificationResponseType.selectedNotification,
-        payload: payload,
-      );
+      NotificationResponse tap(String? payload, {int? id, String? action}) =>
+          NotificationResponse(
+            notificationResponseType: action == null
+                ? NotificationResponseType.selectedNotification
+                : NotificationResponseType.selectedNotificationAction,
+            id: id,
+            actionId: action,
+            payload: payload,
+          );
 
       NotificationService build({
         Future<void> Function()? rescheduleTabReminders,
@@ -1044,11 +1097,15 @@ void main() {
             rescheduleTabReminders ?? () async => order.add('tabs'),
         onPayLaterTap: opened.add,
         onEveningReviewTap: () => reviews++,
+        onBillTap: bills.add,
+        onMorningTap: () => mornings++,
       );
 
       setUp(() {
         stubPluginInitialization();
         opened = [];
+        bills = [];
+        mornings = 0;
         reviews = 0;
         order = [];
         handler = null;
@@ -1091,11 +1148,74 @@ void main() {
           'daily_spending_limit',
           'pay_later:',
           'pay_later',
-          'bill:rent',
+          'bill:',
         ]) {
           handler!(tap(payload));
         }
 
+        expect(opened, isEmpty);
+        expect(bills, isEmpty);
+        expect(mornings, 0);
+        expect(reviews, 0);
+      });
+
+      test('a bill reminder opens its bill; its Mark paid the pay sheet '
+          'too', () async {
+        await service.initialize();
+
+        handler!(tap('bill:rent', id: 80001234));
+        handler!(tap('bill:rent', id: 80001234, action: 'mark_paid'));
+
+        expect(bills.map((t) => (t.billId, t.notificationId, t.pay)), [
+          ('rent', null, false),
+          ('rent', null, true),
+        ]);
+        expect(NotificationService.billPayload('rent'), 'bill:rent');
+        expect(NotificationService.billIdFrom('bill:rent'), 'rent');
+        expect(NotificationService.billIdFrom('bill:'), isNull);
+        expect(NotificationService.billIdFrom('pay_later:t1'), isNull);
+      });
+
+      test('the morning notification opens Today', () async {
+        await service.initialize();
+
+        handler!(tap('morning', id: NotificationService.morningReminderId));
+
+        expect(mornings, 1);
+        expect(bills, isEmpty);
+      });
+
+      test('notifications shown before they carried a payload are told '
+          'apart by their id', () async {
+        await service.initialize();
+        final rent = BillEntity(
+          id: 'rent',
+          title: 'Rent',
+          amount: 100,
+          currency: 'INR',
+          category: BillCategory.rent,
+          dueDate: DateTime(2099, 1, 10),
+          createdAt: DateTime(2026, 8, 1),
+          updatedAt: DateTime(2026, 8, 1),
+        );
+
+        for (var i = 0; i < NotificationService.morningReminderDays; i++) {
+          handler!(tap(null, id: NotificationService.morningReminderIdFor(i)));
+        }
+        handler!(tap(null, id: rent.notificationId));
+        // The test notification, evening ids and Pay later ids: nothing.
+        for (final id in [
+          NotificationService.testNotificationId,
+          NotificationService.eveningSummaryId,
+          90000001,
+        ]) {
+          handler!(tap(null, id: id));
+        }
+
+        expect(mornings, NotificationService.morningReminderDays);
+        expect(bills.map((t) => (t.billId, t.notificationId)), [
+          (null, rent.notificationId),
+        ]);
         expect(opened, isEmpty);
         expect(reviews, 0);
       });
@@ -1230,6 +1350,7 @@ void main() {
             any,
             any,
             androidScheduleMode: anyNamed('androidScheduleMode'),
+            payload: anyNamed('payload'),
             matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
           ),
         ).called(1);
@@ -1291,16 +1412,17 @@ void main() {
           expect(passed, everyElement(isNotNull));
         });
 
-        test('a bill reminder tap behaves as before: nothing opens', () async {
+        test('a tap with no payload and no id opens nothing', () async {
           await service.initialize();
           await billReminders.initialize();
 
-          // Bill reminders carry no payload.
           handler!(tap(null));
           handler!(tap(''));
           handler!(tap('daily_spending_limit'));
 
           expect(opened, isEmpty);
+          expect(bills, isEmpty);
+          expect(mornings, 0);
         });
       });
     });

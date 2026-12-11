@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:monivo/features/app_update/domain/entities/app_update_result.dart';
 import 'package:monivo/features/app_update/domain/entities/update_status.dart';
+import 'package:monivo/features/app_update/presentation/widgets/update_dialog.dart';
 import 'package:monivo/features/app_update/presentation/widgets/update_dialog_service.dart';
 import 'package:monivo/features/app_update/presentation/widgets/update_prompt_policy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -60,7 +62,7 @@ void main() {
     UpdateDialogService.show(testResult);
     await tester.pumpAndSettle();
 
-    expect(find.text("What's new?"), findsOneWidget);
+    expect(find.text("What's new"), findsOneWidget);
     expect(find.textContaining('Fixed bug A'), findsOneWidget);
   });
 
@@ -121,7 +123,7 @@ void main() {
     UpdateDialogService.show(noNotesResult);
     await tester.pumpAndSettle();
 
-    expect(find.text("What's new?"), findsNothing);
+    expect(find.text("What's new"), findsNothing);
   });
 
   testWidgets('prevents duplicate dialogs', (tester) async {
@@ -274,12 +276,158 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
+      // The buttons stay pinned while the words scroll.
+      for (final label in ['Later', 'Update', 'Skip this version']) {
+        expect(find.text(label).hitTestable(), findsOneWidget);
+      }
       await tester.scrollUntilVisible(
-        find.text('Skip this version'),
+        find.textContaining('Fixed bug A'),
         100,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Skip this version').hitTestable(), findsOneWidget);
+      expect(find.textContaining('Fixed bug A').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('"Update" keeps it away for a day once the page opens', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      UpdateDialog.launch = (uri) async {
+        opened.add(uri);
+        return true;
+      };
+      addTearDown(() => UpdateDialog.launch = _realLaunch);
+      await tester.pumpWidget(buildTestableApp());
+      expect(await launch(tester), isTrue);
+
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      expect(opened, [Uri.parse(testResult.releaseUrl)]);
+      expect(find.text('Update available'), findsNothing);
+
+      now = now.add(const Duration(hours: 23));
+      expect(await launch(tester), isFalse);
+      now = now.add(const Duration(hours: 1));
+      expect(await launch(tester), isTrue);
+    });
+
+    testWidgets('Back keeps it away for a day', (tester) async {
+      await tester.pumpWidget(buildTestableApp());
+      expect(await launch(tester), isTrue);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Update available'), findsNothing);
+
+      now = now.add(const Duration(hours: 23));
+      expect(await launch(tester), isFalse);
+      now = now.add(const Duration(hours: 1));
+      expect(await launch(tester), isTrue);
     });
   });
+
+  group('when the page can\'t open', () {
+    final copied = <String>[];
+
+    setUp(() {
+      copied.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          });
+    });
+
+    tearDown(() {
+      UpdateDialog.launch = _realLaunch;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    testWidgets('it says so inside the dialog, with Copy link', (tester) async {
+      UpdateDialog.launch = (_) async => false;
+      await tester.pumpWidget(buildTestableApp());
+      UpdateDialogService.show(testResult);
+      await tester.pumpAndSettle();
+      final updateAt = tester.getCenter(find.text('Update'));
+
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+
+      // Inside the dialog, above its buttons, not a notice under the scrim.
+      expect(find.byType(SnackBar), findsNothing);
+      final failure = find.text(UpdateDialog.openFailed);
+      expect(
+        find.descendant(of: find.byType(Dialog), matching: failure),
+        findsOneWidget,
+      );
+      expect(
+        tester.getBottomLeft(failure).dy,
+        lessThan(tester.getTopLeft(find.text('Later')).dy),
+      );
+      // The dialog grew upwards: Update stays where it was.
+      expect(tester.getCenter(find.text('Update')), updateAt);
+      // Only the sentence is the live region.
+      expect(
+        find.ancestor(
+          of: failure,
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+      // Copy link sits under the sentence, start-aligned with it.
+      final copy = find.text(UpdateDialog.copyLink);
+      expect(tester.getTopLeft(copy).dx, tester.getTopLeft(failure).dx);
+      expect(
+        tester.getSize(find.byKey(const Key('updateCopyLink'))).height,
+        greaterThanOrEqualTo(48),
+      );
+
+      await tester.tap(copy);
+      await tester.pump();
+      expect(copied, [testResult.releaseUrl]);
+      expect(find.text(UpdateDialog.linkCopied), findsOneWidget);
+      expect(find.text(UpdateDialog.copyLink), findsNothing);
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text(UpdateDialog.copyLink), findsOneWidget);
+      // Still open: the dialog waits for an answer.
+      expect(find.text('Update available'), findsOneWidget);
+    });
+
+    for (final (url, words) in [
+      ('', UpdateDialog.noReleasePage),
+      ('ftp://example.com/release', UpdateDialog.invalidLink),
+    ]) {
+      testWidgets('"$words" in the same place, with no Copy link', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildTestableApp());
+        UpdateDialogService.show(
+          AppUpdateResult(
+            status: UpdateStatus.updateAvailable,
+            currentVersion: '1.0.0',
+            latestVersion: '1.1.0',
+            releaseUrl: url,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Update'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SnackBar), findsNothing);
+        expect(
+          find.descendant(of: find.byType(Dialog), matching: find.text(words)),
+          findsOneWidget,
+        );
+        expect(find.text(UpdateDialog.copyLink), findsNothing);
+      });
+    }
+  });
 }
+
+final Future<bool> Function(Uri) _realLaunch = UpdateDialog.launch;

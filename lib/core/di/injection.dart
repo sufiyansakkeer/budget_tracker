@@ -122,6 +122,7 @@ import '../../features/bills/presentation/bloc/bill_bloc.dart';
 import '../../features/pay_later/data/datasource/pay_later_local_datasource.dart';
 import '../../features/pay_later/data/services/tab_reminder_service.dart';
 import '../../features/pay_later/presentation/open_tab_from_notification.dart';
+import '../../features/bills/presentation/open_bill_from_notification.dart';
 import '../router/open_route_from_notification.dart';
 import '../../features/pay_later/data/datasource/pay_later_local_datasource_impl.dart';
 import '../../features/pay_later/data/repository/pay_later_repository_impl.dart';
@@ -561,6 +562,9 @@ Future<void> initDependencyInjection({
       rescheduleTabReminders: () => getIt<TabReminderService>().rescheduleAll(),
       onPayLaterTap: openTabFromNotification,
       onEveningReviewTap: openEveningReviewFromNotification,
+      // Resolved on use: BillRepository is registered further down.
+      onBillTap: (tap) => openBillFromNotification(tap),
+      onMorningTap: openTodayFromNotification,
     ),
   );
   getIt.registerLazySingleton<BiometricService>(() => BiometricService());

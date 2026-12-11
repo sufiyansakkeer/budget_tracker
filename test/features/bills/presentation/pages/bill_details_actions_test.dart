@@ -104,18 +104,40 @@ void main() {
     await getIt.reset();
   });
 
-  Future<void> pumpDetails(WidgetTester tester, BillEntity bill) async {
+  Future<void> pumpDetails(
+    WidgetTester tester,
+    BillEntity bill, {
+    bool fromReminder = false,
+    bool payOnArrival = false,
+    bool reducedMotion = false,
+  }) async {
     bills.store[bill.id] = bill;
     bloc = buildTestBillBloc(bills, payBill: payBill, expenses: expenses);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: reducedMotion),
+          child: child!,
+        ),
         home: BlocProvider.value(
           value: bloc,
-          child: BillDetailsScreen(billId: bill.id),
+          child: BillDetailsScreen(
+            billId: bill.id,
+            fromReminder: fromReminder,
+            payOnArrival: payOnArrival,
+          ),
         ),
       ),
     );
+    if (fromReminder && !reducedMotion) {
+      // The bill is read, then its stop is marked as the page arrives.
+      await tester.pump();
+      await tester.pump();
+      return;
+    }
     await tester.pumpAndSettle();
   }
 
@@ -201,6 +223,101 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(button<LineOutlineButton>('Delete bill'), findsOneWidget);
+    });
+  });
+
+  group('opened from its reminder', () {
+    final arrival = find.byKey(
+      const Key('billStopArrival'),
+      skipOffstage: false,
+    );
+
+    testWidgets('Mark paid is the page\'s one filled action and the bill\'s '
+        'stop is marked as it arrives', (tester) async {
+      await pumpDetails(
+        tester,
+        rent(budgetId: 'household'),
+        fromReminder: true,
+      );
+
+      expect(arrival, findsOneWidget);
+      Color edge() =>
+          ((tester
+                              .widget<DecoratedBox>(
+                                find.descendant(
+                                  of: arrival,
+                                  matching: find.byType(DecoratedBox),
+                                ),
+                              )
+                              .decoration
+                          as BoxDecoration)
+                      .border!
+                  as Border)
+              .top
+              .color;
+      expect(edge().a, greaterThan(0.9));
+      await tester.pumpAndSettle();
+      expect(edge().a, 0);
+
+      expect(button<FilledButton>('Mark paid'), findsOneWidget);
+      expect(button<LineOutlineButton>('Mark paid'), findsNothing);
+      expect(
+        find.byWidgetPredicate((w) => w is FilledButton, skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(button<FilledButton>('Mark paid')).height,
+        greaterThanOrEqualTo(AppSizes.touchTarget),
+      );
+      expect(button<LineTextLink>('Paid outside this budget'), findsOneWidget);
+    });
+
+    testWidgets('no mark with reduced motion', (tester) async {
+      await pumpDetails(
+        tester,
+        rent(budgetId: 'household'),
+        fromReminder: true,
+        reducedMotion: true,
+      );
+      expect(arrival, findsNothing);
+      expect(button<FilledButton>('Mark paid'), findsOneWidget);
+    });
+
+    testWidgets('its Mark paid opens the pay sheet, ready to confirm', (
+      tester,
+    ) async {
+      payBill.budgets = [household];
+      await pumpDetails(
+        tester,
+        rent(budgetId: 'household'),
+        fromReminder: true,
+        payOnArrival: true,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pay Rent'), findsOneWidget);
+      expect(find.text('Mark paid ₹100'), findsOneWidget);
+
+      // Closed, so the next test can open one.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Pay Rent'), findsNothing);
+    });
+
+    testWidgets('a bill paid since opens without the pay sheet', (
+      tester,
+    ) async {
+      payBill.budgets = [household];
+      await pumpDetails(
+        tester,
+        rent(budgetId: 'household', isPaid: true),
+        fromReminder: true,
+        payOnArrival: true,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pay Rent'), findsNothing);
+      expect(find.text('Mark unpaid', skipOffstage: false), findsOneWidget);
     });
   });
 

@@ -10,6 +10,7 @@ import '../../../../core/dates/calendar_dates.dart';
 import '../../../../features/budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../entities/app_settings.dart';
+import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../budget/domain/services/budget_names.dart';
 import '../../../budget/domain/services/next_period_dates.dart';
 import '../../../dashboard/domain/entities/budget_daily_limit_entity.dart';
@@ -59,8 +60,33 @@ class NotificationService {
   /// Payload of a Pay later reminder: this prefix, then the tab id.
   static const String payLaterPayloadPrefix = 'pay_later:';
 
+  /// Payload of the morning notification: a tap opens Today.
+  static const String morningPayload = 'morning';
+
+  /// Payload of a bill reminder: this prefix, then the bill id.
+  static const String billPayloadPrefix = 'bill:';
+
+  /// A bill reminder's payload: a tap opens that bill.
+  static String billPayload(String billId) => '$billPayloadPrefix$billId';
+
+  /// The bill a reminder [payload] is for; null for any other notification.
+  static String? billIdFrom(String? payload) {
+    if (payload == null || !payload.startsWith(billPayloadPrefix)) return null;
+    final billId = payload.substring(billPayloadPrefix.length);
+    return billId.isEmpty ? null : billId;
+  }
+
+  /// The id of a bill reminder's Mark paid action (Android), which opens
+  /// the bill with its pay sheet.
+  static const String markPaidActionId = 'mark_paid';
+
+  /// Whether a notification [id] is one of the morning notifications
+  /// ([morningReminderIdFor]).
+  static bool isMorningId(int id) =>
+      id == morningReminderId || (id > 1100 && id < 1100 + morningReminderDays);
+
   /// The tab a Pay later reminder [payload] is for; null for any other
-  /// notification (bill and daily notifications are not routed).
+  /// notification.
   static String? payLaterTabIdFrom(String? payload) {
     if (payload == null || !payload.startsWith(payLaterPayloadPrefix)) {
       return null;
@@ -102,6 +128,14 @@ class NotificationService {
   /// Opens the evening review when the evening summary is tapped.
   final VoidCallback? onEveningReviewTap;
 
+  /// Opens the bill a reminder is about when it (or its Mark paid) is
+  /// tapped.
+  final void Function(BillReminderTap tap)? onBillTap;
+
+  /// Opens Today when the morning notification is tapped, unless something
+  /// is open.
+  final VoidCallback? onMorningTap;
+
   /// Source of "now" for scheduling. Tests inject a fixed clock.
   final DateTime Function() _clock;
   bool _initialized = false;
@@ -115,6 +149,8 @@ class NotificationService {
     required this.rescheduleTabReminders,
     required this.onPayLaterTap,
     this.onEveningReviewTap,
+    this.onBillTap,
+    this.onMorningTap,
     DateTime Function()? clock,
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
        _clock = clock ?? DateTime.now;
@@ -688,6 +724,7 @@ class NotificationService {
         title: title,
         body: body,
         at: tz.TZDateTime(tz.local, day.year, day.month, day.day, hour, minute),
+        payload: morningPayload,
       );
     }
   }
@@ -841,33 +878,60 @@ class NotificationService {
   /// The app's one notification tap handler. The plugin keeps only the
   /// handler of its latest initialize call, so every initialize in the app
   /// (this service's and the bill reminders') passes this one. A Pay later
-  /// reminder opens its tab and the evening summary the evening review;
-  /// everything else is only logged.
+  /// reminder opens its tab, a bill reminder its bill (with the pay sheet
+  /// for its Mark paid), the evening summary the evening review and the
+  /// morning notification Today; everything else is only logged. A morning
+  /// notification or bill reminder shown before they carried a payload is
+  /// told apart by its id.
   void handleNotificationResponse(NotificationResponse response) {
     final payload = response.payload;
-    if (payload == null || payload.isEmpty) return;
+    if (payload == null || payload.isEmpty) {
+      final id = response.id;
+      if (id == null) return;
+      if (isMorningId(id)) {
+        _open('Today', onMorningTap);
+      } else if (BillEntity.isReminderId(id)) {
+        _open(
+          'the bill',
+          () => onBillTap?.call(BillReminderTap(notificationId: id)),
+        );
+      }
+      return;
+    }
 
     final tabId = payLaterTabIdFrom(payload);
     if (tabId != null) {
-      try {
-        onPayLaterTap(tabId);
-      } catch (e) {
-        debugPrint('[Notification] Could not open the tab: $e');
-      }
+      _open('the tab', () => onPayLaterTap(tabId));
+      return;
+    }
+
+    final billId = billIdFrom(payload);
+    if (billId != null) {
+      final pay = response.actionId == markPaidActionId;
+      _open(
+        'the bill',
+        () => onBillTap?.call(BillReminderTap(billId: billId, pay: pay)),
+      );
       return;
     }
 
     switch (payload) {
       case eveningPayload:
-        try {
-          onEveningReviewTap?.call();
-        } catch (e) {
-          debugPrint('[Notification] Could not open the evening review: $e');
-        }
+        _open('the evening review', onEveningReviewTap);
+      case morningPayload:
+        _open('Today', onMorningTap);
       case 'daily_spending_limit':
         debugPrint('[Notifications] Received notification: $payload');
       default:
         debugPrint('[Notifications] Ignoring unknown notification payload');
+    }
+  }
+
+  void _open(String what, VoidCallback? open) {
+    try {
+      open?.call();
+    } catch (e) {
+      debugPrint('[Notification] Could not open $what: $e');
     }
   }
 
@@ -887,4 +951,17 @@ class NotificationService {
       ),
     );
   }
+}
+
+/// A tap on a bill reminder: the bill its payload names, or, for a reminder
+/// shown before reminders carried one, only its notification id
+/// ([BillEntity.notificationId]).
+class BillReminderTap {
+  final String? billId;
+  final int? notificationId;
+
+  /// The reminder's Mark paid action: the pay sheet opens too.
+  final bool pay;
+
+  const BillReminderTap({this.billId, this.notificationId, this.pay = false});
 }

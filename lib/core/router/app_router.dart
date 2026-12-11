@@ -104,11 +104,33 @@ class AppRouter {
 
   /// Opens what a home-screen widget tap asked for while the app is
   /// running. Quick add opens over whatever is on screen, which keeps an
-  /// open form and its input, and never as a second sheet.
-  static void openFromWidget(String route) {
-    if (route != widgetAddExpensePath) return router.go(route);
+  /// open form and its input, and never as a second sheet. Any other tap
+  /// goes to [route] only when nothing is open over the dock
+  /// ([openTodayUnlessSomethingIsOpen]).
+  static void openFromWidget(String route, {GoRouter? router}) {
+    if (route != widgetAddExpensePath) {
+      return openTodayUnlessSomethingIsOpen(route: route, router: router);
+    }
     final context = rootNavigatorKey.currentState?.overlay?.context;
     if (context != null) QuickAddSheet.show(context);
+  }
+
+  /// Whether anything is open over the dock: a screen (a form with its
+  /// Discard question, details), a sheet, a dialog or a picker. They all
+  /// sit on the root navigator.
+  static bool get somethingIsOpen =>
+      rootNavigatorKey.currentState?.canPop() ?? false;
+
+  /// Goes to [route] (Today by default), unless something is open over the
+  /// dock: then the app resumes exactly as it was, so a half-filled form
+  /// keeps its input and its Discard question. For a tap on the widget's
+  /// body or the morning notification.
+  static void openTodayUnlessSomethingIsOpen({
+    String route = homePath,
+    GoRouter? router,
+  }) {
+    if (somethingIsOpen) return;
+    (router ?? AppRouter.router).go(route);
   }
 
   static final GoRouter router = GoRouter(
@@ -480,8 +502,13 @@ class AppRouter {
                       state: state,
                       child: BlocProvider(
                         create: (context) => getIt<BillBloc>(),
+                        // `?from=reminder` (and `&pay=1` for its Mark
+                        // paid): BillDetailsScreen.reminderLocation.
                         child: BillDetailsScreen(
                           billId: state.pathParameters['id']!,
+                          fromReminder:
+                              state.uri.queryParameters['from'] == 'reminder',
+                          payOnArrival: state.uri.queryParameters['pay'] == '1',
                         ),
                       ),
                     ),
