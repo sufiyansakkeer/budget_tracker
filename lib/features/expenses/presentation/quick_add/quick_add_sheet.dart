@@ -23,6 +23,8 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_amount_pad.dart';
+import '../../../../core/widgets/app_animated_size.dart';
+import '../../../../core/widgets/fade_slide_in.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_notice.dart';
@@ -53,6 +55,7 @@ import '../widgets/expense_undo.dart';
 import '../widgets/form_field_error.dart';
 import '../widgets/today_impact.dart';
 import 'add_copy.dart';
+import 'add_description_field.dart';
 import 'add_parts.dart';
 import 'amount_entry.dart';
 
@@ -167,6 +170,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   );
   String? _categoryId;
   late DateTime _date = _today;
+
+  /// The Description box has the keyboard: the pad folds away and Add
+  /// rides on the keyboard with what it leaves today beside it.
+  bool _typing = false;
 
   bool _payLater = false;
   String? _tabId;
@@ -296,6 +303,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       );
     });
   }
+
+  /// Closes the keyboard: the pad is back for the amount.
+  void _backToAmount() => FocusManager.instance.primaryFocus?.unfocus();
 
   void _pickCategory(String id) {
     AppHaptics.selection();
@@ -726,18 +736,45 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         // also carries the amount's error.
         RefusedKeyNote(
           controller: _refused,
-          figure: _AmountDisplay(
-            entry: _entry,
-            currency: currency,
-            hasError: _amountError != null,
+          // While typing, a tap on the amount brings the pad back.
+          figure: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _typing ? _backToAmount : null,
+            child: _AmountDisplay(
+              entry: _entry,
+              currency: currency,
+              hasError: _amountError != null,
+            ),
           ),
-          idle: _amountError == null
-              ? null
-              : Center(child: _CenteredError(message: _amountError!)),
+          idle: _amountError != null
+              ? Center(child: _CenteredError(message: _amountError!))
+              : _typing
+              ? Center(
+                  child: _TextLink(
+                    key: const Key('quickAddBackToAmount'),
+                    label: AddCopy.tapToChangeAmount,
+                    small: true,
+                    onPressed: _backToAmount,
+                  ),
+                )
+              : null,
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
-          child: AddNoteField(controller: _note),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+          child: AddDescriptionField(
+            controller: _note,
+            past: state.pastDescriptions,
+            loading: !loaded && !failed,
+            categories: state.categories,
+            categoryId: _categoryId,
+            onCategory: (id) => setState(() {
+              _categoryId = id;
+              if (id != null) _categoryError = null;
+            }),
+            onTypingChanged: (typing) {
+              if (typing != _typing) setState(() => _typing = typing);
+            },
+          ),
         ),
         if (notice != null)
           Padding(
@@ -889,6 +926,14 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             _announceAmountSoon();
           },
           error: _saveError,
+          typing: _typing,
+          live: preview == null
+              ? null
+              : (
+                  figure: AddCopy.figure(preview.$2),
+                  words: AddCopy.words(preview.$2),
+                  over: preview.$2.overToday > 0,
+                ),
           // No amount in a stand-in currency before the budget is known.
           saveLabel: AddCopy.save(_entry.value, currency),
           busy: busy,
@@ -1142,7 +1187,15 @@ class _TextLink extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
 
-  const _TextLink({super.key, required this.label, required this.onPressed});
+  /// 13 dp, as the line under the amount.
+  final bool small;
+
+  const _TextLink({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.small = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1158,7 +1211,7 @@ class _TextLink extends StatelessWidget {
       child: Text(
         label,
         style: (theme.textTheme.titleSmall ?? const TextStyle()).copyWith(
-          fontSize: 15,
+          fontSize: small ? 13 : 15,
           fontWeight: FontWeight.w600,
           color: ink,
           decoration: TextDecoration.underline,
@@ -1182,6 +1235,14 @@ class _PadDock extends StatelessWidget {
   final bool busy;
   final VoidCallback? onSave;
 
+  /// The keyboard is up: the pad folds away as it rises (the two meet, so
+  /// Add rides up on the keyboard) and comes back as it drops.
+  final bool typing;
+
+  /// What Add leaves today, beside Add while the keyboard hides the
+  /// preview; null when there is no preview (another day).
+  final ({String figure, String words, bool over})? live;
+
   const _PadDock({
     required this.showDecimal,
     required this.onKey,
@@ -1190,6 +1251,8 @@ class _PadDock extends StatelessWidget {
     required this.saveLabel,
     required this.busy,
     required this.onSave,
+    this.typing = false,
+    this.live,
   });
 
   @override
@@ -1212,12 +1275,32 @@ class _PadDock extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 4),
                 child: FormFieldError(message: error!),
               ),
-            AppAmountPad(
-              showDecimal: showDecimal,
-              onKey: onKey,
-              onClear: onClear,
+            // Clipped and faded while it folds; out of the tree and of
+            // the focus order once folded.
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: typing ? 0 : 1),
+              duration: AppMotion.isReduced(context)
+                  ? Duration.zero
+                  : AppMotion.standard,
+              curve: AppMotion.lineOut,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: AppAmountPad(
+                  showDecimal: showDecimal,
+                  onKey: onKey,
+                  onClear: onClear,
+                ),
+              ),
+              builder: (context, t, pad) => t == 0
+                  ? const SizedBox(width: double.infinity)
+                  : ClipRect(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: t,
+                        child: Opacity(opacity: t, child: pad),
+                      ),
+                    ),
             ),
-            const SizedBox(height: 6),
             // The save: `action` with `on-brand` text, 52 dp, radius 26,
             // 17 dp; it shrinks to 0.96 while pressed.
             Theme(
@@ -1239,15 +1322,78 @@ class _PadDock extends StatelessWidget {
                   ),
                 ),
               ),
-              child: PrimaryButton(
-                buttonKey: const Key('quickAddSave'),
-                label: saveLabel,
-                isLoading: busy,
-                pressedScale: 0.96,
-                onPressed: onSave,
+              child: Row(
+                children: [
+                  AppAnimatedSize(
+                    duration: AppMotion.standard,
+                    curve: AppMotion.lineOut,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: typing && live != null
+                        ? _LiveLeft(live: live!)
+                        : const SizedBox(height: 52),
+                  ),
+                  Expanded(
+                    child: PrimaryButton(
+                      buttonKey: const Key('quickAddSave'),
+                      label: saveLabel,
+                      isLoading: busy,
+                      pressedScale: 0.96,
+                      onPressed: onSave,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Beside Add while the keyboard is up: "₹318.18 / left today", faded in
+/// once the pad has made room.
+class _LiveLeft extends StatelessWidget {
+  final ({String figure, String words, bool over}) live;
+
+  const _LiveLeft({required this.live});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = live.over
+        ? context.tone(AppTone.critical).accent
+        : theme.colorScheme.onSurface;
+    return Semantics(
+      container: true,
+      label: CurrencyFormatter.forSpeech('${live.figure} ${live.words}'),
+      excludeSemantics: true,
+      child: FadeSlideIn(
+        offset: 0,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(end: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                live.figure,
+                style: LineType.rowTitle.copyWith(
+                  color: ink,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Text(
+                live.words,
+                style: LineType.meta.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

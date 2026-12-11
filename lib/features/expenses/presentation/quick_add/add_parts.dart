@@ -8,7 +8,6 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/pressable.dart';
 import '../../domain/entities/expense_category.dart';
-import '../../domain/validators/expense_validator.dart';
 import '../widgets/category_visuals.dart';
 import 'add_copy.dart';
 
@@ -456,59 +455,6 @@ class _AddSegment extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "What was it?" (spec §3.2.3): centred, 48 dp, a 1.5 dp `track`
-/// underline (2 dp `fg` focused).
-class AddNoteField extends StatelessWidget {
-  final TextEditingController controller;
-
-  /// The field's key, for tests.
-  final Key fieldKey;
-
-  const AddNoteField({
-    super.key,
-    required this.controller,
-    this.fieldKey = const Key('quickAddNote'),
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final line = context.line;
-    final ink = theme.colorScheme.onSurface;
-    return TextField(
-      key: fieldKey,
-      controller: controller,
-      textAlign: TextAlign.center,
-      textCapitalization: TextCapitalization.sentences,
-      textInputAction: TextInputAction.done,
-      maxLength: ExpenseValidator.maxNoteLength,
-      buildCounter:
-          (_, {required currentLength, required isFocused, maxLength}) => null,
-      style: (theme.textTheme.bodyLarge ?? const TextStyle()).copyWith(
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        color: ink,
-      ),
-      decoration: InputDecoration(
-        hintText: AddCopy.noteLabel,
-        filled: false,
-        isDense: true,
-        constraints: const BoxConstraints(minHeight: 48),
-        contentPadding: const EdgeInsets.symmetric(vertical: 13),
-        border: UnderlineInputBorder(
-          borderSide: BorderSide(color: line.track, width: 1.5),
-        ),
-        enabledBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: line.track, width: 1.5),
-        ),
-        focusedBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: ink, width: 2),
         ),
       ),
     );

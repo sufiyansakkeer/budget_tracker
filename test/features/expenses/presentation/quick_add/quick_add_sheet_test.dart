@@ -26,7 +26,7 @@ import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usec
 import 'package:monivo/features/dashboard/presentation/line/platform_painter.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/presentation/bloc/expense_bloc.dart';
-import 'package:monivo/features/expenses/presentation/quick_add/add_parts.dart';
+import 'package:monivo/features/expenses/presentation/quick_add/add_description_field.dart';
 import 'package:monivo/features/expenses/presentation/quick_add/quick_add_sheet.dart';
 import 'package:monivo/features/expenses/presentation/widgets/expense_undo.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_tabs_usecase.dart';
@@ -465,12 +465,12 @@ void main() {
       'moving what is below', (tester) async {
     await open(tester);
     await typeAmount(tester, '250.75');
-    final noteTop = tester.getTopLeft(find.byType(AddNoteField)).dy;
+    final noteTop = tester.getTopLeft(find.byType(AddDescriptionField)).dy;
     expect(find.byKey(const Key('refusedKeyNote')), findsNothing);
 
     await typeAmount(tester, '3');
     expect(find.text('2 decimals at most'), findsOneWidget);
-    expect(tester.getTopLeft(find.byType(AddNoteField)).dy, noteTop);
+    expect(tester.getTopLeft(find.byType(AddDescriptionField)).dy, noteTop);
 
     await typeAmount(tester, '.');
     expect(find.text('One decimal point only'), findsOneWidget);
@@ -484,6 +484,26 @@ void main() {
           .label,
       contains('250.75'),
     );
+  });
+
+  testWidgets('while the description has the keyboard the pad folds, Add '
+      'says what it leaves, and the amount brings the pad back', (
+    tester,
+  ) async {
+    await open(tester, safeToSpend: specDay());
+    await typeAmount(tester, '250');
+    await tester.tap(find.byKey(const Key('quickAddNote')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('amountPad_1')), findsNothing);
+    // Beside Add, as plain text (the preview under the keyboard is rich).
+    expect(find.text('₹318.18'), findsOneWidget);
+    expect(find.text('left today'), findsOneWidget);
+    expect(find.text('Add ₹250'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('quickAddBackToAmount')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('amountPad_1')), findsOneWidget);
+    expect(find.text('left today'), findsNothing);
   });
 
   testWidgets('what it was is saved as the note', (tester) async {
@@ -1755,7 +1775,8 @@ void main() {
       await open(tester);
       expect(find.bySemanticsLabel('Decimal point'), findsOneWidget);
       expect(find.bySemanticsLabel('Delete digit'), findsOneWidget);
-      expect(find.bySemanticsLabel('What was it?'), findsOneWidget);
+      // The field is named by its label on the border.
+      expect(find.bySemanticsLabel('Description (optional)'), findsOneWidget);
       handle.dispose();
     });
   });

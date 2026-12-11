@@ -59,6 +59,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../dashboard/presentation/line/the_sum.dart' show LineTextLink;
 import '../quick_add/add_copy.dart';
+import '../quick_add/add_description_field.dart';
 import '../quick_add/add_parts.dart';
 import '../widgets/category_chooser_sheet.dart';
 
@@ -1043,9 +1044,19 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     Padding(
                       padding: side,
-                      child: AddNoteField(
+                      child: AddDescriptionField(
                         controller: _noteController,
                         fieldKey: const Key('expenseNoteField'),
+                        past: state.pastDescriptions,
+                        loading:
+                            state.quickAddLoad == QuickAddLoad.loading ||
+                            state.quickAddLoad == QuickAddLoad.idle,
+                        categories: state.categories,
+                        categoryId: _selectedCategoryId,
+                        onCategory: (id) => setState(() {
+                          _selectedCategoryId = id;
+                          if (id != null) _categoryError = null;
+                        }),
                       ),
                     ),
                     KeyedSubtree(

@@ -19,6 +19,7 @@ import '../../domain/usecases/get_categories_usecase.dart';
 import '../../domain/usecases/get_expense_by_id_usecase.dart';
 import '../../domain/usecases/get_expenses_usecase.dart';
 import '../../domain/usecases/rank_categories_by_use_usecase.dart';
+import '../../domain/usecases/rank_descriptions_by_use_usecase.dart';
 import '../../domain/usecases/update_expense_usecase.dart';
 import '../../../../core/events/refresh_bus.dart';
 import 'expense_event.dart';
@@ -36,6 +37,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   final GetCategoriesUseCase getCategoriesUseCase;
   final BudgetRepository budgetRepository;
   final RankCategoriesByUseUseCase rankCategoriesByUse;
+  final RankDescriptionsByUseUseCase rankDescriptionsByUse;
 
   /// Purchases on Pay later tabs. Only an event that names a tab (or an
   /// edit or delete of an expense already on one) goes through it; "Now"
@@ -57,6 +59,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     required this.tabPurchases,
     this.safeToSpend,
     this.rankCategoriesByUse = const RankCategoriesByUseUseCase(),
+    this.rankDescriptionsByUse = const RankDescriptionsByUseUseCase(),
   }) : super(const ExpenseState()) {
     on<ExpenseLoadCategories>(_onLoadCategories);
     on<ExpenseLoadQuickAdd>(_onLoadQuickAdd);
@@ -165,6 +168,10 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
             ? const []
             : _todaysIn(expenses, budgetId: budget.id, now: now),
         quickAddRunning: List.unmodifiable(running),
+        pastDescriptions: rankDescriptionsByUse(
+          categories: categories,
+          expenses: expenses,
+        ),
       ),
     );
   }

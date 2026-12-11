@@ -7,6 +7,7 @@ import '../../../pay_later/domain/entities/purchase_change_impact.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
 import '../../domain/usecases/rank_categories_by_use_usecase.dart';
+import '../../domain/usecases/rank_descriptions_by_use_usecase.dart';
 
 enum ExpenseBlocStatus {
   initial,
@@ -86,6 +87,10 @@ class ExpenseState extends Equatable {
   /// can name where it saves and offer the others when there are several.
   final List<BudgetEntity> quickAddRunning;
 
+  /// Descriptions written before, most used first, each with the category
+  /// it was last saved in: what the Description field offers.
+  final List<PastDescription> pastDescriptions;
+
   const ExpenseState({
     this.status = ExpenseBlocStatus.initial,
     this.categories = const [],
@@ -105,6 +110,7 @@ class ExpenseState extends Equatable {
     this.categoryRanking = const CategoryRanking(),
     this.quickAddToday = const [],
     this.quickAddRunning = const [],
+    this.pastDescriptions = const [],
   });
 
   bool get isBusy =>
@@ -140,6 +146,7 @@ class ExpenseState extends Equatable {
     CategoryRanking? categoryRanking,
     List<ExpenseEntity>? quickAddToday,
     List<BudgetEntity>? quickAddRunning,
+    List<PastDescription>? pastDescriptions,
   }) {
     return ExpenseState(
       status: status ?? this.status,
@@ -166,6 +173,7 @@ class ExpenseState extends Equatable {
       categoryRanking: categoryRanking ?? this.categoryRanking,
       quickAddToday: quickAddToday ?? this.quickAddToday,
       quickAddRunning: quickAddRunning ?? this.quickAddRunning,
+      pastDescriptions: pastDescriptions ?? this.pastDescriptions,
     );
   }
 
@@ -189,5 +197,6 @@ class ExpenseState extends Equatable {
     categoryRanking,
     quickAddToday,
     quickAddRunning,
+    pastDescriptions,
   ];
 }

@@ -19,8 +19,41 @@ abstract final class AddCopy {
   static const title = 'New expense';
   static const close = 'Close';
 
-  /// The note field's label and placeholder.
+  /// The description field: its label on the border, and its placeholder.
+  static const descriptionLabel = 'Description';
+  static const optional = '(optional)';
   static const noteLabel = 'What was it?';
+  static const clearDescription = 'Clear description';
+  static const descriptionCleared = 'Description cleared';
+
+  /// The past descriptions offered under the field.
+  static const usedBefore = 'Used before';
+  static const usedBeforeEmpty = 'Descriptions you use often will show here.';
+  static const loadingUsedBefore = 'Loading descriptions used before';
+
+  /// "Dinner, Food": a suggestion as a screen reader says it.
+  static String suggestion(String text, String category) => '$text, $category';
+
+  /// "2 used before, under the box": said once as the list opens.
+  static String suggestionsShown(int n) =>
+      n == 1 ? '1 used before, under the box' : '$n used before, under the box';
+
+  /// The line under the field about the category a description chose.
+  static String asLastTime(String category) => '$category, as last time';
+  static String clearedWords(String category) =>
+      '$category cleared: the words changed';
+  static String clearedWithDescription(String category) =>
+      '$category cleared with the description';
+  static String usually(String text, String category) =>
+      '$text is usually $category.';
+  static String switchTo(String category) => 'Switch to $category';
+
+  /// Under the field once fewer than 51 characters are left.
+  static String charactersLeft(int n, int max) =>
+      n == 0 ? 'That’s the $max-character limit' : '$n characters left';
+
+  /// Under the amount while the keyboard is up.
+  static const tapToChangeAmount = 'Tap to change the amount';
 
   static const categories = 'Category, most used first';
   static const more = 'More';
