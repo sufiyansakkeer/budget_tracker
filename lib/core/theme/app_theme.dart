@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../features/settings/domain/entities/color_palette_entity.dart';
 import '../constants/app_spacing.dart';
+import '../router/app_page_transitions.dart';
 import 'app_colors_extension.dart';
 import 'app_typography.dart';
 import 'color_palettes.dart';
@@ -954,16 +955,10 @@ class AppTheme {
       ),
     );
 
-    const pageTransitionsTheme = PageTransitionsTheme(
-      builders: {
-        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
-      },
-    );
+    // The builders the app's routes use (predictive back on Android, the
+    // Cupertino slide on iOS), so a route built from the theme moves as
+    // every other page does, within the spec's 300 ms.
+    const pageTransitionsTheme = AppPageTransitions.platformTransitions;
 
     return base.copyWith(
       appBarTheme: appBarTheme,

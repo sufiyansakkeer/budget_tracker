@@ -296,7 +296,8 @@ class BracketWords extends StatelessWidget {
   final LineCopy copy;
   final LineStyles styles;
 
-  /// The day has closed (spec §5 demo 7): "[check] Closed ₹568.18 under".
+  /// The day has closed (spec §5 demo 7): "[check] Closed ₹568.18 under",
+  /// over "[over] Closed ₹131.82 over".
   final bool closed;
 
   /// How wrapped lines align: right under the row's bracket, from the start
@@ -345,11 +346,22 @@ class BracketWords extends StatelessWidget {
   Widget build(BuildContext context) {
     final closedFigure = copy.closedFigure;
     if (closed && closedFigure != null) {
+      // A day over closes too (the spec's "closed at midnight"), with the
+      // over shape and words.
+      final over = copy.isOver;
+      final wordsStyle = over ? styles.overWords : styles.bracketWords;
       final closedSpan = TextSpan(
         children: [
-          TextSpan(text: '${LineCopy.closedLead} ', style: styles.bracketWords),
-          TextSpan(text: closedFigure, style: styles.bracketFigure),
-          TextSpan(text: ' ${LineCopy.closedTail}', style: styles.bracketWords),
+          TextSpan(text: '${LineCopy.closedLead} ', style: wordsStyle),
+          TextSpan(
+            text: closedFigure,
+            style: over ? styles.overFigure : styles.bracketFigure,
+          ),
+          TextSpan(
+            text:
+                ' ${over ? LineCopy.closedOverTail : LineCopy.closedTail}',
+            style: wordsStyle,
+          ),
         ],
       );
       return Row(
@@ -358,11 +370,13 @@ class BracketWords extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 6, right: 6),
-            child: Icon(
-              Icons.check_circle_rounded,
-              size: 16,
-              color: styles.bracketWords.color,
-            ),
+            child: over
+                ? const MoneyShape(kind: MoneyShapeKind.over)
+                : Icon(
+                    Icons.check_circle_rounded,
+                    size: 16,
+                    color: styles.bracketWords.color,
+                  ),
           ),
           Flexible(
             child: Text.rich(

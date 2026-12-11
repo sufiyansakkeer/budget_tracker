@@ -20,8 +20,8 @@ import '../../../../core/dates/date_range_format.dart';
 /// Confirmations for paying and un-paying a bill, shared by the bills list
 /// and bill details so both say exactly what will happen to the budget.
 ///
-/// Each one reads the [BillBloc] from [context] and dispatches the event
-/// only when the user confirms.
+/// Each one dispatches the event only when the user confirms, on the
+/// [BillBloc] passed in or, without one, the one [context] provides.
 class BillPaymentDialogs {
   BillPaymentDialogs._();
 
@@ -29,12 +29,14 @@ class BillPaymentDialogs {
   /// expense, no budget affected.
   ///
   /// [reason] says first why there is no expense (no budget can take one).
-  static Future<void> markPaid(
+  /// True once confirmed (the event is then on its way).
+  static Future<bool> markPaid(
     BuildContext context,
     BillEntity bill, {
     String? reason,
+    BillBloc? bloc,
   }) async {
-    final bloc = context.read<BillBloc>();
+    final bills = bloc ?? context.read<BillBloc>();
     final lead = reason == null ? '' : '$reason ';
     final confirmed = await ConfirmationDialog.show(
       context: context,
@@ -47,7 +49,8 @@ class BillPaymentDialogs {
       confirmLabel: 'Mark paid',
       icon: Icons.check_circle_rounded,
     );
-    if (confirmed) bloc.add(BillMarkPaid(bill.id));
+    if (confirmed) bills.add(BillMarkPaid(bill.id));
+    return confirmed;
   }
 
   /// "Paid outside this budget" for a linked bill: marks it paid without an
@@ -56,20 +59,21 @@ class BillPaymentDialogs {
   /// safe-to-spend. Otherwise (archived, ended, another currency, due after
   /// its end, or unknown) nothing is set aside, so it asks with the plain
   /// [markPaid] wording instead of promising a change that won't happen.
-  static Future<void> paidOutsideBudget(
+  static Future<bool> paidOutsideBudget(
     BuildContext context,
     BillEntity bill, {
     BudgetEntity? budget,
     required DateTime today,
+    BillBloc? bloc,
   }) async {
     if (!BillOccurrenceEnumerator.setsAsideCurrentOccurrence(
       bill,
       budget,
       today,
     )) {
-      return markPaid(context, bill);
+      return markPaid(context, bill, bloc: bloc);
     }
-    final bloc = context.read<BillBloc>();
+    final bills = bloc ?? context.read<BillBloc>();
     final amount = CurrencyFormatter.format(bill.amount, code: bill.currency);
     final whose = "${budget!.name}'s";
     final confirmed = await ConfirmationDialog.show(
@@ -83,7 +87,8 @@ class BillPaymentDialogs {
       confirmLabel: 'Mark paid',
       icon: Icons.check_circle_outline_rounded,
     );
-    if (confirmed) bloc.add(BillMarkPaid(bill.id));
+    if (confirmed) bills.add(BillMarkPaid(bill.id));
+    return confirmed;
   }
 
   /// "Mark as unpaid": names the expense that recorded the payment, which

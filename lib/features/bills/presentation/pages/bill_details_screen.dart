@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../dashboard/domain/services/bill_occurrence_enumerator.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
@@ -381,6 +382,11 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
             key: ValueKey(pane == null ? 'details' : 'details_${bill.id}'),
             bill: bill,
             paidFrom: _paidFromLabel(bill),
+            setAside: BillOccurrenceEnumerator.setsAsideCurrentOccurrence(
+              bill,
+              linkedBudget,
+              BillDetailsScreen.clock(),
+            ),
             padding: panePadding,
             payments: ownPayments ? _payments : const [],
             paymentsFailed: ownPayments && _paymentsFailed,
@@ -453,6 +459,12 @@ class _Details extends StatelessWidget {
   final BillEntity bill;
   final String paidFrom;
 
+  /// Its linked budget sets this occurrence aside today
+  /// ([BillOccurrenceEnumerator.setsAsideCurrentOccurrence]), as Home and
+  /// the Bills list decide it: not when that budget is archived, deleted,
+  /// ended or in another currency.
+  final bool setAside;
+
   /// A pane's padding; null on its own screen, where the page body centres
   /// the content.
   final EdgeInsets? padding;
@@ -472,6 +484,7 @@ class _Details extends StatelessWidget {
     super.key,
     required this.bill,
     required this.paidFrom,
+    required this.setAside,
     this.padding,
     required this.payments,
     required this.paymentsFailed,
@@ -568,7 +581,14 @@ class _Details extends StatelessWidget {
                     : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const MoneyShape(kind: MoneyShapeKind.bill),
+                          // Set aside: the filled bill square; not set
+                          // aside (not linked, or its budget can't): the
+                          // dashed square, as on Home.
+                          MoneyShape(
+                            kind: setAside
+                                ? MoneyShapeKind.bill
+                                : MoneyShapeKind.branch,
+                          ),
                           if (bill.status == BillStatus.overdue) ...[
                             const SizedBox(width: 4),
                             const MoneyShape(kind: MoneyShapeKind.over),
@@ -585,7 +605,7 @@ class _Details extends StatelessWidget {
                           : null,
                       subtitle: bill.isPaid
                           ? null
-                          : linked
+                          : setAside
                           ? 'Set aside from $paidFrom until it’s paid'
                           : 'Not set aside',
                     ),
@@ -646,8 +666,12 @@ class _Details extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: _DangerButton(
+          // Ink with its trash icon, as Delete expense is: crimson is kept
+          // for over (spec §1.1).
+          child: LineOutlineButton(
+            key: const Key('billDetailsDelete'),
             label: 'Delete bill',
+            icon: Icons.delete_outline_rounded,
             onPressed: busy ? null : onDelete,
           ),
         ),
@@ -913,35 +937,6 @@ class _StopWords extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// An outline button in `over`: a destructive action that isn't the
-/// screen's main one.
-class _DangerButton extends StatelessWidget {
-  final String label;
-  final VoidCallback? onPressed;
-
-  const _DangerButton({required this.label, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final over = context.line.over;
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: over,
-        minimumSize: const Size(AppSizes.touchTarget, AppSizes.touchTarget),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        shape: const StadiumBorder(),
-        side: BorderSide(color: over, width: 1.5),
-        // The theme's face: a bare TextStyle fell back to the platform's.
-        textStyle: (Theme.of(context).textTheme.labelLarge ?? const TextStyle())
-            .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
-      ),
-      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-      label: Text(label),
     );
   }
 }

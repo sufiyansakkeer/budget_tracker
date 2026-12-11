@@ -7,9 +7,10 @@ import 'app_animated_size.dart';
 
 /// The app's extended floating action button.
 ///
-/// Scales and fades in once when it appears, and presses in slightly when
-/// tapped, so the primary action feels alive without competing with the
-/// bottom navigation bar. Reduced-motion settings skip the entrance.
+/// Presses in slightly when tapped. It arrives with its page and plays no
+/// entrance of its own, so the page's arrival is the only motion
+/// ([animateEntrance] opts in to a scale-and-fade; reduced motion skips
+/// it).
 class AppFab extends StatelessWidget {
   final Object heroTag;
   final VoidCallback? onPressed;
@@ -17,9 +18,9 @@ class AppFab extends StatelessWidget {
   final String label;
   final String? tooltip;
 
-  /// Plays the scale-and-fade entrance on first build. Pass false when the
-  /// button is added to a [Scaffold] after its first frame: the scaffold
-  /// then animates the button in itself and a second entrance would stack.
+  /// Plays a scale-and-fade entrance on first build. Off by default: the
+  /// button arrives with its page, and a [Scaffold] that gains the button
+  /// after its first frame animates it in itself.
   final bool animateEntrance;
 
   /// Shows the label. Ignored when [collapse] is given.
@@ -38,7 +39,7 @@ class AppFab extends StatelessWidget {
     required this.icon,
     required this.label,
     this.tooltip,
-    this.animateEntrance = true,
+    this.animateEntrance = false,
     this.extended = true,
     this.collapse,
   });

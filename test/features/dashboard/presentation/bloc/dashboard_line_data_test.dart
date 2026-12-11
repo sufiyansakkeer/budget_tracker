@@ -14,6 +14,7 @@ import 'package:monivo/features/dashboard/domain/usecases/get_day_targets_usecas
 import 'package:monivo/features/dashboard/domain/usecases/get_recent_expenses_usecase.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_smart_insights_usecase.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_spending_pace_usecase.dart';
+import 'package:monivo/features/dashboard/domain/usecases/get_spending_targets_usecase.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_today_expenses_usecase.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
@@ -28,6 +29,17 @@ import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_overview
 
 import '../../../../helpers/pay_later_fakes.dart';
 import '../../../../integration/app_harness.dart';
+
+/// Today's figures can't be worked out (the engine throws).
+class _NoFigures implements GetSpendingTargetsUseCase {
+  @override
+  Future<PerBudgetSpendingTargetResult> callPerBudget({
+    DateTime? referenceDate,
+  }) async => throw StateError('figures unavailable');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// The read-only selectors Home's layout reads (today's expenses, the
 /// per-day targets and the stops on the line), on the real engine and
@@ -202,13 +214,14 @@ void main() {
     GetDayTargetsUseCase? dayTargets,
     GetPayLaterOverviewUseCase? overview,
     BillRepository? bills,
+    GetSpendingTargetsUseCase? targets,
   }) => DashboardBloc(
     getBudgetSummaryUseCase: app.getBudgetSummary,
     getRecentExpensesUseCase: GetRecentExpensesUseCase(
       repository: dashboardRepository(),
     ),
     getSmartInsightsUseCase: const GetSmartInsightsUseCase(),
-    getSpendingTargetsUseCase: app.getSpendingTargets,
+    getSpendingTargetsUseCase: targets ?? app.getSpendingTargets,
     getSafeToSpendUseCase: app.getSafeToSpend,
     budgetRepository: app.budgetRepository,
     billRepository: bills ?? app.billRepository,
@@ -322,6 +335,59 @@ void main() {
       expect(state.activeSafeToSpend!.unlinked.total, 999);
     },
   );
+
+  test('an overdue bill not linked to a budget is handed to Home and '
+      'counted as not linked', () async {
+    await seedSpec();
+    // Phone, ₹399, due Sat 5 Dec, linked to no budget and unpaid.
+    await app.billRepository.createBill(
+      bill('phone', 'Phone', 399, DateTime(2026, 12, 5)),
+    );
+    final bloc = newBloc();
+    addTearDown(bloc.close);
+
+    final state = await load(bloc);
+
+    expect(state.lineStops.where((s) => s.id == 'phone'), isEmpty);
+    expect(state.unlinkedToday, [
+      LineStop(
+        day: DateTime(2026, 12, 5),
+        kind: LineStopKind.notLinked,
+        title: 'Phone',
+        amount: 399,
+        id: 'phone',
+      ),
+    ]);
+    // Netflix and Phone, ₹1,048: disclosed, never deducted.
+    expect(state.activeSafeToSpend!.unlinked.count, 2);
+    expect(state.activeSafeToSpend!.unlinked.total, 1048);
+    expect(
+      state.activeSafeToSpend!.dailySafeToSpend,
+      closeTo(19100 / 22, 1e-9),
+    );
+  });
+
+  test('without figures, the bloc says what was spent today: the plain '
+      'spending, bills left out; with them, the engine does', () async {
+    await seedSpec();
+    // Electricity paid early today: a bill payment, not plain spending.
+    await app.expenseRepository.createExpense(
+      expense('power', 2200, today, hour: 10).copyWith(billId: 'electricity'),
+    );
+
+    final without = newBloc(targets: _NoFigures());
+    addTearDown(without.close);
+    final paused = await load(without);
+    expect(paused.activeSafeToSpend, isNull);
+    expect(paused.activeBudget?.id, 'dec');
+    expect(paused.spentToday, 300);
+
+    final running = newBloc();
+    addTearDown(running.close);
+    final state = await load(running);
+    expect(state.activeSafeToSpend, isNotNull);
+    expect(state.spentToday, isNull);
+  });
 
   test('change_since_yesterday_is_up_12_97', () async {
     await seedSpec();

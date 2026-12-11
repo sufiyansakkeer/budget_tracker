@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/change_motion.dart';
@@ -13,10 +14,12 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart'
 import '../../domain/entities/today_expense.dart';
 import '../widgets/safe_to_spend_copy.dart';
 import 'home_copy.dart';
+import 'day_close.dart';
 import 'line_copy.dart';
 import 'line_geometry.dart';
 import 'line_labels.dart';
 import 'line_motion.dart';
+import 'the_sum.dart';
 import 'today_rows.dart';
 import '../../../../core/theme/line_type.dart';
 
@@ -47,6 +50,11 @@ class TodayBlock extends StatefulWidget {
   /// figure means (bills couldn't load).
   final Widget? notice;
 
+  /// The days closed since the last look, under the map; at the first look
+  /// of a new day yesterday's close plays ([DayCloseLook]) and the figure
+  /// rolls from yesterday's amount at once.
+  final DayLookView? look;
+
   const TodayBlock({
     super.key,
     required this.entity,
@@ -55,6 +63,7 @@ class TodayBlock extends StatefulWidget {
     this.closing = false,
     this.onWorking,
     this.notice,
+    this.look,
   });
 
   /// The row's geometry and words at [width].
@@ -127,6 +136,18 @@ class _TodayBlockState extends State<TodayBlock> {
             : null;
         final small = LineType.meta.copyWith(color: muted);
         final onWorking = widget.onWorking;
+        final look = widget.look;
+        // The first look of a new day: the figure rolls from yesterday's.
+        final rollFrom = look != null && look.playsClose
+            ? LineCopy.safeFull(look.days.single.target, entity.currency)
+            : null;
+        Widget lineRow(bool held) => AnimatedLineRow(
+          geometry: g,
+          copy: copy,
+          closing: widget.closing,
+          onExpense: widget.onExpense,
+          held: held,
+        );
         final fixed = Text(
           copy.fixedLine,
           semanticsLabel: copy.fixedLineSpoken,
@@ -145,6 +166,7 @@ class _TodayBlockState extends State<TodayBlock> {
                   copy: copy,
                   maxWidth: constraints.maxWidth,
                   roll: _newDay,
+                  rollFrom: rollFrom,
                 ),
                 if (copy.status != null)
                   // A changed status cross-fades; only the new is said.
@@ -212,12 +234,15 @@ class _TodayBlockState extends State<TodayBlock> {
               ),
             ?widget.notice,
             const SizedBox(height: 6),
-            AnimatedLineRow(
-              geometry: g,
-              copy: copy,
-              closing: widget.closing,
-              onExpense: widget.onExpense,
-            ),
+            if (look == null)
+              lineRow(false)
+            else
+              DayCloseLook(
+                key: ValueKey(look.look.day),
+                view: look,
+                width: constraints.maxWidth,
+                today: lineRow,
+              ),
             if (copy.shareSentence case final share?)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -309,10 +334,15 @@ class _FigureLine extends StatefulWidget {
   final double maxWidth;
   final bool roll;
 
+  /// Rolls in from this figure when first shown (the first look of a new
+  /// day: yesterday's amount).
+  final String? rollFrom;
+
   const _FigureLine({
     required this.copy,
     required this.maxWidth,
     this.roll = false,
+    this.rollFrom,
   });
 
   @override
@@ -346,13 +376,26 @@ class _FigureLineState extends State<_FigureLine>
     _plan = next;
   }
 
+  bool _rolledIn = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_rolledIn) return;
+    _rolledIn = true;
+    final from = widget.rollFrom;
+    if (from != null) _rollTo(from, widget.copy.figure, roll: true);
+  }
+
   @override
   void didUpdateWidget(_FigureLine old) {
     super.didUpdateWidget(old);
-    final from = old.copy.figure;
-    final to = widget.copy.figure;
+    _rollTo(old.copy.figure, widget.copy.figure, roll: widget.roll);
+  }
+
+  void _rollTo(String from, String to, {required bool roll}) {
     if (from == to) return;
-    final plan = widget.roll && !AppMotion.isReduced(context)
+    final plan = roll && !AppMotion.isReduced(context)
         ? LineMotion.rollPlan(from, to)
         : null;
     if (plan == null) {
@@ -598,4 +641,211 @@ class LineStatusChip extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The words of Today's slot without figures (the spec).
+abstract final class TodayUnavailableCopy {
+  static const String label = 'Today’s Safe Spending';
+  static const String title = 'Can’t be worked out right now';
+  static const String tryAgain = 'Try again';
+  static const String tryingAgain = 'Trying again…';
+
+  /// "December’s figures couldn’t be read, so there’s no amount for today.
+  /// Expenses you add are still saved."
+  static String why(String? name) =>
+      '${name == null ? 'This budget’s' : LineCopy.possessive(name)} '
+      'figures couldn’t be read, so there’s no amount for today. Expenses '
+      'you add are still saved.';
+
+  /// "Tried again at 2:05 PM. Still can’t be worked out."
+  static String triedAt(String time) =>
+      'Tried again at $time. Still can’t be worked out.';
+}
+
+/// Today's slot when the active budget's figures can't be worked out (the
+/// spec): the place the figure sits says so at heading size, with why and
+/// Try again. Never ₹0, never a guess, and no other number at figure size.
+/// Try again says "Trying again…" at once; when the figures still can't be
+/// worked out, one line says when it tried. When they come back, the
+/// figure lands here ([TodaySlot]).
+class TodayBlockUnavailable extends StatefulWidget {
+  /// The budget, for why ("December’s figures couldn’t be read"); null
+  /// when it can't be read either.
+  final String? budgetName;
+
+  /// Reloads; completes when the reload has finished, true when the
+  /// figures came back (this view is then leaving).
+  final Future<bool> Function() onRetry;
+
+  const TodayBlockUnavailable({
+    super.key,
+    required this.budgetName,
+    required this.onRetry,
+  });
+
+  /// "Now" for when it tried; replaced in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  @override
+  State<TodayBlockUnavailable> createState() => _TodayBlockUnavailableState();
+}
+
+class _TodayBlockUnavailableState extends State<TodayBlockUnavailable> {
+  bool _retrying = false;
+  DateTime? _triedAt;
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    final back = await widget.onRetry();
+    if (!mounted) return;
+    setState(() {
+      _retrying = false;
+      // Only when they still can't be worked out: figures that came back
+      // land in the slot while this fades, saying nothing more.
+      if (!back) _triedAt = TodayBlockUnavailable.clock();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    // The heading grows with text size up to 38 dp, as the figure does.
+    final scaler = MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: 38 / 26);
+    final tried = _triedAt;
+    final when = tried == null
+        ? null
+        : TodayUnavailableCopy.triedAt(AppDates.time(context, tried));
+    return Column(
+      key: const Key('todayUnavailable'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          TodayUnavailableCopy.label,
+          style: LineType.body.copyWith(
+            fontWeight: FontWeight.w600,
+            color: muted,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Semantics(
+          header: true,
+          child: Text(
+            TodayUnavailableCopy.title,
+            textScaler: scaler,
+            style: TextStyle(
+              fontSize: 26,
+              height: 1.15,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.52,
+              color: ink,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 34 * 15),
+          child: Text(
+            TodayUnavailableCopy.why(widget.budgetName),
+            style: LineType.bodyLarge.copyWith(color: ink),
+          ),
+        ),
+        Wrap(
+          spacing: 16,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            LineTextLink(
+              key: const Key('todayTryAgain'),
+              label: _retrying
+                  ? TodayUnavailableCopy.tryingAgain
+                  : TodayUnavailableCopy.tryAgain,
+              onTap: _retrying ? null : _retry,
+            ),
+            Semantics(
+              liveRegion: true,
+              child: when == null
+                  ? const SizedBox.shrink()
+                  : Text(
+                      when,
+                      key: const Key('todayTriedAt'),
+                      style: LineType.meta.copyWith(color: muted),
+                    ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Today's slot on Home: [child] is the figure ([TodayBlock]) or, without
+/// figures, [TodayBlockUnavailable]. When one replaces the other it does so
+/// in place (the spec), 240 ms in all (nothing over 300 ms): the old leaves
+/// first (80 ms on [AppMotion.lineIn], 4 dp up), then the new lands where it
+/// was (160 ms on [AppMotion.lineOut], from 6 dp below), while what is below
+/// glides by the height gained ([Glide]). Reduced motion: a 120 ms
+/// cross-fade. A change
+/// within the same kind of child (a new figure) goes to the child's own
+/// motion.
+class TodaySlot extends StatelessWidget {
+  final Widget child;
+
+  const TodaySlot({super.key, required this.child});
+
+  static const Duration _total = AppMotion.medium;
+  static const Duration _out = AppMotion.navOut;
+  static const Duration _fade = AppMotion.micro;
+
+  @override
+  Widget build(BuildContext context) {
+    if (AppMotion.isReduced(context)) {
+      return AnimatedSwitcher(
+        duration: _fade,
+        layoutBuilder: _layout,
+        child: child,
+      );
+    }
+    final split = _out.inMicroseconds / _total.inMicroseconds;
+    return AnimatedSwitcher(
+      duration: _total,
+      reverseDuration: _out,
+      layoutBuilder: _layout,
+      transitionBuilder: (child, animation) => AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (context, child) {
+          final double opacity;
+          final double dy;
+          if (animation.status == AnimationStatus.reverse ||
+              animation.status == AnimationStatus.dismissed) {
+            // Leaving: runs 1 → 0 over [_out].
+            final out = AppMotion.lineIn.transform(1 - animation.value);
+            opacity = 1 - out;
+            dy = -4 * out;
+          } else {
+            final t = ((animation.value - split) / (1 - split)).clamp(0.0, 1.0);
+            final e = AppMotion.lineOut.transform(t);
+            opacity = e;
+            dy = 6 * (1 - e);
+          }
+          return Opacity(
+            opacity: opacity,
+            child: Transform.translate(offset: Offset(0, dy), child: child),
+          );
+        },
+      ),
+      child: child,
+    );
+  }
+
+  static Widget _layout(Widget? current, List<Widget> previous) => Stack(
+    alignment: AlignmentDirectional.topStart,
+    children: [...previous, ?current],
+  );
 }

@@ -38,7 +38,6 @@ void main() {
             icon: Icons.add_rounded,
             label: 'Add bill',
             collapse: collapse,
-            animateEntrance: false,
           ),
         ),
       ),
@@ -67,6 +66,30 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, 100));
     await tester.pumpAndSettle();
     expect(label, findsOneWidget);
+  });
+
+  testWidgets('arrives with its page: no entrance of its own', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          floatingActionButton: AppFab(
+            heroTag: 'fab',
+            onPressed: () {},
+            icon: Icons.add_rounded,
+            label: 'Add bill',
+            collapse: collapse,
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.ancestor(
+        of: find.byType(FloatingActionButton),
+        matching: find.byType(TweenAnimationBuilder<double>),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('a horizontal list never folds it', (tester) async {

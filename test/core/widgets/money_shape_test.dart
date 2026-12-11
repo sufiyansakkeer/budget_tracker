@@ -35,7 +35,7 @@ void main() {
           ),
         );
 
-        expect(MoneyShapeKind.values, hasLength(9));
+        expect(MoneyShapeKind.values, hasLength(10));
         for (final kind in MoneyShapeKind.values) {
           final shape = find.byKey(ValueKey(kind));
           expect(shape, findsOneWidget);

@@ -44,6 +44,7 @@ Future<StaticDashboardBloc> pumpHome(
   Size size = const Size(360, 1400),
   double textScale = 1,
   Brightness brightness = Brightness.light,
+  bool settle = true,
 }) async {
   await loadAppFonts();
   await getIt.reset();
@@ -77,7 +78,11 @@ Future<StaticDashboardBloc> pumpHome(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
   return bloc;
 }
 

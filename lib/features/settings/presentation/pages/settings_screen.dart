@@ -2,7 +2,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_provider.dart';
 import '../../../../core/di/injection.dart' as di;
 import '../../../../core/theme/app_colors_extension.dart';
@@ -487,7 +486,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 /// The palette's primary, secondary and tertiary colours as three
-/// overlapping dots, at the size of a row's icon tile.
+/// overlapping dots, in the column of a row's icon.
 class _PaletteSwatch extends StatelessWidget {
   final ColorPalette palette;
 
@@ -497,11 +496,11 @@ class _PaletteSwatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = AppColorTokens.fromPalette(palette, theme.brightness);
-    const dot = 20.0;
-    const step = (AppSizes.avatarSm - dot) / 2;
+    const dot = 14.0;
+    const step = (SettingsIcon.width - dot) / 2;
     return SizedBox(
-      width: AppSizes.avatarSm,
-      height: AppSizes.avatarSm,
+      width: SettingsIcon.width,
+      height: SettingsIcon.width,
       child: Stack(
         children: [
           for (final (i, color) in [

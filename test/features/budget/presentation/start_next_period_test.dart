@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/dates/date_range_format.dart';
 import 'package:go_router/go_router.dart';
 import 'package:monivo/core/currency/currency_provider.dart';
 import 'package:monivo/core/di/injection.dart';
@@ -156,18 +157,32 @@ void main() {
           )
           .controller!
           .text;
-      expect(value('Budget name'), 'Household');
-      expect(value('Budget amount'), '750.5');
+      expect(value('Name'), 'Household');
+      expect(value('Total amount'), '750.5');
       expect(value('Kept aside'), '50');
       expect(value('Savings goal'), '25.25');
       expect(find.text('OMR'), findsOneWidget);
-      expect(find.text('1 Nov 2026', skipOffstage: false), findsOneWidget);
-      expect(find.text('30 Nov 2026', skipOffstage: false), findsOneWidget);
+      expect(
+        find.text(AppDates.weekday(DateTime(2026, 11, 1)), skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          AppDates.weekday(DateTime(2026, 11, 30)),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      // What was copied, said once at the top.
+      expect(
+        find.byKey(const Key('budgetCopiedFrom'), skipOffstage: false),
+        findsOneWidget,
+      );
 
       await tester.tap(
         find.descendant(
           of: find.byType(PrimaryButton),
-          matching: find.text('Create budget'),
+          matching: find.text('Start Household'),
         ),
       );
       await tester.pumpAndSettle();
@@ -184,6 +199,27 @@ void main() {
       expect(find.text('Details ${created.id}'), findsOneWidget);
     });
 
+    testWidgets('"Start …" follows every change to the name, not only the '
+        'first', (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+      final name = find.widgetWithText(TextFormField, 'Name');
+
+      await tester.enterText(name, 'Goa');
+      await tester.pump();
+      await tester.enterText(name, 'Goa trip');
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byType(PrimaryButton),
+          matching: find.text('Start Goa trip'),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a month name rolls on: October is followed by November, '
         'never a second October', (tester) async {
       budgets.budgets[0] = budgets.budgets[0].copyWith(name: 'October');
@@ -192,7 +228,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final name = tester.widget<TextFormField>(
-        find.widgetWithText(TextFormField, 'Budget name', skipOffstage: false),
+        find.widgetWithText(TextFormField, 'Name', skipOffstage: false),
       );
       expect(name.controller!.text, 'November');
     });
@@ -204,7 +240,7 @@ void main() {
       await tester.tap(find.text('Go'));
       await tester.pumpAndSettle();
 
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Go'), findsOneWidget);
       expect(budgets.budgets, hasLength(1));

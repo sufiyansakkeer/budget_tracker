@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../budget/domain/entities/budget_error.dart';
@@ -15,7 +16,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../../budget/domain/services/budget_calculation_service.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
-import '../../../budget/presentation/start_next_period.dart';
+import '../../../budget/domain/services/next_period_dates.dart';
 import '../../domain/entities/budget_daily_limit_entity.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/entities/today_expense.dart';
@@ -288,9 +289,12 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
 
         // Archived budgets get no daily figure: Home sets up a new budget
         // from it instead. Figures that failed to compute (a retry can fix
-        // them) still show the running budget.
-        final archived = activeSafeToSpend == null
-            ? await _archivedBudget(activeId)
+        // them) still show the running budget, named, with what is known.
+        final unworked = activeSafeToSpend == null
+            ? await _budgetById(activeId)
+            : null;
+        final archived = unworked != null && unworked.isArchived
+            ? unworked
             : null;
         if (archived != null) {
           final empty = await _empty(today, archived: archived);
@@ -334,6 +338,15 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             dayTargets: dayTargets,
             lineStops: line?.stops ?? const [],
             unlinkedToday: line?.dueToday ?? const [],
+            activeBudget: unworked,
+            today: today,
+            spentToday: activeSafeToSpend == null
+                ? _plainSpentToday(
+                    todayRows.isNotEmpty ? todayRows : recentExpenses,
+                    today,
+                    unworked?.currency ?? data.currency,
+                  )
+                : null,
             repeatPurchases: RepeatPurchase.pick(
               before: daysBefore,
               todays: todayRows,
@@ -347,6 +360,23 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           ),
         );
     }
+  }
+
+  /// What was spent on [today] without the engine's figures: [expenses]
+  /// on that day that pay no bill, summed in [currency]'s minor units.
+  static double _plainSpentToday(
+    List<RecentExpenseEntity> expenses,
+    DateTime today,
+    String currency,
+  ) {
+    final money = MoneyMath.forCurrency(currency);
+    final day = today.dateOnly;
+    return money.toAmount(
+      money.sumUnits([
+        for (final e in expenses)
+          if (e.billId == null && e.date.dateOnly == day) e.amount,
+      ]),
+    );
   }
 
   /// Budget [budgetId]'s expenses on the days before [today] that "Record
@@ -453,7 +483,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   }
 
   /// The stops on the active budget's line, and the not-linked bills due
-  /// today (which the line, starting tomorrow, can't hold). Reads [entity];
+  /// today or overdue (which the line, starting tomorrow, can't hold). Reads [entity];
   /// changes nothing. If building them fails, only the end stop is kept.
   ({List<LineStop> stops, List<LineStop> dueToday}) _lineStops(
     SafeToSpendEntity entity,
@@ -487,7 +517,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           unlinkedOccurrences: occurrences,
           settleUps: inputs.overview?.upcoming ?? const [],
         ),
-        dueToday: unlinkedDueToday(
+        dueToday: unlinkedBeforeLine(
           entity: entity,
           unlinkedOccurrences: occurrences,
         ),
@@ -518,11 +548,10 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     }
   }
 
-  /// Budget [id] when it is archived; null when it isn't or cannot be read.
-  Future<BudgetEntity?> _archivedBudget(String id) async {
+  /// Budget [id]; null when it cannot be read.
+  Future<BudgetEntity?> _budgetById(String id) async {
     try {
-      final budget = await budgetRepository.getBudgetById(id);
-      return budget != null && budget.isArchived ? budget : null;
+      return await budgetRepository.getBudgetById(id);
     } catch (error, stackTrace) {
       _logRecovered('Could not read budget $id', error, stackTrace);
       return null;
@@ -632,7 +661,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     if (bills == null || budgets == null) return null;
     try {
       final budget = budgets.firstWhere((b) => b.id == activeId);
-      final dates = StartNextPeriod.datesAfterPeriod(
+      final dates = NextPeriodDates.afterPeriod(
         budget.startDate,
         budget.endDate,
       );

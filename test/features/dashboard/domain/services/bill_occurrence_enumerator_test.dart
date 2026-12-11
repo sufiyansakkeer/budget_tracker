@@ -7,6 +7,7 @@ import 'package:monivo/features/bills/domain/usecases/mark_bill_paid_usecase.dar
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/currency_excluded_summary.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/unlinked_commitment_summary.dart';
 import 'package:monivo/features/dashboard/domain/services/bill_occurrence_enumerator.dart';
+import 'package:monivo/features/dashboard/domain/services/unlinked_occurrences.dart';
 
 import '../../../../helpers/safe_to_spend_fakes.dart';
 
@@ -328,7 +329,7 @@ void main() {
 
   group('unlinked summary', () {
     test(
-      'counts bills nobody sets aside, due from today to the period end',
+      'counts bills nobody sets aside, overdue or due by the period end',
       () {
         final result = enumerator.forBudget(
           budget: budget(),
@@ -342,7 +343,7 @@ void main() {
               due: DateTime(2026, 8, 12),
               recurrence: RecurrenceType.weekly,
             ),
-            // Overdue before today: not counted.
+            // Overdue: still owed and set aside by no budget, so counted.
             bill(id: 'c', budgetId: null, due: DateTime(2026, 8, 5)),
             // After the period end: not counted.
             bill(id: 'd', budgetId: null, due: DateTime(2026, 9, 5)),
@@ -368,10 +369,46 @@ void main() {
         expect(result.occurrences, isEmpty);
         expect(
           result.unlinked,
-          const UnlinkedCommitmentSummary(count: 2, total: 800),
+          const UnlinkedCommitmentSummary(count: 3, total: 1300),
         );
       },
     );
+
+    test('a running budget discloses overdue occurrences from before its '
+        'start too, as it deducts linked ones', () {
+      final result = enumerator.forBudget(
+        budget: budget(),
+        bills: [
+          // Monthly, unpaid since 20 Jul: Jul 20 (before the start), Aug 20.
+          bill(
+            id: 'phone',
+            budgetId: null,
+            amount: 399,
+            due: DateTime(2026, 7, 20),
+            recurrence: RecurrenceType.monthly,
+          ),
+        ],
+        budgetsById: {},
+        today: today,
+      );
+      expect(
+        result.unlinked,
+        const UnlinkedCommitmentSummary(count: 1, total: 798),
+      );
+      expect(
+        enumerator
+            .billsNotSetAside(
+              budget: budget(),
+              bills: [
+                bill(id: 'phone', budgetId: null, due: DateTime(2026, 8, 5)),
+              ],
+              budgetsById: {},
+              today: today,
+            )
+            .map((b) => b.id),
+        ['phone'],
+      );
+    });
 
     test('includes bills linked to an ended, archived or deleted budget', () {
       final july = budget(
@@ -407,13 +444,65 @@ void main() {
         today: today,
       );
 
-      // Rent's Jul 20 occurrence is overdue and owed to July; its Aug 20
-      // occurrence is in no budget.
+      // July has ended, so it sets nothing aside: Rent's overdue Jul 20
+      // occurrence and its Aug 20 one are both in no budget.
       expect(
         result.unlinked,
-        const UnlinkedCommitmentSummary(count: 3, total: 1057),
+        const UnlinkedCommitmentSummary(count: 3, total: 2057),
       );
       expect(result.occurrences, isEmpty);
+    });
+
+    test('an overdue bill linked to an ended (not archived) budget is '
+        'disclosed, as setsAsideCurrentOccurrence says, so Home lists it', () {
+      final july = budget(
+        id: 'jul',
+        start: DateTime(2026, 7, 1),
+        end: DateTime(2026, 7, 31),
+      );
+      final water = bill(
+        id: 'water',
+        budgetId: 'jul',
+        amount: 350,
+        due: DateTime(2026, 7, 20),
+      );
+      final budgetsById = {'jul': july};
+      expect(
+        BillOccurrenceEnumerator.setsAsideCurrentOccurrence(water, july, today),
+        isFalse,
+      );
+      expect(
+        enumerator
+            .forBudget(
+              budget: budget(),
+              bills: [water],
+              budgetsById: budgetsById,
+              today: today,
+            )
+            .unlinked,
+        const UnlinkedCommitmentSummary(count: 1, total: 350),
+      );
+      expect(
+        enumerator
+            .billsNotSetAside(
+              budget: budget(),
+              bills: [water],
+              budgetsById: budgetsById,
+              today: today,
+            )
+            .map((b) => b.id),
+        ['water'],
+      );
+      expect(
+        unlinkedOccurrences(
+          enumerator: enumerator,
+          budget: budget(),
+          bills: [water],
+          budgetsById: budgetsById,
+          today: today,
+        ).map((o) => o.$1),
+        [DateTime(2026, 7, 20)],
+      );
     });
 
     test('excludes bills another budget sets aside, but not occurrences '

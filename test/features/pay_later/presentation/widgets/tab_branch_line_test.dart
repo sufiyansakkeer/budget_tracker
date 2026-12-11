@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/currency/currency_formatter.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
 import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 
@@ -112,15 +114,37 @@ void main() {
     await pump(tester);
     final handle = tester.ensureSemantics();
 
-    for (final name in [
-      'Settle up, Ravi’s canteen',
-      'Settle up, Sharma General Store',
-      'Settle up, Anil',
+    for (final (name, amount) in [
+      ('Ravi’s canteen', 1240.0),
+      ('Sharma General Store', 860.0),
+      ('Anil', 500.0),
     ]) {
-      expect(find.bySemanticsLabel(name), findsOneWidget, reason: name);
+      final label = CurrencyFormatter.forSpeech(
+        'Settle up, $name, ${AppMoney.format(amount, currency: 'INR')}',
+      );
+      expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
     }
     expect(find.bySemanticsLabel('Settle up'), findsNothing);
     handle.dispose();
+  });
+
+  // The spec: every tab's button says what one tap settles.
+  testWidgets('each Settle up button says its amount', (tester) async {
+    await pump(tester);
+    for (final (id, text) in [
+      ('ravi', 'Settle up ₹1,240'),
+      ('sharma', 'Settle up ₹860'),
+      ('anil', 'Settle up ₹500'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(Key('payLaterSettleUp_$id')),
+          matching: find.text(text),
+        ),
+        findsOneWidget,
+        reason: text,
+      );
+    }
   });
 
   testWidgets('no charts under the line: this month\'s figures are said '

@@ -100,12 +100,14 @@ void main() {
       find.widgetWithText(TextFormField, label, skipOffstage: false);
 
   Future<void> enter(WidgetTester tester, String label, String text) async {
-    // A new budget opens "By total"; a test that left it "By day" switches
-    // back before entering a total.
-    if (label == 'Budget amount' && field(label).evaluate().isEmpty) {
-      await tester.ensureVisible(find.text('By total', skipOffstage: false));
+    // A new budget opens on the total; a test that switched to the daily
+    // amount switches back before entering a total.
+    if (label == 'Total amount' && field(label).evaluate().isEmpty) {
+      await tester.ensureVisible(
+        find.text('Enter the total instead', skipOffstage: false),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('By total'));
+      await tester.tap(find.text('Enter the total instead'));
       await tester.pumpAndSettle();
     }
     await tester.ensureVisible(field(label));
@@ -120,8 +122,10 @@ void main() {
   );
 
   Future<void> pickStart(WidgetTester tester, DateTime date) async {
-    await tester.ensureVisible(find.text('Starts'));
-    await tester.tap(find.text('Starts'));
+    final start = find.byKey(const Key('budgetStartField'));
+    await tester.ensureVisible(start);
+    await tester.pumpAndSettle();
+    await tester.tap(start);
     await tester.pumpAndSettle();
     // Type the date rather than page through months.
     await tester.tap(find.byIcon(Icons.edit_outlined));
@@ -155,8 +159,8 @@ void main() {
       );
       budgets.activeId = 'oct';
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'November');
-      await enter(tester, 'Budget amount', '1000');
+      await enter(tester, 'Name', 'November');
+      await enter(tester, 'Total amount', '1000');
       await pickStart(tester, day(30));
 
       await tester.tap(saveButton('Create budget'));
@@ -178,8 +182,8 @@ void main() {
       );
       budgets.activeId = 'oct';
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'Trip');
-      await enter(tester, 'Budget amount', '1000');
+      await enter(tester, 'Name', 'Trip');
+      await enter(tester, 'Total amount', '1000');
 
       await tester.tap(saveButton('Create budget'));
       await tester.pumpAndSettle();
@@ -195,8 +199,8 @@ void main() {
       );
       budgets.activeId = 'sep';
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'November');
-      await enter(tester, 'Budget amount', '1000');
+      await enter(tester, 'Name', 'November');
+      await enter(tester, 'Total amount', '1000');
       await pickStart(tester, day(30));
 
       await tester.tap(saveButton('Create budget'));
@@ -210,7 +214,7 @@ void main() {
   group('UX-024 · Discard changes', () {
     testWidgets('an untouched new budget closes at once', (tester) async {
       await pumpForm(tester);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
       expect(find.text('Home'), findsOneWidget);
@@ -218,9 +222,9 @@ void main() {
 
     testWidgets('a filled new budget asks before discarding', (tester) async {
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'Trip');
+      await enter(tester, 'Name', 'Trip');
 
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Discard this budget?'), findsOneWidget);
 
@@ -228,7 +232,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('New budget'), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Discard'));
       await tester.pumpAndSettle();
@@ -243,13 +247,13 @@ void main() {
         budget('oct', 'October', start: day(-5), end: day(20)),
       );
       await pumpForm(tester, budgetId: 'oct');
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Home'), findsOneWidget);
 
       await pumpForm(tester, budgetId: 'oct');
-      await enter(tester, 'Budget amount', '1200');
-      await tester.pageBack();
+      await enter(tester, 'Total amount', '1200');
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Discard changes?'), findsOneWidget);
       expect(find.text("Your changes haven't been saved."), findsOneWidget);
@@ -257,8 +261,8 @@ void main() {
 
     testWidgets('saving closes without asking', (tester) async {
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'Trip');
-      await enter(tester, 'Budget amount', '1000');
+      await enter(tester, 'Name', 'Trip');
+      await enter(tester, 'Total amount', '1000');
 
       await tester.tap(saveButton('Create budget'));
       await tester.pumpAndSettle();
@@ -346,6 +350,16 @@ void main() {
         ),
       );
       await pumpForm(tester, budgetId: 'trip');
+      // Folded, saying what is set.
+      final look = find.text('Look and notes');
+      expect(
+        find.text('Travel icon, petrol colour and a note', skipOffstage: false),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(look);
+      await tester.pumpAndSettle();
+      await tester.tap(look);
+      await tester.pumpAndSettle();
 
       await enter(tester, 'Notes', '');
       final travel = find.widgetWithText(ChoiceChip, 'Travel');

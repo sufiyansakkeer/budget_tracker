@@ -5,30 +5,20 @@ import '../../../../core/widgets/recorded_note.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/di/injection.dart';
-import '../../../../core/currency/money_math.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/app_colors_extension.dart';
 import '../../../../core/theme/app_tone.dart';
-import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../../core/dates/date_range_format.dart';
-import '../../../../core/widgets/app_list.dart';
-import '../../../../core/widgets/app_metric.dart';
-import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_page_body.dart';
-import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
-import '../../../../core/widgets/app_surface.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
-import '../../../../core/widgets/info_content.dart';
-import '../../../../core/widgets/info_icon.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
@@ -48,17 +38,15 @@ import '../widgets/budget_tab_title.dart';
 import '../widgets/change_target_sheet.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_input.dart';
-import '../widgets/money_map.dart';
-import '../widgets/budget_list_items.dart';
 import '../widgets/budget_visuals.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_fab.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
-import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/constants/app_copy.dart';
 import '../../../plan/presentation/plan_tab.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../widgets/budget_known_view.dart';
 import '../widgets/budget_not_running_view.dart';
 import '../widgets/start_period_sheet.dart';
 
@@ -120,8 +108,16 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   /// Folds the button to its icon while the details scroll down.
   final AppFabCollapse _fabCollapse = AppFabCollapse();
   String? _error;
-  StreamSubscription<void>? _expenseSubscription;
-  StreamSubscription<void>? _budgetSubscription;
+
+  /// Everything its figures depend on: expenses, budgets, bills (what is
+  /// set aside) and the day (Plan keeps the Budget tab alive off screen).
+  final List<StreamSubscription<void>> _subscriptions = [];
+
+  /// Try again on a budget whose figures can't be worked out is running.
+  bool _retrying = false;
+
+  /// When the last Try again still found no figures; null before any.
+  DateTime? _triedAt;
 
   /// Set while a delete runs: the delete notifies the buses, and reloading a
   /// budget that no longer exists would flash "Budget not found" during the
@@ -132,18 +128,25 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   void initState() {
     super.initState();
     _load();
-    _expenseSubscription = RefreshBuses.expenses.changes.listen((_) {
-      if (mounted && !_deleting) _load(silent: true);
-    });
-    _budgetSubscription = RefreshBuses.budgets.changes.listen((_) {
-      if (mounted && !_deleting) _load(silent: true);
-    });
+    for (final bus in [
+      RefreshBuses.expenses,
+      RefreshBuses.budgets,
+      RefreshBuses.bills,
+      RefreshBuses.day,
+    ]) {
+      _subscriptions.add(
+        bus.changes.listen((_) {
+          if (mounted && !_deleting) _load(silent: true);
+        }),
+      );
+    }
   }
 
   @override
   void dispose() {
-    _expenseSubscription?.cancel();
-    _budgetSubscription?.cancel();
+    for (final s in _subscriptions) {
+      s.cancel();
+    }
     _fabCollapse.dispose();
     super.dispose();
   }
@@ -194,6 +197,19 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
         _error = "It's still on this device. Try again in a moment.";
       });
     }
+  }
+
+  /// Try again (the spec): the link says "Trying again…" at once; when the
+  /// figures still can't be worked out, one line says when it tried.
+  Future<void> _retryFigures() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    await _load(silent: true);
+    if (!mounted) return;
+    setState(() {
+      _retrying = false;
+      _triedAt = _safeToSpend == null ? BudgetDetailsScreen.clock() : null;
+    });
   }
 
   /// Best effort: the budgets other than [activeId] that are running or
@@ -535,6 +551,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     PopupMenuButton<String>(
       enabled: !_busy,
       tooltip: 'More actions',
+      popUpAnimationStyle: AppMotion.menuStyle(context),
       onSelected: (value) {
         switch (value) {
           case 'startNew':
@@ -606,7 +623,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     ),
   ];
 
-  /// "Change your daily target" (blueprint): the set-asides previewed and
+  /// "Change Today's Safe Spending": the set-asides previewed and
   /// applied in a sheet; the end date and amount stay in the form. Without
   /// the engine's input the form opens instead.
   Future<void> _changeTarget(BudgetEntity budget) async {
@@ -655,7 +672,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
               ),
             );
           } catch (e) {
-            debugPrint('[error] Changing the daily target: $e');
+            debugPrint("[error] Changing Today's Safe Spending: $e");
             if (sheetContext.mounted) {
               AppSnack.show(sheetContext, "Couldn't change it. Try again.");
             }
@@ -663,7 +680,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
           }
           RefreshBuses.budgets.notifyChanged();
           if (sheetContext.mounted) Navigator.of(sheetContext).pop(false);
-          _notify('Daily target updated');
+          _notify("Today's Safe Spending updated");
         },
       ),
     );
@@ -788,7 +805,9 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   /// loading or failed: the period view's input.
   SafeToSpendEntity? get _running {
     final e = _safeToSpend;
-    if (_loading || _error != null || _budget == null) return null;
+    final budget = _budget;
+    if (_loading || _error != null || budget == null) return null;
+    if (budget.isArchived) return null;
     return e != null && e.isRunning ? e : null;
   }
 
@@ -909,9 +928,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     final closed = _notRunning;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          running == null && closed == null ? 'Budget' : budget!.name,
-        ),
+        title: Text(budget?.name ?? 'Budget'),
         actions: [if (budget != null) ..._actions(budget)],
       ),
       body: SafeArea(
@@ -928,30 +945,18 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       ),
       // Adding goes to the active budget, so only the active budget offers
       // it (review: from another budget it recorded into the active one).
-      // A running budget that isn't active offers "Make active" under its
-      // track instead; an ended or not-started one in the ⋯ menu (a budget
-      // that starts later is followed on its start day); one the engine
-      // couldn't work out keeps the button.
-      floatingActionButton: widget.asTab || budget == null || budget.isArchived
+      // A budget in use that isn't active offers "Make active" as an outline
+      // button on its page (an ended or not-started one in the ⋯ menu; a
+      // budget that starts later is followed on its start day).
+      floatingActionButton:
+          widget.asTab || budget == null || budget.isArchived || !_isActive
           ? null
-          : _isActive
-          ? AppFab(
+          : AppFab(
               key: const Key('budgetAddExpense'),
               heroTag: 'budget_details_fab',
               onPressed: _busy ? null : () => QuickAddSheet.show(context),
               icon: Icons.add_rounded,
               label: 'Add expense',
-              collapse: _fabCollapse,
-            )
-          : running != null || closed != null
-          ? null
-          : AppFab(
-              key: const Key('budgetMakeActive'),
-              heroTag: 'budget_details_fab',
-              onPressed: _busy ? null : _setActive,
-              icon: Icons.check_circle_outline_rounded,
-              label: AppTerms.makeActive,
-              tooltip: 'Make this the active budget',
               collapse: _fabCollapse,
             ),
     );
@@ -981,379 +986,70 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
             context.canPop() ? context.pop() : context.go('/app/budgets'),
       );
     }
-    return _Content(
-      key: const ValueKey('content'),
-      budget: budget,
-      stats: _stats,
-      safeToSpend: _safeToSpend,
-      title: title,
-      isActive: _isActive,
-      busy: _busy,
-      onRestore: _restore,
-    );
-  }
-}
-
-class _Content extends StatelessWidget {
-  final BudgetEntity budget;
-  final MonthlyStatisticsEntity stats;
-  final SafeToSpendEntity? safeToSpend;
-  final Widget? title;
-  final bool isActive;
-  final bool busy;
-  final VoidCallback onRestore;
-
-  const _Content({
-    super.key,
-    required this.budget,
-    required this.stats,
-    required this.safeToSpend,
-    this.title,
-    required this.isActive,
-    required this.busy,
-    required this.onRestore,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final typography = context.appTypography;
-    final now = BudgetDetailsScreen.clock();
-    final phase = budget.phaseOn(now);
-    final spent = stats.totalSpent;
-    final remaining = MoneyMath.forCurrency(
-      budget.currency,
-    ).subtract(budget.monthlyAmount, spent);
-    final over = remaining < 0;
-    final used = budget.monthlyAmount <= 0 ? 0.0 : spent / budget.monthlyAmount;
-    final s = CurrencyFormatter.symbolFor(budget.currency);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final progressParts = [
-      '${(used * 100).clamp(0, 999).round()}% used',
-      ?BudgetPeriodCopy.dayOf(budget, now),
-      BudgetPeriodCopy.when(budget, now, withToday: true),
-    ];
-
+    final footer = _notes(budget);
+    // Archived, or its figures can't be worked out: the same page, read
+    // from the budget and what was spent in it (the spec).
     return AppPageBody(
-      padding: AppSpacing.pagePaddingWithFab,
+      key: ValueKey(budget.isArchived ? 'archived' : 'noFigures'),
       builder: (context, padding) => ListView(
         padding: padding,
         children: [
-          ?title,
-          AppSurface(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.mlg,
-              AppSpacing.mlg,
-              AppSpacing.mlg,
-              AppSpacing.md,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    IconTile(
-                      icon: BudgetVisuals.iconFor(budget.icon),
-                      color: BudgetVisuals.colorFor(context, budget),
-                    ),
-                    const SizedBox(width: AppSpacing.smd),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            budget.name,
-                            style: theme.textTheme.titleLarge,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            AppDates.range(budget.startDate, budget.endDate),
-                            style: muted,
-                          ),
-                          // Under the name rather than beside it, so a long
-                          // name keeps its width at large text sizes.
-                          const SizedBox(height: AppSpacing.xs),
-                          BudgetStatusChip(
-                            budget: budget,
-                            isActive: isActive,
-                            now: now,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.mlg),
-                Text(
-                  over ? 'Over budget' : 'Left in this budget',
-                  style: typography.eyebrow.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                AppMoney(
-                  amount: remaining.abs(),
-                  currency: budget.currency,
-                  role: MoneyRole.display,
-                  color: over ? context.tone(AppTone.critical).accent : null,
-                ),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpacing.sm,
-                  children: [
-                    Text(
-                      'of ${AppMoney.format(budget.monthlyAmount, currency: budget.currency)}',
-                      style: muted,
-                    ),
-                    // The amount is changed in the edit form, beside it.
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => context.pushUnique(
-                              '/app/budgets/${budget.id}/edit',
-                            ),
-                      child: const Text('Change amount'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.smd),
-                BudgetUsageTrack(
-                  budget: budget.copyWith(remainingAmount: remaining),
-                  now: now,
-                  height: AppSizes.progressSm,
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(progressParts.join(' · '), style: muted),
-                    ),
-                    InfoIcon(
-                      content: InfoContent(
-                        title: 'Budget progress',
-                        whatIsThis:
-                            "How much of this budget's total amount has been "
-                            "spent so far in its period. This is different from "
-                            "Today's Safe Spending, which only looks at today.",
-                        howIsItCalculated:
-                            'Progress = Total spent ÷ Budget amount\n'
-                            'Remaining = Budget amount − Total spent\n\n'
-                            'Total spent counts every expense dated inside '
-                            "this budget's period.",
-                        example:
-                            'Budget amount: ${s}30,000\n'
-                            'Total spent: ${s}18,000\n'
-                            'Progress: 60% · Remaining: ${s}12,000',
-                        additionalNotes:
-                            "• Uses this budget's own amount and expenses only\n"
-                            '• The period runs from the start date to the end '
-                            'date you chose; it does not have to be a calendar '
-                            'month\n'
-                            '• The bar stops at 100% even if you spend more '
-                            'than the budget amount; the tick marks today',
-                      ),
-                    ),
-                  ],
-                ),
-                Divider(color: theme.colorScheme.outlineVariant),
-                const SizedBox(height: AppSpacing.xs),
-                // Side by side, or stacked at large text (UX-054).
-                AppMetricRow(
-                  metrics: [
-                    AppMetric(
-                      label: 'Spent',
-                      value: AppMoney(
-                        amount: spent,
-                        currency: budget.currency,
-                        role: MoneyRole.body,
-                      ),
-                    ),
-                    AppMetric(
-                      // Every expense today, bill payments too; Home's
-                      // "Spent today" leaves those out.
-                      label: 'Spent today, incl. bills',
-                      value: AppMoney(
-                        amount: stats.todaySpending,
-                        currency: budget.currency,
-                        role: MoneyRole.body,
-                      ),
-                    ),
-                    AppMetric(
-                      label: 'Expenses',
-                      alignEnd: true,
-                      value: Text(
-                        '${stats.expenseCount}',
-                        style: typography.moneyBody,
-                      ),
-                    ),
-                  ],
-                ),
-                if (budget.notes != null &&
-                    budget.notes!.trim().isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Text(budget.notes!.trim(), style: muted),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          // Blueprint: the whole amount as a money map when the engine's
-          // figures are in; the budget's own set-asides otherwise.
-          if (safeToSpend != null) ...[
-            MoneyMap(safeToSpend: safeToSpend!),
-            if (isActive && phase == BudgetPhase.running)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: () => context.go('/app/home'),
-                  child: const Text("See Today's Safe Spending on Today"),
-                ),
-              ),
-          ] else
-            _SetAsideGroup(
+          if (budget.isArchived)
+            BudgetArchivedView(
               budget: budget,
-              safeToSpend: safeToSpend,
-              linkToHome: isActive && phase == BudgetPhase.running,
+              stats: _stats,
+              title: title,
+              onRestore: _busy ? null : _restore,
+              onOpenReports: () =>
+                  context.go('/app/reports?budget=${budget.id}'),
+              onOpenSpent: () => context.go('/app/expenses'),
+              footer: footer,
+            )
+          else
+            BudgetNoFiguresView(
+              budget: budget,
+              stats: _stats,
+              isActive: _isActive,
+              title: title,
+              retrying: _retrying,
+              triedAt: _triedAt,
+              onRetry: _retryFigures,
+              // Under an app bar, Edit is the bar's.
+              onEdit: title == null || _busy
+                  ? null
+                  : () => context.pushUnique('/app/budgets/${budget.id}/edit'),
+              onMakeActive:
+                  _isActive ||
+                      widget.asTab ||
+                      budget.phaseOn(BudgetDetailsScreen.clock()) !=
+                          BudgetPhase.running
+                  ? null
+                  : _busy
+                  ? null
+                  : _setActive,
+              onOpenSpent: () => context.go('/app/expenses'),
+              onOpenBills: () => context.go(PlanTab.bills.location),
+              onChangeTarget: () => _changeTarget(budget),
+              footer: footer,
             ),
-          const SizedBox(height: AppSpacing.lg),
-
-          // What this budget means for the rest of the app. Changes ease in
-          // rather than snapping when it is made active or restored.
-          AppFadeSwap(
-            child: budget.isArchived
-                ? AppNotice(
-                    key: const ValueKey('archivedNotice'),
-                    tone: AppTone.neutral,
-                    icon: Icons.archive_outlined,
-                    title: 'Archived',
-                    message: 'Restore it to record expenses again.',
-                    action: TextButton(
-                      onPressed: busy ? null : onRestore,
-                      child: const Text('Restore'),
-                    ),
-                  )
-                : phase == BudgetPhase.ended
-                ? Column(
-                    key: ValueKey('endedNotice_$isActive'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      EndedBudgetNotice(budget: budget, isActive: isActive),
-                      if (isActive) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        _activeLinks(context, muted),
-                      ],
-                    ],
-                  )
-                : !isActive
-                ? AppNotice(
-                    key: const ValueKey('inactiveNotice'),
-                    tone: AppTone.info,
-                    icon: Icons.info_outline_rounded,
-                    title: 'Not your active budget',
-                    // "Make active" is the screen's button below; the note
-                    // only says why it is there.
-                    message:
-                        'Today, Activity and Reports show the active budget. '
-                        'Make this one active to follow it there and add '
-                        'expenses to it.',
-                  )
-                : _activeLinks(context, muted),
-          ),
         ],
       ),
     );
   }
 
-  Widget _activeLinks(BuildContext context, TextStyle? muted) => Column(
-    key: const ValueKey('activeLinks'),
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('Today, Activity and Reports follow this budget', style: muted),
-      Wrap(
-        spacing: AppSpacing.sm,
-        children: [
-          TextButton.icon(
-            onPressed: () => context.go('/app/expenses'),
-            icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('Activity'),
-          ),
-          TextButton.icon(
-            onPressed: () => context.go('/app/reports'),
-            icon: const Icon(Icons.insights_outlined),
-            label: const Text('Reports'),
-          ),
-        ],
+  /// The budget's notes, after everything else.
+  List<Widget> _notes(BudgetEntity budget) {
+    final notes = budget.notes?.trim();
+    if (notes == null || notes.isEmpty) return const [];
+    return [
+      const SizedBox(height: AppSpacing.md),
+      Text(
+        notes,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
-    ],
-  );
-}
-
-/// What the budget keeps out of Today's Safe Spending, read-only: money kept
-/// aside, the savings goal and bills still due, as the engine has them.
-/// The daily figure itself stays on Home.
-class _SetAsideGroup extends StatelessWidget {
-  final BudgetEntity budget;
-  final SafeToSpendEntity? safeToSpend;
-  final bool linkToHome;
-
-  const _SetAsideGroup({
-    required this.budget,
-    required this.safeToSpend,
-    required this.linkToHome,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final e = safeToSpend;
-    Widget money(double? amount, {String none = 'Not set'}) => amount == null
-        ? Text(none, style: muted, textAlign: TextAlign.end)
-        : AppMoney(
-            amount: amount,
-            currency: budget.currency,
-            textAlign: TextAlign.end,
-          );
-    return AppSection(
-      title: 'Set aside',
-      subtitle: "Kept out of Today's Safe Spending",
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppGroupedList(
-            children: [
-              AppListRow(
-                title: 'Kept aside',
-                trailing: money(
-                  e == null ? budget.reservedAmount : e.reservedAmount,
-                ),
-              ),
-              AppListRow(
-                title: 'Savings goal',
-                trailing: money(
-                  e == null ? budget.savingsTarget : e.savingsTarget,
-                ),
-              ),
-              if (e != null && e.commitmentsAvailable)
-                AppListRow(
-                  title: 'Bills due',
-                  trailing: e.upcomingCommitments > 0
-                      ? money(e.upcomingCommitments)
-                      : Text('None', style: muted, textAlign: TextAlign.end),
-                ),
-            ],
-          ),
-          if (linkToHome)
-            TextButton(
-              onPressed: () => context.go('/app/home'),
-              child: const Text("See Today's Safe Spending on Today"),
-            ),
-        ],
-      ),
-    );
+    ];
   }
 }
 

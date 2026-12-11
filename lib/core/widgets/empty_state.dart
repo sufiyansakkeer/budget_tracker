@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_spacing.dart';
+import 'app_state_switcher.dart';
 import 'fade_slide_in.dart';
 import 'line_outline_button.dart';
 import '../theme/line_type.dart';
@@ -11,8 +12,9 @@ import '../theme/line_type.dart';
 /// filled action stays the dock's +, so an empty state never adds another.
 ///
 /// Use the default constructor for full-screen empties and [EmptyState.compact]
-/// for an inline section placeholder. The copy fades in once, when the
-/// state appears.
+/// for an inline section placeholder. The whole state moves in once, as
+/// one piece, when it appears; inside an [AppStateSwitcher] the switcher's
+/// cross-fade is that entrance and it adds none of its own.
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -79,8 +81,8 @@ class EmptyState extends StatelessWidget {
 /// Friendly error state with a retry action, in the empty state's style:
 /// a plain icon, the title, the sentence and an outline "Try again".
 ///
-/// Content fades in rather than flashing on, and the message is never hidden
-/// behind the animation — only opacity and a few pixels of travel change.
+/// It moves in as the empty state does, and the message is never hidden
+/// behind the animation: only opacity and a few pixels of travel change.
 class ErrorState extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
@@ -133,56 +135,55 @@ class _StateBody extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final body = Column(
+    final column = Column(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        FadeSlideIn(
-          child: ExcludeSemantics(
-            child: Icon(
-              icon,
-              size: compact ? AppSizes.iconLg : 40,
-              color: colorScheme.onSurfaceVariant,
-            ),
+        ExcludeSemantics(
+          child: Icon(
+            icon,
+            size: compact ? AppSizes.iconLg : 40,
+            color: colorScheme.onSurfaceVariant,
           ),
         ),
         SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
-        FadeSlideIn(
-          index: 1,
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: (compact ? LineType.heading : LineType.sheetTitle)
-                  .copyWith(color: colorScheme.onSurface),
-              textAlign: TextAlign.center,
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: (compact ? LineType.heading : LineType.sheetTitle).copyWith(
+              color: colorScheme.onSurface,
             ),
+            textAlign: TextAlign.center,
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
-        FadeSlideIn(
-          index: 2,
-          child: ConstrainedBox(
-            // Descriptions stop at 34 em (spec §1.3).
-            constraints: const BoxConstraints(maxWidth: 34 * 15),
-            child: Text(
-              message,
-              style: LineType.bodyLarge.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
+        ConstrainedBox(
+          // Descriptions stop at 34 em (spec §1.3).
+          constraints: const BoxConstraints(maxWidth: 34 * 15),
+          child: Text(
+            message,
+            style: LineType.bodyLarge.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
+            textAlign: TextAlign.center,
           ),
         ),
         if (action != null) ...[
           SizedBox(height: compact ? AppSpacing.md : AppSpacing.lg),
-          FadeSlideIn(index: 3, child: action!),
+          action!,
         ],
         if (secondary != null) ...[
           const SizedBox(height: AppSpacing.xs),
-          FadeSlideIn(index: 4, child: secondary!),
+          secondary!,
         ],
       ],
+    );
+    // One entrance for the whole state, and none inside a switcher, whose
+    // cross-fade already brings it in.
+    final body = FadeSlideIn(
+      animate: !AppStateSwitcher.isAround(context),
+      child: column,
     );
 
     if (compact) {

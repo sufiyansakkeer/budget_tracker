@@ -125,7 +125,10 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('comingUp_notLinked_netflix')), findsNothing);
+    expect(
+      find.byKey(const Key('comingUp_notLinked_netflix_2026-12-21')),
+      findsNothing,
+    );
     expect(find.byKey(const Key('comingUp_tab_ravi')), findsOneWidget);
     // Bills unread: nothing known to disclose, so no not-linked notice.
     expect(find.byKey(const Key('notLinkedNotice')), findsNothing);
@@ -203,9 +206,9 @@ void main() {
     expect(find.byKey(const Key('lineStopList')), findsNothing);
     expect(find.byType(AboveLabel), findsNothing);
     for (final key in [
-      'comingUp_bill_electricity',
+      'comingUp_bill_electricity_2026-12-15',
       'comingUp_tab_ravi',
-      'comingUp_notLinked_netflix',
+      'comingUp_notLinked_netflix_2026-12-21',
     ]) {
       expect(find.byKey(Key(key)), findsOneWidget, reason: key);
     }
@@ -280,9 +283,9 @@ void main() {
   testWidgets('targets_48', (tester) async {
     await pumpHome(tester, homeState(HomeScenario.over));
     final targets = [
-      find.byKey(const Key('comingUp_bill_electricity')),
+      find.byKey(const Key('comingUp_bill_electricity_2026-12-15')),
       find.byKey(const Key('comingUp_tab_ravi')),
-      find.byKey(const Key('comingUp_notLinked_netflix')),
+      find.byKey(const Key('comingUp_notLinked_netflix_2026-12-21')),
       find.byKey(const ValueKey('recent_dinner')),
       find.byKey(const ValueKey('recent_lunch')),
       find.byKey(const Key('todayEarlier')),
@@ -317,7 +320,7 @@ void main() {
       final first = find.byKey(
         s == HomeScenario.billsUnavailable
             ? const Key('comingUp_tab_ravi')
-            : const Key('comingUp_bill_electricity'),
+            : const Key('comingUp_bill_electricity_2026-12-15'),
       );
       expect(inView(first), isTrue, reason: '$s');
       if (s == HomeScenario.billsUnavailable) {
@@ -330,7 +333,10 @@ void main() {
   // said on Home (spec §7.1, "Netflix disclosed, never deducted").
   testWidgets('netflix_on_line_needs_no_notice', (tester) async {
     await pumpHome(tester, homeState(HomeScenario.home));
-    expect(find.byKey(const Key('comingUp_notLinked_netflix')), findsOneWidget);
+    expect(
+      find.byKey(const Key('comingUp_notLinked_netflix_2026-12-21')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('notLinkedNotice')), findsNothing);
     expect(find.text('Bills not linked'), findsNothing);
   });
@@ -374,7 +380,10 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('notLinkedNotice')), findsOneWidget);
-    expect(find.byKey(const Key('comingUp_notLinked_netflix')), findsNothing);
+    expect(
+      find.byKey(const Key('comingUp_notLinked_netflix_2026-12-21')),
+      findsNothing,
+    );
   });
 
   testWidgets('line_keeps_shapes_only', (tester) async {

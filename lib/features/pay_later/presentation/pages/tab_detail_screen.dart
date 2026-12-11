@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/feedback/app_haptics.dart';
@@ -21,6 +23,7 @@ import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
@@ -29,6 +32,7 @@ import '../bloc/tab_detail_bloc.dart';
 import '../bloc/tab_detail_event.dart';
 import '../bloc/tab_detail_state.dart';
 import '../widgets/payment_sheet.dart';
+import '../widgets/settle_up.dart';
 import '../widgets/tab_tile.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/line_outline_button.dart';
@@ -40,7 +44,8 @@ enum _MenuAction { archive, unarchive, delete }
 
 /// One tab: what it owes as the big figure, then
 /// its purchases and payments in date order down to the settle-up, which
-/// offers "Settle up"; "Add to tab" and "Record a part payment" under it.
+/// offers "Settle up ₹1,240" (one tap settles the whole amount today, with
+/// Undo: [SettleUp]); "Add to tab" and "Record a part payment" under it.
 class TabDetailScreen extends StatefulWidget {
   final String tabId;
 
@@ -53,13 +58,26 @@ class TabDetailScreen extends StatefulWidget {
 class _TabDetailScreenState extends State<TabDetailScreen> {
   TabDetailBloc get _bloc => context.read<TabDetailBloc>();
 
+  /// The whole amount has just been paid: the branch ticks until the
+  /// ledger shows it.
+  bool _settling = false;
+
+  /// The settle-up's payment is recorded: [_settling] ends with the next
+  /// ledger, settled or not (a purchase may have landed meanwhile, or Undo
+  /// come quickly), so the rows and the button show the ledger again.
+  bool _recorded = false;
+
   DateTime get _today => _bloc.clock().dateOnly;
 
   @override
   void initState() {
     super.initState();
+    _lastMessageId = context.read<TabDetailBloc>().state.messageId;
     context.read<TabDetailBloc>().add(TabDetailStarted(widget.tabId));
   }
+
+  /// The last message shown, so a ledger change alone shows nothing.
+  int? _lastMessageId;
 
   void _show(String message) {
     AppSnack.show(context, message);
@@ -77,8 +95,20 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
   Widget build(BuildContext context) {
     return BlocConsumer<TabDetailBloc, TabDetailState>(
       listenWhen: (previous, current) =>
-          previous.messageId != current.messageId,
+          previous.messageId != current.messageId ||
+          (_settling && previous.ledger != current.ledger),
       listener: (context, state) {
+        final ledger = state.ledger;
+        if (_settling &&
+            ledger != null &&
+            (_recorded || SettleUp.isSettled(ledger))) {
+          setState(() {
+            _settling = false;
+            _recorded = false;
+          });
+        }
+        if (state.messageId == _lastMessageId) return;
+        _lastMessageId = state.messageId;
         final message = state.message;
         if (message != null) _show(message);
         if (state.deleted) _close();
@@ -138,6 +168,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
       key: const Key('tabMoreMenu'),
       tooltip: 'More',
       enabled: !state.busy,
+      popUpAnimationStyle: AppMotion.menuStyle(context),
       onSelected: (action) => switch (action) {
         _MenuAction.archive => _archive(ledger),
         _MenuAction.unarchive => _bloc.add(const TabDetailUnarchiveRequested()),
@@ -176,15 +207,19 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     final owes = ledger.owed > 0;
     final busy = state.busy;
     final contact = tab.contact?.trim();
-    final rows = TabBranchLine.rows(
+    List<BranchRow> rowsOf({required bool settling}) => TabBranchLine.rows(
       ledger,
       today: today,
       wholeHistory: true,
+      settling: settling,
       categoryNames: {
         for (final MapEntry(:key, :value) in state.categories.entries)
           key: value.name,
       },
     );
+    final rows = rowsOf(settling: _settling);
+    final ticks = _settling ? SettleUp.ticks(rowsOf(settling: false)) : 0;
+    final owedText = AppMoney.format(ledger.owed, currency: tab.currency);
     final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
     return AppPageBody(
       builder: (context, padding) => ListView(
@@ -224,7 +259,11 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
           if (contact != null && contact.isNotEmpty)
             Text(contact, style: mutedBody),
           const SizedBox(height: 10),
-          _Balance(key: const Key('tabBalance'), ledger: ledger),
+          // What it owes cross-fades as it changes (₹1,240 owed → Settled).
+          FadeSwap(
+            swapKey: (ledger.owed, ledger.credit, ledger.purchases.isEmpty),
+            child: _Balance(key: const Key('tabBalance'), ledger: ledger),
+          ),
           if (ledger.purchases.isNotEmpty) ...[
             const SizedBox(height: 6),
             ConstrainedBox(
@@ -239,14 +278,18 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
             arm: false,
             onRow: busy ? null : (row) => _openRow(state, ledger, row),
             endAction: owes
-                ? LineOutlineButton(
-                    key: const Key('tabSettleAllButton'),
-                    label: PlanCopy.settleUp,
-                    semanticLabel: PlanCopy.settleUpFor(tab.name),
-                    icon: Icons.payments_outlined,
-                    onPressed: busy
-                        ? null
-                        : () => _recordPayment(state, ledger, settleAll: true),
+                ? FadeAway(
+                    gone: _settling,
+                    delay: SettleUp.beforeBranch(ticks) - SettleUp.buttonOut,
+                    child: LineOutlineButton(
+                      key: const Key('tabSettleAllButton'),
+                      label: PlanCopy.settleUpAmount(owedText),
+                      semanticLabel: CurrencyFormatter.forSpeech(
+                        PlanCopy.settleUpForAmount(tab.name, owedText),
+                      ),
+                      icon: Icons.payments_outlined,
+                      onPressed: busy ? null : () => _settleAll(ledger),
+                    ),
                   )
                 : null,
           ),
@@ -299,17 +342,40 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
   void _edit(TabLedger ledger) =>
       context.pushUnique('${AppRouter.payLaterPath}/${ledger.tab.id}/edit');
 
+  /// "Settle up ₹1,240": the whole amount, today, in one tap ([SettleUp]).
+  Future<void> _settleAll(TabLedger ledger) async {
+    if (_settling) return;
+    final rows = TabBranchLine.rows(
+      ledger,
+      today: _today,
+      wholeHistory: true,
+    );
+    setState(() => _settling = true);
+    final settled = await SettleUp.settle(
+      messenger: ScaffoldMessenger.of(context),
+      payments: _bloc.payments,
+      ledger: ledger,
+      today: _today,
+      rows: rows,
+      reduced: AppMotion.isReduced(context),
+    );
+    if (!mounted) return;
+    if (settled) {
+      _recorded = true;
+    } else {
+      setState(() => _settling = false);
+    }
+  }
+
   Future<void> _recordPayment(
     TabDetailState state,
     TabLedger ledger, {
-    bool settleAll = false,
     PaymentLine? editing,
   }) async {
     final message = await PaymentSheet.show(
       context,
       ledger: ledger,
       payments: _bloc.payments,
-      settleAll: settleAll,
       editing: editing,
       categories: state.categories,
       clock: _bloc.clock,

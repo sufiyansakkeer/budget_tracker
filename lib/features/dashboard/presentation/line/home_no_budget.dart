@@ -400,6 +400,12 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
             fontWeight: FontWeight.w700,
           ),
         ),
+        const SizedBox(height: 2),
+        Text(
+          NotRunningCopy.paydaySetsEnd,
+          key: const Key('paydaySetsEnd'),
+          style: LineType.meta.copyWith(color: muted),
+        ),
         const SizedBox(height: 8),
         Semantics(
           container: true,

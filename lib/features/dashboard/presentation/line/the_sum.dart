@@ -118,7 +118,6 @@ class TheSum extends StatelessWidget {
                   key: const Key('whyTarget'),
                   label: HomeCopy.howWorkedOut,
                   onTap: onWorking,
-                  quiet: true,
                 ),
               ),
             ]),
@@ -137,17 +136,12 @@ class LineTextLink extends StatefulWidget {
   final double offset;
   final EdgeInsets padding;
 
-  /// A plain link: a 1.5 dp `track` underline instead of the 2 dp `brand`
-  /// one, which reads as a selected tab (Home's "How it’s worked out").
-  final bool quiet;
-
   const LineTextLink({
     super.key,
     required this.label,
     required this.onTap,
     this.offset = 5,
     this.padding = EdgeInsets.zero,
-    this.quiet = false,
   });
 
   @override
@@ -205,10 +199,7 @@ class _LineTextLinkState extends State<LineTextLink> {
                       ),
                     ),
                     SizedBox(height: widget.offset - 2),
-                    Container(
-                      height: widget.quiet ? 1.5 : 2,
-                      color: widget.quiet ? line.track : line.brand,
-                    ),
+                    Container(height: 2, color: line.brand),
                   ],
                 ),
               ),

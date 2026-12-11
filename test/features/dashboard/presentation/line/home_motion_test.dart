@@ -185,12 +185,16 @@ void main() {
     expect(find.text('Nothing yet'), findsOneWidget);
   });
 
-  testWidgets('a day that ended over does not close', (tester) async {
+  testWidgets('a day that ended over closes too (the spec)', (tester) async {
     final bloc = await pumpHome(tester, homeState(HomeScenario.over));
     await _dayChanged(tester);
     await tester.pump();
-    expect(find.textContaining('Closed', findRichText: true), findsNothing);
+    expect(
+      find.textContaining('Closed ₹131.82 over', findRichText: true),
+      findsOneWidget,
+    );
     await _emit(tester, bloc, _nextDay());
+    await tester.pump(LineMotion.closeDwell);
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('Nothing yet'), findsOneWidget);

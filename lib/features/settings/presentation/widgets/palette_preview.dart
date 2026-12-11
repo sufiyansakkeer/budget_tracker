@@ -135,7 +135,7 @@ abstract final class PaletteLooks {
     if (closest == null || nearest >= Contrast.distinct) return null;
     final name = paletteOptions.firstWhere((o) => o.palette == palette).label;
     final mode = brightness == Brightness.light ? 'light' : 'dark';
-    return 'In $mode, $name’s line is close to the ${closest.$2} color. '
+    return 'In $mode, $name’s line is close to the ${closest.$2} colour. '
         '${closest.$3}';
   }
 }

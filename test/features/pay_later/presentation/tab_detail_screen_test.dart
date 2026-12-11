@@ -24,6 +24,7 @@ import 'package:monivo/features/pay_later/presentation/pages/tab_detail_screen.d
 import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 
 import '../../../helpers/pay_later_fixtures.dart';
+import '../../../helpers/haptics_recorder.dart';
 import '../../../helpers/pay_later_memory_repository.dart';
 
 class _FakeCategories implements GetCategoriesUseCase {
@@ -177,51 +178,194 @@ void main() {
   Finder purchaseRow(String id) => find.byKey(Key('tabPurchase_$id'));
   Finder paymentTile(String id) => find.byKey(Key('tabPayment_$id'));
 
-  testWidgets('settle all records owed and shows Paid', (tester) async {
+  // The spec: "Settle up OMR 3.500" settles the whole amount today in one
+  // tap, ticks what it paid off, ends "Settled", and offers Undo.
+  testWidgets('settle up pays the whole amount in one tap, with Undo', (
+    tester,
+  ) async {
     repo
       ..addTab(payLaterTab('t1'))
       ..addPurchase('t1', purchase('e1', 1.5, DateTime(2026, 10, 30)))
       ..addPurchase('t1', purchase('e2', 2, DateTime(2026, 11, 1)));
 
     await pump(tester);
+    final haptics = recordHaptics(tester);
 
     expect(
       find.descendant(of: balance(), matching: find.text(omr(3.5))),
       findsOneWidget,
     );
+    final settle = find.byKey(const Key('tabSettleAllButton'));
     expect(
-      find.descendant(of: balance(), matching: find.text('owed')),
+      find.descendant(of: settle, matching: find.text('Settle up ${omr(3.5)}')),
       findsOneWidget,
     );
-    for (final id in ['e1', 'e2']) {
-      expect(purchaseRow(id), findsOneWidget);
-    }
 
-    await tapVisible(tester, find.byKey(const Key('tabSettleAllButton')));
-    final amount = tester.widget<EditableText>(
-      find.descendant(
-        of: find.byKey(const Key('paymentAmountField')),
-        matching: find.byType(EditableText),
-      ),
-    );
-    expect(amount.controller.text, '3.5');
-    await tapVisible(tester, find.byKey(const Key('paymentSaveButton')));
+    await tester.ensureVisible(settle);
+    await tester.pumpAndSettle();
+    await tester.tap(settle);
+    await tester.pump();
+    await tester.pump();
 
-    expect(repo.payments.values.single.amount, 3.5);
-    expect(find.text('Tab settled'), findsOneWidget);
-    // The payment joins the branch, ticked, after the purchases.
-    final paid = paymentTile(repo.payments.keys.single);
-    await tester.ensureVisible(paid);
+    // No sheet: the payment is recorded at once, dated today.
+    expect(find.byKey(const Key('paymentAmountField')), findsNothing);
+    final recorded = repo.payments.values.single;
+    expect(recorded.amount, 3.5);
+    expect(recorded.paidDate, DateTime(2026, 11, 2));
+    expect(haptics, [confirmHaptic]);
+
+    // The purchases tick oldest first, before the branch takes the payment.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(paymentTile(recorded.id), findsNothing);
+    final ticked = tester
+        .widgetList<BranchDot>(
+          find.descendant(of: branch(), matching: find.byType(BranchDot)),
+        )
+        .where((d) => d.paidOff);
+    expect(ticked, hasLength(2));
+
+    // Then the payment row, "Settled", and Undo (not pumpAndSettle: the
+    // notice's 4 s countdown would run out).
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(
-      find.descendant(of: paid, matching: find.text('Paid')),
+      find.descendant(
+        of: paymentTile(recorded.id),
+        matching: find.text('Paid'),
+      ),
       findsOneWidget,
     );
     expect(
       find.descendant(of: balance(), matching: find.text('Settled')),
       findsOneWidget,
     );
-    // Nothing owed: nothing to settle.
+    expect(
+      find
+          .descendant(of: branch(), matching: find.byType(BranchDot))
+          .evaluate()
+          .map((e) => (e.widget as BranchDot).mark),
+      contains(BranchMark.settled),
+    );
     expect(find.byKey(const Key('tabSettleAllButton')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      find.text('Cafeteria settled, ${omr(3.5)}.', findRichText: true),
+      findsOneWidget,
+    );
+
+    // Undo deletes the payment: it is owed again.
+    await tester.tap(find.byKey(const Key('settleUpUndo')));
+    await tester.pumpAndSettle();
+    expect(repo.payments, isEmpty);
+    expect(
+      find.descendant(of: balance(), matching: find.text(omr(3.5))),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('tabSettleAllButton')), findsOneWidget);
+  });
+
+  Iterable<BranchDot> dots(WidgetTester tester) => tester.widgetList<BranchDot>(
+    find.descendant(of: branch(), matching: find.byType(BranchDot)),
+  );
+  double settleOpacity(WidgetTester tester) => tester
+      .widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('tabSettleAllButton')),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      )
+      .opacity
+      .value;
+
+  testWidgets('a refused settle-up says why, un-ticks and brings the button '
+      'back', (tester) async {
+    repo
+      ..addTab(payLaterTab('t1'))
+      ..addPurchase('t1', purchase('e1', 1.5, DateTime(2026, 10, 30)))
+      ..addPurchase('t1', purchase('e2', 2, DateTime(2026, 11, 1)));
+    await pump(tester);
+
+    // Paid elsewhere and not yet heard of here: the tab owes less than the
+    // button says, so the use case refuses.
+    repo.payments['px'] = payment('px', 1, DateTime(2026, 11, 2));
+    await reconcile();
+
+    final settle = find.byKey(const Key('tabSettleAllButton'));
+    await tester.ensureVisible(settle);
+    await tester.pumpAndSettle();
+    await tester.tap(settle);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(repo.payments.keys, ['px']);
+    expect(find.text("That's more than this tab owes."), findsOneWidget);
+    expect(dots(tester).where((d) => d.paidOff), isEmpty);
+    expect(
+      find.descendant(of: balance(), matching: find.text('Settled')),
+      findsNothing,
+    );
+    expect(settle, findsOneWidget);
+    expect(settleOpacity(tester), 1);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a purchase landing while it settles: the tab shows what it '
+      'owes again, with its button', (tester) async {
+    repo
+      ..addTab(payLaterTab('t1'))
+      ..addPurchase('t1', purchase('e1', 1.5, DateTime(2026, 10, 30)))
+      ..addPurchase('t1', purchase('e2', 2, DateTime(2026, 11, 1)));
+    await pump(tester);
+
+    final settle = find.byKey(const Key('tabSettleAllButton'));
+    await tester.ensureVisible(settle);
+    await tester.pumpAndSettle();
+    await tester.tap(settle);
+    await tester.pump();
+    await tester.pump();
+    expect(repo.payments, hasLength(1));
+
+    // Before the branch takes the payment, a purchase lands on the tab.
+    repo.addPurchase('t1', purchase('e3', 1, DateTime(2026, 11, 2)));
+    RefreshBuses.expenses.notifyChanged();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(
+      find.descendant(of: balance(), matching: find.text(omr(1))),
+      findsOneWidget,
+    );
+    expect(
+      dots(tester).where((d) => d.mark == BranchMark.purchase && !d.paidOff),
+      isNotEmpty,
+    );
+    expect(settle, findsOneWidget);
+    expect(settleOpacity(tester), 1);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a paid-off purchase gets the filled mark with a tick', (
+    tester,
+  ) async {
+    repo
+      ..addTab(payLaterTab('t1'))
+      ..addPurchase('t1', purchase('e1', 1.5, DateTime(2026, 10, 20)))
+      ..addPurchase('t1', purchase('e2', 2, DateTime(2026, 10, 25)));
+    repo.payments['p1'] = payment('p1', 1.5, DateTime(2026, 10, 28));
+    await reconcile();
+    await pump(tester);
+
+    BranchDot dot(String id) => tester.widget<BranchDot>(
+      find.descendant(of: purchaseRow(id), matching: find.byType(BranchDot)),
+    );
+    expect(dot('e1').paidOff, isTrue);
+    expect(dot('e2').paidOff, isFalse);
   });
 
   testWidgets('deleting a payment asks and names the amount owed again', (

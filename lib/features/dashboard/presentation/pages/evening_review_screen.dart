@@ -26,6 +26,7 @@ import '../../../expenses/presentation/quick_add/quick_add_sheet.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/usecases/get_recent_expenses_usecase.dart';
 import '../../domain/usecases/get_safe_to_spend_usecase.dart';
+import '../line/day_close.dart';
 import '../widgets/safe_to_spend_copy.dart';
 
 /// Today's figures and today's expenses (newest first), for the review.
@@ -41,10 +42,14 @@ class EveningReviewScreen extends StatefulWidget {
   /// "Add an expense from today": quick add in the app.
   final Future<void> Function(BuildContext context) onAddForgotten;
 
+  /// The time shown beside the date; the wall clock in the app.
+  final DateTime Function() now;
+
   const EveningReviewScreen({
     super.key,
     this.load = readActiveToday,
     this.onAddForgotten = QuickAddSheet.show,
+    this.now = DateTime.now,
   });
 
   /// The active budget's figures and expenses today; null when none is
@@ -139,6 +144,7 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
             review: review,
             onAddForgotten: _addForgotten,
             onDone: _done,
+            now: widget.now,
           );
         }
         return Scaffold(
@@ -169,12 +175,14 @@ class _Review extends StatelessWidget {
   final EveningReview review;
   final VoidCallback onAddForgotten;
   final VoidCallback onDone;
+  final DateTime Function() now;
 
   const _Review({
     super.key,
     required this.review,
     required this.onAddForgotten,
     required this.onDone,
+    required this.now,
   });
 
   @override
@@ -242,7 +250,7 @@ class _Review extends StatelessWidget {
         children: [
           Text(
             '${DateFormat('EEEE d MMMM').format(e.today)}, '
-            '${DateFormat.jm().format(DateTime.now())}',
+            '${DateFormat.jm().format(now())}',
             style: mutedBody,
           ),
           const SizedBox(height: 20),
@@ -354,7 +362,9 @@ class _Review extends StatelessWidget {
                 onTap: () => context.pushUnique('/app/expenses/${x.id}'),
               ),
           const SizedBox(height: 28),
-          // One ending: the review records nothing, so it just closes.
+          // One ending: the review records nothing, so it just closes. It
+          // says what happens to the day: the app closes it at midnight and
+          // the next first look shows how it ended (the spec).
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: LineOutlineButton(
@@ -362,6 +372,15 @@ class _Review extends StatelessWidget {
               label: 'Done',
               icon: Icons.check_rounded,
               onPressed: onDone,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 34 * 13),
+            child: Text(
+              DayCloseCopy.reviewDone,
+              key: const Key('reviewDoneNote'),
+              style: TextStyle(fontSize: 13, height: 1.35, color: muted),
             ),
           ),
           const SizedBox(height: AppSpacing.md),

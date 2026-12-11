@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:monivo/core/currency/currency_provider.dart';
+import 'package:monivo/core/dates/date_range_format.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
@@ -105,7 +106,8 @@ void main() {
     ).thenAnswer((_) async => budget);
     await pumpEditScreen(tester, budgetId: budget.id);
 
-    final end = find.text('31 Aug 2026');
+    final endText = AppDates.weekday(DateTime(2026, 8, 31));
+    final end = find.byKey(const Key('budgetEndField'));
     await tester.ensureVisible(end);
     await tester.tap(end);
     await tester.pumpAndSettle();
@@ -119,8 +121,8 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('1 day ·'), findsNothing);
-    expect(find.text('31 Aug 2026'), findsOneWidget);
+    expect(find.text('1 day'), findsNothing);
+    expect(find.text(endText), findsOneWidget);
   });
 
   testWidgets('editing an INR budget selects INR exactly once', (tester) async {

@@ -94,37 +94,69 @@ abstract final class AddCopy {
   }
 
   /// "Outlined: this expense. Today’s amount stays ₹868.18 until
-  /// midnight."
-  static String note(SafeToSpendEntity before) =>
-      'Outlined: this expense. Today’s amount stays '
-      '${LineCopy.safeFull(before.dailySafeToSpend, before.currency)} '
-      'until midnight.';
+  /// midnight.", and once the draft takes today over ([after]), how the
+  /// overspend is shared ([overShare]).
+  static String note(SafeToSpendEntity before, {SafeToSpendEntity? after}) {
+    final share = after == null ? null : overShare(after);
+    return 'Outlined: this expense. Today’s amount stays '
+        '${LineCopy.safeFull(before.dailySafeToSpend, before.currency)} '
+        'until midnight.${share == null ? '' : ' $share'}';
+  }
 
-  /// What the preview's live region says: "What this expense does: ₹318.18
-  /// left today, was ₹568.18. Tomorrow, about ₹883.33."
-  static String spokenPreview(
+  /// Over today: "The overspend is shared by the next 21 days." ("All of
+  /// it comes off tomorrow’s amount." with one day after today); null when
+  /// not over, on the period's last day, or when the engine states no
+  /// spread (tomorrow already at 0: CALCULATION_RULES §Tomorrow). As Home:
+  /// the spread is said only while `overTodayPerRemainingDay` is set, over
+  /// the days after today.
+  static String? overShare(SafeToSpendEntity after) {
+    final days = after.remainingDays - 1;
+    if (after.overToday <= 0 ||
+        days < 1 ||
+        after.overTodayPerRemainingDay == null) {
+      return null;
+    }
+    return days == 1
+        ? 'All of it comes off tomorrow’s amount.'
+        : 'The overspend is shared by the next $days days.';
+  }
+
+  /// Said once as the draft goes past today's amount: "Past today’s
+  /// amount. The overspend is shared by the next 21 days."
+  static String crossed(SafeToSpendEntity after) {
+    final share = overShare(after);
+    return 'Past today’s amount.${share == null ? '' : ' $share'}';
+  }
+
+  /// Said once as the draft comes back within today's amount.
+  static const backUnder = 'Back within today’s amount.';
+
+  /// What the words line says to a screen reader: "₹318.18 left today, was
+  /// ₹568.18."
+  static String spokenWords(
     SafeToSpendEntity before,
     SafeToSpendEntity after, {
     required bool hasDraft,
-  }) {
+  }) => CurrencyFormatter.forSpeech(
+    '${figure(after)} ${words(after)}'
+    '${hasDraft ? ', ${was(before)}' : ''}.',
+  );
+
+  /// "Tomorrow, about ₹883.33"; null on the period's last day.
+  static String? spokenTomorrow(SafeToSpendEntity after) {
     final next = after.tomorrowIfNoMoreSpending;
-    final parts = StringBuffer(
-      '$previewLabel: ${figure(after)} ${words(after)}',
+    if (next == null) return null;
+    return CurrencyFormatter.forSpeech(
+      '$tomorrow, about ${LineCopy.safeFull(next, after.currency)}',
     );
-    if (hasDraft) parts.write(', ${was(before)}');
-    parts.write('.');
-    if (next != null) {
-      parts.write(
-        ' $tomorrow, about ${LineCopy.safeFull(next, after.currency)}.',
-      );
-    }
-    return CurrencyFormatter.forSpeech(parts.toString());
   }
 
   /// The snackbar after an add: "Dinner ₹250 added. Left today ₹318.18"
-  /// (the figure bold), or "… added. ₹131.82 over today" when over, or
-  /// "Dinner ₹250 added" when today's figure isn't known (another day,
-  /// another budget). [title] is the note, or the category's name.
+  /// (the figure bold), or only "Team lunch ₹700 added" when today is over
+  /// (Home's words say "₹131.82 over today" right above it, and saving an
+  /// add that goes over is an ordinary add) or today's figure isn't known
+  /// (another day, another budget). [title] is the note, or the category's
+  /// name.
   static ({String lead, String? figure, String? tail}) added({
     required String title,
     required double amount,
@@ -134,13 +166,8 @@ abstract final class AddCopy {
     final lead =
         '${title.isEmpty ? '' : '$title '}'
         '${AppMoney.format(amount, currency: currency)} added';
-    if (after == null) return (lead: lead, figure: null, tail: null);
-    if (after.overToday > 0) {
-      return (
-        lead: '$lead. ',
-        figure: LineCopy.amount(after.overToday, after.currency),
-        tail: ' $overToday',
-      );
+    if (after == null || after.overToday > 0) {
+      return (lead: lead, figure: null, tail: null);
     }
     return (
       lead: '$lead. Left today ',

@@ -315,35 +315,60 @@ void main() {
     tester.view.devicePixelRatio = 2.0;
     tester.view.physicalSize = const Size(360, 780) * 2.0;
     addTearDown(tester.view.reset);
-    for (final brightness in Brightness.values) {
-      for (final scale in [1.0, 2.0]) {
-        // A fresh sheet for each image.
-        await tester.pumpWidget(const SizedBox());
-        await tester.pumpWidget(
-          goldenFrame(child: sheet, brightness: brightness, textScale: scale),
-        );
-        await tester.pumpAndSettle();
-        for (final d in ['2', '5', '0']) {
-          await tester.tap(find.byKey(Key('amountPad_$d')));
-          await tester.pump();
+    // ₹250 stays inside today; ₹900 goes past it, so the preview shows the
+    // stop, the overrun and the note on the days that share it.
+    for (final (name, digits) in [
+      ('quick_add', ['2', '5', '0']),
+      ('quick_add_over', ['9', '0', '0']),
+    ]) {
+      for (final brightness in Brightness.values) {
+        for (final scale in [1.0, 2.0]) {
+          // A fresh sheet for each image.
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            goldenFrame(child: sheet, brightness: brightness, textScale: scale),
+          );
+          await tester.pumpAndSettle();
+          Future<void> typeAmount() async {
+            for (final d in digits) {
+              await tester.tap(find.byKey(Key('amountPad_$d')));
+              await tester.pump();
+            }
+          }
+
+          // Going over is drawn as it happens: the crossing key last, so
+          // the sheet has kept the note in view.
+          final over = name == 'quick_add_over';
+          if (!over) await typeAmount();
+          await tester.enterText(
+            find.byKey(const Key('quickAddNote')),
+            'Dinner',
+          );
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.tap(find.byKey(const Key('quickCategory_food')));
+          if (over) {
+            await tester.pumpAndSettle();
+            await typeAmount();
+          }
+          await tester.pumpAndSettle();
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile(
+              'goldens/$name.${brightness.name}.${scale.toStringAsFixed(0)}x.png',
+            ),
+          );
         }
-        await tester.enterText(find.byKey(const Key('quickAddNote')), 'Dinner');
-        FocusManager.instance.primaryFocus?.unfocus();
-        await tester.tap(find.byKey(const Key('quickCategory_food')));
-        await tester.pumpAndSettle();
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile(
-            'goldens/quick_add.${brightness.name}.${scale.toStringAsFixed(0)}x.png',
-          ),
-        );
       }
     }
   }, skip: goldenSkip);
 
-  // The spec: the New expense sheet grown to full height. Today at a fixed
-  // 1:10 PM, so the date chip never changes with the clock.
+  // The spec: the New expense sheet grown to full height. Today is a fixed
+  // Wed 9 Dec 2026 at 1:10 PM (the form's clock too), so the date chip and
+  // the budget's dates never change with the calendar.
   testWidgets('expense form', (tester) async {
+    final today = DateTime(2026, 12, 9);
+    ExpenseFormScreen.clock = () => DateTime(2026, 12, 9, 13, 10);
+    addTearDown(() => ExpenseFormScreen.clock = DateTime.now);
     await getIt.reset();
     final running = testBudget(
       start: DateTime(today.year, today.month, today.day - 8),
@@ -428,6 +453,9 @@ void main() {
       child: const ExpenseDetailsScreen(expenseId: 'gift'),
     );
     // The receipt's file is checked off the build: let that finish first.
+    // Fonts first, or text laid out in this frame keeps the test font when
+    // this test runs on its own.
+    await loadAppFonts();
     await tester.pumpWidget(
       goldenFrame(child: details, brightness: Brightness.dark, textScale: 1),
     );

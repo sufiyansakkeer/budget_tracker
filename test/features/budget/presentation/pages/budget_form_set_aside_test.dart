@@ -118,12 +118,14 @@ void main() {
       find.widgetWithText(TextFormField, label, skipOffstage: false);
 
   Future<void> enter(WidgetTester tester, String label, String text) async {
-    // A new budget opens "By total"; a test that left it "By day" switches
-    // back before entering a total.
-    if (label == 'Budget amount' && field(label).evaluate().isEmpty) {
-      await tester.ensureVisible(find.text('By total', skipOffstage: false));
+    // A new budget opens on the total; a test that switched to the daily
+    // amount switches back before entering a total.
+    if (label == 'Total amount' && field(label).evaluate().isEmpty) {
+      await tester.ensureVisible(
+        find.text('Enter the total instead', skipOffstage: false),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('By total'));
+      await tester.tap(find.text('Enter the total instead'));
       await tester.pumpAndSettle();
     }
     await tester.ensureVisible(field(label));
@@ -142,28 +144,21 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  group('Set aside (optional)', () {
-    testWidgets('shows both fields, not set, with their helpers', (
-      tester,
-    ) async {
+  group('Kept aside and savings goal', () {
+    testWidgets('shows both fields side by side, not set, with the hint '
+        'they share', (tester) async {
       await pumpForm(tester);
 
-      expect(
-        find.text('Set aside (optional)', skipOffstage: false),
-        findsOneWidget,
-      );
       expect(field('Kept aside'), findsOneWidget);
       expect(field('Savings goal'), findsOneWidget);
       expect(
-        find.text(
-          "Money in this budget you don't want counted as spendable",
-          skipOffstage: false,
-        ),
-        findsOneWidget,
+        tester.getTopLeft(field('Kept aside')).dy,
+        tester.getTopLeft(field('Savings goal')).dy,
       );
       expect(
         find.text(
-          'Money you want left unspent at the end of the period',
+          'Both optional. Set aside first, so they aren’t in the daily '
+          'amount.',
           skipOffstage: false,
         ),
         findsOneWidget,
@@ -174,8 +169,8 @@ void main() {
       tester,
     ) async {
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'Trip');
-      await enter(tester, 'Budget amount', '1000');
+      await enter(tester, 'Name', 'Trip');
+      await enter(tester, 'Total amount', '1000');
       await enter(tester, 'Kept aside', '1500');
 
       expect(
@@ -193,8 +188,8 @@ void main() {
     testWidgets('a budget amount at the 1e12 limit blocks saving (review: '
         'a 1e17 budget overflowed the engine)', (tester) async {
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'Trip');
-      await enter(tester, 'Budget amount', '100000000000000000');
+      await enter(tester, 'Name', 'Trip');
+      await enter(tester, 'Total amount', '100000000000000000');
 
       await save(tester, 'Create budget');
       expect(
@@ -211,8 +206,8 @@ void main() {
       tester,
     ) async {
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'Trip');
-      await enter(tester, 'Budget amount', '1000');
+      await enter(tester, 'Name', 'Trip');
+      await enter(tester, 'Total amount', '1000');
       await enter(tester, 'Kept aside', '600');
       await enter(tester, 'Savings goal', '400');
 
@@ -245,8 +240,8 @@ void main() {
       tester,
     ) async {
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'Trip');
-      await enter(tester, 'Budget amount', '1000');
+      await enter(tester, 'Name', 'Trip');
+      await enter(tester, 'Total amount', '1000');
 
       await save(tester, 'Create budget');
       final created = budgets.budgets.single;
@@ -471,18 +466,18 @@ void main() {
     });
   });
 
-  group('More options', () {
+  group('Look and notes', () {
     testWidgets('icon, colour and notes are folded on a new budget', (
       tester,
     ) async {
       await pumpForm(tester);
       expect(field('Notes'), findsNothing);
       expect(
-        find.text('Icon, colour and notes', skipOffstage: false),
+        find.text('No icon, colour or note', skipOffstage: false),
         findsOne,
       );
 
-      final more = find.text('More options', skipOffstage: false);
+      final more = find.text('Look and notes', skipOffstage: false);
       await tester.ensureVisible(more);
       await tester.pumpAndSettle();
       await tester.tap(more);
@@ -490,22 +485,28 @@ void main() {
       expect(field('Notes'), findsOneWidget);
     });
 
-    testWidgets('they are open when editing a budget', (tester) async {
-      budgets.budgets.add(augustBudget());
+    testWidgets('folded when editing too, saying what is set', (tester) async {
+      budgets.budgets.add(
+        augustBudget().copyWith(icon: 'travel', notes: 'Goa'),
+      );
       await pumpForm(tester, budgetId: 'aug');
-      expect(field('Notes'), findsOneWidget);
+      expect(field('Notes'), findsNothing);
+      expect(
+        find.text('Travel icon and a note', skipOffstage: false),
+        findsOne,
+      );
     });
   });
   group('UX-097: Save shows what stopped it', () {
     testWidgets('brings the first invalid field into view', (tester) async {
       await pumpForm(tester);
-      await enter(tester, 'Budget name', 'Trip');
-      await enter(tester, 'Budget amount', '100');
+      await enter(tester, 'Name', 'Trip');
+      await enter(tester, 'Total amount', '100');
       await enter(tester, 'Savings goal', '500');
       // Back to the top, the savings goal out of sight.
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
       await tester.pumpAndSettle();
-      expect(field('Budget name').hitTestable(), findsOneWidget);
+      expect(field('Name').hitTestable(), findsOneWidget);
       expect(field('Savings goal').hitTestable(), findsNothing);
 
       await save(tester, 'Create budget');
@@ -522,7 +523,7 @@ void main() {
       budgets.failUpdates = true;
       budgets.budgets.add(augustBudget());
       await pumpForm(tester, budgetId: 'aug');
-      await enter(tester, 'Budget name', 'August trip');
+      await enter(tester, 'Name', 'August trip');
 
       await save(tester, 'Save changes');
 
@@ -546,84 +547,31 @@ void main() {
     expect(currency.height, greaterThanOrEqualTo(56));
     // A new budget opens by the total.
     final amount = tester.getSize(
-      find.widgetWithText(TextFormField, 'Budget amount'),
+      find.widgetWithText(TextFormField, 'Total amount'),
     );
     expect(currency.height, lessThanOrEqualTo(amount.height));
   });
 
-  group('per day (blueprint: "by day")', () {
-    test('the amount over the days, after money set aside, floored', () {
-      expect(
-        BudgetFormScreen.perDayLine(
-          amount: 31000,
-          reserved: null,
-          savings: null,
-          days: 31,
-          currency: 'INR',
-        ),
-        "That's about ₹1,000 a day for 31 days, before bills.",
-      );
-      expect(
-        BudgetFormScreen.perDayLine(
-          amount: 31000,
-          reserved: 1000,
-          savings: 2000,
-          days: 30,
-          currency: 'INR',
-        ),
-        "That's about ₹933.33 a day for 30 days, after money set aside "
-        'and before bills.',
-      );
-    });
-
-    test(
-      'nothing to say without an amount, or when set-asides take it all',
-      () {
-        String? line(double amount, double? savings) =>
-            BudgetFormScreen.perDayLine(
-              amount: amount,
-              reserved: null,
-              savings: savings,
-              days: 30,
-              currency: 'INR',
-            );
-        expect(line(0, null), isNull);
-        expect(line(1000, 1000), isNull);
-      },
-    );
-
-    testWidgets('the form says it as the amount is typed', (tester) async {
-      await pumpForm(tester);
-      expect(
-        find.textContaining('a day for', skipOffstage: false),
-        findsNothing,
-      );
-      await enter(tester, 'Budget amount', '3100');
-      expect(
-        find.textContaining('a day for 31 days', skipOffstage: false),
-        findsOneWidget,
-      );
-    });
-  });
-
-  group('By day (blueprint)', () {
+  group('Work it out from a daily amount', () {
     Future<void> byDay(WidgetTester tester) async {
-      await tester.ensureVisible(find.text('By day', skipOffstage: false));
+      await tester.ensureVisible(
+        find.text('Work it out from a daily amount', skipOffstage: false),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('By day'));
+      await tester.tap(find.text('Work it out from a daily amount'));
       await tester.pumpAndSettle();
     }
 
-    testWidgets('a new budget starts by the total; by the day, the total '
-        'follows', (tester) async {
+    testWidgets('a new budget starts by the total; from a daily amount, the '
+        'total follows', (tester) async {
       await pumpForm(tester);
 
-      expect(field('Budget amount'), findsOneWidget);
-      expect(field('Daily target'), findsNothing);
+      expect(field('Total amount'), findsOneWidget);
+      expect(field('Amount a day'), findsNothing);
       await byDay(tester);
-      expect(field('Daily target'), findsOneWidget);
-      await enter(tester, 'Budget name', 'Household');
-      await enter(tester, 'Daily target', '100');
+      expect(field('Amount a day'), findsOneWidget);
+      await enter(tester, 'Name', 'Household');
+      await enter(tester, 'Amount a day', '100');
       await enter(tester, 'Savings goal', '300');
 
       // 31 days by default.
@@ -648,13 +596,15 @@ void main() {
     ) async {
       await pumpForm(tester);
       await byDay(tester);
-      await enter(tester, 'Daily target', '100');
-      await tester.ensureVisible(find.text('By total', skipOffstage: false));
+      await enter(tester, 'Amount a day', '100');
+      await tester.ensureVisible(
+        find.text('Enter the total instead', skipOffstage: false),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('By total'));
+      await tester.tap(find.text('Enter the total instead'));
       await tester.pumpAndSettle();
 
-      final total = tester.widget<TextFormField>(field('Budget amount'));
+      final total = tester.widget<TextFormField>(field('Total amount'));
       expect(total.controller!.text, '3100');
     });
   });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
@@ -12,8 +14,11 @@ import 'package:monivo/core/widgets/app_surface.dart';
 import 'package:monivo/core/dates/date_range_format.dart';
 import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
+import 'package:monivo/features/bills/domain/usecases/get_bills_usecase.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import 'package:monivo/features/budget/domain/entities/monthly_statistics_entity.dart';
+import 'package:monivo/features/budget/domain/services/budget_calculation_service.dart';
+import 'package:monivo/features/budget/domain/services/safe_to_spend_calculator.dart';
 import 'package:monivo/features/budget/domain/repository/budget_repository.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
@@ -37,11 +42,19 @@ class _StatsBudgetRepository extends ListBudgetRepository {
     this.stats = const {},
   });
 
+  /// While set, statistics are read only once it completes (a slow read).
+  Completer<void>? statsGate;
+  int statsReads = 0;
+
   @override
   Future<MonthlyStatisticsEntity> getBudgetStatistics(
     String budgetId, {
     DateTime? referenceDate,
-  }) async => stats[budgetId] ?? MonthlyStatisticsEntity.empty;
+  }) async {
+    statsReads++;
+    await statsGate?.future;
+    return stats[budgetId] ?? MonthlyStatisticsEntity.empty;
+  }
 
   /// As BudgetRepositoryImpl: once the active budget is gone, a budget
   /// running today takes over.
@@ -149,6 +162,9 @@ void main() {
   late _StatsBudgetRepository repository;
   late FakeReconcileTabUseCase reconcileTabs;
 
+  /// The bills behind the engine, when [register] was given some.
+  SafeSpendFakeBillRepository? fakeBills;
+
   Future<void> register(
     List<BudgetEntity> budgets,
     String? activeId, {
@@ -166,13 +182,19 @@ void main() {
         ),
       )
       ..registerSingleton<BudgetRepository>(repository);
+    fakeBills = null;
     if (bills != null) {
-      getIt.registerSingleton<GetSafeToSpendUseCase>(
-        fakeSafeToSpendUseCase(
-          repository,
-          billRepository: SafeSpendFakeBillRepository(bills),
-        ),
-      );
+      final billRepository = fakeBills = SafeSpendFakeBillRepository(bills);
+      getIt
+        ..registerSingleton<GetSafeToSpendUseCase>(
+          fakeSafeToSpendUseCase(repository, billRepository: billRepository),
+        )
+        ..registerSingleton<GetBillsUseCase>(
+          GetBillsUseCase(repository: billRepository),
+        )
+        ..registerSingleton<SafeToSpendCalculator>(
+          SafeToSpendCalculator(BudgetCalculationService()),
+        );
     }
   }
 
@@ -367,10 +389,6 @@ void main() {
 
       expect(find.byKey(const Key('budgetAddExpense')), findsOneWidget);
       expect(find.byKey(const Key('budgetMakeActive')), findsNothing);
-      expect(
-        find.text('Today, Activity and Reports follow this budget'),
-        findsOneWidget,
-      );
     });
 
     testWidgets('another budget offers "Make active" instead of adding to '
@@ -382,8 +400,9 @@ void main() {
       final haptics = recordHaptics(tester);
 
       expect(find.byKey(const Key('budgetAddExpense')), findsNothing);
-      expect(find.text('Not your active budget'), findsOneWidget);
 
+      // Without its figures too: an outline button on the page.
+      await tester.ensureVisible(find.byKey(const Key('budgetMakeActive')));
       await tester.tap(find.byKey(const Key('budgetMakeActive')));
       await tester.pumpAndSettle();
       expect(repository.activeId, 'personal');
@@ -550,12 +569,23 @@ void main() {
 
       expect(find.byKey(const Key('budgetAddExpense')), findsNothing);
       expect(find.byKey(const Key('budgetMakeActive')), findsNothing);
-      expect(find.text('Restore'), findsOneWidget);
+      expect(find.byKey(const Key('budgetArchivedView')), findsOneWidget);
+      expect(find.text('Restore Old trip'), findsOneWidget);
+      // It ended, so Reports has it.
+      expect(find.text('See Old trip in Reports'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('budgetRestore')));
+      await tester.tap(find.byKey(const Key('budgetRestore')));
+      await tester.pumpAndSettle();
+      expect(
+        repository.budgets.firstWhere((b) => b.id == 'old').isArchived,
+        isFalse,
+      );
+      expect(find.byKey(const Key('budgetArchivedView')), findsNothing);
     });
 
-    testWidgets('shows what is left on one surface with plain figures', (
-      tester,
-    ) async {
+    testWidgets('without its figures it shows what is known and names each '
+        'gap in its place, never ₹0', (tester) async {
       await register(
         [household],
         'household',
@@ -569,15 +599,88 @@ void main() {
       );
       await pump(tester, const BudgetDetailsScreen(budgetId: 'household'));
 
-      expect(find.byType(AppSurface), findsOneWidget);
+      expect(find.byKey(const Key('budgetNoFiguresView')), findsOneWidget);
+      // Budget − spent needs no engine: 60,000 − 34,897.
+      expect(find.text('₹25,103 left in this budget'), findsOneWidget);
+      String keyValue(String label) => tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(Key('budgetKey_$label')),
+              matching: find.byType(Text),
+            ),
+          )
+          .last
+          .data!;
+      expect(keyValue('Spent'), '₹34,897');
+      expect(keyValue('Bills due'), 'Can’t be worked out');
+      expect(keyValue('Free to spend'), 'Can’t be worked out');
+      expect(keyValue('Kept aside'), 'Not set');
+      expect(keyValue('Savings goal'), 'Not set');
+      expect(find.text('₹0'), findsNothing);
+      expect(find.text('Some figures can’t be worked out'), findsOneWidget);
+      // The old card, its stat grid and its link are gone.
+      expect(find.byType(AppSurface), findsNothing);
+      expect(find.text('Change amount'), findsNothing);
+    });
+
+    testWidgets('Try again says so at once, then when it tried', (
+      tester,
+    ) async {
+      final previous = BudgetDetailsScreen.clock;
+      BudgetDetailsScreen.clock = () => DateTime(2026, 12, 9, 14, 5);
+      addTearDown(() => BudgetDetailsScreen.clock = previous);
+      await register([household], 'household');
+      await pump(tester, const BudgetDetailsScreen(budgetId: 'household'));
+
+      final link = find.byKey(const Key('budgetTryAgain'));
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
       expect(
-        find.text(AppMoney.format(25103, currency: 'INR')),
+        find.text('Tried again at 2:05 PM. Still can’t be worked out.'),
         findsOneWidget,
       );
-      expect(find.text('Spent today, incl. bills'), findsOneWidget);
-      expect(find.text(AppMoney.format(570, currency: 'INR')), findsOneWidget);
-      expect(find.text('21'), findsOneWidget);
-      expect(find.textContaining('58% used'), findsOneWidget);
+
+      // While it tries, the link says so at once and can't be tapped twice.
+      final gate = repository.statsGate = Completer<void>();
+      final reads = repository.statsReads;
+      await tester.tap(link);
+      await tester.pump();
+      expect(find.text('Trying again…'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+      await tester.tap(link, warnIfMissed: false);
+      await tester.pump();
+      expect(repository.statsReads, reads + 1);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
+      expect(
+        find.text('Tried again at 2:05 PM. Still can’t be worked out.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when the figures come back the page is the running one', (
+      tester,
+    ) async {
+      await register([household], 'household');
+      await pump(tester, const BudgetDetailsScreen(budgetId: 'household'));
+      expect(find.byKey(const Key('budgetNoFiguresView')), findsOneWidget);
+
+      getIt.registerSingleton<GetSafeToSpendUseCase>(
+        fakeSafeToSpendUseCase(
+          repository,
+          billRepository: SafeSpendFakeBillRepository(const []),
+        ),
+      );
+      final link = find.byKey(const Key('budgetTryAgain'));
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('budgetNoFiguresView')), findsNothing);
+      expect(find.byType(BudgetPeriodView), findsOneWidget);
     });
 
     for (final width in [320.0, 360.0]) {
@@ -620,22 +723,21 @@ void main() {
       expect(find.byKey(const Key('budgetsStartNext')), findsOneWidget);
     });
 
-    testWidgets('details show the phase beside "Active"', (tester) async {
-      await register([september, personal], 'sep');
+    testWidgets('details say it ended and offer the next period', (
+      tester,
+    ) async {
+      await register([september, personal], 'sep', bills: const []);
       await pump(tester, const BudgetDetailsScreen(budgetId: 'sep'));
 
-      expect(find.text('Active · Ended'), findsOneWidget);
-      expect(
-        find.widgetWithText(TextButton, 'Start new budget period'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('budgetEndedView')), findsOneWidget);
+      expect(find.byKey(const Key('budgetStartNewPeriod')), findsOneWidget);
     });
 
-    testWidgets('a running active budget is plainly "Active"', (tester) async {
+    testWidgets('a running active budget says it is active', (tester) async {
       await register([household, personal], 'household');
       await pump(tester, const BudgetDetailsScreen(budgetId: 'household'));
 
-      expect(find.text('Active'), findsOneWidget);
+      expect(find.textContaining('Active budget, '), findsOneWidget);
       expect(find.text('Start new budget period'), findsNothing);
     });
   });
@@ -700,14 +802,16 @@ void main() {
     });
 
     testWidgets('details of an ended budget offer it', (tester) async {
-      await register([household, september], 'household');
+      await register([household, september], 'household', bills: const []);
       await pumpRouted(tester, '/app/budgets/sep');
 
-      await tester.tap(
-        find.widgetWithText(TextButton, 'Start new budget period'),
-      );
+      final start = find.byKey(const Key('budgetStartNewPeriod'));
+      await tester.ensureVisible(start);
+      await tester.tap(start);
       await tester.pumpAndSettle();
-      expect(find.text('Form sep'), findsOneWidget);
+      // The sheet that asks when it starts.
+      expect(find.text('Start new budget period'), findsWidgets);
+      expect(find.byType(BottomSheet), findsOneWidget);
     });
 
     testWidgets('Duplicate shows the dates, needs a name and opens the copy', (
@@ -745,14 +849,12 @@ void main() {
     });
   });
 
-  group('UX-037 · Change amount on details', () {
-    testWidgets('details offer it and it opens the edit form', (tester) async {
+  group('UX-037 · changing the amount from details', () {
+    testWidgets('Edit budget opens the edit form', (tester) async {
       await register([household], 'household');
       await pumpRouted(tester, '/app/budgets/household');
 
-      final button = find.widgetWithText(TextButton, 'Change amount');
-      await tester.ensureVisible(button);
-      await tester.tap(button);
+      await tester.tap(find.byTooltip('Edit budget'));
       await tester.pumpAndSettle();
       expect(find.text('Edit household'), findsOneWidget);
     });
@@ -768,11 +870,14 @@ void main() {
       // The list's row counts the same days left (today included).
       expect(find.textContaining('23 days left'), findsOneWidget);
 
-      await pumpRouted(tester, '/app/budgets/household');
-      expect(
-        find.textContaining('Day 9 of 31 · 23 days left, incl.\u00A0today'),
-        findsOneWidget,
+      getIt.registerSingleton<GetSafeToSpendUseCase>(
+        fakeSafeToSpendUseCase(
+          repository,
+          billRepository: SafeSpendFakeBillRepository(const []),
+        ),
       );
+      await pumpRouted(tester, '/app/budgets/household');
+      expect(find.text('23 days left, today included'), findsWidgets);
     });
   });
 
@@ -1120,16 +1225,16 @@ void main() {
       expect(find.text('Personal'), findsOneWidget);
     });
 
-    testWidgets('the Savings goal key row opens "Change your daily '
-        'target", which previews, then applies', (tester) async {
+    testWidgets('the Savings goal key row opens "Change Today\'s Safe '
+        'Spending", which previews, then applies', (tester) async {
       await tab(tester);
       final savings = find.byKey(const Key('budgetKey_Savings goal'));
       await tester.ensureVisible(savings);
       await tester.tap(savings);
       await tester.pumpAndSettle();
 
-      expect(find.text('Change your daily target'), findsOneWidget);
-      expect(find.text('Target from tomorrow'), findsOneWidget);
+      expect(find.text("Change Today's Safe Spending"), findsOneWidget);
+      expect(find.text('Tomorrow about'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Savings goal'),
         '1000',
@@ -1139,10 +1244,10 @@ void main() {
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Target from tomorrow'), findsNothing);
+      expect(find.text('Tomorrow about'), findsNothing);
       final saved = await getIt<ManageBudgetUseCase>().getById('household');
       expect(saved!.savingsTarget, 1000);
-      expect(find.text('Daily target updated'), findsOneWidget);
+      expect(find.text("Today's Safe Spending updated"), findsOneWidget);
     });
 
     testWidgets('the name switches the budget; the tab follows', (
@@ -1156,6 +1261,54 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(title('Personal'), findsOneWidget);
+    });
+
+    // Plan keeps this tab alive off screen: it must follow every change
+    // its figures depend on, not only expenses and budgets.
+    testWidgets('a bill added while the tab is kept alive shows in its '
+        'figures', (tester) async {
+      await tab(tester);
+      String keyValue(String label) => tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(Key('budgetKey_$label')),
+              matching: find.byType(Text),
+            ),
+          )
+          .last
+          .data!;
+      expect(keyValue('Bills due'), isNot(contains('1,500')));
+
+      fakeBills!.store['rent'] = BillEntity(
+        id: 'rent',
+        title: 'Rent',
+        amount: 1500,
+        currency: 'INR',
+        category: BillCategory.utilities,
+        dueDate: day(5),
+        budgetId: 'household',
+        createdAt: today,
+        updatedAt: today,
+      );
+      RefreshBuses.bills.notifyChanged();
+      await tester.pumpAndSettle();
+
+      expect(keyValue('Bills due'), contains('1,500'));
+    });
+
+    testWidgets('a new day while the tab is kept alive moves its "today"', (
+      tester,
+    ) async {
+      await tab(tester);
+      expect(find.text('23 days left, today included'), findsWidgets);
+
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      BudgetDetailsScreen.clock = () => tomorrow;
+      addTearDown(() => BudgetDetailsScreen.clock = DateTime.now);
+      RefreshBuses.day.notifyChanged();
+      await tester.pumpAndSettle();
+
+      expect(find.text('22 days left, today included'), findsWidgets);
     });
 
     testWidgets('with no budget it offers to create one', (tester) async {

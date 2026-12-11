@@ -9,6 +9,7 @@ import 'package:monivo/core/biometric/app_lock_bloc.dart';
 import 'package:monivo/core/biometric/app_lock_event.dart';
 import 'package:monivo/core/biometric/biometric_gate_screen.dart';
 import 'package:monivo/core/biometric/lock_auth_result.dart';
+import 'package:monivo/core/biometric/unlock_method.dart';
 
 import 'app_lock_bloc_test.mocks.dart';
 
@@ -24,6 +25,9 @@ void main() {
   setUp(() {
     initializer = MockBiometricInitializer();
     when(initializer.isLockEnabled()).thenAnswer((_) async => true);
+    when(
+      initializer.unlockMethod(),
+    ).thenAnswer((_) async => UnlockMethod.fingerprint);
     prompt = Completer<LockAuthResult>();
     when(initializer.authenticateNow()).thenAnswer((_) => prompt.future);
     platformCalls = [];

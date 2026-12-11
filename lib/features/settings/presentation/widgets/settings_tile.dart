@@ -1,9 +1,41 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/widgets/app_card.dart';
 
-/// One settings row: a leading icon tile, a title, an optional [state]
+/// A settings row's leading icon (spec §3.5, as Tools draws its rows): a
+/// plain 22 dp icon in ink, no tile, in a [width] dp column. Muted when the
+/// row is off, the error colour on a destructive row.
+class SettingsIcon extends StatelessWidget {
+  final IconData icon;
+  final bool enabled;
+  final bool destructive;
+
+  const SettingsIcon(
+    this.icon, {
+    super.key,
+    this.enabled = true,
+    this.destructive = false,
+  });
+
+  /// The leading column every row shares.
+  static const double width = 24;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = !enabled
+        ? scheme.onSurfaceVariant
+        : destructive
+        ? scheme.error
+        : scheme.onSurface;
+    return SizedBox(
+      width: width,
+      child: Icon(icon, size: 22, color: color),
+    );
+  }
+}
+
+/// One settings row: a leading icon, a title, an optional [state]
 /// line, optional supporting text, an optional current [value] and a
 /// trailing widget (a chevron for rows that open a screen or a sheet).
 ///
@@ -15,7 +47,7 @@ import '../../../../core/widgets/app_card.dart';
 class SettingsTile extends StatelessWidget {
   final IconData? icon;
 
-  /// Replaces the icon tile, at the same size (the palette swatch).
+  /// Replaces the icon, in the same column (the palette swatch).
   final Widget? leading;
   final String title;
 
@@ -53,12 +85,6 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final accent = !enabled
-        ? scheme.onSurfaceVariant
-        : destructive
-        ? scheme.error
-        // Blueprint: settings tiles are neutral (secondary ink at 15%).
-        : scheme.onSurfaceVariant;
     final value = this.value;
     final valueUnder =
         value != null && MediaQuery.textScalerOf(context).scale(1) > 1.3;
@@ -93,7 +119,7 @@ class SettingsTile extends StatelessWidget {
       onTap: onTap,
       leading:
           leading ??
-          IconTile(icon: icon!, color: accent, size: AppSizes.avatarSm),
+          SettingsIcon(icon!, enabled: enabled, destructive: destructive),
       title: Text(
         title,
         style: theme.textTheme.titleSmall?.copyWith(

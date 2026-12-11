@@ -491,6 +491,49 @@ abstract final class LineMotion {
 double _unit(double v) => v < 0 ? 0 : (v > 1 ? 1 : v);
 double _lerp(double a, double b, double t) => a + (b - a) * t;
 
+/// How a new overrun arrives and an old one leaves.
+///
+/// Home: with every other mark (it grows over the same 200 ms, and on the
+/// map swells once as it grows). The Add sheet's preview, where the key
+/// that crosses today's amount is the moment (the spec): the stop comes in
+/// first, the overrun grows out of it [delayMs] later and swells once to
+/// 1.4× its height and back over [swellMs]; going back under, it shrinks
+/// into the stop as it fades.
+@immutable
+class OverrunMotion {
+  final double delayMs;
+
+  /// The swell's own length; null: it rides the 200 ms growth.
+  final double? swellMs;
+
+  /// A leaving overrun shrinks to its start as it fades.
+  final bool shrinksBack;
+
+  const OverrunMotion({
+    this.delayMs = 0,
+    this.swellMs,
+    this.shrinksBack = false,
+  });
+
+  /// Home's row and map.
+  static const home = OverrunMotion();
+
+  /// How long a new overrun takes to arrive and swell.
+  Duration get length => Duration(
+    milliseconds:
+        (delayMs + math.max(LineMotion.moveMs, swellMs ?? LineMotion.moveMs))
+            .round(),
+  );
+
+  /// The Add sheet's preview: 60 ms after the stop, a 240 ms swell; the
+  /// whole move within 300 ms.
+  static const crossing = OverrunMotion(
+    delayMs: 60,
+    swellMs: 240,
+    shrinksBack: true,
+  );
+}
+
 /// One change of the row in flight: the keyed tweens from where the marks
 /// were to the new geometry, and (at midnight) the day step.
 class LineTransition {
@@ -501,7 +544,9 @@ class LineTransition {
   /// mid-step keeps the step going from where it was.
   final double stepStartMs;
 
-  LineTransition._(this.tweens, this.step, this.stepStartMs);
+  final OverrunMotion overrun;
+
+  LineTransition._(this.tweens, this.step, this.stepStartMs, this.overrun);
 
   /// From [from] (a geometry's marks, or a moment of a running transition)
   /// to [to]; [stepStartMs] continues a step already under way.
@@ -510,27 +555,51 @@ class LineTransition {
     LineGeometry to, {
     DayStep? step,
     double stepStartMs = 0,
+    OverrunMotion overrun = OverrunMotion.home,
   }) => LineTransition._(
     LineMotion.diffMarks(from, LineMotion.marksOf(to)),
     step,
     step == null ? 0 : stepStartMs,
+    overrun,
   );
 
   /// Milliseconds into the step at [ms] into this transition.
   double stepMs(double ms) => ms + stepStartMs;
 
-  /// 200 ms, or what is left of the 280 ms day step if longer.
-  Duration get length => step == null
-      ? LineMotion.move
-      : Duration(
-          milliseconds: math
-              .max(LineMotion.moveMs, LineMotion.dayStepMs - stepStartMs)
-              .round(),
-        );
+  bool get _overrunEnters => tweens.any(
+    (t) => t.key == LineMotion.overrunKey && t.change == PieceChange.enters,
+  );
+
+  /// 200 ms, or what is left of the 280 ms day step if longer, or the
+  /// overrun's delayed growth and swell ([OverrunMotion]).
+  Duration get length {
+    var ms = LineMotion.moveMs;
+    if (step != null) {
+      ms = math.max(ms, LineMotion.dayStepMs - stepStartMs);
+    }
+    if (_overrunEnters) {
+      ms = math.max(ms, overrun.length.inMilliseconds.toDouble());
+    }
+    return Duration(milliseconds: ms.round());
+  }
 
   double get lengthMs => length.inMilliseconds.toDouble();
 
-  static FrameMark? _at(PieceTween t, double ms) {
+  FrameMark? _at(PieceTween t, double ms) {
+    final isOverrun = t.key == LineMotion.overrunKey;
+    if (isOverrun && t.change == PieceChange.enters) {
+      // It grows out of the stop once the stop has started in.
+      final grow = AppMotion.lineOut.transform(
+        _unit((ms - overrun.delayMs) / LineMotion.moveMs),
+      );
+      return FrameMark(key: t.key, x: t.toX, w: t.toW * grow);
+    }
+    if (isOverrun && t.change == PieceChange.leaves && overrun.shrinksBack) {
+      final p = AppMotion.lineIn.transform(_unit(ms / LineMotion.fadeMs));
+      final o = t.fromOpacity * (1 - p);
+      if (o <= 0) return null;
+      return FrameMark(key: t.key, x: t.fromX, w: t.fromW * (1 - p), opacity: o);
+    }
     final move = AppMotion.lineOut.transform(_unit(ms / LineMotion.moveMs));
     switch (t.change) {
       case PieceChange.moves:
@@ -591,9 +660,14 @@ class LineTransition {
   LineFrame frameAt(double ms) {
     final marks = marksAt(ms);
     final over = tweens.where((t) => t.key == LineMotion.overrunKey);
+    final swellMs = overrun.swellMs;
     final cross = over.isEmpty
         ? 1.0
         : switch (over.first.change) {
+            // The swell's progress: linear, as the painter's sine eases it.
+            PieceChange.enters when swellMs != null => _unit(
+              (ms - overrun.delayMs) / swellMs,
+            ),
             PieceChange.enters => AppMotion.lineOut.transform(
               _unit(ms / LineMotion.moveMs),
             ),
@@ -668,6 +742,13 @@ class AnimatedLineRow extends StatefulWidget {
   /// See [LineRow.shapesOnly].
   final bool shapesOnly;
 
+  /// Held back while yesterday's close is on screen at the first look of a
+  /// new day (the spec's "closed at midnight"): nothing is drawn. When it
+  /// turns false the platform grows in from its start (each piece from its
+  /// left edge, the ring and bracket fading in, 200 ms on
+  /// [AppMotion.lineOut]); with reduced motion it is there at once.
+  final bool held;
+
   const AnimatedLineRow({
     super.key,
     required this.geometry,
@@ -676,6 +757,7 @@ class AnimatedLineRow extends StatefulWidget {
     this.onStops,
     this.closing = false,
     this.shapesOnly = false,
+    this.held = false,
   });
 
   @override
@@ -697,10 +779,35 @@ class _AnimatedLineRowState extends State<AnimatedLineRow>
   late final LinePlayback _playback = LinePlayback(move: _move, close: _close);
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.held) _hold();
+  }
+
+  /// Nothing drawn yet: every mark waits to enter from nothing.
+  void _hold() {
+    _playback.transition = LineTransition.between(const [], widget.geometry);
+    _move.value = 0;
+  }
+
+  @override
   void didUpdateWidget(AnimatedLineRow old) {
     super.didUpdateWidget(old);
     final reduced = AppMotion.isReduced(context);
-    if (old.geometry != widget.geometry) {
+    if (widget.held) {
+      if (!old.held || old.geometry != widget.geometry) _hold();
+    } else if (old.held) {
+      // Yesterday has gone: today's platform grows in from its start.
+      if (reduced) {
+        _playback.transition = null;
+        _move.value = 1;
+      } else {
+        final t = LineTransition.between(const [], widget.geometry);
+        _playback.transition = t;
+        _move.duration = t.length;
+        _move.forward(from: 0);
+      }
+    } else if (old.geometry != widget.geometry) {
       _retarget(old.geometry, widget.geometry, reduced: reduced);
     }
     if (old.closing != widget.closing) {

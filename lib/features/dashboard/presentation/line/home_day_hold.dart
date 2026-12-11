@@ -6,27 +6,34 @@ import '../../../../core/constants/app_motion.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../bloc/dashboard_state.dart';
+import 'day_close.dart';
 import 'line_motion.dart';
 
 /// Day close and midnight on Home (spec §5 demo 7), driven by the real day
 /// change, not a timer: when [RefreshBuses.day] fires (the
 /// `DayChangeWatcher` saw the date move on), or a reload arrives whose
-/// engine `today` is the next day, a day that stayed under closes first:
+/// engine `today` is the next day, the day on screen closes first:
 /// [builder] is told `closing` and keeps showing the day that ended, so the
-/// ring fills and the bracket says "Closed ₹568.18 under". After a dwell
-/// (at least 700 ms; 400 ms with reduced motion, so the moment is still
-/// seen) the new day is shown as soon as it has landed and the row steps a
-/// day along the line. The closed day never turns back to "left today"
+/// ring fills and the bracket says "Closed ₹568.18 under" (a day over:
+/// "Closed ₹131.82 over"). After a dwell (at least 700 ms; 400 ms with
+/// reduced motion, so the moment is still seen) the new day is shown as
+/// soon as it has landed. The closed day never turns back to "left today"
 /// while the reload is slow; after [LineMotion.closeHoldCap] whatever
 /// arrives next is shown at once.
 ///
-/// The close plays only for a midnight seen on screen: the day change has
-/// to arrive within [onScreenMidnight] of midnight. The next morning (the
-/// app resumed after a night away) the new day shows at once, never a
-/// flash of yesterday's close.
+/// This close plays for a midnight seen on screen: the day change has to
+/// arrive within [onScreenMidnight] of midnight. Every other day closes at
+/// its first look instead (the spec's "closed at midnight"): [builder] gets
+/// the [DayLook] for the day shown, from the stored last look, and the
+/// first look of a new day plays yesterday's close once ([DayCloseLook]).
+/// This reverses the earlier rule of never showing yesterday's close the
+/// next morning, on purpose and as the spec chooses: the close plays once a
+/// day, the figure is never held back, and yesterday leaves a row behind,
+/// so nothing flashes and vanishes.
 ///
-/// A day that ended over, or with no figures, does not close; the new day
-/// shows as soon as it arrives.
+/// A day that went over closes too (the spec's choice; it used to vanish
+/// at midnight). A day with no figures does not close; the new day shows
+/// as soon as it arrives.
 class HomeDayHold extends StatefulWidget {
   final DashboardLoaded state;
 
@@ -36,6 +43,7 @@ class HomeDayHold extends StatefulWidget {
     BuildContext context,
     DashboardLoaded shown,
     bool closing,
+    DayLook? look,
   )
   builder;
 
@@ -85,22 +93,45 @@ class _HomeDayHoldState extends State<HomeDayHold> {
   /// The engine day that has already closed, so it closes once.
   DateTime? _closedDay;
 
+  /// The days closed since the last look, for the day shown.
+  DayLook? _look;
+
   @override
   void initState() {
     super.initState();
     _day = (widget.dayChanges ?? RefreshBuses.day.changes).listen(
       (_) => _close(),
     );
+    _see(_shown);
+  }
+
+  /// [s] is on screen: works out its [DayLook] once per day, and stores
+  /// the day as seen. [closedOnScreen]: the day before has just closed on
+  /// screen, so its close doesn't play again.
+  void _see(DashboardLoaded s, {bool closedOnScreen = false}) {
+    final today = _todayOf(s);
+    if (today == null) return;
+    if (_look?.day == today.dateOnly) return;
+    _look = DayLook.see(today, closedOnScreen: closedOnScreen);
+    if (_look?.play ?? false) {
+      // It plays once: later builds of the same day show it at rest.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final look = _look;
+        if (!mounted || look == null || !look.play) return;
+        _look = DayLook(day: look.day, since: look.since);
+      });
+    }
   }
 
   static DateTime? _todayOf(DashboardLoaded s) => s.activeSafeToSpend?.today;
 
-  /// The day on screen closes under: it has figures and is not over.
+  /// The day on screen can close: it has figures (under or over: the spec
+  /// closes a day that went over too).
   bool _canClose(DashboardLoaded s) {
     final e = s.activeSafeToSpend;
     if (e == null) return false;
     final today = _todayOf(s);
-    return e.overToday <= 0 && today != null && _closedDay != today;
+    return today != null && _closedDay != today;
   }
 
   /// [s] is a day after the one that closed.
@@ -163,6 +194,7 @@ class _HomeDayHoldState extends State<HomeDayHold> {
     _closing = false;
     _shown = next;
     _pending = null;
+    _see(next, closedOnScreen: true);
   }
 
   @override
@@ -192,6 +224,7 @@ class _HomeDayHoldState extends State<HomeDayHold> {
       return;
     }
     _shown = next;
+    _see(next);
   }
 
   @override
@@ -204,5 +237,5 @@ class _HomeDayHoldState extends State<HomeDayHold> {
 
   @override
   Widget build(BuildContext context) =>
-      widget.builder(context, _shown, _closing);
+      widget.builder(context, _shown, _closing, _closing ? null : _look);
 }

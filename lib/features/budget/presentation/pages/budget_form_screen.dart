@@ -1,26 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_copy.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/currency_provider.dart';
+import '../../../../core/currency/money_input.dart';
 import '../../../../core/currency/money_math.dart';
+import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
+import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/feedback/app_haptics.dart';
-import '../../../../core/theme/app_colors_extension.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_amount_field.dart';
-import '../../../../core/widgets/app_card.dart';
-import '../../../../core/theme/app_tone.dart';
 import '../../../../core/widgets/app_color_swatch.dart';
+import '../../../../core/widgets/app_disclosure.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
+import '../../../../core/widgets/app_form_action_bar.dart';
 import '../../../../core/widgets/app_money.dart';
-import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
-import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/focus_after_transition.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
@@ -28,38 +33,39 @@ import '../../../../core/widgets/primary_button.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
 import '../../../bills/domain/usecases/get_bills_usecase.dart';
+import '../../../dashboard/presentation/line/the_sum.dart';
+import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../../expenses/domain/entities/expense_failure.dart';
 import '../../../expenses/domain/usecases/get_expenses_usecase.dart';
-import '../../../expenses/presentation/widgets/form_field_error.dart';
 import '../../../settings/domain/entities/currency_entity.dart';
 import '../../../settings/presentation/widgets/currency_selector.dart';
-import '../../domain/usecases/manage_budget_usecase.dart';
-import '../widgets/budget_visuals.dart';
-import '../../../../core/events/refresh_bus.dart';
-import '../../../../core/widgets/app_fade_swap.dart';
-import '../../../../core/widgets/app_disclosure.dart';
-import '../../../../core/widgets/app_form_action_bar.dart';
-import '../../../../core/currency/money_input.dart';
-import '../../../../core/dates/calendar_dates.dart';
-import '../start_next_period.dart';
+import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/services/budget_names.dart';
-import '../../../../core/constants/app_copy.dart';
+import '../../domain/usecases/manage_budget_usecase.dart';
+import '../budget_form/budget_draft_preview.dart';
+import '../budget_form/budget_form_copy.dart';
+import '../budget_form/budget_form_parts.dart';
+import '../budget_form/budget_form_preview.dart';
+import '../start_next_period.dart';
+import '../widgets/budget_visuals.dart';
 
-/// Create or edit a budget.
+/// Create or edit a budget (the spec: one short form, a live line).
 ///
-/// Order of fields follows what the user needs to decide: name → amount and
-/// currency → period → optional money set aside, which shapes Today's Safe
-/// Spending → "More options" (icon, colour, notes), folded on a new budget.
-/// The save action is pinned to the bottom, above the keyboard. Leaving
-/// with unsaved input asks first.
+/// The bill and expense forms' grammar: name, the total amount with its
+/// currency ("Work it out from a daily amount" under it), the dates, then
+/// what the budget gives, drawn with Plan → Budget's track and worked out
+/// by the engine on the draft as it is typed ([BudgetFormPreview]), then
+/// kept aside and savings goal side by side, and "Look and notes" folded.
+/// Each notice sits under the field it is about. The save action is pinned
+/// to the bottom, above the keyboard, with a line saying whether a new
+/// budget will be the active one. Leaving with unsaved input asks first.
 ///
 /// A new budget becomes the active one when it runs today, or when the
 /// active budget doesn't; otherwise the confirmation offers "Make active".
 ///
-/// "Set aside (optional)" holds the budget's kept-aside amount and savings
-/// goal. Each is 0 to the budget amount; together they may reach it (a
-/// warning, not an error, since nothing is then free to spend). An empty
-/// field means "not set".
+/// Kept aside and the savings goal are each 0 to the budget amount;
+/// together they may reach it (a warning, not an error, since nothing is
+/// then free to spend). An empty field means "not set".
 class BudgetFormScreen extends StatefulWidget {
   /// When [budgetId] is provided, this screen edits that budget; otherwise it
   /// creates a new one.
@@ -74,30 +80,6 @@ class BudgetFormScreen extends StatefulWidget {
   /// "Today", for which budget a new one makes active; replaced in tests.
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
-
-  /// The amount as a day's worth: (amount − kept aside − savings goal) ÷
-  /// days, floored, before bills (they depend on the dates and links, and
-  /// Home sets them aside). Null when nothing would be left to spend.
-  static String? perDayLine({
-    required double amount,
-    required double? reserved,
-    required double? savings,
-    required int days,
-    required String currency,
-  }) {
-    if (days < 1 || !MoneyMath.isWithinLimit(amount)) return null;
-    final money = MoneyMath.forCurrency(currency);
-    final setAside = money.toUnits(reserved ?? 0) + money.toUnits(savings ?? 0);
-    final freeU = money.toUnits(amount) - setAside;
-    if (freeU <= 0) return null;
-    final perDay = AppMoney.format(
-      money.toAmount(freeU) / days,
-      currency: currency,
-      floored: true,
-    );
-    return "That's about $perDay a day for $days days, "
-        '${setAside > 0 ? 'after money set aside and ' : ''}before bills.';
-  }
 
   @override
   State<BudgetFormScreen> createState() => _BudgetFormScreenState();
@@ -122,10 +104,10 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   late DateTime _startDate;
   late DateTime _endDate;
 
-  /// "By day" (blueprint): the amount field is the daily target and the
-  /// budget amount follows (× days + set-asides). Every budget opens on
-  /// "By total", the amount people know (a salary, a monthly limit); "By
-  /// day" is one tap away.
+  /// "Work it out from a daily amount": the amount field is the amount a
+  /// day and the budget amount follows (× days + set-asides). Every budget
+  /// opens on the total, the amount people know (a salary, a monthly
+  /// limit).
   bool _byDay = false;
   String _currency = 'INR';
   String? _color;
@@ -140,16 +122,51 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
 
   /// Unpaid bills linked to the budget being edited, for the currency
   /// warning.
-  List<BillEntity> _linkedBills = const [];
+  List<BillEntity> get _linkedBills {
+    final id = _budget?.id;
+    final bills = _bills;
+    if (id == null || bills == null) return const [];
+    return [
+      for (final b in bills)
+        if (b.budgetId == id && !b.isPaid) b,
+    ];
+  }
+
+  /// Every bill, for the preview; null until read, or when they can't be.
+  List<BillEntity>? _bills;
+
+  /// Every budget, for whether a bill is set aside elsewhere.
+  List<BudgetEntity> _allBudgets = const [];
+
+  /// The expenses of the budget being edited, whatever their date; null
+  /// until read, or when they cannot be read.
+  List<ExpenseEntity>? _expenses;
+
+  /// Whether the preview's reads have finished (bills, budgets, expenses).
+  bool _sourcesRead = false;
+
+  /// The budget a next period is copied from.
+  BudgetEntity? _source;
+
+  /// The active budget, read before saving a new one (null: none); only
+  /// said once [_activeRead].
+  BudgetEntity? _active;
+  bool _activeRead = false;
+
+  /// The amount and set-asides the preview shows: the fields as they were
+  /// 150 ms after the last key, so the line moves once typing pauses.
+  ({String amount, String reserve, String savings})? _shown;
+  Timer? _settle;
+
+  /// The draft's figures for [_previewKey], kept until a field changes.
+  String? _previewKey;
+  BudgetDraftResult? _preview;
+  SafeToSpendEntity? _before;
 
   /// How many expenses the budget being edited holds, whatever their date;
   /// null until read, or when it cannot be read. Expenses carry no currency
   /// of their own, so a currency change relabels every one of them.
-  int? _expenseCount;
-
-  /// The dates of those expenses, to tell how many new dates leave out;
-  /// null until read.
-  List<DateTime>? _expenseDates;
+  int? get _expenseCount => _expenses?.length;
 
   /// Whether the budget being edited is the active one (Home's budget).
   bool _isActiveBudget = false;
@@ -171,8 +188,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _startDate = DateTime(now.year, now.month, now.day);
+    _startDate = BudgetFormScreen.clock().dateOnly;
     _endDate = _startDate.addDays(30);
     _currency = getIt<CurrencyProvider>().currencyCode;
     for (final controller in [
@@ -184,20 +200,53 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     ]) {
       controller.addListener(_onTextChanged);
     }
+    for (final controller in [
+      _amountController,
+      _reserveController,
+      _savingsController,
+    ]) {
+      controller.addListener(_onFigureTyped);
+    }
     if (widget.budgetId != null) {
       _loadBudget();
-    } else if (widget.nextAfterId != null) {
-      _prefillNextPeriod(widget.nextAfterId!);
     } else {
-      _baseline = _signature();
-      // Keyboard after the page has settled, not during the transition.
-      requestFocusAfterTransition(context, _nameFocus);
+      _loadSources(null);
+      _loadActive();
+      if (widget.nextAfterId != null) {
+        _prefillNextPeriod(widget.nextAfterId!);
+      } else {
+        _baseline = _signature();
+        // Keyboard after the page has settled, not during the transition.
+        requestFocusAfterTransition(context, _nameFocus);
+      }
     }
   }
 
   void _onTextChanged() {
     final dirty = _isDirty;
     if (dirty != _lastDirty && mounted) setState(() => _lastDirty = dirty);
+  }
+
+  /// The fields the preview follows, as they are now.
+  ({String amount, String reserve, String savings}) get _typed => (
+    amount: _amountController.text.trim(),
+    reserve: _reserveController.text.trim(),
+    savings: _savingsController.text.trim(),
+  );
+
+  /// The line answers 150 ms after the last key, not on every one.
+  void _onFigureTyped() {
+    if (_shown == _typed) return;
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 150), () {
+      if (mounted) setState(() => _shown = _typed);
+    });
+  }
+
+  /// The preview follows the fields at once (a picked date or currency).
+  void _showNow() {
+    _settle?.cancel();
+    _shown = _typed;
   }
 
   String _signature() => [
@@ -263,6 +312,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       if (!mounted) return;
       if (source != null) {
         final next = StartNextPeriod.datesAfter(source);
+        _source = source;
         _fill(source);
         _startDate = next.start;
         _endDate = next.end;
@@ -276,6 +326,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     setState(() {
       _loading = false;
       _baseline = _signature();
+      _showNow();
     });
   }
 
@@ -299,9 +350,9 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         _budget = budget;
         _loading = false;
         _baseline = _signature();
+        _showNow();
       });
-      _loadLinkedBills(budget.id);
-      _loadExpenseCount(budget.id);
+      _loadSources(budget.id);
       _loadTabPurchaseCount(budget.id);
       _loadIsActive(budget.id);
     } catch (e) {
@@ -314,39 +365,61 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     }
   }
 
-  /// Best effort: without bills the currency warning is simply not shown.
-  Future<void> _loadLinkedBills(String budgetId) async {
+  /// What the preview reads once: every bill and budget, and the edited
+  /// budget's expenses. Best effort: without bills the engine says they
+  /// are unavailable and the currency warning is not shown; without the
+  /// expenses an edit's figures aren't shown (they would leave out its
+  /// spending) and the currency warning is worded without a count.
+  Future<void> _loadSources(String? budgetId) async {
+    List<BillEntity>? bills;
+    var budgets = const <BudgetEntity>[];
+    List<ExpenseEntity>? expenses;
     try {
-      final result = await getIt<GetBillsUseCase>()();
-      if (!mounted) return;
-      if (result case BillSuccess(:final data)) {
-        setState(() {
-          _linkedBills = data
-              .where((b) => b.budgetId == budgetId && !b.isPaid)
-              .toList();
-        });
+      if (getIt.isRegistered<GetBillsUseCase>()) {
+        final result = await getIt<GetBillsUseCase>()();
+        if (result case BillSuccess(:final data)) bills = data;
       }
     } catch (e) {
-      debugPrint('[error] Loading bills linked to a budget: $e');
+      debugPrint('[error] Reading bills for the budget form: $e');
     }
+    try {
+      budgets = await _manageBudget.getAll();
+    } catch (e) {
+      debugPrint('[error] Reading budgets for the budget form: $e');
+    }
+    if (budgetId != null) {
+      try {
+        if (getIt.isRegistered<GetExpensesUseCase>()) {
+          final result = await getIt<GetExpensesUseCase>()(budgetId: budgetId);
+          if (result case ExpenseSuccess(:final data)) expenses = data;
+        }
+      } catch (e) {
+        debugPrint('[error] Reading a budget\'s expenses: $e');
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _bills = bills;
+      _allBudgets = budgets;
+      _expenses = expenses;
+      _sourcesRead = true;
+      _previewKey = null;
+    });
   }
 
-  /// Best effort: without a count the currency warning still shows, worded
-  /// without a number.
-  Future<void> _loadExpenseCount(String budgetId) async {
+  /// Which budget is active, so the form can say before saving whether a
+  /// new one takes its place. Best effort: unknown, nothing is said.
+  Future<void> _loadActive() async {
     try {
-      if (!getIt.isRegistered<GetExpensesUseCase>()) return;
-      final result = await getIt<GetExpensesUseCase>()(budgetId: budgetId);
+      final id = await _manageBudget.activeBudgetId();
+      final active = id == null ? null : await _manageBudget.getById(id);
       if (!mounted) return;
-      if (result case ExpenseSuccess(:final data)) {
-        setState(() {
-          _expenseCount = data.length;
-          _expenseDates = [for (final e in data) e.date];
-        });
-      }
+      setState(() {
+        _active = active;
+        _activeRead = true;
+      });
     } catch (e) {
-      // Unknown count: the warning is worded without one.
-      debugPrint('[error] Counting a budget\'s expenses: $e');
+      debugPrint('[error] Reading the active budget: $e');
     }
   }
 
@@ -428,40 +501,25 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     );
   }
 
-  /// Parsed set-aside field: null when empty (not set).
-  /// [BudgetFormScreen.perDayLine] under the set-asides, as they change.
-  Widget? _perDay(BuildContext context) {
-    final line = BudgetFormScreen.perDayLine(
-      amount: double.tryParse(_amountController.text.trim()) ?? 0,
-      reserved: _parseOptional(_reserveController.text),
-      savings: _parseOptional(_savingsController.text),
-      days: _dayCount,
-      currency: _currency,
-    );
-    if (line == null) return null;
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: Text(
-        line,
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-
-  /// The budget amount the form saves: typed, or by day the daily target
+  /// The budget amount the form saves: typed, or by day the daily amount
   /// over the days plus what is set aside.
-  double get _budgetAmountValue {
-    final typed = double.tryParse(_amountController.text.trim()) ?? 0;
+  double get _budgetAmountValue => _amountFrom(_typed);
+
+  /// The budget amount [fields] give (see [_budgetAmountValue]).
+  double _amountFrom(({String amount, String reserve, String savings}) f) {
+    final typed = double.tryParse(f.amount) ?? 0;
     if (!_byDay) return typed;
-    final money = MoneyMath.forCurrency(_currency);
     if (!MoneyMath.isWithinLimit(typed)) return typed;
+    final money = MoneyMath.forCurrency(_currency);
+    final kept = _parseOptional(f.reserve) ?? 0;
+    final savings = _parseOptional(f.savings) ?? 0;
+    if (!MoneyMath.isWithinLimit(kept) || !MoneyMath.isWithinLimit(savings)) {
+      return typed;
+    }
     final units =
         money.toUnits(typed) * _dayCount +
-        money.toUnits(_parseOptional(_reserveController.text) ?? 0) +
-        money.toUnits(_parseOptional(_savingsController.text) ?? 0);
+        money.toUnits(kept) +
+        money.toUnits(savings);
     return money.toAmount(units);
   }
 
@@ -492,14 +550,16 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     setState(() {
       _byDay = byDay;
       if (text != null) _amountController.text = text;
+      _showNow();
     });
   }
 
   /// By day: the sum written out, ending at the budget amount it saves.
   Widget? _byDaySum(BuildContext context) {
     final daily = double.tryParse(_amountController.text.trim()) ?? 0;
-    if (!_byDay || daily <= 0) return null;
+    if (!_byDay || daily <= 0 || !MoneyMath.isWithinLimit(daily)) return null;
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     final kept = _parseOptional(_reserveController.text) ?? 0;
     final savings = _parseOptional(_savingsController.text) ?? 0;
     String m(double v) => AppMoney.format(v, currency: _currency);
@@ -509,37 +569,27 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       if (savings > 0) '${m(savings)} savings',
     ].join(' + ');
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.md),
-      child: Container(
-        key: const ValueKey('budgetByDaySum'),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              sum,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            AppMoney(
-              amount: _budgetAmountValue,
-              currency: _currency,
-              role: MoneyRole.display,
-            ),
-            Text(
-              'Saved as the budget amount',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+      key: const ValueKey('budgetByDaySum'),
+      padding: const EdgeInsets.only(top: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            sum,
+            semanticsLabel: CurrencyFormatter.speechLabel(sum),
+            style: LineType.meta.copyWith(color: muted),
+          ),
+          const SizedBox(height: 2),
+          AppMoney(
+            amount: _budgetAmountValue,
+            currency: _currency,
+            role: MoneyRole.display,
+          ),
+          Text(
+            BudgetFormCopy.savedAsTotal,
+            style: LineType.meta.copyWith(color: muted),
+          ),
+        ],
       ),
     );
   }
@@ -560,8 +610,9 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   /// in the budget but stop counting toward Spent, Remaining and Today's
   /// Safe Spending. Null when none (or not known).
   String? get _excludedWarning {
-    final dates = _expenseDates;
-    if (!_isEditing || dates == null) return null;
+    final expenses = _expenses;
+    if (!_isEditing || expenses == null) return null;
+    final dates = [for (final e in expenses) e.date];
     final start = _startDate.dateOnly;
     final end = _endDate.dateOnly;
     final count = dates.where((d) {
@@ -630,6 +681,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
 
   @override
   void dispose() {
+    _settle?.cancel();
     _nameFocus.dispose();
     _nameController.dispose();
     _amountController.dispose();
@@ -656,6 +708,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     if (picked == null || !mounted) return;
     setState(() {
       _dateError = null;
+      _showNow();
       if (isStart) {
         final length = calendarDaysBetween(_startDate, _endDate);
         _startDate = picked;
@@ -890,12 +943,11 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   }
 
   Widget _buildScaffold(BuildContext context) {
-    final theme = Theme.of(context);
     final title = _isEditing
-        ? 'Edit budget'
+        ? BudgetFormCopy.editTitle
         : widget.nextAfterId != null
-        ? 'Next period'
-        : 'New budget';
+        ? BudgetFormCopy.nextTitle
+        : BudgetFormCopy.newTitle;
 
     if (_loadFailed) {
       return Scaffold(
@@ -923,8 +975,17 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       );
     }
 
+    final large = AppSizes.isLargeText(context);
+    final activeNote = _activeNote;
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        leading: IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: _requestClose,
+        ),
+      ),
       body: _loading
           ? const FormSkeleton(rows: 5)
           : AbsorbPointer(
@@ -937,214 +998,70 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
-                      // Name
-                      TextFormField(
-                        controller: _nameController,
-                        focusNode: _nameFocus,
-                        textInputAction: TextInputAction.next,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Budget name',
-                          hintText: 'e.g. Personal, Vacation, Wedding',
-                          prefixIcon: Icon(Icons.label_outline_rounded),
+                      if (_source case final source?)
+                        BudgetFormLead(
+                          key: const Key('budgetCopiedFrom'),
+                          icon: Icons.restore_rounded,
+                          text: BudgetFormCopy.copiedFrom(source.name),
                         ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return ValidationCopy.budgetNameEmpty;
-                          }
-                          return null;
-                        },
-                      ),
+                      _nameField(),
                       const SizedBox(height: AppSpacing.md),
-
-                      // By day or by the total (blueprint).
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<bool>(
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(value: true, label: Text('By day')),
-                            ButtonSegment(
-                              value: false,
-                              label: Text('By total'),
-                            ),
-                          ],
-                          selected: {_byDay},
-                          onSelectionChanged: (v) => _setByDay(v.single),
+                      _amountRow(),
+                      ..._currencyNotices(),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: LineTextLink(
+                          key: const Key('budgetByDayLink'),
+                          label: _byDay
+                              ? BudgetFormCopy.byTotal
+                              : BudgetFormCopy.byDay,
+                          onTap: () => _setByDay(!_byDay),
                         ),
                       ),
+                      AppFadeSwap(
+                        alignment: AlignmentDirectional.topStart,
+                        child:
+                            _byDaySum(context) ??
+                            const SizedBox(width: double.infinity),
+                      ),
+                      // An edit shows its change to today first; a new
+                      // budget what its dates give, after them.
+                      if (_isEditing) ...[
+                        const SizedBox(height: 12),
+                        _previewCard(),
+                      ],
                       const SizedBox(height: AppSpacing.md),
-
-                      // Amount + currency
-                      Row(
-                        key: _amountRowKey,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: AppAmountField(
-                              controller: _amountController,
-                              currency: _currency,
-                              label: _byDay ? 'Daily target' : 'Budget amount',
-                              helperText: _byDay
-                                  ? 'What you want to spend each day'
-                                  : 'The total for the whole budget period',
-                              // The set-aside checks depend on the amount.
-                              onChanged: (_) => setState(() {}),
-                              validator: (value) {
-                                final amount = double.tryParse(value ?? '');
-                                if (amount == null || amount <= 0) {
-                                  return ValidationCopy.amountNotPositive;
-                                }
-                                if (!MoneyMath.isWithinLimit(amount)) {
-                                  return ValidationCopy.amountTooLarge;
-                                }
-                                // E.g. after switching from OMR to INR.
-                                return MoneyInput.decimalsError(
-                                  value ?? '',
-                                  _currency,
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          CurrencyPickerField(
-                            value: _selectedCurrencyCode,
-                            currencies: _currencies,
-                            sheetSubtitle: 'The currency of this budget',
-                            onChanged: (code) =>
-                                setState(() => _currency = code),
-                          ),
-                        ],
-                      ),
-                      if (_tabCurrencyBlock != null) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppNotice(
-                          key: const ValueKey('budgetCurrencyTabsBlock'),
-                          tone: AppTone.critical,
-                          icon: Icons.credit_card_outlined,
-                          title: 'Currency can\'t change',
-                          message: _tabCurrencyBlock!,
-                        ),
-                      ],
-                      if (_relabelsExpenses && _tabCurrencyBlock == null) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppNotice(
-                          key: const ValueKey('budgetCurrencyExpensesWarning'),
-                          tone: AppTone.caution,
-                          icon: Icons.currency_exchange_rounded,
-                          title: 'Expenses keep their amounts',
-                          message: _relabelSentence,
-                        ),
-                      ],
-                      if (_currencyWarning != null) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppNotice(
-                          key: const ValueKey('budgetCurrencyBillsWarning'),
-                          tone: AppTone.caution,
-                          icon: Icons.receipt_long_rounded,
-                          title: 'Some bills left out',
-                          message: _currencyWarning!,
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-
-                      // Period
                       KeyedSubtree(
                         key: _dateKey,
-                        child: _PeriodSection(
-                          startDate: _startDate,
-                          endDate: _endDate,
-                          dayCount: _dayCount,
+                        child: BudgetDatesField(
+                          start: _startDate,
+                          end: _endDate,
+                          today: BudgetFormScreen.clock(),
+                          hint: _dayCount > 1
+                              ? BudgetFormCopy.days(
+                                  _dayCount,
+                                  like: _sameLengthAs,
+                                )
+                              : ValidationCopy.endBeforeStart,
                           errorText: _dateError,
                           onPickStart: () => _pickDate(isStart: true),
                           onPickEnd: () => _pickDate(isStart: false),
                         ),
                       ),
-                      if (_excludedWarning != null) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppNotice(
-                          key: const ValueKey('budgetDatesExcludeWarning'),
-                          tone: AppTone.caution,
-                          icon: Icons.event_busy_rounded,
-                          title: _excludedWarning!,
-                          message:
-                              "They stay in this budget but won't count toward "
-                              "Spent, Left in this budget or Today's Safe Spending.",
-                        ),
+                      ..._dateNotices(),
+                      if (!_isEditing) ...[
+                        const SizedBox(height: 20),
+                        _previewCard(),
                       ],
-                      if (_stopsRunningToday) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppNotice(
-                          key: const ValueKey('budgetDatesNotToday'),
-                          tone: AppTone.caution,
-                          icon: Icons.today_rounded,
-                          title: "This budget won't run today",
-                          message:
-                              "It's your active budget, so Home will have no "
-                              "Today's Safe Spending until a budget runs today.",
+                      const SizedBox(height: AppSpacing.md),
+                      _setAside(context),
+                      const SizedBox(height: AppSpacing.md),
+                      _look(context),
+                      if (large && activeNote != null)
+                        BudgetHint(
+                          activeNote,
+                          key: const Key('budgetActiveNote'),
                         ),
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-
-                      // Set aside
-                      _SetAsideSection(
-                        currency: _currency,
-                        reserveController: _reserveController,
-                        savingsController: _savingsController,
-                        validator: _validateSetAside,
-                        warning: _setAsideWarning,
-                        onChanged: () => setState(() {}),
-                      ),
-                      ?(_byDay ? _byDaySum(context) : _perDay(context)),
-                      const SizedBox(height: AppSpacing.lg),
-
-                      // Look and notes: optional, folded away on a new
-                      // budget and open when editing one.
-                      AppDisclosure(
-                        key: const ValueKey('budgetMoreOptions'),
-                        title: 'More options',
-                        summary: 'Icon, colour and notes',
-                        initiallyExpanded: _isEditing,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Look', style: theme.textTheme.titleSmall),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              'Optional. Helps you tell budgets apart in lists.',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            _IconAndColorPicker(
-                              selectedIcon: _icon,
-                              selectedColor: _color,
-                              onIconSelected: (icon) => setState(
-                                () => _icon = _icon == icon ? null : icon,
-                              ),
-                              onColorSelected: (color) => setState(
-                                () => _color = _color == color ? null : color,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
-                            TextFormField(
-                              controller: _notesController,
-                              maxLines: 3,
-                              minLines: 1,
-                              keyboardType: TextInputType.multiline,
-                              textCapitalization: TextCapitalization.sentences,
-                              decoration: const InputDecoration(
-                                labelText: 'Notes',
-                                hintText:
-                                    'Anything to remember about this budget',
-                                alignLabelWithHint: true,
-                                prefixIcon: Icon(Icons.notes_rounded),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                       const SizedBox(height: AppSpacing.lg),
                     ],
                   ),
@@ -1154,227 +1071,418 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       bottomNavigationBar: _loading
           ? null
           : AppFormActionBar(
-              child: PrimaryButton(
-                onPressed: _saving ? null : _save,
-                isLoading: _saving,
-                icon: _isEditing ? Icons.check_rounded : Icons.add_rounded,
-                label: _isEditing ? 'Save changes' : 'Create budget',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!large && activeNote != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        activeNote,
+                        key: const Key('budgetActiveNote'),
+                        style: LineType.meta.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  PrimaryButton(
+                    onPressed: _saving ? null : _save,
+                    isLoading: _saving,
+                    icon: _isEditing ? Icons.check_rounded : Icons.add_rounded,
+                    label: widget.nextAfterId != null && !_isEditing
+                        ? 'Start ${_nameController.text.trim().isEmpty ? 'budget' : _nameController.text.trim()}'
+                        : _isEditing
+                        ? BudgetFormCopy.save
+                        : BudgetFormCopy.create,
+                  ),
+                ],
               ),
             ),
     );
   }
-}
 
-class _SetAsideSection extends StatelessWidget {
-  final String currency;
-  final TextEditingController reserveController;
-  final TextEditingController savingsController;
-  final FormFieldValidator<String> validator;
-  final String? warning;
-  final VoidCallback onChanged;
+  Widget _nameField() => TextFormField(
+    key: const Key('budgetNameField'),
+    controller: _nameController,
+    focusNode: _nameFocus,
+    textInputAction: TextInputAction.next,
+    textCapitalization: TextCapitalization.words,
+    decoration: const InputDecoration(
+      labelText: BudgetFormCopy.name,
+      hintText: BudgetFormCopy.nameHint,
+    ),
+    // "Start …" and the active-budget note say the name as it is typed.
+    onChanged: (_) => setState(() {}),
+    validator: (value) {
+      if (value == null || value.trim().isEmpty) {
+        return ValidationCopy.budgetNameEmpty;
+      }
+      return null;
+    },
+  );
 
-  const _SetAsideSection({
-    required this.currency,
-    required this.reserveController,
-    required this.savingsController,
-    required this.validator,
-    required this.warning,
-    required this.onChanged,
-  });
+  /// The amount and its currency, the currency under it at large text so
+  /// its label isn't cut.
+  Widget _amountRow() {
+    final amount = AppAmountField(
+      key: const Key('budgetAmountField'),
+      controller: _amountController,
+      currency: _currency,
+      label: _byDay ? BudgetFormCopy.daily : BudgetFormCopy.total,
+      // The set-aside checks depend on the amount.
+      onChanged: (_) => setState(() {}),
+      validator: (value) {
+        final amount = double.tryParse(value ?? '');
+        if (amount == null || amount <= 0) {
+          return ValidationCopy.amountNotPositive;
+        }
+        if (!MoneyMath.isWithinLimit(amount)) {
+          return ValidationCopy.amountTooLarge;
+        }
+        // E.g. after switching from OMR to INR.
+        return MoneyInput.decimalsError(value ?? '', _currency);
+      },
+    );
+    final currency = CurrencyPickerField(
+      value: _selectedCurrencyCode,
+      currencies: _currencies,
+      sheetSubtitle: 'The currency of this budget',
+      onChanged: (code) => setState(() {
+        _currency = code;
+        _showNow();
+      }),
+    );
+    if (AppSizes.isLargeText(context)) {
+      return Column(
+        key: _amountRowKey,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          amount,
+          const SizedBox(height: AppSpacing.sm),
+          currency,
+        ],
+      );
+    }
+    return Row(
+      key: _amountRowKey,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: amount),
+        const SizedBox(width: AppSpacing.smd),
+        currency,
+      ],
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  /// Under the amount: why the currency can't change, what a change does
+  /// to the expenses, and the bills it leaves out.
+  List<Widget> _currencyNotices() => [
+    if (_tabCurrencyBlock case final block?)
+      _noticeSlot(
+        BudgetFormNotice(
+          key: const ValueKey('budgetCurrencyTabsBlock'),
+          icon: Icons.lock_outline_rounded,
+          title: BudgetFormCopy.currencyLocked,
+          message: block,
+          critical: true,
+        ),
+      ),
+    if (_relabelsExpenses && _tabCurrencyBlock == null)
+      _noticeSlot(
+        BudgetFormNotice(
+          key: const ValueKey('budgetCurrencyExpensesWarning'),
+          icon: Icons.currency_exchange_rounded,
+          title: BudgetFormCopy.relabelTitle,
+          message: _relabelSentence,
+        ),
+      ),
+    if (_currencyWarning case final warning?)
+      _noticeSlot(
+        BudgetFormNotice(
+          key: const ValueKey('budgetCurrencyBillsWarning'),
+          icon: Icons.receipt_long_outlined,
+          title: BudgetFormCopy.billsLeftOut,
+          message: warning,
+        ),
+      ),
+  ];
+
+  /// Under the dates: the expenses they leave out, and an active budget
+  /// that would stop running today.
+  List<Widget> _dateNotices() => [
+    if (_excludedWarning case final excluded?)
+      _noticeSlot(
+        BudgetFormNotice(
+          key: const ValueKey('budgetDatesExcludeWarning'),
+          icon: Icons.event_busy_outlined,
+          title: excluded,
+          message: BudgetFormCopy.excludedBody,
+        ),
+      ),
+    if (_stopsRunningToday)
+      _noticeSlot(
+        const BudgetFormNotice(
+          key: ValueKey('budgetDatesNotToday'),
+          icon: Icons.wb_sunny_outlined,
+          title: BudgetFormCopy.notTodayTitle,
+          message: BudgetFormCopy.notTodayBody,
+        ),
+      ),
+  ];
+
+  Widget _noticeSlot(Widget notice) =>
+      Padding(padding: const EdgeInsets.only(top: 10), child: notice);
+
+  /// "like December" when a next period keeps its length.
+  String? get _sameLengthAs {
+    final source = _source;
+    if (source == null || _isEditing) return null;
+    final days = calendarDaysBetween(source.startDate, source.endDate) + 1;
+    return days == _dayCount ? source.name : null;
+  }
+
+  /// The draft as saving would store it, from the fields the preview
+  /// follows ([_shown]); null while the amount isn't a budget amount.
+  BudgetEntity? _draft() {
+    final f = _shown ?? _typed;
+    final amount = _amountFrom(f);
+    if (amount <= 0 || !MoneyMath.isWithinLimit(amount)) return null;
+    final reserve = _parseOptional(f.reserve);
+    final savings = _parseOptional(f.savings);
+    for (final v in [reserve, savings]) {
+      if (v != null && (v < 0 || !MoneyMath.isWithinLimit(v))) return null;
+    }
+    final now = BudgetFormScreen.clock();
+    final stored = _budget;
+    return BudgetEntity(
+      id: stored?.id ?? '_draft',
+      name: _nameController.text.trim(),
+      monthlyAmount: amount,
+      remainingAmount: amount,
+      currency: _currency,
+      startDate: _startDate.dateOnly,
+      endDate: _endDate.dateOnly,
+      reservedAmount: reserve,
+      savingsTarget: savings,
+      // An archived budget sets nothing aside (CALCULATION_RULES).
+      isArchived: stored?.isArchived ?? false,
+      createdAt: stored?.createdAt ?? now,
+      updatedAt: now,
+    );
+  }
+
+  /// What the budget gives, worked out by the engine on the draft.
+  Widget _previewCard() {
+    final today = BudgetFormScreen.clock();
+    final draft = _draft();
+    String waiting = BudgetFormCopy.waitAmount;
+    if (_budget?.isArchived ?? false) {
+      // As its page: an archived budget has no engine figures.
+      waiting = BudgetFormCopy.archived;
+      _preview = null;
+      _previewKey = null;
+    } else if (_tabCurrencyBlock != null) {
+      waiting = BudgetFormCopy.waitCurrency;
+      _preview = null;
+      _previewKey = null;
+    } else if (_dayCount < 2) {
+      waiting = BudgetFormCopy.waitDates;
+      _preview = null;
+      _previewKey = null;
+    } else if (draft != null && _sourcesRead) {
+      final sources = BudgetDraftSources(
+        bills: _bills,
+        budgets: _allBudgets,
+        expenses: _expenses,
+      );
+      final key = [
+        draft.monthlyAmount,
+        draft.reservedAmount,
+        draft.savingsTarget,
+        draft.currency,
+        draft.startDate,
+        draft.endDate,
+        today.dateOnly,
+      ].join('|');
+      if (key != _previewKey) {
+        _previewKey = key;
+        _preview = BudgetDraftPreview.of(
+          draft,
+          sources: sources,
+          today: today,
+          editing: _isEditing,
+        );
+        final stored = _budget;
+        _before = stored == null
+            ? null
+            : BudgetDraftPreview.of(
+                stored,
+                sources: sources,
+                today: today,
+                editing: true,
+              )?.e;
+      }
+      if (_preview == null) waiting = BudgetFormCopy.cantWorkOut;
+    } else {
+      _preview = null;
+      _previewKey = null;
+    }
+    return Semantics(
+      container: true,
+      label: BudgetFormCopy.regionLabel,
+      child: BudgetFormPreview(
+        after: _preview,
+        before: _before,
+        editing: _isEditing,
+        waiting: waiting,
+      ),
+    );
+  }
+
+  /// Whether a new budget will be the active one, said before saving.
+  String? get _activeNote {
+    if (_isEditing || !_activeRead) return null;
+    final today = BudgetFormScreen.clock().dateOnly;
+    final start = _startDate.dateOnly;
+    final end = _endDate.dateOnly;
+    final runs = !today.isBefore(start) && !today.isAfter(end);
+    final active = _active;
+    final activeRunning =
+        active != null && !active.isArchived && active.isActiveOn(today);
+    if (runs) return BudgetFormCopy.becomesActive(startsToday: start == today);
+    if (!activeRunning) return BudgetFormCopy.becomesActiveNoneRuns;
+    return BudgetFormCopy.staysActive(
+      start: start,
+      future: start.isAfter(today),
+      active: active.name,
+      name: _nameController.text,
+      next: widget.nextAfterId != null,
+    );
+  }
+
+  /// Kept aside and the savings goal side by side (stacked at large text),
+  /// the hint they share and the warning when they take everything.
+  Widget _setAside(BuildContext context) {
     Widget field({
       required Key key,
       required TextEditingController controller,
       required String label,
-      required String helper,
-      required IconData icon,
     }) => AppAmountField(
       key: key,
       controller: controller,
-      currency: currency,
+      currency: _currency,
       textInputAction: TextInputAction.next,
       label: label,
-      hintText: 'Not set',
-      prefixIcon: icon,
-      helperText: helper,
+      hintText: BudgetFormCopy.notSet,
       autovalidateMode: AutovalidateMode.onUserInteraction,
-      validator: validator,
-      onChanged: (_) => onChanged(),
+      validator: _validateSetAside,
+      onChanged: (_) => setState(() {}),
     );
 
+    final kept = field(
+      key: const ValueKey('budgetReserveField'),
+      controller: _reserveController,
+      label: BudgetFormCopy.keptAside,
+    );
+    final savings = field(
+      key: const ValueKey('budgetSavingsField'),
+      controller: _savingsController,
+      label: BudgetFormCopy.savingsGoal,
+    );
+    final warning = _setAsideWarning;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Set aside (optional)', style: theme.textTheme.titleSmall),
-        const SizedBox(height: AppSpacing.sm),
-        field(
-          key: const ValueKey('budgetReserveField'),
-          controller: reserveController,
-          label: 'Kept aside',
-          helper: "Money in this budget you don't want counted as spendable",
-          icon: Icons.savings_outlined,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        field(
-          key: const ValueKey('budgetSavingsField'),
-          controller: savingsController,
-          label: 'Savings goal',
-          helper: 'Money you want left unspent at the end of the period',
-          icon: Icons.flag_outlined,
-        ),
+        if (AppSizes.isLargeText(context)) ...[
+          kept,
+          const SizedBox(height: AppSpacing.md),
+          savings,
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: kept),
+              const SizedBox(width: 20),
+              Expanded(child: savings),
+            ],
+          ),
+        const BudgetHint(BudgetFormCopy.setAsideHint),
         AppFadeSwap(
           child: warning == null
               ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.sm),
-                  child: StatusCard(
+              : _noticeSlot(
+                  BudgetFormNotice(
                     key: const ValueKey('budgetSetAsideWarning'),
-                    color: context.appColors.warning,
-                    icon: Icons.warning_amber_rounded,
-                    message: warning!,
+                    icon: Icons.info_outline_rounded,
+                    title: 'Nothing free to spend',
+                    message: warning,
                   ),
                 ),
         ),
       ],
     );
   }
-}
 
-class _PeriodSection extends StatelessWidget {
-  final DateTime startDate;
-  final DateTime endDate;
-  final int dayCount;
-  final String? errorText;
-  final VoidCallback onPickStart;
-  final VoidCallback onPickEnd;
-
-  const _PeriodSection({
-    required this.startDate,
-    required this.endDate,
-    required this.dayCount,
-    required this.errorText,
-    required this.onPickStart,
-    required this.onPickEnd,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  /// "Look and notes", folded: the icon, colour and note.
+  Widget _look(BuildContext context) {
     final theme = Theme.of(context);
-    final valid = dayCount > 1;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Period', style: theme.textTheme.titleSmall),
-        const SizedBox(height: AppSpacing.sm),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final start = _DateField(
-              label: 'Starts',
-              date: startDate,
-              onTap: onPickStart,
-              hasError: errorText != null,
-            );
-            final end = _DateField(
-              label: 'Ends',
-              date: endDate,
-              onTap: onPickEnd,
-              hasError: errorText != null,
-            );
-            if (constraints.maxWidth < 340) {
-              return Column(
-                children: [
-                  start,
-                  const SizedBox(height: AppSpacing.sm),
-                  end,
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: start),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(child: end),
-              ],
-            );
-          },
-        ),
-        if (errorText != null)
-          FormFieldError(message: errorText!)
-        else ...[
+    String? iconName;
+    for (final (id, label, _) in BudgetVisuals.iconOptions) {
+      if (id == _icon) iconName = '$label icon';
+    }
+    String? colourName;
+    for (final (hex, name) in BudgetVisuals.colorOptions) {
+      if (hex == _color) colourName = '$name colour';
+    }
+    final source = _source;
+    final note = _notesController.text.trim();
+    final same =
+        source != null &&
+        _icon == source.icon &&
+        _color == BudgetVisuals.canonical(source.color) &&
+        note == (source.notes ?? '').trim();
+    return AppDisclosure(
+      key: const ValueKey('budgetMoreOptions'),
+      title: BudgetFormCopy.look,
+      summary: BudgetFormCopy.lookSummary(
+        icon: iconName?.toLowerCase(),
+        colour: colourName?.toLowerCase(),
+        note: note.isNotEmpty,
+        sameAs: same ? source.name : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            BudgetFormCopy.lookHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Icon(
-                Icons.timelapse_rounded,
-                size: AppSizes.iconSm,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  valid
-                      ? '$dayCount ${dayCount == 1 ? 'day' : 'days'} · '
-                            '${AppDates.range(startDate, endDate)}'
-                      : ValidationCopy.endBeforeStart,
-                  key: const Key('budgetDaysSummary'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          _IconAndColorPicker(
+            selectedIcon: _icon,
+            selectedColor: _color,
+            onIconSelected: (icon) =>
+                setState(() => _icon = _icon == icon ? null : icon),
+            onColorSelected: (color) =>
+                setState(() => _color = _color == color ? null : color),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          TextFormField(
+            controller: _notesController,
+            maxLines: 3,
+            minLines: 1,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: BudgetFormCopy.notes,
+              hintText: BudgetFormCopy.notesHint,
+              alignLabelWithHint: true,
+            ),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _DateField extends StatelessWidget {
-  final String label;
-  final DateTime date;
-  final VoidCallback onTap;
-  final bool hasError;
-
-  const _DateField({
-    required this.label,
-    required this.date,
-    required this.onTap,
-    required this.hasError,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final text = AppDates.dayWithYear(date);
-    return Semantics(
-      button: true,
-      label: '$label $text',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppSpacing.borderRadiusMd,
-        child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: label,
-            prefixIcon: const Icon(Icons.event_rounded),
-            enabledBorder: hasError
-                ? theme.inputDecorationTheme.errorBorder
-                : null,
-          ),
-          child: Text(
-            text,
-            style: theme.textTheme.bodyLarge,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
       ),
     );
   }

@@ -14,6 +14,7 @@ import 'package:monivo/features/bills/domain/entities/bill_entity.dart';
 import 'package:monivo/features/bills/domain/entities/bill_enums.dart';
 import 'package:monivo/features/budget/domain/entities/budget_status.dart';
 import 'package:monivo/features/budget/domain/entities/budget_summary_entity.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/unlinked_commitment_summary.dart';
 import 'package:monivo/features/dashboard/domain/entities/budget_daily_limit_entity.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
@@ -21,12 +22,14 @@ import 'package:monivo/features/dashboard/domain/services/spending_pace_builder.
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
+import 'package:monivo/features/dashboard/presentation/line/day_close.dart';
+import 'package:monivo/features/dashboard/presentation/line/home_ending.dart';
 import 'package:monivo/features/dashboard/presentation/pages/dashboard_screen.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/dashboard_header.dart';
 import 'package:monivo/features/pay_later/domain/entities/pay_later_overview.dart';
 import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
 import 'package:monivo/features/pay_later/domain/entities/tab_ledger.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
@@ -261,8 +264,6 @@ void main() {
   }, skip: goldenSkip);
 
   testWidgets('home, the earlier sample budget', (tester) async {
-    DashboardHeader.clock = () => DateTime(2026, 10, 8, 15, 30);
-    addTearDown(() => DashboardHeader.clock = DateTime.now);
     await expectGoldenMatrix(
       tester,
       'home_sample',
@@ -272,7 +273,7 @@ void main() {
   }, skip: goldenSkip);
 
   testWidgets('home with a pay later tab', (tester) async {
-    // Option A: pay later lives in Coming up. Ravi's canteen owes ₹1,240
+    // The spec: pay later lives in Coming up. Ravi's canteen owes ₹1,240
     // and settles up on 15 Dec (a stop on the line); Kirana owes ₹300 with
     // no settle-up day, so its row closes the list. No separate section.
     final ravi = payLaterTab(
@@ -331,6 +332,75 @@ void main() {
       'home_pay_later',
       _home(homeState(HomeScenario.home), payLater: overview),
       size: const Size(360, 1100),
+    );
+  }, skip: goldenSkip);
+
+  // December's figures can't be worked out: the slot says so where the
+  // figure goes; Spent today, its rows and Pay later still show.
+  testWidgets('home without figures', (tester) async {
+    final e = homeEntity(HomeScenario.home);
+    final kirana = payLaterTab('kirana', name: 'Kirana', currency: 'INR');
+    final overview = PayLaterOverview(
+      totals: const [
+        CurrencyTotals(
+          currency: 'INR',
+          owed: 2600,
+          overdue: 0,
+          addedThisMonth: 2600,
+          paidThisMonth: 0,
+        ),
+      ],
+      tabs: [
+        TabLedger(
+          tab: kirana,
+          purchases: const [],
+          payments: const [],
+          periods: const [],
+          owed: 2600,
+          credit: 0,
+          overdue: 0,
+          nextSettleUp: null,
+          totalAdded: 2600,
+          totalPaid: 0,
+          asOf: homeToday,
+        ),
+      ],
+      activeTabCount: 1,
+      upcoming: const [],
+      recentPurchases: const [],
+      recentPayments: const [],
+      today: homeToday,
+    );
+    await expectGoldenMatrix(
+      tester,
+      'home_no_figures',
+      _home(
+        DashboardLoaded(
+          budgetSummary: homeSummary(e),
+          recentExpenses: const [],
+          insights: const [],
+          // Personal has its figures; December, the active one, hasn't.
+          budgetDailyLimits: [limitFor(homePersonal())],
+          activeBudgetId: e.budgetId,
+          todayExpenses: homeTodayExpenses(HomeScenario.home),
+          // The bloc's sum of the three: ₹60 + ₹120 + ₹120.
+          spentToday: 300,
+          activeBudget: BudgetEntity(
+            id: e.budgetId,
+            name: 'December',
+            monthlyAmount: 30000,
+            remainingAmount: 24000,
+            currency: 'INR',
+            startDate: homeStart,
+            endDate: homeEnd,
+            createdAt: homeStart,
+            updatedAt: homeStart,
+          ),
+          today: homeToday,
+        ),
+        payLater: overview,
+      ),
+      size: const Size(360, 750),
     );
   }, skip: goldenSkip);
 
@@ -512,6 +582,101 @@ void main() {
         ),
       ),
       size: const Size(360, 1200),
+    );
+  }, skip: goldenSkip);
+
+  // The ending leads Home on payday (the spec): over, and folded into one
+  // row once started or its days were opened.
+  DashboardNotRunning endedNovember({double spent = 26360}) =>
+      DashboardNotRunning(
+        activeBudgetId: 'nov',
+        safeToSpend: safeToSpend(
+          budgetId: 'nov',
+          name: 'November',
+          today: DateTime(2026, 12, 1),
+          start: DateTime(2026, 11, 1),
+          end: DateTime(2026, 11, 30),
+          amount: 28000,
+          periodSpent: spent,
+          savings: 2000,
+        ),
+      );
+
+  testWidgets('home after its budget ran over', (tester) async {
+    await expectGoldenMatrix(
+      tester,
+      'home_ended_over',
+      _home(endedNovember(spent: 28640)),
+      size: const Size(360, 900),
+    );
+  }, skip: goldenSkip);
+
+  testWidgets('home after the ending folded', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    EndingStore.prefs = () => prefs;
+    addTearDown(() => EndingStore.prefs = () => null);
+    EndingStore.write(
+      EndingRecord.of(
+        endedNovember().safeToSpend,
+      ).foldedOn(DateTime(2026, 12, 1)),
+    );
+    await expectGoldenMatrix(
+      tester,
+      'home_ended_folded',
+      _home(endedNovember()),
+      size: const Size(360, 900),
+    );
+  }, skip: goldenSkip);
+
+  // The first look of a new day (the spec's "closed at midnight"), at rest:
+  // yesterday's row, and the days since the last look after days away.
+  testWidgets('home with yesterday closed', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      DayCloseStore.key: '2026-12-09|2026-12-08',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    DayCloseStore.prefs = () => prefs;
+    addTearDown(() => DayCloseStore.prefs = () => null);
+    await expectGoldenMatrix(
+      tester,
+      'home_yesterday',
+      _home(homeState(HomeScenario.morning)),
+      size: const Size(360, 750),
+    );
+  }, skip: goldenSkip);
+
+  testWidgets('home after days away', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      DayCloseStore.key: '2026-12-09|2026-12-05',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    DayCloseStore.prefs = () => prefs;
+    addTearDown(() => DayCloseStore.prefs = () => null);
+    final e = homeEntity(HomeScenario.morning);
+    DateTime d(int day) => DateTime(2026, 12, day);
+    DayTarget t(int day, double target, double spent) => DayTarget(
+      date: d(day),
+      target: target,
+      spent: spent,
+      result: target - spent,
+    );
+    await expectGoldenMatrix(
+      tester,
+      'home_closed_days',
+      _home(
+        homeState(
+          HomeScenario.morning,
+          dayTargets: {
+            d(5): t(5, 759.2307, 640),
+            d(6): t(6, 764, 0),
+            d(7): t(7, 795.8333, 0),
+            d(8): t(8, 830.4347, 0),
+            d(9): t(9, e.dailySafeToSpend, 0),
+          },
+        ),
+      ),
+      size: const Size(360, 900),
     );
   }, skip: goldenSkip);
 }

@@ -29,6 +29,12 @@ enum BudgetTrackMode {
   /// Not started: the free piece outlined dashed in `track`, no ring, and
   /// the bracket under the free piece with [BudgetTrack.words].
   future,
+
+  /// Its figures can't be worked out (no engine result): what is known
+  /// drawn to scale (spent, kept aside, savings goal), the rest of the
+  /// budget outlined solid in `track` because how much of it is bills due
+  /// isn't known, and no ring (where today sits needs the engine).
+  unknown,
 }
 
 /// One piece of the budget track: where it starts and how wide it is.
@@ -107,6 +113,17 @@ class BudgetTrack extends StatefulWidget {
   /// running track's label.
   final String? semanticsLabel;
 
+  /// A draft not saved yet (the budget form): on a [BudgetTrackMode.future]
+  /// track the free piece is outlined dashed in `brand` with one mark per
+  /// day of the period between its days. Null draws no marks.
+  final int? dayMarks;
+
+  /// Draws itself in once, on its first layout: the pieces grow from the
+  /// start of the row to their places (200 ms on [AppMotion.lineOut]), as
+  /// when a budget's page opens on a period that has ended. Not with
+  /// reduced motion.
+  final bool drawIn;
+
   const BudgetTrack({
     super.key,
     required this.budget,
@@ -122,6 +139,8 @@ class BudgetTrack extends StatefulWidget {
     this.mode = BudgetTrackMode.running,
     this.words,
     this.semanticsLabel,
+    this.dayMarks,
+    this.drawIn = false,
   });
 
   /// Narrowest a piece is drawn.
@@ -368,12 +387,26 @@ class _BudgetTrackState extends State<BudgetTrack>
     return LayoutBuilder(
       builder: (context, c) {
         final width = c.maxWidth;
+        final first = _width == null;
         if (_width != width) {
           // A new width (rotation, first layout): no motion.
           _width = width;
           _from = null;
         }
         final pieces = widget._layout(width);
+        if (first && widget.drawIn && !AppMotion.isReduced(context)) {
+          // Every piece starts at the row's start, 0 wide, and grows out.
+          _from = _TrackFrom(
+            [for (final p in pieces) BudgetTrackPiece(p.kind, 0, 0)],
+            0,
+            null,
+            _indent,
+          );
+          _c.value = 0;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _c.forward();
+          });
+        }
         final reached = BudgetTrack.reachedOn(pieces, widget.spent);
         final from = _from;
         final track = Semantics(
@@ -396,6 +429,7 @@ class _BudgetTrackState extends State<BudgetTrack>
                 muted: theme.colorScheme.onSurfaceVariant,
                 solidKept: theme.brightness == Brightness.light,
                 mode: widget.mode,
+                dayMarks: widget.dayMarks,
               ),
             ),
           ),
@@ -582,6 +616,9 @@ class BudgetTrackPainter extends CustomPainter {
   final bool solidKept;
   final BudgetTrackMode mode;
 
+  /// See [BudgetTrack.dayMarks].
+  final int? dayMarks;
+
   BudgetTrackPainter({
     required this.pieces,
     required this.reached,
@@ -594,6 +631,7 @@ class BudgetTrackPainter extends CustomPainter {
     required this.muted,
     required this.solidKept,
     this.mode = BudgetTrackMode.running,
+    this.dayMarks,
   }) : super(repaint: motion);
 
   double get _e {
@@ -657,6 +695,10 @@ class BudgetTrackPainter extends CustomPainter {
     }
     for (final (i, p) in pieces.indexed) {
       final rect = Rect.fromLTRB(p.left, top, p.right, bottom);
+      if (p.kind == BudgetPieceKind.free && mode == BudgetTrackMode.unknown) {
+        _paintUnknown(canvas, rect, first: i == 0);
+        continue;
+      }
       if (p.kind == BudgetPieceKind.free && mode != BudgetTrackMode.running) {
         _paintOpenFree(canvas, rect, first: i == 0);
         continue;
@@ -731,6 +773,47 @@ class BudgetTrackPainter extends CustomPainter {
     );
   }
 
+  /// The part of the budget whose split can't be worked out: the ground
+  /// inside a solid 2 dp `track` outline, open at its start where it meets
+  /// the piece before it (closed when it is the first).
+  void _paintUnknown(Canvas canvas, Rect rect, {required bool first}) {
+    final shape = RRect.fromRectAndCorners(
+      rect,
+      topLeft: Radius.circular(first ? 7 : 0),
+      bottomLeft: Radius.circular(first ? 7 : 0),
+      topRight: const Radius.circular(4),
+      bottomRight: const Radius.circular(4),
+    );
+    canvas.drawRRect(shape, Paint()..color = ground);
+    final edge = Paint()
+      ..color = line.track
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final inner = shape.deflate(1);
+    if (first) {
+      canvas.drawRRect(inner, edge);
+      return;
+    }
+    // Top, end and bottom: the start stays open.
+    final r = inner.trRadiusX;
+    canvas.drawPath(
+      Path()
+        ..moveTo(inner.left, inner.top)
+        ..lineTo(inner.right - r, inner.top)
+        ..arcToPoint(
+          Offset(inner.right, inner.top + r),
+          radius: Radius.circular(r),
+        )
+        ..lineTo(inner.right, inner.bottom - r)
+        ..arcToPoint(
+          Offset(inner.right - r, inner.bottom),
+          radius: Radius.circular(r),
+        )
+        ..lineTo(inner.left, inner.bottom),
+      edge,
+    );
+  }
+
   /// What was left at the close (hatched in ink inside a 2 dp ink edge)
   /// or the free money of a period still to come (outlined dashed in
   /// `track`).
@@ -768,8 +851,9 @@ class BudgetTrackPainter extends CustomPainter {
       return;
     }
     canvas.drawRRect(shape, Paint()..color = ground);
+    final days = dayMarks;
     final dash = Paint()
-      ..color = line.track
+      ..color = days == null ? line.track : line.brand
       ..strokeWidth = 2;
     final inner = rect.deflate(1);
     void dashed(Offset a, Offset b) {
@@ -786,11 +870,31 @@ class BudgetTrackPainter extends CustomPainter {
     dashed(inner.bottomLeft, inner.bottomRight);
     dashed(inner.topRight, inner.bottomRight);
     if (first) dashed(inner.topLeft, inner.bottomLeft);
+    // One mark between each day, 2 × 6 dp, while they stay 3 dp apart;
+    // they move with the piece.
+    if (days != null && days > 1 && rect.width / days >= 3) {
+      final mark = Paint()..color = line.brand;
+      for (var i = 1; i < days; i++) {
+        final x = rect.left + rect.width * i / days;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset(x, rect.center.dy),
+              width: 2,
+              height: 6,
+            ),
+            const Radius.circular(1),
+          ),
+          mark,
+        );
+      }
+    }
   }
 
   @override
   bool shouldRepaint(BudgetTrackPainter old) =>
       old.mode != mode ||
+      old.dayMarks != dayMarks ||
       !listEquals(old.pieces, pieces) ||
       old.reached != reached ||
       !identical(old.fromPieces, fromPieces) ||
@@ -819,6 +923,10 @@ class BudgetKeyEntry {
   /// A muted line under the label ("22 days left, today included").
   final String? sub;
 
+  /// The value is a word, not a figure ("Not set", "Can’t be worked out"):
+  /// muted at 600, and it may wrap.
+  final bool quiet;
+
   const BudgetKeyEntry({
     required this.shape,
     required this.label,
@@ -827,6 +935,7 @@ class BudgetKeyEntry {
     this.warn = false,
     this.onTap,
     this.sub,
+    this.quiet = false,
   });
 }
 
@@ -842,6 +951,19 @@ class BudgetKey extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final hair = context.line.hair;
     final type = context.appTypography;
+    // At large text a word value drops under its label, so neither breaks
+    // word by word.
+    final stacked = MediaQuery.textScalerOf(context).scale(15) >= 15 * 1.5;
+    Widget word(BudgetKeyEntry e, TextAlign align) => Text(
+      e.value,
+      textAlign: align,
+      style: TextStyle(
+        fontSize: 15,
+        height: 1.3,
+        fontWeight: FontWeight.w600,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: hair)),
@@ -876,6 +998,9 @@ class BudgetKey extends StatelessWidget {
                           MoneyShape(kind: e.shape, size: 16),
                           const SizedBox(width: 12),
                           Expanded(
+                            // A word value gets the larger share, so
+                            // "Can’t be worked out" stays on one line.
+                            flex: e.quiet ? 2 : 1,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -892,27 +1017,44 @@ class BudgetKey extends StatelessWidget {
                                       color: theme.colorScheme.onSurfaceVariant,
                                     ),
                                   ),
+                                if (e.quiet && stacked)
+                                  word(e, TextAlign.start),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          // A changed figure cross-fades (160 ms,
-                          // spec §5 demo 4).
-                          FadeSwap(
-                            swapKey: e.value,
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Text(
-                              e.value,
-                              style:
-                                  AppTypography.figureAt(
-                                    type.moneyBody,
-                                    size: 15,
-                                    weight: FontWeight.w700,
-                                  ).copyWith(
-                                    color: e.warn ? context.line.over : ink,
-                                  ),
+                          if (e.quiet) ...[
+                            if (!stacked) ...[
+                              const SizedBox(width: 12),
+                              // A word wraps instead of pushing the label
+                              // off the row.
+                              Flexible(
+                                flex: 3,
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: word(e, TextAlign.end),
+                                ),
+                              ),
+                            ],
+                          ] else ...[
+                            const SizedBox(width: 12),
+                            // A changed figure cross-fades (160 ms,
+                            // spec §5 demo 4).
+                            FadeSwap(
+                              swapKey: e.value,
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Text(
+                                e.value,
+                                style:
+                                    AppTypography.figureAt(
+                                      type.moneyBody,
+                                      size: 15,
+                                      weight: FontWeight.w700,
+                                    ).copyWith(
+                                      color: e.warn ? context.line.over : ink,
+                                    ),
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

@@ -7,11 +7,9 @@ import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/theme/app_tone.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_notice.dart';
-import '../../../../core/widgets/app_track.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
-import '../../../../core/widgets/status_chip.dart';
 import '../start_next_period.dart';
 import 'budget_visuals.dart';
 import '../../../../core/dates/date_range_format.dart';
@@ -21,19 +19,12 @@ import '../../../../core/constants/app_copy.dart';
 /// details screen. Day counts are calendar days, today included.
 abstract final class BudgetPeriodCopy {
   /// "23 days left", "Last day", "Starts 1 Nov", "Ended 31 Oct", "Archived".
-  /// [withToday] says that today is one of the days left, for beside
-  /// [dayOf], which counts today too ("23 days left, incl. today", with a
-  /// no-break space so the qualifier never splits).
-  static String when(
-    BudgetEntity budget,
-    DateTime now, {
-    bool withToday = false,
-  }) {
+  static String when(BudgetEntity budget, DateTime now) {
     switch (budget.phaseOn(now)) {
       case BudgetPhase.running:
         final left = budget.daysRemaining(now);
         if (left <= 1) return 'Last day';
-        return '$left days left${withToday ? ', incl.\u00A0today' : ''}';
+        return '$left days left';
       case BudgetPhase.upcoming:
         return 'Starts ${AppDates.day(budget.startDate, now: now)}';
       case BudgetPhase.ended:
@@ -41,12 +32,6 @@ abstract final class BudgetPeriodCopy {
       case BudgetPhase.archived:
         return 'Archived';
     }
-  }
-
-  /// "Day 9 of 31" while running; null otherwise.
-  static String? dayOf(BudgetEntity budget, DateTime now) {
-    if (budget.phaseOn(now) != BudgetPhase.running) return null;
-    return 'Day ${budget.daysElapsed(now)} of ${budget.totalDays}';
   }
 
   /// "1 – 31 Oct" (or across months, "15 Oct – 14 Nov"), with the year
@@ -65,107 +50,6 @@ abstract final class BudgetPeriodCopy {
         ? '${AppMoney.format(-remaining, currency: budget.currency)} over $total'
         : '${AppMoney.format(remaining, currency: budget.currency)} left of '
               '$total';
-  }
-}
-
-/// How much of a budget is used, with a tick where today falls in its
-/// period. The fill is neutral; it turns critical only once the budget is
-/// overspent, a fact rather than a threshold.
-class BudgetUsageTrack extends StatelessWidget {
-  final BudgetEntity budget;
-  final DateTime now;
-  final double height;
-
-  const BudgetUsageTrack({
-    super.key,
-    required this.budget,
-    required this.now,
-    this.height = AppSizes.progressThin,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final amount = budget.monthlyAmount;
-    final spent = amount - budget.remainingAmount;
-    final share = amount <= 0 ? 0.0 : spent / amount;
-    // Drawing geometry only: the screen reader hears the real share, so
-    // an overspent budget reads "125%", not "100%".
-    final used = share.clamp(0.0, 1.0);
-    final running = budget.phaseOn(now) == BudgetPhase.running;
-    final elapsed = budget.totalDays <= 0
-        ? 0.0
-        : budget.daysElapsed(now) / budget.totalDays;
-    return AppTrack(
-      value: used,
-      height: height,
-      color: budget.remainingAmount < 0
-          ? context.tone(AppTone.critical).accent
-          : theme.colorScheme.onSurfaceVariant,
-      markers: [
-        if (running)
-          TrackMarker(position: elapsed, color: theme.colorScheme.onSurface),
-      ],
-      semanticLabel: 'Budget used',
-      semanticValue: '${(share < 0 ? 0 : share * 100).round()}%',
-    );
-  }
-}
-
-/// Where a budget is in its period, under its name. The active budget says
-/// so and, unless it runs today, where it is ("Active · Ended"), so an ended
-/// active budget never reads as a healthy one.
-class BudgetStatusChip extends StatelessWidget {
-  final BudgetEntity budget;
-  final bool isActive;
-  final DateTime now;
-
-  const BudgetStatusChip({
-    super.key,
-    required this.budget,
-    required this.isActive,
-    required this.now,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final phase = budget.phaseOn(now);
-    final (label, tone, icon) = switch (phase) {
-      BudgetPhase.running when isActive => (
-        'Active',
-        AppTone.positive,
-        Icons.check_circle_rounded,
-      ),
-      BudgetPhase.running => (
-        'Not active',
-        AppTone.neutral,
-        Icons.radio_button_off_rounded,
-      ),
-      BudgetPhase.upcoming => (
-        AppTerms.notStarted,
-        AppTone.info,
-        Icons.schedule_rounded,
-      ),
-      // Ended while Home still follows it: something to act on.
-      BudgetPhase.ended => (
-        'Ended',
-        isActive ? AppTone.caution : AppTone.neutral,
-        Icons.event_busy_rounded,
-      ),
-      BudgetPhase.archived => (
-        'Archived',
-        AppTone.neutral,
-        Icons.archive_rounded,
-      ),
-    };
-    return StatusChip.tone(
-      wrapLabel: true,
-      label: isActive && phase != BudgetPhase.running
-          ? 'Active · $label'
-          : label,
-      tone: tone,
-      icon: icon,
-    );
   }
 }
 

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/widgets/app_card.dart';
+import 'settings_tile.dart';
 
 /// A labelled switch used for enabling/disabling a notification type.
 class NotificationToggle extends StatelessWidget {
@@ -25,11 +24,7 @@ class NotificationToggle extends StatelessWidget {
     final theme = Theme.of(context);
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      secondary: IconTile(
-        icon: icon,
-        color: theme.colorScheme.onSurfaceVariant,
-        size: AppSizes.avatarSm,
-      ),
+      secondary: SettingsIcon(icon),
       title: Text(title, style: theme.textTheme.titleSmall),
       subtitle: subtitle != null ? Text(subtitle!) : null,
       value: value,

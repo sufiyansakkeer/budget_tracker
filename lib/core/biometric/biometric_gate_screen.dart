@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -10,11 +12,15 @@ import '../constants/app_spacing.dart';
 import '../platform/system_ui_session.dart';
 import '../router/app_router.dart';
 import '../theme/app_theme.dart';
+import '../splash/splash_mark.dart';
 import '../theme/line_type.dart';
 import '../widgets/app_fade_swap.dart';
+import '../widgets/app_form_action_bar.dart';
+import '../widgets/app_window.dart';
 import 'app_lock_bloc.dart';
 import 'app_lock_event.dart';
 import 'app_lock_state.dart';
+import 'unlock_method.dart';
 
 /// Full-screen gate shown while the application is locked.
 ///
@@ -37,6 +43,25 @@ class BiometricGateScreen extends StatefulWidget {
   /// How long the app can be in the background (a quick look at a message,
   /// copying a number from another app) before it locks.
   static const Duration lockGracePeriod = Duration(seconds: 30);
+
+  /// The lock screen's heading.
+  static const String heading = 'Monivo is locked';
+
+  /// The lock screen's "how it unlocks" line. With nothing enrolled the
+  /// prompt uses the phone's own screen lock, which iOS calls the
+  /// passcode.
+  static String howItUnlocks(UnlockMethod method, TargetPlatform platform) {
+    final how = switch (method) {
+      UnlockMethod.fingerprint => 'your fingerprint',
+      UnlockMethod.face => 'your face',
+      UnlockMethod.biometrics => 'your fingerprint or face',
+      UnlockMethod.screenLock =>
+        platform == TargetPlatform.iOS
+            ? 'your passcode'
+            : 'your phone’s screen lock (PIN, pattern or password)',
+    };
+    return 'Unlock with $how to see today’s amount.';
+  }
 
   @override
   State<BiometricGateScreen> createState() => _BiometricGateScreenState();
@@ -180,15 +205,9 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
               // Covering is instant so the content is hidden before the
               // system takes its app-switcher snapshot; unlocking (or coming
               // back inside the grace period) fades the gate away over the
-              // already-restored app.
-              AnimatedSwitcher(
-                duration: AppMotion.respectReducedMotion(
-                  context,
-                  AppMotion.standard,
-                ),
-                switchInCurve: const Threshold(0),
-                switchOutCurve: AppMotion.exit,
-                child: hidden
+              // already-restored app, which doesn't move.
+              _GateExit(
+                gate: hidden
                     ? KeyedSubtree(
                         key: const ValueKey('lock_gate'),
                         child: MaterialApp(
@@ -236,7 +255,7 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
                           ),
                         ),
                       )
-                    : const SizedBox.shrink(key: ValueKey('unlocked')),
+                    : null,
               ),
             ],
           ),
@@ -246,17 +265,128 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
   }
 }
 
+/// The gate leaving: it fades out over [AppMotion.crossFade] on the exit
+/// curve ([AppMotion.lineIn]) while the mark steps back to 92%, and the
+/// app below stays still. Arriving is always instant, and so is leaving
+/// under reduced motion.
+class _GateExit extends StatefulWidget {
+  /// The gate while the app is hidden; null once it shows.
+  final Widget? gate;
+
+  const _GateExit({required this.gate});
+
+  /// The mark's scale at the end of the step-back (the splash's own).
+  static const double markEndScale = 0.92;
+
+  @override
+  State<_GateExit> createState() => _GateExitState();
+}
+
+class _GateExitState extends State<_GateExit>
+    with SingleTickerProviderStateMixin {
+  // Made up front, never lazily: a gate disposed before it ever left
+  // would otherwise create its ticker in dispose.
+  late final AnimationController _leave;
+  late final CurvedAnimation _eased;
+  late final Animation<double> _opacity;
+  late final Animation<double> _markScale;
+
+  @override
+  void initState() {
+    super.initState();
+    _leave = AnimationController(vsync: this, duration: AppMotion.crossFade)
+      ..addStatusListener(_onStatus);
+    _eased = CurvedAnimation(parent: _leave, curve: AppMotion.lineIn);
+    _opacity = ReverseAnimation(_eased);
+    _markScale = Tween<double>(
+      begin: 1,
+      end: _GateExit.markEndScale,
+    ).animate(_eased);
+  }
+
+  /// The gate as last shown, while it leaves.
+  Widget? _leaving;
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && mounted) {
+      setState(() => _leaving = null);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_GateExit old) {
+    super.didUpdateWidget(old);
+    if (widget.gate != null) {
+      // Covering again (the app left mid-fade): back at once.
+      _leaving = null;
+      if (_leave.value != 0) _leave.value = 0;
+    } else if (old.gate != null) {
+      if (AppMotion.isReduced(context)) {
+        _leaving = null;
+      } else {
+        _leaving = old.gate;
+        _leave.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _eased.dispose();
+    _leave.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gate = widget.gate ?? _leaving;
+    if (gate == null) return const SizedBox.shrink();
+    // The same shape while shown and while leaving, so the gate keeps its
+    // state into the fade.
+    final leaving = widget.gate == null;
+    return _GateLeave(
+      markScale: _markScale,
+      child: IgnorePointer(
+        ignoring: leaving,
+        child: ExcludeSemantics(
+          excluding: leaving,
+          child: FadeTransition(opacity: _opacity, child: gate),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hands the leaving gate's mark scale to the lock screen inside it.
+class _GateLeave extends InheritedWidget {
+  final Animation<double> markScale;
+
+  const _GateLeave({required this.markScale, required super.child});
+
+  static Animation<double> markScaleOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_GateLeave>()?.markScale ??
+      kAlwaysCompleteAnimation;
+
+  @override
+  bool updateShouldNotify(_GateLeave old) => old.markScale != markScale;
+}
+
 class _LockScreenBody extends StatelessWidget {
   final AppLockState state;
   final VoidCallback onRetry;
 
   const _LockScreenBody({required this.state, required this.onRetry});
 
+  /// The mark's top at large text, so the words have room; the match with
+  /// the launch frame is given up there.
+  static const double _largeTextMarkTop = 120;
+
   @override
   Widget build(BuildContext context) {
     // This context is *inside* the gate's MaterialApp, so Theme resolves to
     // the user's palette.
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final ink = colorScheme.onSurface;
     final muted = colorScheme.onSurfaceVariant;
     final isAuthenticating = state.isAuthenticating;
@@ -270,68 +400,72 @@ class _LockScreenBody extends StatelessWidget {
       return const Scaffold(body: SizedBox.expand());
     }
 
-    // No spinner: the system prompt is the activity. The screen stays
-    // still behind it, with the button in place but resting.
-    final message = isAuthenticating
-        ? "Confirm it's you"
-        : 'Unlock to continue';
+    // The mark sits where the native launch screen draws it: its disc
+    // centred on the whole window. So a cold start goes from the launch
+    // frame to the lock without a pixel moving.
+    final media = MediaQuery.of(context);
+    final launchTop = media.size.height / 2 - SplashMark.size / 2;
+    final markTop = AppWindow.largeText(context)
+        ? math.min(launchTop, _largeTextMarkTop)
+        : launchTop;
+    final error = isAuthenticating ? null : state.errorMessage;
 
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: AppSpacing.paddingLg,
+        bottom: false,
+        // The words flow under the mark and scroll above the pinned
+        // button, so large text never clips.
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            math.max(0, markTop - media.padding.top),
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
+              constraints: const BoxConstraints(
+                maxWidth: AppWindow.detailMaxWidth,
+              ),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // The spec's plain mark: the icon in ink, no tinted disc.
-                  Icon(
-                    Icons.fingerprint_rounded,
-                    size: AppSizes.iconHero,
-                    color: ink,
-                    semanticLabel: 'App lock',
+                  ScaleTransition(
+                    scale: _GateLeave.markScaleOf(context),
+                    child: SplashMark(brightness: theme.brightness),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    'Monivo',
-                    style: LineType.heading.copyWith(color: ink),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
                   Semantics(
-                    liveRegion: true,
-                    child: AnimatedSwitcher(
-                      duration: AppMotion.respectReducedMotion(
-                        context,
-                        AppMotion.standard,
-                      ),
-                      child: Text(
-                        message,
-                        key: ValueKey(message),
-                        style: LineType.body.copyWith(color: muted),
-                        textAlign: TextAlign.center,
-                      ),
+                    header: true,
+                    child: Text(
+                      BiometricGateScreen.heading,
+                      style: LineType.sheetTitle.copyWith(color: ink),
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.xl),
-                  // The error fades in its own space (spec §5: opacity, not
-                  // size), in ink: crimson is only for over.
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    BiometricGateScreen.howItUnlocks(
+                      state.method,
+                      theme.platform,
+                    ),
+                    style: LineType.bodyLarge.copyWith(color: muted),
+                    textAlign: TextAlign.center,
+                  ),
+                  // The failure fades into its own space below the words
+                  // (spec §5: opacity, not size), in ink: crimson is only
+                  // for over. Nothing sits under it, so nothing moves.
                   AppFadeSwap(
-                    child: state.errorMessage == null || isAuthenticating
+                    child: error == null
                         ? const SizedBox(
                             key: ValueKey('noLockError'),
                             width: double.infinity,
                           )
                         : Padding(
                             key: const ValueKey('lockError'),
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.md,
-                            ),
+                            padding: const EdgeInsets.only(top: AppSpacing.smd),
                             // Announced when it appears. The icon sits in
-                            // the text, so it stays beside the centred
-                            // first line instead of the row's far edge.
+                            // the text, so a wrapped line reads as one
+                            // sentence under the centred first line.
                             child: Semantics(
                               liveRegion: true,
                               child: Text.rich(
@@ -351,10 +485,10 @@ class _LockScreenBody extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                    TextSpan(text: state.errorMessage),
+                                    TextSpan(text: error),
                                   ],
                                 ),
-                                style: LineType.body.copyWith(
+                                style: LineType.bodyLarge.copyWith(
                                   color: ink,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -363,19 +497,32 @@ class _LockScreenBody extends StatelessWidget {
                             ),
                           ),
                   ),
-                  // Always available, so the user can retry after dismissing
-                  // the system prompt; resting while the prompt is open.
-                  FilledButton.icon(
-                    onPressed: isAuthenticating ? null : onRetry,
-                    icon: const Icon(Icons.lock_open_rounded),
-                    label: const Text('Unlock'),
-                  ),
                 ],
               ),
             ),
           ),
         ),
       ),
+      // The one action, in thumb reach. The system prompt opens by itself
+      // on arrival, so this is for trying again; it rests while the prompt
+      // is open. No spinner: the system prompt is the activity.
+      bottomNavigationBar: AppFormActionBar(
+        child: SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: isAuthenticating ? null : onRetry,
+            icon: Icon(_buttonIcon(state.method)),
+            label: const Text('Unlock'),
+          ),
+        ),
+      ),
     );
   }
+
+  static IconData _buttonIcon(UnlockMethod method) => switch (method) {
+    UnlockMethod.fingerprint ||
+    UnlockMethod.biometrics => Icons.fingerprint_rounded,
+    UnlockMethod.face => Icons.face_unlock_rounded,
+    UnlockMethod.screenLock => Icons.lock_outline_rounded,
+  };
 }

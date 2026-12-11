@@ -304,16 +304,28 @@ class _RowState extends State<_Row> {
 /// its end, the amount ("Nothing yet" before anything is spent). Smaller
 /// than a section's heading: the key belongs to the hero above it.
 class SpentTodayHeading extends StatelessWidget {
-  final SafeToSpendEntity entity;
+  /// What was spent today, bills left out.
+  final double spentToday;
+  final String currency;
 
-  const SpentTodayHeading({super.key, required this.entity});
+  SpentTodayHeading({super.key, required SafeToSpendEntity entity})
+    : spentToday = entity.todaySpent,
+      currency = entity.currency;
+
+  /// Without the engine's figures: what the bloc says was spent today
+  /// (`DashboardLoaded.spentToday`).
+  const SpentTodayHeading.amount({
+    super.key,
+    required this.spentToday,
+    required this.currency,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final spent = entity.todaySpent > 0;
+    final spent = spentToday > 0;
     final aside = spent
-        ? HomeCopy.spentTodayAmount(entity)
+        ? LineCopy.amount(spentToday, currency)
         : HomeCopy.nothingYetShort;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.md, bottom: 2),

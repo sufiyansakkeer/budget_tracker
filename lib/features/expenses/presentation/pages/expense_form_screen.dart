@@ -157,6 +157,12 @@ class ExpenseFormScreen extends StatefulWidget {
          'Edit or duplicate, not both',
        );
 
+  /// The form's clock: what today is for the date chip, the budget's
+  /// dates and a duplicate's day. Tests fix it so the form never changes
+  /// with the calendar.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   @override
   State<ExpenseFormScreen> createState() => _ExpenseFormScreenState();
 }
@@ -637,7 +643,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (!_isDuplicating || _duplicateBudgetSettled) return;
     if (!_populated || _loadingBudgets) return;
     _duplicateBudgetSettled = true;
-    final now = DateTime.now();
+    final now = ExpenseFormScreen.clock();
     final day = _date ?? DateTime(now.year, now.month, now.day);
     final source = _selectedBudget;
     if (source != null && ExpenseDateRules.outsideBudget(day, source) == null) {
@@ -818,7 +824,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (!mounted) return;
     if (!await _confirmPaymentImpact(amount)) return;
     if (!mounted) return;
-    final now = DateTime.now();
+    final now = ExpenseFormScreen.clock();
     final expenseDate = _date ?? now;
     // No time set: the day's midnight, marked as having no time.
     final time = _time;
@@ -1095,7 +1101,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   /// earlier day without a time. It opens the date and time.
   Widget _whenChip() {
     final date = _date!;
-    final now = DateTime.now();
+    final now = ExpenseFormScreen.clock();
     final day = AddCopy.dateChip(date, now);
     final time = _time;
     final at = time == null
@@ -1131,7 +1137,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             setSheet(() {});
           }
 
-          final today = DateUtils.isSameDay(_date, DateTime.now());
+          final today = DateUtils.isSameDay(_date, ExpenseFormScreen.clock());
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1149,17 +1155,19 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                       onChanged: (date) => update(() {
                         final wasToday = DateUtils.isSameDay(
                           _date,
-                          DateTime.now(),
+                          ExpenseFormScreen.clock(),
                         );
                         _date = date;
                         _dateError = null;
                         final isToday = DateUtils.isSameDay(
                           date,
-                          DateTime.now(),
+                          ExpenseFormScreen.clock(),
                         );
                         if (!isToday && wasToday) _time = null;
                         if (isToday && _time == null) {
-                          _time = TimeOfDay.now();
+                          _time = TimeOfDay.fromDateTime(
+                            ExpenseFormScreen.clock(),
+                          );
                         }
                       }),
                     ),
@@ -1384,6 +1392,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           before: before,
           after: after,
           draft: _isEditing ? todayChange : amount,
+          // Not a live region (it changes on every character); the
+          // crossing is said once.
+          announceCrossing: true,
         ),
       );
     }
@@ -1546,6 +1557,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     // With budgets in more than one currency, each says which it uses.
     final showCurrency = _budgets.map((b) => b.currency).toSet().length > 1;
     final budget = _selectedBudget;
+    final now = ExpenseFormScreen.clock();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1571,7 +1583,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: Text(
-              '${AppDates.span(budget.startDate, budget.endDate)}. '
+              '${AppDates.span(budget.startDate, budget.endDate, now: now)}. '
               'Each budget is worked out on its own.',
               style: LineType.meta.copyWith(color: muted),
             ),

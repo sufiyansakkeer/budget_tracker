@@ -112,6 +112,10 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   List<ExpenseEntity>? _enteringVisible;
   Set<String> _knownIds = const {};
 
+  /// The search, filter, sort and budget the known rows were listed under:
+  /// rows a change of these brings into view are not new data.
+  Object? _enteringCriteria;
+
   /// Last filter/sort/query the list was built for, to scroll back to the
   /// top when they change so the user never lands mid-way through a
   /// different list.
@@ -231,6 +235,9 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   /// Works out which rows are new since the previous list. A page appended
   /// by "load more" leaves [ExpenseHistoryState.visibleExpenses] untouched,
   /// so its rows are treated as already known, and so are the first list's.
+  /// So are the rows a new search, filter, sort or budget lists: only a
+  /// real change to the data (an expense added or restored) moves rows in,
+  /// never a keystroke in the search field.
   void _trackEntering(ExpenseHistoryState state) {
     if (identical(_enteringSource, state.loadedExpenses)) return;
     final loaded = state.loadedExpenses;
@@ -238,10 +245,13 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     final isPagination =
         _enteringVisible != null &&
         identical(_enteringVisible, state.visibleExpenses);
+    final criteria = (state.query, state.filter, state.sort, state.budgetId);
+    final criteriaChanged =
+        _enteringCriteria != null && _enteringCriteria != criteria;
     // The first list is the page itself arriving, not new rows: it shows
     // in place. Only rows that join a list already on screen move in.
     final isFirstList = _enteringSource == null;
-    if (isPagination || isFirstList) {
+    if (isPagination || isFirstList || criteriaChanged) {
       _entering = const {};
     } else {
       var i = 0;
@@ -253,6 +263,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     _knownIds = ids;
     _enteringSource = loaded;
     _enteringVisible = state.visibleExpenses;
+    _enteringCriteria = criteria;
   }
 
   /// Scrolls to the top when the list is about to show different content
@@ -346,7 +357,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   final Map<String, int> _swipes = {};
 
   /// Bumped when a swipe passes the point where letting go deletes, so
-  /// that row's bin nudges (option B).
+  /// that row's bin nudges.
   final Map<String, ValueNotifier<int>> _binNudges = {};
 
   /// Swiped rows the user confirmed through the payments dialog, so their
@@ -1823,6 +1834,7 @@ class _BudgetMenu extends StatelessWidget {
       key: const Key('viewModeToggle'),
       tooltip: combined ? 'Budgets shown' : 'Budget shown',
       position: PopupMenuPosition.under,
+      popUpAnimationStyle: AppMotion.menuStyle(context),
       onSelected: (action) => switch (action) {
         _BudgetMenuAction.switchBudget => onSwitchBudget(),
         _BudgetMenuAction.combine => onCombine(),

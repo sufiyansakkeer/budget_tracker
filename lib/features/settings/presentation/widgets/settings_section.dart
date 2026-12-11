@@ -5,6 +5,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/theme/app_colors_extension.dart';
 import '../../../../core/widgets/app_list.dart';
+import 'settings_tile.dart';
 
 /// A labelled group of settings rows.
 ///
@@ -25,11 +26,11 @@ class SettingsSection extends StatelessWidget {
   /// runs (an export, a restore).
   final bool busy;
 
-  /// The gap between a row's leading tile and its text (blueprint: 16).
-  static const double leadingGap = AppSpacing.md;
+  /// The gap between a row's leading icon and its text, as on Tools.
+  static const double leadingGap = 14;
 
-  /// Hairlines start under the row text, past the leading tile.
-  static const double dividerIndent = AppSizes.avatarSm + leadingGap;
+  /// Hairlines start under the row text, past the leading icon.
+  static const double dividerIndent = SettingsIcon.width + leadingGap;
 
   const SettingsSection({
     super.key,
@@ -89,14 +90,27 @@ class SettingsSection extends StatelessWidget {
         ListTileTheme.merge(
           contentPadding: EdgeInsets.zero,
           horizontalTitleGap: leadingGap,
-          minLeadingWidth: AppSizes.avatarSm,
+          minLeadingWidth: SettingsIcon.width,
           child: AppGroupedList(
             dividerIndent: dividerIndent,
             children: children,
           ),
         ),
         if (footer != null)
-          Align(alignment: AlignmentDirectional.centerStart, child: footer),
+          // The link's words start on the page's start edge, with the
+          // section's title and rows; its 48 dp target is kept.
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButtonTheme(
+              data: TextButtonThemeData(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  alignment: AlignmentDirectional.centerStart,
+                ).merge(Theme.of(context).textButtonTheme.style),
+              ),
+              child: footer!,
+            ),
+          ),
         const SizedBox(height: AppSpacing.xl),
       ],
     );

@@ -407,15 +407,20 @@ void main() {
         getSafeToSpendUseCase: MockGetSafeToSpendUseCase(),
         budgetRepository: MockBudgetRepository(),
         billRepository: FakeBillRepository(),
+        clock: () => DateTime(2026, 8, 20, 18, 45),
       );
 
       final expected = [
         const DashboardLoading(),
+        // No figures (the targets mock has none): the bloc's day, and
+        // nothing spent on it.
         DashboardLoaded(
           budgetSummary: tBudgetSummary,
           recentExpenses: tRecentExpenses,
           insights: const [],
           activeBudgetId: 'active-budget',
+          today: DateTime(2026, 8, 20),
+          spentToday: 0,
         ),
       ];
 
@@ -673,15 +678,20 @@ void main() {
         getSafeToSpendUseCase: MockGetSafeToSpendUseCase(),
         budgetRepository: MockBudgetRepository(),
         billRepository: FakeBillRepository(),
+        clock: () => DateTime(2026, 8, 20, 18, 45),
       );
 
       final expected = [
         const DashboardLoading(),
+        // No figures (the targets mock has none): the bloc's day, and
+        // nothing spent on it.
         DashboardLoaded(
           budgetSummary: tBudgetSummary,
           recentExpenses: const [],
           insights: const [],
           activeBudgetId: 'active-budget',
+          today: DateTime(2026, 8, 20),
+          spentToday: 0,
         ),
       ];
 

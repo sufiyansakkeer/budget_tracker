@@ -27,14 +27,18 @@ class AppPageTransitions {
   /// The platform transitions [AppTransition.platform] uses, with their back
   /// gestures: predictive back on Android (it zooms like Android's own pages
   /// when Back is a button), the edge swipe on iOS and macOS.
+  ///
+  /// The theme names the same builders, timed to the spec (in over
+  /// [AppMotion.page], out over [AppMotion.standard]), so a route that takes
+  /// its timing from the theme instead of an [AppPage] keeps the limits too.
   static const PageTransitionsTheme platformTransitions = PageTransitionsTheme(
     builders: {
-      TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
-      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-      TargetPlatform.linux: ZoomPageTransitionsBuilder(),
-      TargetPlatform.windows: ZoomPageTransitionsBuilder(),
-      TargetPlatform.fuchsia: ZoomPageTransitionsBuilder(),
+      TargetPlatform.android: _PredictiveBackBuilder(),
+      TargetPlatform.iOS: _CupertinoBuilder(),
+      TargetPlatform.macOS: _CupertinoBuilder(),
+      TargetPlatform.linux: _ZoomBuilder(),
+      TargetPlatform.windows: _ZoomBuilder(),
+      TargetPlatform.fuchsia: _ZoomBuilder(),
     },
   );
 
@@ -435,6 +439,12 @@ class _BranchMotion {
 
   double opacityAt(double t) => _lerp(opacityFrom, opacityTo, _eased(t));
 
+  /// [opacityAt] as an [Animatable], for a [FadeTransition].
+  Animatable<double> get opacity => Tween<double>(
+    begin: opacityFrom,
+    end: opacityTo,
+  ).chain(CurveTween(curve: curve));
+
   double dxAt(double t) => _lerp(dxFrom, dxTo, _eased(t));
 
   double _eased(double t) => curve.transform(t.clamp(0.0, 1.0));
@@ -471,17 +481,18 @@ class _Branch extends StatelessWidget {
           // The leaving page is never read out (spec §6, round-6 defect).
           child: ExcludeSemantics(
             excluding: !active,
-            child: AnimatedBuilder(
-              animation: animation,
-              child: RepaintBoundary(
-                child: TickerMode(enabled: active, child: child),
-              ),
-              // The wrapper structure is identical on every frame (an
-              // Opacity of 1 and an offset of 0 are free); swapping wrappers
-              // in and out would remount the branch's Navigator.
-              builder: (context, child) => Opacity(
-                opacity: motion.opacityAt(animation.value),
-                child: Transform.translate(
+            // The wrapper structure is identical on every frame (an
+            // opacity of 1 and an offset of 0 are free); swapping wrappers
+            // in and out would remount the branch's Navigator. The fade
+            // sets its layer's opacity directly, with no rebuild per frame.
+            child: FadeTransition(
+              opacity: animation.drive(motion.opacity),
+              child: AnimatedBuilder(
+                animation: animation,
+                child: RepaintBoundary(
+                  child: TickerMode(enabled: active, child: child),
+                ),
+                builder: (context, child) => Transform.translate(
                   offset: Offset(motion.dxAt(animation.value), 0),
                   child: child,
                 ),
@@ -492,4 +503,37 @@ class _Branch extends StatelessWidget {
       ),
     );
   }
+}
+
+// The platform builders at the spec's durations ([AppPageTransitions
+// .platformTransitions]).
+
+class _PredictiveBackBuilder extends PredictiveBackPageTransitionsBuilder {
+  const _PredictiveBackBuilder();
+
+  @override
+  Duration get transitionDuration => AppMotion.page;
+
+  @override
+  Duration get reverseTransitionDuration => AppMotion.standard;
+}
+
+class _CupertinoBuilder extends CupertinoPageTransitionsBuilder {
+  const _CupertinoBuilder();
+
+  @override
+  Duration get transitionDuration => AppMotion.page;
+
+  @override
+  Duration get reverseTransitionDuration => AppMotion.standard;
+}
+
+class _ZoomBuilder extends ZoomPageTransitionsBuilder {
+  const _ZoomBuilder();
+
+  @override
+  Duration get transitionDuration => AppMotion.page;
+
+  @override
+  Duration get reverseTransitionDuration => AppMotion.standard;
 }

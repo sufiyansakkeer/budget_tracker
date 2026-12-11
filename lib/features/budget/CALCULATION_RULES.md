@@ -244,19 +244,27 @@ pure and has no clock. For one budget:
   the list that was deducted.
 
 **Not linked** (disclosed, never deducted): these are bills in the budget's
-currency that are not linked to this budget, and that have an occurrence
-between today (or the start, if later) and the period end that no budget sets
-aside. An occurrence is not set aside when the bill has no link, or when the
-budget it is linked to:
+currency that are not linked to this budget, and that have an occurrence up to
+the period end that no budget sets aside. A running budget counts every such
+occurrence, overdue ones included (even from before its start): like the
+linked ones it deducts, they are still owed. A budget that has not started
+counts from its start; an ended budget counts none. An occurrence is not set
+aside when the bill has no link, or when the budget it is linked to:
 
 - is deleted;
 - is archived;
+- has ended (today is after its end: an ended budget's result ignores bills,
+  so an overdue bill still owed to it is disclosed here rather than shown
+  nowhere);
 - or does not contain that occurrence.
 
 "Contains" means:
 
 - if that budget is running, the occurrence is due on or before its end;
-- otherwise, the occurrence is inside its [start, end].
+- if it has not started, the occurrence is inside its [start, end].
+
+This is the same rule `BillOccurrenceEnumerator.setsAsideCurrentOccurrence`
+uses for the bill's current occurrence.
 
 `unlinked.count` counts bills and `unlinked.total` sums the occurrences. The
 dashboard's "Link bills" sheet uses the same rule

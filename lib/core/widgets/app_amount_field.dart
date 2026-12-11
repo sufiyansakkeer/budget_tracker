@@ -187,11 +187,10 @@ class _AppAmountFieldState extends State<AppAmountField> {
         prefixStyle:
             (hero ? theme.textTheme.headlineSmall : theme.textTheme.titleLarge)
                 ?.copyWith(color: scheme.onSurfaceVariant),
+        // Taller, never inset: the label and the amount keep the page's
+        // one start edge, as every other underlined field does.
         contentPadding: hero
-            ? const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.mlg,
-              )
+            ? const EdgeInsets.symmetric(vertical: AppSpacing.mlg)
             : null,
         errorText: widget.errorText,
         suffixIcon: hero ? _clearButton() : null,

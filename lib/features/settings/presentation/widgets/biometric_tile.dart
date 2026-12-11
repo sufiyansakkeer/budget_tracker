@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/biometric/biometric_gate_screen.dart';
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/widgets/app_card.dart';
+import 'settings_tile.dart';
 import '../../../../core/constants/app_motion.dart';
 
 /// The App lock switch: the device's fingerprint, face or screen lock.
@@ -65,8 +65,8 @@ class BiometricTile extends StatelessWidget {
         child: isBusy
             ? const SizedBox(
                 key: ValueKey('busy'),
-                width: AppSizes.avatarSm,
-                height: AppSizes.avatarSm,
+                width: SettingsIcon.width,
+                height: SettingsIcon.width,
                 child: Center(
                   child: SizedBox(
                     width: AppSizes.iconMd,
@@ -75,12 +75,7 @@ class BiometricTile extends StatelessWidget {
                   ),
                 ),
               )
-            : IconTile(
-                key: const ValueKey('idle'),
-                icon: Icons.fingerprint,
-                color: theme.colorScheme.onSurfaceVariant,
-                size: AppSizes.avatarSm,
-              ),
+            : const SettingsIcon(Icons.fingerprint, key: ValueKey('idle')),
       ),
       value: enabled,
       onChanged: isBusy ? null : onChanged,
