@@ -47,6 +47,27 @@ void main() {
     );
   });
 
+  test("a budget's own expenses open on a page of their own; Activity "
+      'itself is not redirected', () {
+    expect(AppRouter.budgetExpensesPath('b1'), '/app/budgets/b1/expenses');
+    expect(nameOf('/app/budgets/b1/expenses'), 'budgetExpenses');
+    expect(
+      AppRouter.budgetExpensesRedirect(Uri.parse('/app/expenses?budget=b1')),
+      '/app/budgets/b1/expenses',
+    );
+    for (final location in [
+      '/app/expenses',
+      '/app/expenses?budget=',
+      '/app/home?budget=b1',
+    ]) {
+      expect(
+        AppRouter.budgetExpensesRedirect(Uri.parse(location)),
+        isNull,
+        reason: location,
+      );
+    }
+  });
+
   test('screens under the old roots are not redirected', () {
     for (final location in [
       '/app/pay-later/t1',

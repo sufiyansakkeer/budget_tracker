@@ -16,7 +16,9 @@ import 'tab_form_state.dart';
 /// Loads what the tab form needs and saves the tab.
 class TabFormCubit extends Cubit<TabFormState> {
   static const saveFailedMessage = "Couldn't save the tab. Try again.";
-  static const loadFailedMessage = "Couldn't open this tab. Try again.";
+  static const loadFailedTitle = "Couldn't open this tab";
+  static const loadFailedMessage =
+      "It's still on this device. Try again in a moment.";
 
   final ManageTabUseCase _manageTab;
   final GetTabLedgerUseCase _getLedger;
@@ -41,7 +43,11 @@ class TabFormCubit extends Cubit<TabFormState> {
 
   /// [tabId] set edits that tab; otherwise a new tab starts in
   /// [currencyQuery], else the active budget's currency, else the app's.
+  /// Try again after a failed load starts from the skeleton.
   Future<void> load({String? tabId, String? currencyQuery}) async {
+    if (state.status != TabFormStatus.loading) {
+      emit(state.copyWith(status: TabFormStatus.loading));
+    }
     try {
       var categories = const <ExpenseCategory>[];
       try {

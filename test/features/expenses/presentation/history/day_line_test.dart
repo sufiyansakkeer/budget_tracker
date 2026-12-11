@@ -42,6 +42,7 @@ void main() {
     Size size = const Size(360, 3000),
     double textScale = 1,
     Future<void> Function(ExpenseHistoryBloc bloc)? prepare,
+    String? pinnedBudgetId,
   }) async {
     for (final e in ActivityFixture.expenses(over: over)) {
       expenses.store[e.id] = e;
@@ -67,7 +68,7 @@ void main() {
       budgetRepository: budgets,
     );
     addTearDown(history.close);
-    history.add(const ExpenseHistoryLoad());
+    history.add(ExpenseHistoryLoad(budgetId: pinnedBudgetId));
     await history.stream.firstWhere(
       (s) => s.status == ExpenseHistoryStatus.loaded,
     );
@@ -83,13 +84,37 @@ void main() {
         ),
         home: BlocProvider<ExpenseHistoryBloc>.value(
           value: history,
-          child: const ExpenseHistoryScreen(),
+          child: ExpenseHistoryScreen(budgetId: pinnedBudgetId),
         ),
       ),
     );
     await tester.pumpAndSettle();
     return history;
   }
+
+  testWidgets("another budget's spent page is titled by it, says what was "
+      'spent, and that Today follows the active budget', (tester) async {
+    budgets = StubBudgetRepository([
+      testBudget(start: DateTime(2026, 12, 1), end: DateTime(2026, 12, 31)),
+      ActivityFixture.budget,
+    ]);
+    await pump(tester, pinnedBudgetId: ActivityFixture.budget.id);
+
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text(ActivityFixture.budget.name),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('activityLead')), findsOneWidget);
+    expect(
+      find.text('Not the active budget. Today follows Personal.'),
+      findsOneWidget,
+    );
+    // Its expenses, not the active budget's.
+    expect(find.byType(ExpenseHistoryItem), findsWidgets);
+  });
 
   testWidgets('lead_line', (tester) async {
     final handle = tester.ensureSemantics();

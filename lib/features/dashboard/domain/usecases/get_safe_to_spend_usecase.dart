@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/repository/bill_repository.dart';
+import '../../../bills/domain/usecases/mark_bill_paid_usecase.dart';
 import '../../../budget/domain/entities/budget_error.dart';
 import '../../../budget/domain/entities/monthly_statistics_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/currency_excluded_summary.dart';
@@ -189,6 +190,37 @@ class GetSafeToSpendUseCase {
     final now = _calculator.calculate(before);
     if (!now.isRunning) return null;
     return (before: now, after: _calculator.calculate(after));
+  }
+
+  /// [budgetId]'s figures now ([before]) and once the bill [billId] is
+  /// marked paid without an expense ([after]): its current occurrence
+  /// stops being set aside, as [MarkBillPaidUseCase.settle] would leave the
+  /// bill (a repeating bill moves to its next due date). Null when the
+  /// budget doesn't exist or the bills can't be read.
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  withBillPaidOutside({
+    required String budgetId,
+    required String billId,
+    DateTime? referenceDate,
+  }) async {
+    final budget = await _budgetRepository.getBudgetById(budgetId);
+    if (budget == null) return null;
+    final day = referenceDate ?? _clock();
+    final before = (await _inputs([budget], referenceDate: day))[budget.id];
+    if (before == null || before.commitments == null) return null;
+    final after = (await _inputs(
+      [budget],
+      referenceDate: day,
+      billsAs: (bills) => [
+        for (final b in bills)
+          b.id == billId ? MarkBillPaidUseCase.settle(b, day) : b,
+      ],
+    ))[budget.id];
+    if (after == null) return null;
+    return (
+      before: _calculator.calculate(before),
+      after: _calculator.calculate(after),
+    );
   }
 
   /// One read of bills and committed spending for all of [budgets], then

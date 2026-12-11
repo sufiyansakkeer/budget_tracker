@@ -82,11 +82,81 @@ void main() {
     });
   });
 
+  group('StartNextPeriod.datesFor', () {
+    final october = _budget(
+      start: DateTime(2026, 10, 1),
+      end: DateTime(2026, 10, 31),
+    );
+
+    test('keeps the next dates while they still run, even part gone', () {
+      final dates = StartNextPeriod.datesFor(october, DateTime(2026, 11, 20));
+      expect(dates.start, DateTime(2026, 11, 1));
+      expect(dates.end, DateTime(2026, 11, 30));
+      expect(dates.passed, isNull);
+    });
+
+    test('starts today when the next dates are over, and names them', () {
+      final dates = StartNextPeriod.datesFor(october, DateTime(2026, 12, 11));
+      expect(dates.start, DateTime(2026, 12, 11));
+      expect(dates.passed?.start, DateTime(2026, 11, 1));
+      expect(dates.passed?.end, DateTime(2026, 11, 30));
+    });
+  });
+
+  group('StartNextPeriod.carriedOnBy', () {
+    final october = _budget(
+      start: DateTime(2026, 10, 1),
+      end: DateTime(2026, 10, 31),
+      name: 'October',
+    );
+    BudgetEntity other(String id, String name, DateTime start, DateTime end) =>
+        _budget(id: id, name: name, start: start, end: end);
+
+    test('the next month by its rolled-on name carries on', () {
+      final november = other(
+        'nov',
+        'November',
+        DateTime(2026, 11, 1),
+        DateTime(2026, 11, 30),
+      );
+      expect(
+        StartNextPeriod.carriedOnBy(october, [october, november]),
+        november,
+      );
+    });
+
+    test('a later start from that day still carries on', () {
+      final december = other(
+        'dec',
+        'December',
+        DateTime(2026, 12, 11),
+        DateTime(2027, 1, 10),
+      );
+      expect(StartNextPeriod.carriedOnBy(october, [december]), december);
+    });
+
+    test('another name, an archived one, another currency or an earlier '
+        'start never counts', () {
+      final nov = (DateTime(2026, 11, 1), DateTime(2026, 11, 30));
+      expect(
+        StartNextPeriod.carriedOnBy(october, [
+          other('p', 'Personal', nov.$1, nov.$2),
+          other('a', 'November', nov.$1, nov.$2).copyWith(isArchived: true),
+          other('c', 'November', nov.$1, nov.$2).copyWith(currency: 'INR'),
+          other('o', 'October', DateTime(2026, 10, 1), DateTime(2026, 10, 31)),
+        ]),
+        isNull,
+      );
+    });
+  });
+
   group('Start new budget period', () {
     late ListBudgetRepository budgets;
 
     setUp(() async {
       await getIt.reset();
+      // Early in the next period, so its dates still hold.
+      BudgetFormScreen.clock = () => DateTime(2026, 11, 5);
       budgets = ListBudgetRepository([
         _budget(start: DateTime(2026, 10, 1), end: DateTime(2026, 10, 31)),
       ], 'oct');
@@ -106,7 +176,10 @@ void main() {
         );
     });
 
-    tearDown(() async => getIt.reset());
+    tearDown(() async {
+      BudgetFormScreen.clock = DateTime.now;
+      await getIt.reset();
+    });
 
     Future<void> pumpApp(WidgetTester tester) async {
       final router = GoRouter(
@@ -231,6 +304,45 @@ void main() {
         find.widgetWithText(TextFormField, 'Name', skipOffstage: false),
       );
       expect(name.controller!.text, 'November');
+    });
+
+    testWidgets('a next period already over starts today on the same '
+        'length, and says the dates it skipped', (tester) async {
+      BudgetFormScreen.clock = () => DateTime(2026, 12, 11);
+      await pumpApp(tester);
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          AppDates.weekday(DateTime(2026, 12, 11)),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Its next dates, '
+          '${AppDates.span(DateTime(2026, 11, 1), DateTime(2026, 11, 30), now: DateTime(2026, 12, 11))}'
+          ', have passed.',
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('The dates start today.', skipOffstage: false),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PrimaryButton),
+          matching: find.text('Start Household'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final created = budgets.budgets.singleWhere((b) => b.id != 'oct');
+      expect(created.startDate, DateTime(2026, 12, 11));
     });
 
     testWidgets('an untouched prefilled form closes without asking', (

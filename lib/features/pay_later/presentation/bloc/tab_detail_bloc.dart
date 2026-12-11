@@ -66,7 +66,8 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
       (event, emit) => _write(
         emit,
         (id) => manageTab.archive(id),
-        done: 'Tab archived',
+        done: '${state.ledger?.tab.name ?? 'Tab'} archived',
+        archives: true,
         failed: "Couldn't archive the tab. Try again.",
         what: 'Archiving a tab',
       ),
@@ -209,6 +210,7 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
     required String failed,
     required String what,
     bool closes = false,
+    bool archives = false,
   }) async {
     final tabId = _tabId;
     if (tabId == null || state.busy) return;
@@ -223,6 +225,7 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
             message: done,
             messageId: state.messageId + 1,
             deleted: closes,
+            archived: archives,
           ),
         );
       case PayLaterError(:final failure):

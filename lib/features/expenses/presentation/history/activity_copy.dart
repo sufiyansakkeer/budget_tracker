@@ -148,6 +148,10 @@ abstract final class ActivityCopy {
         : ' spent in $days ${days == 1 ? 'day' : 'days'}',
   );
 
+  /// Under a budget's own Spent page when another budget is active.
+  static String notActiveBudget(String active) =>
+      'Not the active budget. Today follows $active.';
+
   // ── Day headers ──────────────────────────────────────────────────────────
 
   /// "Today, Wed 9 Dec" / "Tue 8 Dec" ("Tue 8 Dec 2025" in another year).

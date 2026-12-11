@@ -76,6 +76,10 @@ class ExpenseHistoryState extends Equatable {
   /// Currency of the active budget the history is scoped to.
   final String? budgetCurrency;
 
+  /// The active budget's name while the list shows another budget (a
+  /// budget's own Spent page); null otherwise.
+  final String? activeBudgetName;
+
   /// In a combined view whose budgets use more than one currency: the
   /// summary of the visible expenses per currency, since one total across
   /// currencies would mean nothing. Empty otherwise.
@@ -126,6 +130,7 @@ class ExpenseHistoryState extends Equatable {
     this.budgetId,
     this.budgetName,
     this.budgetCurrency,
+    this.activeBudgetName,
     this.summaryByCurrency = const {},
     this.errorMessage,
     this.viewMode = ExpenseViewMode.singleBudget,
@@ -163,6 +168,8 @@ class ExpenseHistoryState extends Equatable {
     String? budgetId,
     String? budgetName,
     String? budgetCurrency,
+    String? activeBudgetName,
+    bool clearActiveBudgetName = false,
     Map<String, ExpenseHistorySummary>? summaryByCurrency,
     bool clearBudgetScope = false,
     String? errorMessage,
@@ -193,6 +200,9 @@ class ExpenseHistoryState extends Equatable {
       budgetCurrency: clearBudgetScope
           ? null
           : (budgetCurrency ?? this.budgetCurrency),
+      activeBudgetName: clearActiveBudgetName
+          ? null
+          : (activeBudgetName ?? this.activeBudgetName),
       summaryByCurrency: summaryByCurrency ?? this.summaryByCurrency,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       viewMode: viewMode ?? this.viewMode,
@@ -288,6 +298,7 @@ class ExpenseHistoryState extends Equatable {
     budgetId,
     budgetName,
     budgetCurrency,
+    activeBudgetName,
     summaryByCurrency,
     errorMessage,
     viewMode,

@@ -90,6 +90,27 @@ class _FakeLedger implements GetTabLedgerUseCase {
   }
 }
 
+/// Fails with a database error until [fail] is cleared.
+class _FlakyLedger extends _FakeLedger {
+  bool fail = true;
+  int calls = 0;
+  _FlakyLedger({super.tab});
+
+  @override
+  Future<PayLaterResult<TabLedger>> call(String tabId) async {
+    calls++;
+    if (fail) {
+      return const PayLaterError(
+        PayLaterFailure(
+          type: PayLaterErrorType.databaseFailure,
+          message: 'database is locked',
+        ),
+      );
+    }
+    return super.call(tabId);
+  }
+}
+
 BudgetEntity _budget(String currency) => BudgetEntity(
   id: 'b1',
   name: 'Household',
@@ -708,6 +729,117 @@ void main() {
   testWidgets('a missing tab says so', (tester) async {
     await pump(tester, tabId: 'gone');
     expect(find.text('Tab not found'), findsOneWidget);
+    // The way out is on the page, not only in the bar.
+    await tester.tap(find.text('Back to Pay later'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pay later'), findsOneWidget);
+  });
+
+  testWidgets('a tab that fails to load says it is still on the device, '
+      'and Try again loads it', (tester) async {
+    final ledger = _FlakyLedger(tab: payLaterTab('t1'));
+    await pump(tester, tabId: 't1', getLedger: ledger);
+
+    expect(find.text(TabFormCubit.loadFailedTitle), findsOneWidget);
+    expect(find.text(TabFormCubit.loadFailedMessage), findsOneWidget);
+    expect(find.byKey(const Key('tabNameField')), findsNothing);
+
+    ledger.fail = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(ledger.calls, 2);
+    expect(find.byKey(const Key('tabNameField')), findsOneWidget);
+  });
+
+  group('leaving with unsaved changes', () {
+    /// The form pushed over a page, as the app opens it.
+    Future<void> pumpPushed(
+      WidgetTester tester, {
+      PayLaterTab? existing,
+    }) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final c = tabFormCubit(
+        manageTab: manage,
+        getLedger: _FakeLedger(tab: existing),
+      );
+      addTearDown(c.close);
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, _) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/form'),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/form',
+            builder: (_, _) => BlocProvider.value(
+              value: c,
+              child: TabFormScreen(tabId: existing?.id, today: _today),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> close(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('an untouched form closes at once', (tester) async {
+      await pumpPushed(tester);
+      await close(tester);
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('Close asks before dropping a typed name; Keep editing '
+        'keeps it, Discard leaves', (tester) async {
+      await pumpPushed(tester);
+      await tester.enterText(find.byKey(const Key('tabNameField')), 'Shop');
+      await close(tester);
+
+      expect(find.text('Discard this tab?'), findsOneWidget);
+      expect(find.text("What you entered hasn't been saved."), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this tab?'), findsNothing);
+      expect(find.text('Shop'), findsWidgets);
+
+      await close(tester);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open'), findsOneWidget);
+      expect(manage.created, isEmpty);
+    });
+
+    testWidgets('system back asks too', (tester) async {
+      await pumpPushed(tester);
+      await tester.enterText(find.byKey(const Key('tabNameField')), 'Shop');
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this tab?'), findsOneWidget);
+    });
+
+    testWidgets('an edited tab asks "Discard changes?"', (tester) async {
+      await pumpPushed(tester, existing: payLaterTab('t1'));
+      await tester.enterText(find.byKey(const Key('tabNameField')), 'Renamed');
+      await close(tester);
+      expect(find.text('Discard changes?'), findsOneWidget);
+      expect(find.text("Your changes haven't been saved."), findsOneWidget);
+    });
   });
 
   testWidgets('a failed save shows calm copy, never the raw error', (

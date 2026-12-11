@@ -16,7 +16,11 @@ abstract class ExpenseHistoryEvent extends Equatable {
 
 /// Loads the initial history data (expenses + categories).
 class ExpenseHistoryLoad extends ExpenseHistoryEvent {
-  const ExpenseHistoryLoad();
+  /// Shows this budget's expenses instead of the active budget's, for as
+  /// long as the bloc lives (a budget's own Spent page).
+  final String? budgetId;
+
+  const ExpenseHistoryLoad({this.budgetId});
 }
 
 /// Refreshes history, preserving filters where appropriate.

@@ -31,6 +31,9 @@ class TabDetailState extends Equatable {
   /// The tab was deleted: the screen closes.
   final bool deleted;
 
+  /// [message] reports an archive, so it offers Undo.
+  final bool archived;
+
   const TabDetailState({
     this.status = TabDetailStatus.initial,
     this.ledger,
@@ -41,6 +44,7 @@ class TabDetailState extends Equatable {
     this.message,
     this.messageId = 0,
     this.deleted = false,
+    this.archived = false,
   });
 
   TabDetailState copyWith({
@@ -55,6 +59,7 @@ class TabDetailState extends Equatable {
     String? message,
     int? messageId,
     bool? deleted,
+    bool archived = false,
   }) {
     return TabDetailState(
       status: status ?? this.status,
@@ -68,6 +73,7 @@ class TabDetailState extends Equatable {
       message: message ?? this.message,
       messageId: messageId ?? this.messageId,
       deleted: deleted ?? this.deleted,
+      archived: archived,
     );
   }
 
@@ -82,5 +88,6 @@ class TabDetailState extends Equatable {
     message,
     messageId,
     deleted,
+    archived,
   ];
 }

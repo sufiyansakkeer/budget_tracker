@@ -77,6 +77,20 @@ class AppRouter {
     return tab?.location;
   }
 
+  /// A budget's own Spent page: its expenses over Plan, with Back, while
+  /// the dock's Activity keeps following the active budget.
+  static String budgetExpensesPath(String budgetId) =>
+      '$budgetsPath/$budgetId/expenses';
+
+  /// `/app/expenses?budget=<id>` opens that budget's own Spent page
+  /// ([budgetExpensesPath]) rather than changing the Activity tab, which
+  /// follows the active budget.
+  static String? budgetExpensesRedirect(Uri uri) {
+    if (uri.path != expensesPath) return null;
+    final id = uri.queryParameters['budget'];
+    return id == null || id.isEmpty ? null : budgetExpensesPath(id);
+  }
+
   /// Plan on [tab]; the old tab roots ([legacyPlanRedirect]) build this
   /// too, under the screens pushed from them.
   static Widget _plan(GoRouterState state, [PlanTab? tab]) => PlanScreen(
@@ -121,7 +135,7 @@ class AppRouter {
         return widgetRoute;
       }
 
-      return legacyPlanRedirect(state.uri);
+      return legacyPlanRedirect(state.uri) ?? budgetExpensesRedirect(state.uri);
     },
     routes: [
       GoRoute(
@@ -383,6 +397,30 @@ class AppRouter {
                       ),
                     ),
                     routes: [
+                      GoRoute(
+                        path: 'expenses',
+                        name: 'budgetExpenses',
+                        parentNavigatorKey: rootNavigatorKey,
+                        pageBuilder: (context, state) =>
+                            AppPageTransitions.page(
+                              context: context,
+                              state: state,
+                              child: MultiBlocProvider(
+                                providers: [
+                                  BlocProvider(
+                                    create: (context) =>
+                                        getIt<ExpenseHistoryBloc>(),
+                                  ),
+                                  BlocProvider(
+                                    create: (context) => getIt<ExpenseBloc>(),
+                                  ),
+                                ],
+                                child: ExpenseHistoryScreen(
+                                  budgetId: state.pathParameters['id'],
+                                ),
+                              ),
+                            ),
+                      ),
                       GoRoute(
                         path: 'edit',
                         name: 'editBudget',

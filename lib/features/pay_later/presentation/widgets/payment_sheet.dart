@@ -12,6 +12,7 @@ import '../../../../core/widgets/app_amount_field.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_disclosure.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../domain/entities/pay_later_failure.dart';
@@ -34,7 +35,9 @@ import 'tab_visuals.dart';
 /// a save runs, but that is only for the eye; the id is the real guard.
 ///
 /// On success it notifies [RefreshBuses.payLater] and closes with what to
-/// tell the user ("Payment recorded"); dismissed, it closes with null.
+/// tell the user ("Payment recorded"); dismissed, it closes with null. Once
+/// something is typed, a swipe down, a tap outside, Back or Close asks
+/// before discarding it.
 class PaymentSheet extends StatefulWidget {
   final TabLedger ledger;
   final TabPaymentUseCase payments;
@@ -67,17 +70,23 @@ class PaymentSheet extends StatefulWidget {
     bool settleAll = false,
     Map<String, ExpenseCategory> categories = const {},
     DateTime Function()? clock,
-  }) => AppBottomSheet.show<String>(
-    context: context,
-    builder: (_) => PaymentSheet(
-      ledger: ledger,
-      payments: payments,
-      editing: editing,
-      settleAll: settleAll,
-      categories: categories,
-      clock: clock ?? DateTime.now,
-    ),
-  );
+  }) {
+    final key = GlobalKey<_PaymentSheetState>();
+    return AppBottomSheet.show<String>(
+      context: context,
+      confirmClose: () =>
+          key.currentState?._confirmClose() ?? Future.value(true),
+      builder: (_) => PaymentSheet(
+        key: key,
+        ledger: ledger,
+        payments: payments,
+        editing: editing,
+        settleAll: settleAll,
+        categories: categories,
+        clock: clock ?? DateTime.now,
+      ),
+    );
+  }
 
   @override
   State<PaymentSheet> createState() => _PaymentSheetState();
@@ -118,6 +127,42 @@ class _PaymentSheetState extends State<PaymentSheet> {
     );
     _note = TextEditingController(text: editing?.note ?? '');
     _date = (editing?.paidDate ?? widget.clock()).dateOnly;
+    _initialAmount = _amount.text;
+    _initialNote = _note.text;
+    _initialDate = _date;
+  }
+
+  late final String _initialAmount;
+  late final String _initialNote;
+  late final DateTime _initialDate;
+
+  /// Whether closing now would lose something the person entered.
+  bool get _isDirty =>
+      _amount.text.trim() != _initialAmount.trim() ||
+      _note.text.trim() != _initialNote.trim() ||
+      _date != _initialDate ||
+      _chosen.isNotEmpty;
+
+  /// Whether the sheet may close without saving: at once when nothing
+  /// changed, else after the person agrees to discard. The question grows
+  /// from the sheet's centre.
+  Future<bool> _confirmClose() {
+    if (!_isDirty || _saving) return Future.value(!_saving);
+    FocusManager.instance.primaryFocus?.unfocus();
+    final box = context.findRenderObject() as RenderBox?;
+    return ConfirmationDialog.show(
+      context: context,
+      title: _isEdit ? 'Discard changes?' : 'Discard this payment?',
+      message: _isEdit
+          ? "Your changes haven't been saved."
+          : "What you entered hasn't been saved.",
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      isDestructive: true,
+      origin: box == null || !box.hasSize
+          ? null
+          : box.localToGlobal(box.size.center(Offset.zero)),
+    );
   }
 
   @override

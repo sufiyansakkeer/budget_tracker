@@ -43,11 +43,23 @@ abstract final class BudgetFormCopy {
       ? '1 day'
       : '$n days, the first and last included';
 
+  /// Under the dates of a next period whose own dates have passed: "From
+  /// today, as long as Summer 2026: 92 days. Its next dates, 1 Sep – 1 Dec,
+  /// have passed." A budget of about a month runs a month from today.
+  static String restarted({
+    required String name,
+    required int days,
+    required bool sameLength,
+    required String passed,
+  }) =>
+      '${sameLength ? 'From today, as long as $name: $days days.' : 'From today, a month, like $name.'} '
+      'Its next dates, $passed, have passed.';
+
   /// "Copied from December: the amount, currency, set-asides and look. The
   /// dates carry on from its end."
-  static String copiedFrom(String name) =>
+  static String copiedFrom(String name, {bool fromToday = false}) =>
       'Copied from $name: the amount, currency, set-asides and look. The '
-      'dates carry on from its end.';
+      '${fromToday ? 'dates start today.' : 'dates carry on from its end.'}';
 
   /// What's folded under "Look and notes".
   static String lookSummary({

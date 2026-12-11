@@ -17,6 +17,7 @@ import 'package:monivo/features/bills/domain/usecases/pay_bill_usecase.dart';
 import 'package:monivo/features/bills/presentation/bloc/bill_bloc.dart';
 import 'package:monivo/features/bills/presentation/pages/bill_details_screen.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
+import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 
 import '../../../../helpers/bill_payment_fakes.dart';
@@ -241,19 +242,88 @@ void main() {
       await pumpDetails(tester, rent(budgetId: 'household'));
 
       await tapButton(tester, 'Paid outside this budget');
+      expect(find.text('Paid outside Household?'), findsOneWidget);
       expect(
         find.text(
-          '"Rent" won\'t be recorded as an expense, so ₹100 will stop being '
-          "set aside and Household's safe-to-spend will go up by that amount. "
-          'Use this only if you paid it from money outside this budget.',
+          "Rent won't be recorded as an expense. Use this only if the ₹100 "
+          "didn't come from Household.",
         ),
         findsOneWidget,
+      );
+      // Without the engine's figures, the change in words.
+      expect(
+        find.text(
+          "Free to spend goes up by ₹100 and today's amount rises with it.",
+        ),
+        findsOneWidget,
+      );
+      // Cancel holds the focus.
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const Key('paidOutsideCancel')))
+            .autofocus,
+        isTrue,
       );
       await tester.tap(find.text('Mark paid').last);
       await tester.pumpAndSettle();
 
       expect(bills.store['rent']!.isPaid, isTrue);
       expect(payBill.paidBillIds, isEmpty);
+      expect(expenses.store, isEmpty);
+    });
+
+    testWidgets('paid outside shows Free to spend and today\'s amount '
+        'from the engine, each from → to, read as "from … to …"', (
+      tester,
+    ) async {
+      // A month that runs today, so today's amount moves visibly too.
+      final now = DateTime.now();
+      final month = household.copyWith(
+        startDate: DateTime(now.year, now.month, now.day - 10),
+        endDate: DateTime(now.year, now.month, now.day + 19),
+      );
+      final budgets = ListBudgetRepository([month]);
+      await getIt.unregister<ManageBudgetUseCase>();
+      getIt
+        ..registerSingleton<ManageBudgetUseCase>(
+          ManageBudgetUseCase(
+            repository: budgets,
+            reconcileTabs: FakeReconcileTabUseCase(),
+          ),
+        )
+        ..registerSingleton<GetSafeToSpendUseCase>(
+          fakeSafeToSpendUseCase(budgets, billRepository: bills),
+        );
+      final semantics = tester.ensureSemantics();
+      await pumpDetails(tester, rent(budgetId: 'household'));
+
+      await tapButton(tester, 'Paid outside this budget');
+      final dialog = find.byKey(const Key('paidOutsideDialog'));
+      expect(
+        find.descendant(of: dialog, matching: find.text('Free to spend')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text('Today\u2019s amount')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining('\u00A0→\u00A0'),
+        ),
+        findsNWidgets(2),
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('^Free to spend: from .+ to .+')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('rises with it'), findsNothing);
+      semantics.dispose();
+
+      await tester.tap(find.byKey(const Key('paidOutsideConfirm')));
+      await tester.pumpAndSettle();
+      expect(bills.store['rent']!.isPaid, isTrue);
       expect(expenses.store, isEmpty);
     });
 

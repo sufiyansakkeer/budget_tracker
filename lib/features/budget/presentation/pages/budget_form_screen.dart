@@ -11,6 +11,7 @@ import '../../../../core/currency/currency_provider.dart';
 import '../../../../core/currency/money_input.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/events/refresh_bus.dart';
@@ -147,6 +148,11 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
 
   /// The budget a next period is copied from.
   BudgetEntity? _source;
+
+  /// A next period whose own dates had passed: those dates, and the ones
+  /// the form opened on instead (from today, the same length).
+  ({DateTime start, DateTime end})? _passed;
+  ({DateTime start, DateTime end})? _restarted;
 
   /// The active budget, read before saving a new one (null: none); only
   /// said once [_activeRead].
@@ -310,11 +316,16 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       final source = await _manageBudget.getById(sourceId);
       if (!mounted) return;
       if (source != null) {
-        final next = StartNextPeriod.datesAfter(source);
+        // Never past dates: a next period already over starts today.
+        final next = StartNextPeriod.datesFor(source, BudgetFormScreen.clock());
         _source = source;
         _fill(source);
         _startDate = next.start;
         _endDate = next.end;
+        _passed = next.passed;
+        if (next.passed != null) {
+          _restarted = (start: next.start, end: next.end);
+        }
         // November's next period is December, never a second November.
         _nameController.text = BudgetNames.next(source, next.start, next.end);
       }
@@ -1000,7 +1011,10 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
                         BudgetFormLead(
                           key: const Key('budgetCopiedFrom'),
                           icon: Icons.restore_rounded,
-                          text: BudgetFormCopy.copiedFrom(source.name),
+                          text: BudgetFormCopy.copiedFrom(
+                            source.name,
+                            fromToday: _passed != null,
+                          ),
                         ),
                       _nameField(),
                       const SizedBox(height: AppSpacing.md),
@@ -1035,12 +1049,14 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
                           start: _startDate,
                           end: _endDate,
                           today: BudgetFormScreen.clock(),
-                          hint: _dayCount > 1
-                              ? BudgetFormCopy.days(
-                                  _dayCount,
-                                  like: _sameLengthAs,
-                                )
-                              : ValidationCopy.endBeforeStart,
+                          hint:
+                              _restartedHint ??
+                              (_dayCount > 1
+                                  ? BudgetFormCopy.days(
+                                      _dayCount,
+                                      like: _sameLengthAs,
+                                    )
+                                  : ValidationCopy.endBeforeStart),
                           errorText: _dateError,
                           onPickStart: () => _pickDate(isStart: true),
                           onPickEnd: () => _pickDate(isStart: false),
@@ -1233,6 +1249,31 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
 
   Widget _noticeSlot(Widget notice) =>
       Padding(padding: const EdgeInsets.only(top: 10), child: notice);
+
+  /// Why a next period opens from today: "From today, as long as Summer
+  /// 2026: 92 days. Its next dates, 1 Sep – 1 Dec, have passed." Only
+  /// while the dates are still the ones the form chose.
+  String? get _restartedHint {
+    final source = _source;
+    final passed = _passed;
+    final restarted = _restarted;
+    if (source == null || passed == null || restarted == null) return null;
+    if (_startDate != restarted.start || _endDate != restarted.end) {
+      return null;
+    }
+    return BudgetFormCopy.restarted(
+      name: source.name,
+      days: _dayCount,
+      sameLength:
+          calendarDaysBetween(source.startDate, source.endDate) + 1 ==
+          _dayCount,
+      passed: AppDates.span(
+        passed.start,
+        passed.end,
+        now: BudgetFormScreen.clock(),
+      ),
+    );
+  }
 
   /// "like December" when a next period keeps its length.
   String? get _sameLengthAs {

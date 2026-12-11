@@ -14,6 +14,9 @@ class ConfirmationDialog {
   /// button. A destructive confirm is the ink button (navy in light, white in
   /// dark): crimson is kept for "over", so a Delete never reads as a warning
   /// about money.
+  ///
+  /// With an [origin] (a point in global coordinates) the dialog grows out
+  /// of it and shrinks back into it ([AppDialog.show]).
   static Future<bool> show({
     required BuildContext context,
     required String title,
@@ -21,9 +24,11 @@ class ConfirmationDialog {
     String confirmLabel = 'Confirm',
     String cancelLabel = 'Cancel',
     bool isDestructive = false,
+    Offset? origin,
   }) async {
     final result = await AppDialog.show<bool>(
       context: context,
+      origin: origin,
       builder: (dialogContext) {
         final dc = dialogContext;
         final theme = Theme.of(dc);

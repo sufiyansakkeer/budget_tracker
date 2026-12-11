@@ -58,8 +58,12 @@ class _StatsBudgetRepository extends ListBudgetRepository {
 
   /// As BudgetRepositoryImpl: once the active budget is gone, a budget
   /// running today takes over.
+  /// Makes reading the active budget fail, as when the database is busy.
+  bool failActiveRead = false;
+
   @override
   Future<String?> getActiveBudgetId() async {
+    if (failActiveRead) throw Exception('database is locked');
     if (budgets.any((b) => b.id == activeId)) return activeId;
     final open = budgets.where((b) => !b.isArchived).toList();
     if (open.isEmpty) return activeId = null;
@@ -528,7 +532,7 @@ void main() {
         addTearDown(subscription.cancel);
         await openDelete(tester);
 
-        expect(find.text('Delete this budget?'), findsOneWidget);
+        expect(find.text('Delete Personal?'), findsOneWidget);
         expect(find.textContaining('Pay later'), findsNothing);
 
         await tester.tap(find.text('Delete').last);
@@ -548,7 +552,7 @@ void main() {
         addTearDown(subscription.cancel);
         await openDelete(tester);
 
-        expect(find.text('Delete this budget?'), findsOneWidget);
+        expect(find.text('Delete Personal?'), findsOneWidget);
         expect(find.textContaining('Pay later'), findsNothing);
 
         // The delete still runs, reconciling tabs, and Pay later screens
@@ -558,6 +562,67 @@ void main() {
         expect(reconcileTabs.calls, contains('aroundBudgetDelete:personal'));
         expect(repository.budgets.any((b) => b.id == 'personal'), isFalse);
         expect(payLaterNotices, 1);
+      });
+    });
+
+    group('delete confirmation says what is lost', () {
+      final stats = {
+        'personal': const MonthlyStatisticsEntity(
+          totalSpent: 1620,
+          expenseCount: 148,
+          todaySpending: 0,
+        ),
+      };
+
+      Future<void> openDelete(WidgetTester tester) async {
+        await pump(tester, const BudgetDetailsScreen(budgetId: 'personal'));
+        await tester.tap(find.byTooltip('More actions'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete').last);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('names the budget, its expenses, money and dates, with '
+          'Keep focused', (tester) async {
+        await register([household, personal], 'household', stats: stats);
+        await openDelete(tester);
+
+        expect(
+          find.text('Delete Personal and its 148 expenses?'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('spent from '), findsOneWidget);
+        expect(
+          find.textContaining(
+            "Reports lose this period. This can't be "
+            'undone.',
+          ),
+          findsOneWidget,
+        );
+        final keep = tester.widget<TextButton>(
+          find.byKey(const Key('deleteBudgetKeep')),
+        );
+        expect(keep.autofocus, isTrue);
+
+        await tester.tap(find.byKey(const Key('deleteBudgetKeep')));
+        await tester.pumpAndSettle();
+        expect(repository.budgets.any((b) => b.id == 'personal'), isTrue);
+      });
+
+      testWidgets('Archive instead archives and keeps every expense', (
+        tester,
+      ) async {
+        await register([household, personal], 'household', stats: stats);
+        await openDelete(tester);
+
+        await tester.tap(find.byKey(const Key('deleteBudgetArchive')));
+        await tester.pumpAndSettle();
+        final kept = repository.budgets.singleWhere((b) => b.id == 'personal');
+        expect(kept.isArchived, isTrue);
+        expect(
+          reconcileTabs.calls,
+          isNot(contains('aroundBudgetDelete:personal')),
+        );
       });
     });
 
@@ -812,6 +877,51 @@ void main() {
       // The sheet that asks when it starts.
       expect(find.text('Start new budget period'), findsWidgets);
       expect(find.byType(BottomSheet), findsOneWidget);
+    });
+
+    group('once a budget carries on from it', () {
+      // Started from September the day after it ended, by the same name.
+      final carriedOn = _budget(
+        'sep2',
+        'September',
+        start: day(-9),
+        end: day(20),
+      );
+
+      testWidgets('the Ended group no longer offers a second start', (
+        tester,
+      ) async {
+        await register([household, september, carriedOn], 'household');
+        await pumpRouted(tester, '/app/budgets');
+        expect(find.byKey(const Key('budgetsStartNext')), findsNothing);
+      });
+
+      testWidgets('details of the ended budget point to it instead', (
+        tester,
+      ) async {
+        await register(
+          [household, september, carriedOn],
+          'household',
+          bills: const [],
+        );
+        await pumpRouted(tester, '/app/budgets/sep');
+
+        expect(find.byKey(const Key('budgetStartNewPeriod')), findsNothing);
+        expect(
+          find.textContaining('September is already running'),
+          findsOneWidget,
+        );
+        final open = find.byKey(const Key('budgetOpenCarriedOn'));
+        await tester.ensureVisible(open);
+        await tester.tap(open);
+        await tester.pumpAndSettle();
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is BudgetDetailsScreen && w.budgetId == 'sep2',
+          ),
+          findsOneWidget,
+        );
+      });
     });
 
     testWidgets('Duplicate shows the dates, needs a name and opens the copy', (
@@ -1162,6 +1272,26 @@ void main() {
       matching: find.text(name),
     );
 
+    testWidgets('a failed read says so with Try again, never "Create your '
+        'first budget"', (tester) async {
+      await register(
+        [household],
+        'household',
+        bills: const [],
+        stats: {'household': spent},
+      );
+      repository.failActiveRead = true;
+      await pump(tester, const BudgetTabScreen(), size: const Size(400, 2400));
+
+      expect(find.text("Couldn't load your budget"), findsOneWidget);
+      expect(find.text('Create your first budget'), findsNothing);
+
+      repository.failActiveRead = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(title('Household'), findsOneWidget);
+    });
+
     testWidgets('the period (spec §3.5): name and status, the total, the '
         'track and its bracket', (tester) async {
       await tab(tester);
@@ -1234,7 +1364,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text("Change Today's Safe Spending"), findsOneWidget);
-      expect(find.text('Tomorrow about'), findsOneWidget);
+      expect(find.text('From tomorrow'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Savings goal'),
         '1000',
@@ -1244,10 +1374,13 @@ void main() {
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tomorrow about'), findsNothing);
+      expect(find.text('From tomorrow'), findsNothing);
       final saved = await getIt<ManageBudgetUseCase>().getById('household');
       expect(saved!.savingsTarget, 1000);
-      expect(find.text("Today's Safe Spending updated"), findsOneWidget);
+      expect(
+        find.textContaining("Today's Safe Spending updated. Today "),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the name switches the budget; the tab follows', (

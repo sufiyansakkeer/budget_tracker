@@ -89,7 +89,16 @@ class ExpenseHistoryScreen extends StatefulWidget {
   /// The details pane's own bloc; the app's by default.
   final ExpenseBloc Function()? createDetailsBloc;
 
-  const ExpenseHistoryScreen({super.key, this.createDetailsBloc});
+  /// A budget's own Spent page: this budget's expenses under an app bar
+  /// named after it, with Back, whatever budget is active. Null is the
+  /// Activity tab, which follows the active budget.
+  final String? budgetId;
+
+  const ExpenseHistoryScreen({
+    super.key,
+    this.createDetailsBloc,
+    this.budgetId,
+  });
 
   @override
   State<ExpenseHistoryScreen> createState() => _ExpenseHistoryScreenState();
@@ -241,7 +250,9 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<ExpenseHistoryBloc>().add(const ExpenseHistoryLoad());
+    context.read<ExpenseHistoryBloc>().add(
+      ExpenseHistoryLoad(budgetId: widget.budgetId),
+    );
     _scrollController.addListener(_onScroll);
   }
 
@@ -873,8 +884,54 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       );
     }
 
+    // A budget's own page: its name, Back, Search and Sort and filter in
+    // an app bar over the list.
+    if (widget.budgetId != null) {
+      return Scaffold(
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(kToolbarHeight),
+          child: BlocBuilder<ExpenseHistoryBloc, ExpenseHistoryState>(
+            buildWhen: (prev, curr) =>
+                prev.budgetName != curr.budgetName ||
+                prev.filter != curr.filter,
+            builder: (context, state) => AppBar(
+              title: Text(state.budgetName ?? 'Budget'),
+              actions: [_searchButton(), _sortFilterButton(state)],
+            ),
+          ),
+        ),
+        body: body,
+      );
+    }
+
     // Adding is the bar's + (AppShell).
     return Scaffold(body: body);
+  }
+
+  Widget _searchButton() => IconButton(
+    key: const Key('searchButton'),
+    icon: const Icon(Icons.search_rounded),
+    tooltip: ActivityCopy.search,
+    onPressed: _openSearch,
+  );
+
+  Widget _sortFilterButton(ExpenseHistoryState state) {
+    final theme = Theme.of(context);
+    final on = SortFilterSheet.countOn(state.filter);
+    return IconButton(
+      key: const Key('sortFilterButton'),
+      tooltip: on == 0
+          ? ActivityCopy.sortAndFilter
+          : '${ActivityCopy.sortAndFilter}, $on on',
+      onPressed: _openSortFilter,
+      icon: Badge(
+        isLabelVisible: on > 0,
+        label: Text('$on'),
+        backgroundColor: theme.colorScheme.onSurface,
+        textColor: theme.scaffoldBackgroundColor,
+        child: const Icon(Icons.tune_rounded),
+      ),
+    );
   }
 
   // ── Header ───────────────────────────────────────────────────────────────
@@ -883,6 +940,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   /// search, filter and the menu.
   Widget _buildHeader(ExpenseHistoryState state) {
     final theme = Theme.of(context);
+    if (widget.budgetId != null) return _pinnedLead(state);
     final caption = state.isCombinedMode
         ? 'Each expense keeps its own budget'
         : null;
@@ -926,31 +984,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
           tooltip: ConvertSheet.title,
           onPressed: () => ConvertSheet.show(context),
         ),
-        IconButton(
-          key: const Key('searchButton'),
-          icon: const Icon(Icons.search_rounded),
-          tooltip: ActivityCopy.search,
-          onPressed: _openSearch,
-        ),
-        Builder(
-          builder: (context) {
-            final on = SortFilterSheet.countOn(state.filter);
-            return IconButton(
-              key: const Key('sortFilterButton'),
-              tooltip: on == 0
-                  ? ActivityCopy.sortAndFilter
-                  : '${ActivityCopy.sortAndFilter}, $on on',
-              onPressed: _openSortFilter,
-              icon: Badge(
-                isLabelVisible: on > 0,
-                label: Text('$on'),
-                backgroundColor: theme.colorScheme.onSurface,
-                textColor: theme.scaffoldBackgroundColor,
-                child: const Icon(Icons.tune_rounded),
-              ),
-            );
-          },
-        ),
+        _searchButton(),
+        _sortFilterButton(state),
       ],
     );
     // The lead runs the full width under the title row.
@@ -1134,6 +1169,52 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [button, sentence],
+      ),
+    );
+  }
+
+  /// A budget's own page under its app bar: "₹1,240 spent in 9 days" and,
+  /// when another budget is active, a plain line saying Today follows that
+  /// one, so nobody thinks the dock's Activity has changed.
+  Widget _pinnedLead(ExpenseHistoryState state) {
+    _totalsFor(state);
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final ink = theme.colorScheme.onSurface;
+    final parts = ActivityCopy.lead(
+      AppMoney.format(_periodTotal, currency: state.budgetCurrency),
+      state.dayTargets.isEmpty ? null : state.dayTargets.length,
+    );
+    final active = state.activeBudgetName;
+    return Padding(
+      key: const Key('activityLead'),
+      padding: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: parts.amount,
+                  style: AppTypography.figureAt(
+                    context.appTypography.moneyBody,
+                    size: 15,
+                    weight: FontWeight.w700,
+                  ).copyWith(color: ink),
+                ),
+                TextSpan(text: parts.after),
+              ],
+            ),
+            style: TextStyle(fontSize: 15, height: 1.45, color: muted),
+          ),
+          if (active != null)
+            Text(
+              ActivityCopy.notActiveBudget(active),
+              key: const Key('activityNotActive'),
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
+        ],
       ),
     );
   }

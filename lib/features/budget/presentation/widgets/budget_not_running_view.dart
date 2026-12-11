@@ -10,10 +10,12 @@ import '../../../../core/widgets/money_shape.dart';
 import '../../../dashboard/presentation/line/home_not_started.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../dashboard/presentation/line/not_running_copy.dart';
+import '../../../dashboard/presentation/line/the_sum.dart' show LineTextLink;
 import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/services/budget_names.dart';
 import '../start_next_period.dart';
+import 'budget_list_items.dart' show BudgetPeriodCopy;
 import 'budget_track.dart';
 
 /// The words of Plan → Budget when the budget isn't running.
@@ -151,6 +153,11 @@ class BudgetEndedView extends StatelessWidget {
   final VoidCallback? onOpenSpent;
   final List<Widget> footer;
 
+  /// The budget that already carries on from this one: instead of Start,
+  /// one quiet line says so, with a link to it ([onOpenCarriedOn]).
+  final BudgetEntity? carriedOnBy;
+  final VoidCallback? onOpenCarriedOn;
+
   const BudgetEndedView({
     super.key,
     required this.budget,
@@ -159,6 +166,8 @@ class BudgetEndedView extends StatelessWidget {
     this.onStartNew,
     this.onOpenSpent,
     this.footer = const [],
+    this.carriedOnBy,
+    this.onOpenCarriedOn,
   });
 
   /// "Today", for whether the next period starts today. Tests pin it.
@@ -209,7 +218,25 @@ class BudgetEndedView extends StatelessWidget {
               '$leftText ${over ? 'over' : 'left'} when ${e.budgetName} '
               'closed',
         ),
-        if (onStartNew != null) ...[
+        if (carriedOnBy case final next?) ...[
+          const SizedBox(height: 20),
+          _measure(
+            Text(
+              BudgetPeriodCopy.carriedOn(next, now),
+              key: const Key('budgetCarriedOn'),
+              style: sub,
+            ),
+          ),
+          if (onOpenCarriedOn != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineTextLink(
+                key: const Key('budgetOpenCarriedOn'),
+                label: BudgetPeriodCopy.open(next),
+                onTap: onOpenCarriedOn,
+              ),
+            ),
+        ] else if (onStartNew != null) ...[
           const SizedBox(height: 20),
           Align(
             alignment: AlignmentDirectional.centerStart,
