@@ -654,8 +654,7 @@ class _TabBranchState extends State<TabBranch>
     super.didUpdateWidget(old);
     final before = {for (final r in old.rows) r.identity: r};
     final ids = [for (final r in widget.rows) r.identity];
-    if (ids.length != old.rows.length ||
-        !ids.every(before.containsKey)) {
+    if (ids.length != old.rows.length || !ids.every(before.containsKey)) {
       _layout++;
     }
     final reduced = AppMotion.isReduced(context);
@@ -843,7 +842,10 @@ class _BranchRowView extends StatelessWidget {
                       ),
                     ),
                     if (row.paidOff)
-                      Semantics(label: PlanCopy.paidOff, child: const SizedBox()),
+                      Semantics(
+                        label: PlanCopy.paidOff,
+                        child: const SizedBox(),
+                      ),
                   ],
                 ),
               ),
@@ -1135,8 +1137,7 @@ class _DotPainter extends CustomPainter {
       );
     }
 
-    if (paidOff &&
-        (mark == BranchMark.purchase || mark == BranchMark.older)) {
+    if (paidOff && (mark == BranchMark.purchase || mark == BranchMark.older)) {
       filledTick(spent, 2.2);
       return;
     }
@@ -1408,7 +1409,10 @@ class _PayLaterHeadlineState extends State<PayLaterHeadline>
         return Row(
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
-          children: [...parts, Text(words, style: title)],
+          children: [
+            ...parts,
+            Text(words, style: title),
+          ],
         );
       },
     );

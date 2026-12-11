@@ -358,8 +358,7 @@ class BracketWords extends StatelessWidget {
             style: over ? styles.overFigure : styles.bracketFigure,
           ),
           TextSpan(
-            text:
-                ' ${over ? LineCopy.closedOverTail : LineCopy.closedTail}',
+            text: ' ${over ? LineCopy.closedOverTail : LineCopy.closedTail}',
             style: wordsStyle,
           ),
         ],

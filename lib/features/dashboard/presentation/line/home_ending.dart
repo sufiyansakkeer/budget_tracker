@@ -114,7 +114,9 @@ abstract final class EndingStore {
   static SharedPreferences? Function() prefs = _registered;
 
   static SharedPreferences? _registered() =>
-      getIt.isRegistered<SharedPreferences>() ? getIt<SharedPreferences>() : null;
+      getIt.isRegistered<SharedPreferences>()
+      ? getIt<SharedPreferences>()
+      : null;
 
   static EndingRecord? read() {
     try {
@@ -160,13 +162,12 @@ abstract final class EndingCopy {
       };
 
   /// The folded row: "November: savings goal met".
-  static String row(EndingVerdict v, String name, String amount) =>
-      switch (v) {
-        EndingVerdict.savingsMet => '$name: savings goal met',
-        EndingVerdict.savingsShort => '$name: savings goal $amount short',
-        EndingVerdict.under => '$name: closed $amount under',
-        EndingVerdict.over => '$name: ran $amount over',
-      };
+  static String row(EndingVerdict v, String name, String amount) => switch (v) {
+    EndingVerdict.savingsMet => '$name: savings goal met',
+    EndingVerdict.savingsShort => '$name: savings goal $amount short',
+    EndingVerdict.under => '$name: closed $amount under',
+    EndingVerdict.over => '$name: ran $amount over',
+  };
 
   static String rowSub(DateTime end) =>
       'Ended ${AppDates.weekdayMonth(end)}. Here until midnight, then in '
@@ -642,14 +643,20 @@ class _FactRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                MoneyShape(kind: kind, size: kind == MoneyShapeKind.day ? 20 : 16),
+                MoneyShape(
+                  kind: kind,
+                  size: kind == MoneyShapeKind.day ? 20 : 16,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(title, style: LineType.rowTitle.copyWith(color: ink)),
+                      Text(
+                        title,
+                        style: LineType.rowTitle.copyWith(color: ink),
+                      ),
                       if (s != null)
                         Text(s, style: LineType.meta.copyWith(color: muted)),
                     ],
@@ -670,10 +677,7 @@ class _FactRow extends StatelessWidget {
                       ),
                     ),
                     if (st != null)
-                      Text(
-                        st,
-                        style: LineType.status.copyWith(color: ink),
-                      ),
+                      Text(st, style: LineType.status.copyWith(color: ink)),
                   ],
                 ),
               ],
@@ -723,7 +727,14 @@ class PeriodBarPainter extends CustomPainter {
     if (amount <= 0) return;
     Paint fill(Color c, [double o = 1]) =>
         Paint()..color = c.withValues(alpha: c.a * o);
-    void piece(double x, double w, Color c, {bool first = false, bool last = false, double o = 1}) {
+    void piece(
+      double x,
+      double w,
+      Color c, {
+      bool first = false,
+      bool last = false,
+      double o = 1,
+    }) {
       if (w <= 0) return;
       canvas.drawRRect(
         RRect.fromRectAndCorners(
@@ -751,7 +762,9 @@ class PeriodBarPainter extends CustomPainter {
       stopAt(room + _gap);
       final k = room / amount;
       final start = room + _gap + _stop + 3;
-      final w = math.min(ending.overBy * k, size.width - start).clamp(2.0, size.width);
+      final w = math
+          .min(ending.overBy * k, size.width - start)
+          .clamp(2.0, size.width);
       piece(start, w * over.value, line.over, last: true);
       return;
     }

@@ -1721,7 +1721,10 @@ void main() {
       // More past it: the amount only.
       await typeAmount(tester, '1');
       await tester.pump(const Duration(seconds: 1));
-      expect(announced.last, 'Amount ${AppMoney.spoken(7001, currency: 'INR')}');
+      expect(
+        announced.last,
+        'Amount ${AppMoney.spoken(7001, currency: 'INR')}',
+      );
 
       // Back under, said once.
       for (var i = 0; i < 2; i++) {

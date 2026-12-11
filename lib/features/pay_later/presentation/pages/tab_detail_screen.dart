@@ -391,11 +391,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
   /// "Settle up ₹1,240": the whole amount, today, in one tap ([SettleUp]).
   Future<void> _settleAll(TabLedger ledger) async {
     if (_settling) return;
-    final rows = TabBranchLine.rows(
-      ledger,
-      today: _today,
-      wholeHistory: true,
-    );
+    final rows = TabBranchLine.rows(ledger, today: _today, wholeHistory: true);
     setState(() => _settling = true);
     final settled = await SettleUp.settle(
       messenger: ScaffoldMessenger.of(context),

@@ -16,23 +16,22 @@ import '../widgets/safe_to_spend_fixtures.dart';
 import 'home_harness.dart';
 
 /// December on [day] (spec §8), from the real calculator.
-SafeToSpendEntity _entity(DateTime day, {double period = 6000}) =>
-    safeToSpend(
-      budgetId: 'december',
-      name: 'December',
-      amount: 30000,
-      start: homeStart,
-      end: homeEnd,
-      today: day,
-      periodSpent: period,
-      todaySpent: 0,
-      commitments: [
-        bill('electricity', 2200, DateTime(2026, 12, 15), title: 'Electricity'),
-      ],
-      unlinked: const UnlinkedCommitmentSummary(count: 1, total: 649),
-      reserved: 1000,
-      savings: 2000,
-    );
+SafeToSpendEntity _entity(DateTime day, {double period = 6000}) => safeToSpend(
+  budgetId: 'december',
+  name: 'December',
+  amount: 30000,
+  start: homeStart,
+  end: homeEnd,
+  today: day,
+  periodSpent: period,
+  todaySpent: 0,
+  commitments: [
+    bill('electricity', 2200, DateTime(2026, 12, 15), title: 'Electricity'),
+  ],
+  unlinked: const UnlinkedCommitmentSummary(count: 1, total: 649),
+  reserved: 1000,
+  savings: 2000,
+);
 
 DayTarget _t(DateTime d, double target, double spent) =>
     DayTarget(date: d, target: target, spent: spent, result: target - spent);
@@ -59,7 +58,11 @@ DashboardLoaded _state(
 DashboardLoaded _thursday({bool over = false}) {
   final e = _entity(DateTime(2026, 12, 10), period: over ? 6700 : 6000);
   return _state(e, {
-    DateTime(2026, 12, 9): _t(DateTime(2026, 12, 9), 868.1818, over ? 1000 : 300),
+    DateTime(2026, 12, 9): _t(
+      DateTime(2026, 12, 9),
+      868.1818,
+      over ? 1000 : 300,
+    ),
     DateTime(2026, 12, 10): _t(DateTime(2026, 12, 10), e.dailySafeToSpend, 0),
   });
 }
@@ -190,9 +193,13 @@ void main() {
     );
     // ignore: invalid_use_of_protected_member
     bloc.emit(
-      _state(spent, _thursday().dayTargets, todayExpenses: [
-        TodayExpense(expense: homeExpense('chai', 'Chai', 60, 8, 40)),
-      ]),
+      _state(
+        spent,
+        _thursday().dayTargets,
+        todayExpenses: [
+          TodayExpense(expense: homeExpense('chai', 'Chai', 60, 8, 40)),
+        ],
+      ),
     );
     await tester.pump();
     await tester.pumpAndSettle();

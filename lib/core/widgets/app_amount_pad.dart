@@ -282,6 +282,7 @@ class _FilledPadButtonState extends State<_FilledPadButton> {
     AppHaptics.threshold();
     widget.onHold?.call();
   }
+
   void _up(TapUpDetails _) => _press(false);
   void _cancel() => _press(false);
   void _holdEnd(LongPressEndDetails _) => _press(false);

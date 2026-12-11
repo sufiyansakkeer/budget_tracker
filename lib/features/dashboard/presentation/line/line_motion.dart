@@ -598,7 +598,12 @@ class LineTransition {
       final p = AppMotion.lineIn.transform(_unit(ms / LineMotion.fadeMs));
       final o = t.fromOpacity * (1 - p);
       if (o <= 0) return null;
-      return FrameMark(key: t.key, x: t.fromX, w: t.fromW * (1 - p), opacity: o);
+      return FrameMark(
+        key: t.key,
+        x: t.fromX,
+        w: t.fromW * (1 - p),
+        opacity: o,
+      );
     }
     final move = AppMotion.lineOut.transform(_unit(ms / LineMotion.moveMs));
     switch (t.change) {

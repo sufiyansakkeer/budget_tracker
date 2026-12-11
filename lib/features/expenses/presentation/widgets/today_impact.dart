@@ -379,11 +379,7 @@ class _PreviewState extends State<_Preview> with TickerProviderStateMixin {
       children: [
         KeyedSubtree(
           key: widget.mapKey,
-          child: LineRow.preview(
-            geometry: g,
-            copy: copy,
-            playback: _playback,
-          ),
+          child: LineRow.preview(geometry: g, copy: copy, playback: _playback),
         ),
         // The words line: the only part that may be a live region.
         Semantics(
