@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,22 +13,17 @@ import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_b
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
 import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
-import 'package:monivo/features/plan/presentation/pages/tools_tab_screen.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
-import 'package:monivo/features/settings/domain/entities/app_settings.dart';
-import 'package:monivo/features/settings/presentation/bloc/settings_event.dart';
-import 'package:monivo/features/settings/presentation/bloc/settings_state.dart';
 
 import '../../../../helpers/pay_later_fakes.dart';
 import '../../../../helpers/pay_later_fixtures.dart';
-import '../../helpers/tools_tab_fakes.dart';
 
 Widget _fakeBody(BuildContext _, PlanTab tab) =>
     Center(child: Text('${tab.id} body'));
 
-/// Plan (spec §3.5 item 1): app bar "Plan" with a "Settings" gear, then
-/// Budget | Bills | Pay later | Tools tabs, 48 dp, the selected one `fg` 700 over a
-/// 4 dp `brand` bar inset 20 %.
+/// Plan (spec §3.5 item 1): app bar "Plan", then Budget | Bills | Pay later
+/// tabs, 48 dp, the selected one `fg` 700 over a 4 dp `brand` bar inset
+/// 20 %. Settings is a dock tab of its own, so there is no gear.
 void main() {
   final line = AppTheme.lightTheme.extension<LineTokens>()!;
 
@@ -52,10 +44,6 @@ void main() {
             initialTab: PlanTab.fromQuery(state.uri.queryParameters['tab']),
             bodyBuilder: bodyBuilder,
           ),
-        ),
-        GoRoute(
-          path: AppRouter.settingsPath,
-          builder: (_, _) => const Scaffold(body: Text('settings page')),
         ),
         GoRoute(
           path: '${AppRouter.payLaterPath}/new',
@@ -98,9 +86,7 @@ void main() {
   }
 
   group('tab labels at large text (fix round 1)', () {
-    testWidgets('while the labels fit, the four tabs share the bar', (
-      tester,
-    ) async {
+    testWidgets('while the labels fit, the tabs share the bar', (tester) async {
       // Wide enough for the test font's square glyphs; with Bricolage the
       // labels fit at 360 dp, 1× (the plan_* goldens show it).
       tester.view.physicalSize = const Size(720, 780);
@@ -118,8 +104,8 @@ void main() {
       expectLabelsWhole(tester);
     });
 
-    testWidgets('at 2× the four tabs sit as two rows of two, so none '
-        'scrolls off the bar', (tester) async {
+    testWidgets('at 2× the tabs sit in rows of two, so none scrolls off '
+        'the bar', (tester) async {
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -130,20 +116,19 @@ void main() {
       final budget = tester.getRect(find.byKey(PlanTab.budget.key));
       final bills = tester.getRect(find.byKey(PlanTab.bills.key));
       final payLater = tester.getRect(find.byKey(PlanTab.payLater.key));
-      final tools = tester.getRect(find.byKey(PlanTab.tools.key));
       expect(bills.top, budget.top);
       expect(payLater.top, greaterThanOrEqualTo(budget.bottom));
-      expect(tools.top, payLater.top);
-      for (final r in [budget, bills, payLater, tools]) {
+      expect(payLater.left, budget.left);
+      for (final r in [budget, bills, payLater]) {
         expect(r.left, greaterThanOrEqualTo(0));
         expect(r.right, lessThanOrEqualTo(360));
       }
 
       // Tapping a tab moves to it and marks it selected.
-      await tester.tap(find.byKey(PlanTab.tools.key));
+      await tester.tap(find.byKey(PlanTab.payLater.key));
       await tester.pumpAndSettle();
       final grid = tester.widget<PlanTabGrid>(find.byType(PlanTabGrid));
-      expect(grid.controller.index, PlanTab.tools.index);
+      expect(grid.controller.index, PlanTab.payLater.index);
     });
 
     testWidgets('at 2× no label is cut short; tabs stay 48 dp', (tester) async {
@@ -192,7 +177,7 @@ void main() {
   TabController tabs(WidgetTester tester) =>
       tester.widget<TabBar>(find.byType(TabBar)).controller!;
 
-  testWidgets('app bar "Plan" with a Settings gear', (tester) async {
+  testWidgets('app bar "Plan", with no Settings gear', (tester) async {
     await pump(tester);
 
     expect(
@@ -205,21 +190,12 @@ void main() {
     expect(title.style?.fontSize, 22);
     expect(title.style?.fontWeight, FontWeight.w700);
 
-    final gear = find.byKey(const Key('planSettings'));
-    expect(gear, findsOneWidget);
-    expect(find.byTooltip('Settings'), findsOneWidget);
-    final size = tester.getSize(gear);
-    expect(size.width, greaterThanOrEqualTo(48));
-    expect(size.height, greaterThanOrEqualTo(48));
-
-    await tester.tap(gear);
-    await tester.pumpAndSettle();
-    expect(find.text('settings page'), findsOneWidget);
+    // Settings is the dock's fourth tab.
+    expect(find.byKey(const Key('planSettings')), findsNothing);
+    expect(find.byTooltip('Settings'), findsNothing);
   });
 
-  testWidgets('four 48 dp tabs: Budget | Bills | Pay later | Tools', (
-    tester,
-  ) async {
+  testWidgets('three 48 dp tabs: Budget | Bills | Pay later', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(tester);
 
@@ -229,12 +205,12 @@ void main() {
     }
     expect(
       [for (final t in PlanTab.values) t.label],
-      ['Budget', 'Bills', 'Pay later', 'Tools'],
+      ['Budget', 'Bills', 'Pay later'],
     );
     expect(find.text('Budget'), findsOneWidget);
     expect(find.text('Bills'), findsOneWidget);
     expect(find.text('Pay later'), findsOneWidget);
-    expect(find.byKey(const Key('planTab_tools')), findsOneWidget);
+    expect(find.byKey(const Key('planTab_tools')), findsNothing);
 
     // Real tabs: the selected one says so.
     final budget = tester.getSemantics(find.byKey(PlanTab.budget.key));
@@ -275,12 +251,13 @@ void main() {
     expect(find.text('payLater body'), findsOneWidget);
   });
 
-  testWidgets('/app/plan?tab=tools opens the Tools tab', (tester) async {
-    expect(PlanTab.tools.location, '/app/plan?tab=tools');
-    expect(PlanTab.fromQuery('tools'), PlanTab.tools);
+  // The app's router sends `?tab=tools` to Settings first
+  // (AppRouter.legacyToolsRedirect); Plan itself reads it as Budget.
+  testWidgets('Plan reads the old Tools tab as Budget', (tester) async {
+    expect(PlanTab.fromQuery('tools'), PlanTab.budget);
     await pump(tester, location: '/app/plan?tab=tools');
-    expect(tabs(tester).index, PlanTab.tools.index);
-    expect(find.text('tools body'), findsOneWidget);
+    expect(tabs(tester).index, PlanTab.budget.index);
+    expect(find.text('budget body'), findsOneWidget);
   });
 
   testWidgets('a new link moves to its tab', (tester) async {
@@ -326,48 +303,6 @@ void main() {
     expect(mounts[PlanTab.payLater], 1);
   });
 
-  // Settings keeps its own copy of the lock and backup state: Tools, kept
-  // alive off screen, reads them again when Settings closes.
-  testWidgets('App lock turned on in Settings shows on the kept-alive Tools '
-      'tab', (tester) async {
-    ToolsTabScreen.clock = () => toolsNoon;
-    addTearDown(() => ToolsTabScreen.clock = DateTime.now);
-    final converter = toolsConverterBloc();
-    addTearDown(converter.close);
-    final settings = _StoredSettings();
-    addTearDown(settings.states.close);
-    await pump(
-      tester,
-      bodyBuilder: (context, tab) => tab == PlanTab.tools
-          ? toolsTab(converter: converter, settings: settings)
-          : _fakeBody(context, tab),
-    );
-
-    await tester.tap(find.byKey(PlanTab.tools.key));
-    await tester.pumpAndSettle();
-    expect(find.text('Off. Fingerprint, face or screen lock.'), findsOne);
-    await tester.tap(find.byKey(PlanTab.budget.key));
-    await tester.pumpAndSettle();
-
-    // The gear's Settings turns the lock on, then closes.
-    await tester.tap(find.byKey(const Key('planSettings')));
-    await tester.pumpAndSettle();
-    settings.stored = const AppSettings(biometricEnabled: true);
-    router.pop();
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(PlanTab.tools.key));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('toolsLock')),
-        matching: find.text('On'),
-      ),
-      findsOne,
-    );
-    expect(find.byKey(const Key('toolsTurnOnLock')), findsNothing);
-  });
-
   testWidgets('the Bills explainer is in the app bar on Bills only', (
     tester,
   ) async {
@@ -380,7 +315,7 @@ void main() {
     expect(info, findsNothing);
     expect(find.byTooltip(tooltip), findsNothing);
 
-    // Bills: before the gear, at least 48 dp, with its own label.
+    // Bills: at the end of the app bar, at least 48 dp, with its own label.
     await tester.tap(find.byKey(PlanTab.bills.key));
     await tester.pumpAndSettle();
     expect(info, findsOneWidget);
@@ -388,10 +323,6 @@ void main() {
     final size = tester.getSize(info);
     expect(size.width, greaterThanOrEqualTo(48));
     expect(size.height, greaterThanOrEqualTo(48));
-    expect(
-      tester.getCenter(info).dx,
-      lessThan(tester.getCenter(find.byKey(const Key('planSettings'))).dx),
-    );
 
     // It opens the "Bills & reminders" explainer.
     await tester.tap(info);
@@ -490,29 +421,4 @@ class _CountMountsState extends State<_CountMounts> {
 
   @override
   Widget build(BuildContext context) => widget.child;
-}
-
-/// A settings bloc whose load reads [stored], as the real one reads the
-/// phone's saved settings.
-class _StoredSettings extends MockSettingsBloc {
-  final states = StreamController<SettingsState>();
-  AppSettings stored = const AppSettings();
-
-  _StoredSettings() {
-    whenListen(
-      this,
-      states.stream,
-      initialState: const SettingsState(status: SettingsStatus.loaded),
-    );
-  }
-
-  @override
-  void add(SettingsEvent event) {
-    super.add(event);
-    if (event is SettingsLoadEvent) {
-      states.add(
-        SettingsState(status: SettingsStatus.loaded, settings: stored),
-      );
-    }
-  }
 }

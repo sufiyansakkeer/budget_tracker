@@ -386,11 +386,11 @@ void main() {
       for (var i = 0; i < 30; i++) _expense('e$i', 10.0 + i, day: 1 + i % 20),
     ]);
     await pump(tester);
-    expect(find.text('Activity').hitTestable(), findsOneWidget);
+    expect(find.text('Spending').hitTestable(), findsOneWidget);
 
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
     await tester.pumpAndSettle();
-    expect(find.text('Activity').hitTestable(), findsNothing);
+    expect(find.text('Spending').hitTestable(), findsNothing);
   });
 
   testWidgets('a combined view of two currencies totals each one '

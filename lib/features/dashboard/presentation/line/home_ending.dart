@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/router/app_router.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
@@ -265,7 +266,7 @@ class _EndedHomeEndingState extends State<EndedHomeEnding> {
       _record = EndingStore.read();
       _play = false;
     });
-    context.go('/app/reports?budget=${e.budgetId}');
+    context.go(AppRouter.reportLocation(e.budgetId));
   }
 
   @override
@@ -886,7 +887,7 @@ class EndingFoldRow extends StatelessWidget {
         leading: shape,
         title: title,
         sub: EndingCopy.rowSub(r.end),
-        onTap: () => context.go('/app/reports?budget=${r.id}'),
+        onTap: () => context.go(AppRouter.reportLocation(r.id)),
       ),
     );
   }

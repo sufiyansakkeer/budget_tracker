@@ -48,6 +48,21 @@ import '../../widgets/expense_undo.dart';
 import '../../widgets/move_expense_sheet.dart';
 import '../../widgets/paid_bill.dart';
 import '../widgets/summary_card.dart';
+import '../widgets/spending_parts.dart';
+import '../spending_view.dart';
+import '../../../../reports/domain/entities/category_analytics.dart';
+import '../../../../reports/presentation/bloc/reports_bloc.dart';
+import '../../../../reports/presentation/bloc/reports_event.dart';
+import '../../../../reports/presentation/bloc/reports_state.dart';
+import '../../../../reports/presentation/widgets/category_ranking.dart';
+import '../../../../reports/presentation/widgets/day_by_day_chart.dart';
+import '../../../../reports/presentation/widgets/day_figures.dart';
+import '../../../../reports/presentation/widgets/report_copy.dart';
+import '../../../../reports/presentation/widgets/report_export_action.dart';
+import '../../../../reports/presentation/widgets/report_headline.dart';
+import '../../../../reports/presentation/widgets/report_sheets.dart';
+import '../../../../../core/theme/line_type.dart';
+import 'package:go_router/go_router.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../../quick_add/add_copy.dart';
 import '../../widgets/delete_expense_dialog.dart';
@@ -71,8 +86,17 @@ import '../../pages/expense_details_screen.dart';
 import '../../../../pay_later/domain/entities/purchase_change_impact.dart';
 import '../../../../pay_later/presentation/widgets/purchase_impact_dialog.dart';
 
-/// Expense history: search, filters, sorting, day grouping, pagination,
-/// swipe-to-delete, pull-to-refresh, and the combined multi-budget view.
+/// Spending, the dock's second tab: the expenses grouped two ways, By day
+/// and By category, under one title, one budget line and one search.
+///
+/// By day is the list with search, filters, sorting, day grouping,
+/// pagination, swipe-to-delete, pull-to-refresh and the combined
+/// multi-budget view, with the day-by-day chart folded above it. By
+/// category ranks where the money went, each category with its amount,
+/// share, bar and change against the stretch before, and its expenses
+/// under it; a category's row opens By day showing only it. Search works
+/// on both. Changing tab fades the part under the tabs out over 80 ms and
+/// in over 120 ms, as the dock's tabs do.
 ///
 /// One scroll view: the title, the budget menu (where the combined view
 /// lives), search and chips scroll away with the list, so the expenses get
@@ -91,20 +115,49 @@ class ExpenseHistoryScreen extends StatefulWidget {
 
   /// A budget's own Spent page: this budget's expenses under an app bar
   /// named after it, with Back, whatever budget is active. Null is the
-  /// Activity tab, which follows the active budget.
+  /// Spending tab, which follows the active budget.
   final String? budgetId;
+
+  /// The Spending tab's view, from the link (`/app/expenses?view=…`). A
+  /// new link moves to its view, and choosing a view updates the link.
+  final SpendingView view;
 
   const ExpenseHistoryScreen({
     super.key,
     this.createDetailsBloc,
     this.budgetId,
+    this.view = SpendingView.byDay,
   });
 
   @override
   State<ExpenseHistoryScreen> createState() => _ExpenseHistoryScreenState();
 }
 
-class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
+class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
+    with TickerProviderStateMixin {
+  /// Whether this is the Spending tab, with its two views (not a budget's
+  /// own Spent page).
+  bool get _spending => widget.budgetId == null;
+
+  /// The view on screen, and the one being moved to.
+  late SpendingView _view = widget.view;
+  late SpendingView _targetView = widget.view;
+
+  /// Drives the tabs' mark.
+  late final TabController _tabs;
+
+  /// The part under the tabs: 1 shown, 0 faded out while the view changes.
+  late final AnimationController _viewFade;
+
+  /// Bumped by each view change, so a newer one wins over one in flight.
+  int _viewToken = 0;
+
+  /// Whether "Day by day" is open above the list.
+  bool _foldOpen = false;
+
+  /// The kind being shared ("PDF") while the file is made.
+  String? _exporting;
+
   final TextEditingController _searchController = TextEditingController();
   final GroupExpensesUseCase _groupExpensesUseCase =
       const GroupExpensesUseCase();
@@ -250,14 +303,91 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(
+      length: SpendingView.values.length,
+      vsync: this,
+      initialIndex: widget.view.index,
+      animationDuration: AppMotion.standard,
+    )..addListener(_onTabChanged);
+    _viewFade = AnimationController(vsync: this, value: 1);
     context.read<ExpenseHistoryBloc>().add(
       ExpenseHistoryLoad(budgetId: widget.budgetId),
     );
     _scrollController.addListener(_onScroll);
+    // By category's comparison and Share follow the active budget's period.
+    if (_spending) {
+      context.read<ReportsBloc?>()?.add(const ReportsBudgetPeriodSelected());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpenseHistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.view != oldWidget.view && widget.view != _targetView) {
+      _showView(widget.view);
+    }
+  }
+
+  /// A tapped tab: show its view.
+  void _onTabChanged() {
+    final view = SpendingView.values[_tabs.index];
+    if (view != _targetView) _showView(view);
+  }
+
+  /// Moves to [to]: the part under the tabs fades out over [AppMotion.navOut]
+  /// on [AppMotion.lineIn], the view changes, then it fades in over
+  /// [AppMotion.navIn] on [AppMotion.lineOut]; a change made meanwhile turns
+  /// it round from where it is. Reduced motion swaps at once.
+  ///
+  /// By category lists every category, so it drops a category filter;
+  /// [category] (a category's row) opens By day showing only that one.
+  Future<void> _showView(SpendingView to, {String? category}) async {
+    final token = ++_viewToken;
+    _targetView = to;
+    if (_tabs.index != to.index) _tabs.animateTo(to.index);
+    final reduced = AppMotion.isReduced(context);
+    if (!reduced && _view != to) {
+      await _viewFade.animateTo(
+        0,
+        duration: AppMotion.navOut,
+        curve: AppMotion.lineIn,
+      );
+      if (!mounted || token != _viewToken) return;
+    }
+    final bloc = context.read<ExpenseHistoryBloc>();
+    final filter = bloc.state.filter;
+    if (category != null) {
+      if (filter.categoryId != category) {
+        bloc.add(
+          ExpenseHistoryFilterChanged(filter.copyWithCategory(category)),
+        );
+      }
+    } else if (to == SpendingView.byCategory && filter.categoryId != null) {
+      bloc.add(ExpenseHistoryFilterChanged(filter.copyWithCategory(null)));
+    }
+    if (_view != to) setState(() => _view = to);
+    // Keep the link on the view in view, so a second link to the same
+    // view still opens it after the user has moved away.
+    if (to != widget.view) {
+      GoRouter.maybeOf(context)?.go(AppRouter.spendingLocation(to));
+    }
+    if (reduced) {
+      _viewFade.value = 1;
+    } else {
+      await _viewFade.animateTo(
+        1,
+        duration: AppMotion.navIn,
+        curve: AppMotion.lineOut,
+      );
+    }
   }
 
   @override
   void dispose() {
+    _tabs
+      ..removeListener(_onTabChanged)
+      ..dispose();
+    _viewFade.dispose();
     _searchController.dispose();
     _scrollController.dispose();
     for (final n in _binNudges.values) {
@@ -936,8 +1066,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
 
   // ── Header ───────────────────────────────────────────────────────────────
 
-  /// The shared Activity header: the title, the budget menu under it,
-  /// search, filter and the menu.
+  /// Spending's header: the title, the budget menu under it, Convert,
+  /// Search, Sort and filter, and Share.
   Widget _buildHeader(ExpenseHistoryState state) {
     final theme = Theme.of(context);
     if (widget.budgetId != null) return _pinnedLead(state);
@@ -973,6 +1103,12 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
+        // The share's status line (R-11): said while the file is made.
+        if (_exporting != null)
+          ReportExportStatus(
+            key: const ValueKey('spendingExportStatus'),
+            kind: _exporting!,
+          ),
       ],
       actions: [
         // Spec §3.3 item 1: one row of plain icons, "Convert a price" (the
@@ -986,6 +1122,11 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         ),
         _searchButton(),
         _sortFilterButton(state),
+        // Share the period's report as CSV or PDF; it needs the report.
+        if (context.read<ReportsBloc?>() != null)
+          ReportExportAction(
+            onExporting: (kind) => setState(() => _exporting = kind),
+          ),
       ],
     );
     // The lead runs the full width under the title row.
@@ -1025,6 +1166,16 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               _chooseCombinedBudgets();
             },
           ),
+          if (_spending)
+            SheetAction(
+              key: const Key('spendingFullReport'),
+              icon: Icons.history_rounded,
+              label: 'Earlier periods and other dates',
+              onPressed: () {
+                Navigator.of(sheetContext).pop();
+                context.pushUnique(AppRouter.reportPath);
+              },
+            ),
           SheetAction(
             key: const Key('aboutThisList'),
             icon: Icons.info_outline_rounded,
@@ -1045,6 +1196,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   List<ExpenseEntity>? _totalsSource;
   double _periodTotal = 0;
   Map<String, double> _spentByCategory = const {};
+  Map<String, int> _countByCategory = const {};
 
   void _totalsFor(ExpenseHistoryState state) {
     if (identical(_totalsSource, state.allExpenses)) return;
@@ -1053,10 +1205,13 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       state.allExpenses,
     ).totalAmount;
     final byCategory = <String, double>{};
+    final counts = <String, int>{};
     for (final e in state.allExpenses) {
       byCategory[e.categoryId] = (byCategory[e.categoryId] ?? 0) + e.amount;
+      counts[e.categoryId] = (counts[e.categoryId] ?? 0) + 1;
     }
     _spentByCategory = byCategory;
+    _countByCategory = counts;
   }
 
   /// The engine's today: the last day of the active budget's targets.
@@ -1175,7 +1330,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
 
   /// A budget's own page under its app bar: "₹1,240 spent in 9 days" and,
   /// when another budget is active, a plain line saying Today follows that
-  /// one, so nobody thinks the dock's Activity has changed.
+  /// one, so nobody thinks the dock's Spending has changed.
   Widget _pinnedLead(ExpenseHistoryState state) {
     _totalsFor(state);
     final theme = Theme.of(context);
@@ -1343,20 +1498,35 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                 )
               else
                 SliverToBoxAdapter(child: _buildHeader(state)),
-              if (state.allExpenses.isNotEmpty) ...[
-                SliverToBoxAdapter(
-                  child: QuickFilterChips(
-                    current: state.filter,
-                    categories: state.categories,
-                    spentByCategory: _spentByCategory,
-                    onSelected: (filter) => context
-                        .read<ExpenseHistoryBloc>()
-                        .add(ExpenseHistoryFilterChanged(filter)),
+              if (_spending) ...[
+                if (state.allExpenses.isNotEmpty)
+                  SliverToBoxAdapter(child: SpendingTabs(controller: _tabs)),
+                // Only the part under the tabs changes with the view.
+                SliverFadeTransition(
+                  opacity: _viewFade,
+                  sliver: SliverMainAxisGroup(
+                    slivers: _view == SpendingView.byCategory
+                        ? _buildByCategory(context, state)
+                        : _buildByDay(context, state),
                   ),
                 ),
-                SliverToBoxAdapter(child: _buildStatus(state)),
+              ] else ...[
+                // A budget's own page: its category shortcuts, then the list.
+                if (state.allExpenses.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: QuickFilterChips(
+                      current: state.filter,
+                      categories: state.categories,
+                      spentByCategory: _spentByCategory,
+                      onSelected: (filter) => context
+                          .read<ExpenseHistoryBloc>()
+                          .add(ExpenseHistoryFilterChanged(filter)),
+                    ),
+                  ),
+                  SliverToBoxAdapter(child: _buildStatus(state)),
+                ],
+                ..._buildResults(context, state),
               ],
-              ..._buildResults(context, state),
             ])
               SliverPadding(
                 padding: EdgeInsets.only(
@@ -1369,6 +1539,239 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
         ),
       ),
     );
+  }
+
+  /// By day: "Day by day" folded above the list (a running budget's days
+  /// against their Safe Spending), the status line, then the days.
+  List<Widget> _buildByDay(BuildContext context, ExpenseHistoryState state) {
+    final today = _today(state);
+    final days = state.dayTargets.values.toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final currency = state.budgetCurrency ?? '';
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return [
+      if (state.allExpenses.isNotEmpty && days.isNotEmpty)
+        SliverToBoxAdapter(
+          child: DayByDayFold(
+            open: _foldOpen,
+            onChanged: (open) => setState(() => _foldOpen = open),
+            summary: DayByDayFold.overDays(days, today),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  ReportCopy.dayByDayIntro,
+                  style: LineType.meta.copyWith(color: muted),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                DayByDay(
+                  days: days,
+                  today: today,
+                  currency: currency,
+                  onOpenDay: (day) =>
+                      _openDay(state, day, days, currency, today),
+                ),
+              ],
+            ),
+          ),
+        ),
+      if (state.allExpenses.isNotEmpty)
+        SliverToBoxAdapter(child: _buildStatus(state)),
+      ..._buildResults(context, state),
+    ];
+  }
+
+  /// A day of the chart: its expenses in a sheet, then the one picked.
+  Future<void> _openDay(
+    ExpenseHistoryState state,
+    DateTime day,
+    List<DayTarget> days,
+    String currency,
+    DateTime? today,
+  ) async {
+    DayFigures? figures;
+    for (final d in days) {
+      if (calendarDaysBetween(d.date, day) == 0) {
+        figures = DayFigures.of(
+          d,
+          currency: currency,
+          isToday: today != null && calendarDaysBetween(d.date, today) == 0,
+        );
+      }
+    }
+    final chosen = await ReportDaySheet.show(
+      context,
+      day: day,
+      figures: figures,
+      expenses: state.allExpenses,
+      categories: state.categories,
+      currency: currency,
+    );
+    if (chosen != null && mounted) _openExpense(chosen.id);
+  }
+
+  /// Every category with expenses in scope, largest first: its total,
+  /// how many and its share of the whole.
+  List<CategoryAnalytics> _ranked(ExpenseHistoryState state) {
+    _totalsFor(state);
+    final total = _spentByCategory.values.fold(0.0, (a, b) => a + b);
+    return [
+      for (final MapEntry(key: id, value: amount) in _spentByCategory.entries)
+        CategoryAnalytics(
+          categoryId: id,
+          categoryName:
+              _findCategory(state.categories, id)?.name ?? 'Uncategorised',
+          colorHex: '',
+          totalAmount: amount,
+          transactionCount: _countByCategory[id] ?? 0,
+          percentageOfTotal: total <= 0 ? 0 : amount / total * 100,
+        ),
+    ]..sort((a, b) => b.totalAmount.compareTo(a.totalAmount));
+  }
+
+  /// By category: where the money went, ranked, each category with its
+  /// expenses under it. Each category's figures are its whole period;
+  /// search narrows the expenses listed, and a category none of whose
+  /// expenses match is left out. The change against the stretch before
+  /// comes from the report, for one budget.
+  List<Widget> _buildByCategory(
+    BuildContext context,
+    ExpenseHistoryState state,
+  ) {
+    if (state.allExpenses.isEmpty || state.visibleExpenses.isEmpty) {
+      return [
+        if (state.allExpenses.isNotEmpty)
+          SliverToBoxAdapter(child: _buildStatus(state)),
+        ..._buildResults(context, state),
+      ];
+    }
+    final currency = state.displayCurrency;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    if (currency == null) {
+      // Budgets in different currencies can't share one total.
+      return [
+        SliverToBoxAdapter(child: _buildStatus(state)),
+        SliverToBoxAdapter(
+          child: Padding(
+            key: const Key('spendingCategoriesMixed'),
+            padding: const EdgeInsets.fromLTRB(20, AppSpacing.sm, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'These budgets are in different currencies, so their '
+                  'categories can’t be added up together.',
+                  style: LineType.meta.copyWith(color: muted),
+                ),
+                TextButton(
+                  onPressed: _exitCombined,
+                  child: const Text('View one budget'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    final ranked = _ranked(state);
+    final reports = context.read<ReportsBloc?>();
+    Widget groups(ReportChangeFigures? change) => SliverMainAxisGroup(
+      slivers: _categoryGroups(state, ranked, currency, change),
+    );
+    return [
+      SliverToBoxAdapter(child: _buildStatus(state)),
+      if (reports == null || state.isCombinedMode)
+        groups(null)
+      else
+        BlocBuilder<ReportsBloc, ReportsState>(
+          bloc: reports,
+          buildWhen: (a, b) =>
+              !identical(a.data, b.data) ||
+              a.followsBudget != b.followsBudget ||
+              a.followedBudgetId != b.followedBudgetId,
+          builder: (context, r) => groups(
+            r.followsBudget && r.followedBudgetId == null && r.data != null
+                ? ReportChangeFigures.of(r.data!)
+                : null,
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _categoryGroups(
+    ExpenseHistoryState state,
+    List<CategoryAnalytics> ranked,
+    String currency,
+    ReportChangeFigures? change,
+  ) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final shown = <String, List<ExpenseEntity>>{};
+    for (final e in state.visibleExpenses) {
+      (shown[e.categoryId] ??= []).add(e);
+    }
+    final entries = <Object>[];
+    for (var i = 0; i < ranked.length; i++) {
+      final own = shown[ranked[i].categoryId];
+      if (own == null || own.isEmpty) continue;
+      own.sort((a, b) => b.time.compareTo(a.time));
+      entries
+        ..add(_RankEntry(i + 1, ranked[i]))
+        ..addAll(own);
+    }
+    final largest = ranked.isEmpty ? 0.0 : ranked.first.totalAmount;
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, 0),
+          child: Text(
+            ReportCopy.whereSub(change?.previous),
+            style: LineType.meta.copyWith(color: muted),
+          ),
+        ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, 0),
+        sliver: SliverList.builder(
+          itemCount: entries.length,
+          itemBuilder: (context, i) {
+            final entry = entries[i];
+            if (entry is _RankEntry) {
+              final a = entry.analytics;
+              return Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : AppSpacing.sm),
+                child: CategoryRankRow(
+                  key: ValueKey('spendingCategory_${a.categoryId}'),
+                  rank: entry.rank,
+                  divided: i > 0,
+                  analytics: a,
+                  category: _findCategory(state.categories, a.categoryId),
+                  fraction: largest <= 0 ? 0 : a.totalAmount / largest,
+                  currency: currency,
+                  change: change?.byCategory[a.categoryId],
+                  previous: change?.previous,
+                  hint: 'Shows them by day',
+                  onTap: () =>
+                      _showView(SpendingView.byDay, category: a.categoryId),
+                ),
+              );
+            }
+            final e = entry as ExpenseEntity;
+            return ExpenseHistoryItem(
+              key: ValueKey('spendingCategoryExpense_${e.id}'),
+              expense: e,
+              category: _findCategory(state.categories, e.categoryId),
+              // Ranked across days: each row says its day.
+              when: AppDates.weekday(e.date),
+              currency: _currencyOf(e) ?? currency,
+              tabName: state.extras.tabNameByExpense[e.id],
+              matchedTag: state.searchTagOf(e),
+              onTap: () => _openExpense(e.id),
+              selected: _shownPickId == null ? null : e.id == _shownPickId,
+            );
+          },
+        ),
+      ),
+    ];
   }
 
   /// The status line: what is shown and in what order, Clear filters,
@@ -1398,7 +1801,16 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
     void set(ExpenseHistoryFilter f) =>
         bloc.add(ExpenseHistoryFilterChanged(f));
     final money = _filterCurrency(state);
+    final category = filter.categoryId;
     final chips = <SheetFilterChip>[
+      // Spending has no category shortcuts: a category's row in By
+      // category sets it, and its chip clears it.
+      if (_spending && category != null)
+        (
+          key: 'category',
+          label: ActiveFilterChips.categoryName(category, state.categories),
+          onRemove: () => set(filter.copyWithCategory(null)),
+        ),
       if (filter.kind != ExpenseKind.all)
         (
           key: 'kind',
@@ -2093,12 +2505,13 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
       );
     }
     return const InfoContent(
-      title: 'Activity',
+      title: 'Spending',
       whatIsThis:
-          'Every expense in your active budget, one day at a time on the '
-          'line. Each day says what was spent against that day’s amount and '
-          'whether it ended under or over. Tap the budget’s name above the '
-          'chips to switch budget or view budgets together.',
+          'Every expense in your active budget. By day puts them one day at '
+          'a time on the line: each day says what was spent against that '
+          'day’s amount and whether it ended under or over. By category '
+          'ranks where the money went. Tap the budget’s name under the title '
+          'to switch budget or view budgets together.',
       howIsItCalculated:
           'A day’s amount is that day’s Safe Spending: what was free to '
           'spend that morning shared over the days left. Under or over is '
@@ -2355,4 +2768,12 @@ class _BackTintState extends State<_BackTint>
       },
     );
   }
+}
+
+/// A category's row in By category: its rank and figures.
+class _RankEntry {
+  final int rank;
+  final CategoryAnalytics analytics;
+
+  const _RankEntry(this.rank, this.analytics);
 }

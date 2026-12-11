@@ -38,7 +38,6 @@ import '../widgets/biometric_tile.dart';
 import '../widgets/currency_selector.dart';
 import '../widgets/data_choice_sheet.dart';
 import '../widgets/data_file_flows.dart';
-import '../widgets/data_format_sheet.dart';
 import '../widgets/csv_import_sheet.dart';
 import '../widgets/import_result_sheet.dart';
 import '../widgets/integrity_result_sheet.dart';
@@ -48,16 +47,18 @@ import '../widgets/reset_confirmation_dialog.dart';
 import '../widgets/restore_backup_flow.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/settings_tile.dart';
+import '../widgets/settings_tools_section.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/platform/phone_settings.dart';
 import '../../../../core/platform/system_ui_session.dart';
 import '../../../../core/notifications/notification_permission_notice.dart';
 
-/// Settings in six groups: Reminders, Look and feel, Money, Privacy, Your
-/// data and About. Your data is two rows split by direction, each opening a sheet:
-/// copies going out (back up, export) and data coming in (import,
-/// restore). Opened from Plan's gear.
+/// Settings, the dock's fourth tab, in seven groups: Your data, Tools,
+/// Reminders, Look and feel, Money, Privacy and About. Your data comes
+/// first because it is the one thing here nobody else keeps: Back up,
+/// Export all data, and Import or restore. Tools holds Convert a price and
+/// the home-screen widget ([SettingsToolsSection]).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -311,10 +312,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final bloc = context.read<SettingsBloc>();
+    final theme = Theme.of(context);
     return Scaffold(
-      // Pushed over the dock from Plan's gear (decision D3), so it has its
-      // own way back.
-      appBar: AppBar(title: const Text('Settings')),
+      // A dock tab: no Back. Drawn like Plan's app bar.
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        toolbarHeight: 60,
+        titleSpacing: 20,
+        centerTitle: false,
+        title: Semantics(
+          header: true,
+          child: Text(
+            'Settings',
+            style: (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.02 * 22,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ),
       body: SafeArea(
         bottom: false,
         child: BlocListener<SettingsBloc, SettingsState>(
@@ -397,26 +415,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// Back up or export: the sheet picks the job, then the job runs from
-  /// the Settings row, so the share sheet points at the row on iPad.
-  Future<void> _backUpOrExport(
-    BuildContext rowContext,
-    SettingsBloc bloc,
-  ) async {
-    final choice = await DataChoiceSheet.showOut(rowContext);
-    if (choice == null || !rowContext.mounted) return;
-    switch (choice) {
-      case DataChoice.backUp:
-        await DataFileFlows.backUp(rowContext, bloc);
-      case DataChoice.exportCsv:
-        DataFileFlows.exportAs(rowContext, bloc, DataFormat.csv);
-      case DataChoice.exportJson:
-        DataFileFlows.exportAs(rowContext, bloc, DataFormat.json);
-      case DataChoice.import || DataChoice.restore:
-        break;
-    }
-  }
-
   /// Import or restore: import adds, restore replaces (and shows what the
   /// backup holds first).
   Future<void> _importOrRestore(BuildContext context, SettingsBloc bloc) async {
@@ -427,8 +425,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         await _pickAndImport(context, bloc);
       case DataChoice.restore:
         await _pickAndRestore(context, bloc);
-      case DataChoice.backUp || DataChoice.exportCsv || DataChoice.exportJson:
-        break;
     }
   }
 
@@ -466,6 +462,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context, padding) => ListView(
         padding: padding,
         children: [
+          SettingsSection(
+            title: 'Your data',
+            busy: state.isBusy,
+            footer: bloc.integrityService == null
+                ? null
+                : TextButton(
+                    key: const Key('checkIntegrityButton'),
+                    onPressed: dataEnabled
+                        ? () => bloc.add(const SettingsCheckIntegrityEvent())
+                        : null,
+                    child: const Text('Check records for broken links'),
+                  ),
+            children: [
+              Builder(
+                builder: (rowContext) => SettingsTile(
+                  key: const Key('settingsBackUp'),
+                  icon: Icons.cloud_upload_outlined,
+                  title: 'Back up',
+                  state: backedUp == null
+                      ? 'Never backed up'
+                      : 'Last backed up '
+                            '${AppDates.weekday(backedUp, now: SettingsScreen.clock())}',
+                  subtitle: 'Everything, in one file you keep',
+                  trailing: const Icon(Icons.chevron_right),
+                  enabled: dataEnabled,
+                  onTap: () => DataFileFlows.backUp(rowContext, bloc),
+                ),
+              ),
+              Builder(
+                builder: (rowContext) => SettingsTile(
+                  key: const Key('settingsExport'),
+                  icon: Icons.upload_outlined,
+                  title: 'Export all data',
+                  subtitle: 'A spreadsheet (CSV) or a data file (JSON)',
+                  trailing: const Icon(Icons.chevron_right),
+                  enabled: dataEnabled,
+                  onTap: () => DataFileFlows.export(rowContext, bloc),
+                ),
+              ),
+              SettingsTile(
+                key: const Key('settingsImportOrRestore'),
+                icon: Icons.download_rounded,
+                title: 'Import or restore',
+                subtitle: 'Add data from a file, or restore a backup',
+                trailing: const Icon(Icons.chevron_right),
+                enabled: dataEnabled,
+                onTap: () => _importOrRestore(context, bloc),
+              ),
+            ],
+          ),
+
+          const SettingsToolsSection(),
+
           SettingsSection(
             title: 'Reminders',
             children: [
@@ -584,46 +633,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'All of it. None of your data is sent anywhere.',
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => InfoIcon.showSheet(context, _privacy),
-              ),
-            ],
-          ),
-
-          SettingsSection(
-            title: 'Your data',
-            busy: state.isBusy,
-            footer: bloc.integrityService == null
-                ? null
-                : TextButton(
-                    key: const Key('checkIntegrityButton'),
-                    onPressed: dataEnabled
-                        ? () => bloc.add(const SettingsCheckIntegrityEvent())
-                        : null,
-                    child: const Text('Check records for broken links'),
-                  ),
-            children: [
-              Builder(
-                builder: (rowContext) => SettingsTile(
-                  key: const Key('settingsBackUpOrExport'),
-                  icon: Icons.cloud_upload_outlined,
-                  title: 'Back up or export',
-                  state: backedUp == null
-                      ? 'Never backed up'
-                      : 'Last backed up '
-                            '${AppDates.weekday(backedUp, now: SettingsScreen.clock())}',
-                  subtitle: 'A full backup, or your data as a file',
-                  trailing: const Icon(Icons.chevron_right),
-                  enabled: dataEnabled,
-                  onTap: () => _backUpOrExport(rowContext, bloc),
-                ),
-              ),
-              SettingsTile(
-                key: const Key('settingsImportOrRestore'),
-                icon: Icons.download_rounded,
-                title: 'Import or restore',
-                subtitle: 'Add data from a file, or restore a backup',
-                trailing: const Icon(Icons.chevron_right),
-                enabled: dataEnabled,
-                onTap: () => _importOrRestore(context, bloc),
               ),
             ],
           ),

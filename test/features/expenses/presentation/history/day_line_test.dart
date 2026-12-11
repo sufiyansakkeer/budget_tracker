@@ -196,28 +196,28 @@ void main() {
     expect(find.text('About this list'), findsOneWidget);
   });
 
-  testWidgets('filter chips: All, then the top five categories by spend', (
-    tester,
-  ) async {
+  testWidgets('Spending has no category shortcuts: a category set from By '
+      'category shows as a chip that clears it', (tester) async {
     final handle = tester.ensureSemantics();
-    await pump(tester);
-    expect(find.bySemanticsLabel('Filter by category'), findsOneWidget);
-    final xs = [
-      for (final label in [
-        'All',
-        'Grocery',
-        'Food',
-        'Fuel',
-        'Travel',
-        'Shopping',
-      ])
-        tester.getTopLeft(find.byKey(Key(_chipKey(label)))).dx,
-    ];
-    for (var i = 1; i < xs.length; i++) {
-      expect(xs[i], greaterThan(xs[i - 1]), reason: 'chip $i in order');
-    }
-    // Health (₹340) is sixth by spend: not a shortcut.
-    expect(find.byKey(const Key('quickFilter_Health')), findsNothing);
+    final history = await pump(
+      tester,
+      prepare: (bloc) async {
+        bloc.add(
+          ExpenseHistoryFilterChanged(
+            const ExpenseHistoryFilter().copyWithCategory('fuel'),
+          ),
+        );
+        await bloc.stream.firstWhere((s) => s.filter.categoryId == 'fuel');
+      },
+    );
+    expect(find.bySemanticsLabel('Filter by category'), findsNothing);
+    expect(find.byKey(const Key('quickFilter_Fuel')), findsNothing);
+    final chip = find.bySemanticsLabel('Remove filter: Fuel');
+    expect(chip, findsOneWidget);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(history.state.filter.categoryId, isNull);
     handle.dispose();
   });
 
@@ -375,11 +375,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Clear filters'), findsOneWidget);
-    // The category chips stay; the sheet's filters are removable chips
-    // under the status line, never a repeat of a category chip.
-    expect(find.bySemanticsLabel('Filter by category'), findsOneWidget);
+    // Every filter, the category too, is a removable chip under the
+    // status line: Spending has no category shortcuts.
+    expect(find.bySemanticsLabel('Filter by category'), findsNothing);
     expect(find.text('0 of 21 expenses'), findsOneWidget);
-    expect(find.bySemanticsLabel('Remove filter: Fuel'), findsNothing);
+    expect(find.bySemanticsLabel('Remove filter: Fuel'), findsOneWidget);
     expect(find.bySemanticsLabel('Remove filter: Pay later'), findsOneWidget);
     expect(find.bySemanticsLabel('Remove filter: This week'), findsOneWidget);
     expect(
@@ -436,6 +436,3 @@ void main() {
     );
   });
 }
-
-String _chipKey(String label) =>
-    label == 'All' ? 'kindFilter_All' : 'quickFilter_$label';

@@ -37,15 +37,15 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
   static const _info = InfoContent(
     title: 'Categories',
     whatIsThis:
-        'Every expense has one category. Activity’s chips, the Add sheet '
-        'and Reports’ Where it went all use them.',
+        'Every expense has one category. The Add sheet and Spending’s By '
+        'category use them.',
     howIsItCalculated:
         'Built-in categories come with the app: rename them or change '
         'their icon, but they can’t be deleted. A category you add can be '
         'deleted while no expense uses it.',
     additionalNotes:
         '• Archiving hides a category when adding. Its expenses keep it '
-        'and still count in Reports\n'
+        'and still count in Spending\n'
         '• Unarchive an archived category at any time\n'
         '• At least one category always stays available',
   );

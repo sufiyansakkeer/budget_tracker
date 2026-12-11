@@ -18,10 +18,10 @@ import 'package:monivo/features/plan/presentation/plan_tab.dart';
 
 import '../../helpers/dock_pill.dart';
 
-/// The dock (spec §3 navigation, decision D3): Today / Activity / + /
-/// Reports / Plan, with Plan holding Budget | Bills | Pay later and a gear
-/// to Settings. The router here mirrors app_router.dart's shell: the same
-/// branch order, the same branch container and the same legacy redirect.
+/// The dock (spec §3 navigation): Today / Spending / + / Plan / Settings,
+/// with Plan holding Budget | Bills | Pay later. The router here mirrors
+/// app_router.dart's shell: the same branch order, the same branch
+/// container and the same legacy redirects.
 void main() {
   group('Dock and Plan', () {
     late GoRouter router;
@@ -38,13 +38,10 @@ void main() {
       adds = 0;
       router = GoRouter(
         initialLocation: AppRouter.homePath,
-        redirect: (_, state) => AppRouter.legacyPlanRedirect(state.uri),
+        redirect: (_, state) =>
+            AppRouter.legacyPlanRedirect(state.uri) ??
+            AppRouter.legacyToolsRedirect(state.uri),
         routes: [
-          GoRoute(
-            path: AppRouter.settingsPath,
-            builder: (_, _) =>
-                const Scaffold(body: Center(child: Text('settings page'))),
-          ),
           StatefulShellRoute(
             builder: (context, state, navigationShell) => AppShell(
               navigationShell: navigationShell,
@@ -68,15 +65,7 @@ void main() {
                 routes: [
                   GoRoute(
                     path: AppRouter.expensesPath,
-                    builder: (_, _) => const _LongPage('activity'),
-                  ),
-                ],
-              ),
-              StatefulShellBranch(
-                routes: [
-                  GoRoute(
-                    path: AppRouter.reportsPath,
-                    builder: (_, _) => const _FakePage('reports'),
+                    builder: (_, _) => const _LongPage('spending'),
                   ),
                 ],
               ),
@@ -89,6 +78,14 @@ void main() {
                   GoRoute(
                     path: AppRouter.payLaterPath,
                     builder: (_, state) => planFor(state, PlanTab.payLater),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: AppRouter.settingsPath,
+                    builder: (_, _) => const _FakePage('settings page'),
                   ),
                 ],
               ),
@@ -141,28 +138,28 @@ void main() {
       return tester.widget<PlanTabGrid>(find.byType(PlanTabGrid)).controller;
     }
 
-    testWidgets('dock_order: Today, Activity, +, Reports, Plan', (
+    testWidgets('dock_order: Today, Spending, +, Plan, Settings', (
       tester,
     ) async {
       await pumpApp(tester);
 
       expect(bar(tester).destinations.map((d) => d.label).toList(), [
         'Today',
-        'Activity',
-        'Reports',
+        'Spending',
         'Plan',
+        'Settings',
       ]);
       expect(appNavDestinations.map((d) => d.key).toList(), const [
         Key('nav_today'),
-        Key('nav_activity'),
-        Key('nav_reports'),
+        Key('nav_spending'),
         Key('nav_plan'),
+        Key('nav_settings'),
       ]);
 
       double x(String key) => tester.getCenter(find.byKey(Key(key))).dx;
-      final order = ['nav_today', 'nav_activity', 'nav_add', 'nav_reports'];
+      final order = ['nav_today', 'nav_spending', 'nav_add', 'nav_plan'];
       for (var i = 0; i < order.length; i++) {
-        final next = i + 1 < order.length ? order[i + 1] : 'nav_plan';
+        final next = i + 1 < order.length ? order[i + 1] : 'nav_settings';
         expect(x(order[i]), lessThan(x(next)), reason: '${order[i]} < $next');
       }
       // The + is the centre slot.
@@ -209,7 +206,7 @@ void main() {
       final today = tester.getSemantics(find.byKey(const Key('nav_today')));
       expect(today.hasFlag(SemanticsFlag.isSelected), isTrue);
       expect(today.hasFlag(SemanticsFlag.isButton), isTrue);
-      for (final id in ['activity', 'reports', 'plan']) {
+      for (final id in ['spending', 'plan', 'settings']) {
         final node = tester.getSemantics(find.byKey(Key('nav_$id')));
         expect(node.hasFlag(SemanticsFlag.isSelected), isFalse, reason: id);
       }
@@ -228,17 +225,19 @@ void main() {
 
       // The tap is heard at once; the pill glides over 200 ms, and the
       // tab lights between the two page moves, when the old page has gone.
-      await tester.tap(find.byKey(const Key('nav_reports')));
+      await tester.tap(find.byKey(const Key('nav_settings')));
       await tester.pump();
-      final reports = tester.getSemantics(find.byKey(const Key('nav_reports')));
-      expect(reports.hasFlag(SemanticsFlag.isSelected), isTrue);
+      final settings = tester.getSemantics(
+        find.byKey(const Key('nav_settings')),
+      );
+      expect(settings.hasFlag(SemanticsFlag.isSelected), isTrue);
       await tester.pump(const Duration(milliseconds: 40));
       expect(dockPillOn(tester), isNull, reason: 'between tabs');
       expect(dockLitTab(tester), 'today');
       await tester.pump(const Duration(milliseconds: 41));
-      expect(dockLitTab(tester), 'reports');
+      expect(dockLitTab(tester), 'settings');
       await tester.pumpAndSettle();
-      expect(dockPillOn(tester), 'reports');
+      expect(dockPillOn(tester), 'settings');
       expect(dockPillRect(tester).width, closeTo(56, 0.01));
       expect(dockPillRect(tester).height, 30);
       handle.dispose();
@@ -249,7 +248,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('nav_plan')));
       await tester.pumpAndSettle();
-      expect(bar(tester).selectedIndex, 3);
+      expect(bar(tester).selectedIndex, 2);
       expect(find.text('Plan'), findsWidgets);
 
       await tester.tap(find.byKey(PlanTab.payLater.key));
@@ -271,7 +270,7 @@ void main() {
         router.go(from);
         await tester.pumpAndSettle();
 
-        expect(bar(tester).selectedIndex, 3);
+        expect(bar(tester).selectedIndex, 2);
         expect(dockPillOn(tester), 'plan');
         expect(planTabs(tester).index, tab.index);
         expect(find.text('${tab.id} body'), findsOneWidget);
@@ -299,39 +298,47 @@ void main() {
       expect(planTabs(tester).index, PlanTab.bills.index);
     });
 
-    testWidgets('settings_from_plan_gear', (tester) async {
-      await pumpApp(tester);
-      await tester.tap(find.byKey(const Key('nav_plan')));
-      await tester.pumpAndSettle();
-
-      expect(find.byTooltip('Settings'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('planSettings')));
-      await tester.pumpAndSettle();
-      expect(find.text('settings page'), findsOneWidget);
-      // Over the shell, not a tab of it.
-      expect(find.byType(AnimatedBottomNavigation), findsNothing);
-
-      router.pop();
-      await tester.pumpAndSettle();
-      expect(bar(tester).selectedIndex, 3);
-    });
-
-    testWidgets('tab_state_survives_switch: Activity keeps its scroll', (
+    testWidgets('settings_is_a_tab: under the dock, and Plan has no gear', (
       tester,
     ) async {
       await pumpApp(tester);
-      await tester.tap(find.byKey(const Key('nav_activity')));
+      await tester.tap(find.byKey(const Key('nav_plan')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('planSettings')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('nav_settings')));
+      await tester.pumpAndSettle();
+      expect(find.text('settings page'), findsOneWidget);
+      expect(bar(tester).selectedIndex, 3);
+      expect(dockPillOn(tester), 'settings');
+    });
+
+    testWidgets('old_routes_redirect: Plan → Tools opens Settings', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      router.go('/app/plan?tab=tools');
+      await tester.pumpAndSettle();
+      expect(find.text('settings page'), findsOneWidget);
+      expect(bar(tester).selectedIndex, 3);
+    });
+
+    testWidgets('tab_state_survives_switch: Spending keeps its scroll', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await tester.tap(find.byKey(const Key('nav_spending')));
       await tester.pumpAndSettle();
 
       await tester.drag(
-        find.byKey(const Key('activity_list')),
+        find.byKey(const Key('spending_list')),
         const Offset(0, -400),
       );
       await tester.pumpAndSettle();
       double offset() => tester
           .state<ScrollableState>(
             find.descendant(
-              of: find.byKey(const Key('activity_list')),
+              of: find.byKey(const Key('spending_list')),
               matching: find.byType(Scrollable),
             ),
           )
@@ -340,7 +347,7 @@ void main() {
       final before = offset();
       expect(before, greaterThan(0));
 
-      for (final id in ['reports', 'plan', 'today', 'activity']) {
+      for (final id in ['plan', 'settings', 'today', 'spending']) {
         await tester.tap(find.byKey(Key('nav_$id')));
         await tester.pumpAndSettle();
       }
@@ -359,9 +366,9 @@ void main() {
     });
 
     for (final (id, index, page) in const [
-      ('activity', 1, 'activity 0'),
-      ('reports', 2, 'reports'),
-      ('plan', 3, 'budget body'),
+      ('spending', 1, 'spending 0'),
+      ('plan', 2, 'budget body'),
+      ('settings', 3, 'settings page'),
     ]) {
       testWidgets('nav_$id opens branch $index', (tester) async {
         await pumpApp(tester);
@@ -438,7 +445,7 @@ void main() {
     ) async {
       final semantics = tester.ensureSemantics();
       await pumpApp(tester, size: const Size(800, 1280));
-      expect(find.bySemanticsLabel('Activity\nTab 2 of 4'), findsOneWidget);
+      expect(find.bySemanticsLabel('Spending\nTab 2 of 4'), findsOneWidget);
       expect(find.bySemanticsLabel('Main'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'^Add expense$')), findsOneWidget);
 
@@ -458,15 +465,15 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, size: const Size(360, 780));
-      await tester.tap(find.byKey(const Key('nav_activity')));
+      await tester.tap(find.byKey(const Key('nav_spending')));
       await tester.pumpAndSettle();
       await tester.drag(
-        find.byKey(const Key('activity_list')),
+        find.byKey(const Key('spending_list')),
         const Offset(0, -600),
       );
       await tester.pumpAndSettle();
       final list = find.descendant(
-        of: find.byKey(const Key('activity_list')),
+        of: find.byKey(const Key('spending_list')),
         matching: find.byType(Scrollable),
       );
       final before = tester.state<ScrollableState>(list).position.pixels;
@@ -475,7 +482,7 @@ void main() {
       tester.view.physicalSize = const Size(780, 360) * 3;
       await tester.pumpAndSettle();
       expect(find.byType(AppNavRail), findsOneWidget);
-      expect(pillOf('activity'), findsOneWidget);
+      expect(pillOf('spending'), findsOneWidget);
       expect(tester.state<ScrollableState>(list).position.pixels, before);
     });
 
@@ -488,8 +495,8 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byType(AppNavRail), findsOneWidget);
       // The last tab is within the window: nothing to scroll to.
-      final plan = tester.getRect(find.byKey(const Key('nav_plan')));
-      expect(plan.bottom, lessThanOrEqualTo(360));
+      final last = tester.getRect(find.byKey(const Key('nav_settings')));
+      expect(last.bottom, lessThanOrEqualTo(360));
     });
   });
 }
@@ -508,7 +515,7 @@ class _LongPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView.builder(
-    key: const Key('activity_list'),
+    key: const Key('spending_list'),
     itemCount: 100,
     itemBuilder: (_, i) => SizedBox(height: 56, child: Text('$label $i')),
   );

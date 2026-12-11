@@ -22,12 +22,10 @@ import 'package:monivo/features/budget/presentation/widgets/budget_period_view.d
 import 'package:monivo/features/budget/presentation/widgets/budget_tab_title.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
-import 'package:monivo/features/plan/presentation/pages/tools_tab_screen.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
 
 import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../features/pay_later/presentation/pay_later_fixture.dart';
-import '../features/plan/helpers/tools_tab_fakes.dart';
 import '../helpers/bill_ui_fakes.dart';
 import '../helpers/pay_later_fakes.dart';
 import '../helpers/safe_to_spend_fakes.dart';
@@ -342,27 +340,6 @@ void main() {
               ),
       ),
       size: const Size(360, 1700),
-    );
-  }, skip: goldenSkip);
-
-  // The Tools tab: "Convert a price" (last used: US dollar), then the
-  // widget, app lock, backup and export, none set up yet.
-  testWidgets('plan tools', (tester) async {
-    ToolsTabScreen.clock = () => toolsNoon;
-    addTearDown(() => ToolsTabScreen.clock = DateTime.now);
-    final converter = toolsConverterBloc();
-    addTearDown(converter.close);
-    final settings = toolsSettingsBloc();
-    await expectGoldenMatrix(
-      tester,
-      'plan_tools',
-      PlanScreen(
-        initialTab: PlanTab.tools,
-        bodyBuilder: (context, tab) => tab != PlanTab.tools
-            ? const SizedBox.shrink()
-            : toolsTab(converter: converter, settings: settings),
-      ),
-      size: const Size(360, 1300),
     );
   }, skip: goldenSkip);
 

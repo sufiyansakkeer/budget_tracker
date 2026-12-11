@@ -9,7 +9,7 @@ import '../../domain/entities/quick_date_preset.dart';
 abstract final class ActivityCopy {
   // ── App bar and chips ────────────────────────────────────────────────────
 
-  static const String title = 'Activity';
+  static const String title = 'Spending';
   static const String search = 'Search expenses';
 
   /// The empty search field: what it searches.

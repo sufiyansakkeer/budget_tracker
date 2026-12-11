@@ -23,7 +23,7 @@ import '../widgets/app_window.dart';
 /// it see the room they really have ([AppPaneMedia]) and the window's
 /// width class ([AppWindowScope]).
 ///
-/// Tabs (see [appNavDestinations]): Today, Activity, [+], Reports, Plan.
+/// Tabs (see [appNavDestinations]): Today, Spending, [+], Plan, Settings.
 /// Tab i opens branch i ([AppShellBranch]).
 ///
 /// The shell is only responsible for navigation. Re-selecting the current
@@ -32,7 +32,7 @@ import '../widgets/app_window.dart';
 /// ([QuickAddSheet], decision D4); holding it opens "Convert a price"
 /// ([ConvertSheet]), a shortcut only.
 ///
-/// Back on the root of Activity, Reports or Plan goes to Today; Back on
+/// Back on the root of Spending, Plan or Settings goes to Today; Back on
 /// Today leaves the app. The guard is a [PopScope] on the shell's route, so
 /// Android's predictive back knows ahead of time which one Back will do.
 ///
@@ -248,8 +248,8 @@ class _AppShellState extends State<AppShell>
         final add = Builder(
           builder: (context) => NavAddButton(
             onPressed: () => widget.onAdd(context),
-            // A shortcut to the converter sheet; Activity and Plan →
-            // Tools open it too.
+            // A shortcut to the converter sheet; Spending's Convert and
+            // Settings → Tools open it too.
             onLongPress: () => ConvertSheet.show(context),
             longPressHint: ConvertSheet.title,
             docked: !railed,

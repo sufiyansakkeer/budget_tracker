@@ -4,33 +4,27 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/di/injection.dart';
-import '../../../../core/navigation/push_unique.dart';
-import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/info_icon.dart';
 import '../../../bills/presentation/bloc/bill_bloc.dart';
 import '../../../bills/presentation/pages/bills_list_screen.dart';
 import '../../../budget/presentation/pages/budget_tab_screen.dart';
-import '../../../currency_converter/presentation/bloc/currency_converter_bloc.dart';
 import '../../../pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import '../../../pay_later/presentation/pages/pay_later_overview_screen.dart';
-import '../../../settings/presentation/bloc/settings_bloc.dart';
-import '../../../settings/presentation/bloc/settings_event.dart';
 import '../plan_tab.dart';
-import 'tools_tab_screen.dart';
 
 /// Builds the body of one Plan tab.
 typedef PlanBodyBuilder = Widget Function(BuildContext context, PlanTab tab);
 
-/// Plan, the dock's fourth tab (decision D3; spec §3.5 item 1): the app
-/// bar "Plan" with a "Settings" gear, then the tabs Budget | Bills |
-/// Pay later | Tools.
+/// Plan, the dock's third tab (decision D3; spec §3.5 item 1): the app
+/// bar "Plan", then the tabs Budget | Bills | Pay later. Settings is a dock
+/// tab of its own.
 ///
 /// The tabs are real tabs, 48 dp tall; the selected one is `fg` 700 over a
 /// 4 dp `brand` bar inset 20 % ([PlanTabIndicator]), the others `muted`
 /// 600. Their bodies are the existing screens without their own app bars:
 /// the active budget's period ([BudgetTabScreen]), the bills list and the
-/// Pay later overview, and the Tools tab ([ToolsTabScreen]).
+/// Pay later overview.
 ///
 /// [initialTab] comes from the link (`/app/plan?tab=…`). A new link moves to
 /// its tab, and choosing a tab updates the link, so a second link to the
@@ -52,7 +46,7 @@ class PlanScreen extends StatefulWidget {
   static const Duration tabSwitch = Duration(milliseconds: 200);
 
   /// Room each side of a tab's label while the tabs share the bar: tight
-  /// enough that four labels fit 360 dp at 100 % text.
+  /// enough that the labels fit 360 dp at 100 % text.
   static const double labelPadding = 8;
 
   /// Whether every tab's label, at its selected weight and the current text
@@ -86,19 +80,6 @@ class PlanScreen extends StatefulWidget {
       create: (_) => getIt<PayLaterOverviewBloc>(),
       child: const PayLaterOverviewScreen(embedded: true),
     ),
-    PlanTab.tools => MultiBlocProvider(
-      providers: [
-        BlocProvider(
-          create: (_) =>
-              getIt<CurrencyConverterBloc>()
-                ..add(const CurrencyConverterStarted()),
-        ),
-        BlocProvider(
-          create: (_) => getIt<SettingsBloc>()..add(const SettingsLoadEvent()),
-        ),
-      ],
-      child: const ToolsTabScreen(),
-    ),
   };
 
   @override
@@ -108,14 +89,6 @@ class PlanScreen extends StatefulWidget {
 class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
   TabController? _tabs;
   bool? _reduced;
-
-  /// Ticks when Settings, opened from the gear, closes ([PlanSettingsClosed]).
-  final ValueNotifier<int> _settingsClosed = ValueNotifier(0);
-
-  Future<void> _openSettings() async {
-    await context.pushUnique(AppRouter.settingsPath);
-    if (mounted) _settingsClosed.value++;
-  }
 
   @override
   void didChangeDependencies() {
@@ -161,7 +134,6 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
   void dispose() {
     _tabs?.removeListener(_onTabChanged);
     _tabs?.dispose();
-    _settingsClosed.dispose();
     super.dispose();
   }
 
@@ -211,16 +183,10 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
                   )
                 : const SizedBox.shrink(),
           ),
-          IconButton(
-            key: const Key('planSettings'),
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined, size: 22),
-            onPressed: _openSettings,
-          ),
           const SizedBox(width: 8),
         ],
-        // Equal tabs while every label fits; at large text sizes the four
-        // tabs sit as two rows of two, so none scrolls off and no label is
+        // Equal tabs while every label fits; at large text sizes the tabs
+        // sit in rows of two, so none scrolls off and no label is
         // cut (the spec, Plan tabs at 200 %).
         bottom: fits
             ? TabBar(
@@ -263,42 +229,16 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
       // Each tab stays alive once built, so its bloc, scroll position and
       // entrance are kept: coming back to a tab shows it as it was, with no
       // second load and no replayed entrance. The blocs refresh themselves
-      // from the change buses while the tab is out of view; Tools, which
-      // shows what Settings changes, reads it again when Settings closes.
-      body: PlanSettingsClosed(
-        closed: _settingsClosed,
-        child: TabBarView(
-          controller: _tabs,
-          children: [
-            for (final tab in PlanTab.values)
-              PlanTabKeepAlive(key: ValueKey(tab), child: body(context, tab)),
-          ],
-        ),
+      // from the change buses while the tab is out of view.
+      body: TabBarView(
+        controller: _tabs,
+        children: [
+          for (final tab in PlanTab.values)
+            PlanTabKeepAlive(key: ValueKey(tab), child: body(context, tab)),
+        ],
       ),
     );
   }
-}
-
-/// Tells Plan's tab bodies when Settings, opened from Plan's gear, has
-/// closed: a body that shows settings (Tools: app lock, last backup) and is
-/// kept alive off screen reads them again.
-class PlanSettingsClosed extends InheritedWidget {
-  /// Notifies each time Settings closes.
-  final Listenable closed;
-
-  const PlanSettingsClosed({
-    super.key,
-    required this.closed,
-    required super.child,
-  });
-
-  /// The nearest Plan's [closed]; null outside Plan.
-  static Listenable? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PlanSettingsClosed>()?.closed;
-
-  @override
-  bool updateShouldNotify(PlanSettingsClosed oldWidget) =>
-      closed != oldWidget.closed;
 }
 
 /// Keeps a Plan tab's body alive while [TabBarView] pages it out of view.
@@ -452,7 +392,7 @@ class _PlanTabIndicatorPainter extends BoxPainter {
   }
 }
 
-/// The Plan tabs at large text sizes: two rows of two, each tab at least
+/// The Plan tabs at large text sizes: rows of two, each tab at least
 /// 48 dp tall, its label whole (wrapping inside its half if it must). The
 /// selected tab is `fg` 700 over the same 4 dp `brand` bar; the others
 /// `muted` 600. Follows and drives [controller] like a [TabBar].

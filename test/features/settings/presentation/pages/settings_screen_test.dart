@@ -105,18 +105,20 @@ void main() {
   ).format(tester.element(find.byType(SettingsScreen)));
 
   group('layout', () {
-    testWidgets('six groups, in order, and nothing that moved elsewhere', (
-      tester,
-    ) async {
+    testWidgets('seven groups, Your data and Tools first, and nothing that '
+        'moved elsewhere', (tester) async {
       await pump(tester);
 
+      // A dock tab: no Back.
+      expect(find.byType(BackButton), findsNothing);
       final tops = [
         for (final title in const [
+          'Your data',
+          'Tools',
           'Reminders',
           'Look and feel',
           'Money',
           'Privacy',
-          'Your data',
           'About',
         ])
           tester.getTopLeft(find.text(title)).dy,
@@ -292,11 +294,6 @@ void main() {
   });
 
   group('your data', () {
-    Future<void> openOut(WidgetTester tester) async {
-      await tester.tap(find.byKey(const Key('settingsBackUpOrExport')));
-      await tester.pumpAndSettle();
-    }
-
     Future<void> openIn(WidgetTester tester) async {
       await tester.tap(find.byKey(const Key('settingsImportOrRestore')));
       await tester.pumpAndSettle();
@@ -321,39 +318,45 @@ void main() {
       expect(find.text('Last backed up Thu 3 Dec'), findsOneWidget);
     });
 
-    testWidgets('Back up or export: Back up first, and the exports say they '
-        "can't be restored", (tester) async {
+    testWidgets('Back up, Export all data, then Import or restore', (
+      tester,
+    ) async {
       await pump(tester);
-      await openOut(tester);
-
-      expect(find.text('Back up or export'), findsNWidgets(2));
+      expect(find.text('Back up'), findsOneWidget);
+      expect(find.text('Export all data'), findsOneWidget);
       expect(
-        top(tester, 'settingsSheetBackUp'),
-        lessThan(top(tester, 'settingsSheetExportCsv')),
+        find.text('A spreadsheet (CSV) or a data file (JSON)'),
+        findsOneWidget,
       );
       expect(
-        top(tester, 'settingsSheetExportCsv'),
-        lessThan(top(tester, 'settingsSheetExportJson')),
+        top(tester, 'settingsBackUp'),
+        lessThan(top(tester, 'settingsExport')),
       );
-      expect(find.textContaining("Can't be restored"), findsNWidgets(2));
+      expect(
+        top(tester, 'settingsExport'),
+        lessThan(top(tester, 'settingsImportOrRestore')),
+      );
     });
 
-    testWidgets('the sheet closes from its Close button', (tester) async {
+    testWidgets('the export sheet closes from its Close button', (
+      tester,
+    ) async {
       await pump(tester);
-      await openOut(tester);
+      await tester.tap(find.byKey(const Key('settingsExport')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('dataFormat_csv')), findsOneWidget);
 
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('settingsSheetBackUp')), findsNothing);
+      expect(find.byKey(const Key('dataFormat_csv')), findsNothing);
     });
 
     testWidgets('UX-002: Back up asks where the file goes before making it', (
       tester,
     ) async {
       final (settings, _) = await pump(tester);
-      await openOut(tester);
 
-      await tester.tap(find.byKey(const Key('settingsSheetBackUp')));
+      await tester.tap(find.byKey(const Key('settingsBackUp')));
       await tester.pumpAndSettle();
 
       expect(find.text('Save to this device'), findsOneWidget);
@@ -372,46 +375,47 @@ void main() {
       );
     });
 
-    testWidgets('each export runs at once, in its own format', (tester) async {
+    testWidgets('Export all data asks for a format, then exports in it', (
+      tester,
+    ) async {
       final (settings, _) = await pump(tester);
 
-      await openOut(tester);
-      await tester.tap(find.byKey(const Key('settingsSheetExportCsv')));
-      await tester.pumpAndSettle();
-      await openOut(tester);
-      await tester.tap(find.byKey(const Key('settingsSheetExportJson')));
-      await tester.pumpAndSettle();
+      for (final format in ['csv', 'json']) {
+        await tester.tap(find.byKey(const Key('settingsExport')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('dataFormat_$format')));
+        await tester.pumpAndSettle();
+      }
 
       expect(
         settings.received.whereType<SettingsExportEvent>().map((e) => e.csv),
         [true, false],
       );
-      expect(find.byKey(const Key('settingsSheetBackUp')), findsNothing);
+      expect(find.byKey(const Key('dataFormat_csv')), findsNothing);
     });
 
     testWidgets('UX-019: exports and shared backups anchor the share sheet '
         'to the Settings row (iPad)', (tester) async {
       final (settings, _) = await pump(tester);
-      final row = tester.getRect(
-        find.byKey(const Key('settingsBackUpOrExport')),
-      );
+      final exportRow = tester.getRect(find.byKey(const Key('settingsExport')));
+      final backUpRow = tester.getRect(find.byKey(const Key('settingsBackUp')));
 
-      await openOut(tester);
-      await tester.tap(find.byKey(const Key('settingsSheetExportCsv')));
+      await tester.tap(find.byKey(const Key('settingsExport')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('dataFormat_csv')));
       await tester.pumpAndSettle();
       expect(
         settings.received.whereType<SettingsExportEvent>().single.shareOrigin,
-        row,
+        exportRow,
       );
 
-      await openOut(tester);
-      await tester.tap(find.byKey(const Key('settingsSheetBackUp')));
+      await tester.tap(find.byKey(const Key('settingsBackUp')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Share'));
       await tester.pumpAndSettle();
       expect(
         settings.received.whereType<SettingsBackupEvent>().single.shareOrigin,
-        row,
+        backUpRow,
       );
     });
 
@@ -686,7 +690,7 @@ void main() {
       );
 
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      for (final title in ['Back up or export', 'Import or restore']) {
+      for (final title in ['Back up', 'Export all data', 'Import or restore']) {
         final tile = tester.widget<ListTile>(
           find.ancestor(of: find.text(title), matching: find.byType(ListTile)),
         );
@@ -779,14 +783,15 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('both data sheets meet the guidelines (${brightness.name})', (
+    testWidgets('the data sheets meet the guidelines (${brightness.name})', (
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
       await pump(tester, brightness: brightness);
 
       for (final key in const [
-        'settingsBackUpOrExport',
+        'settingsBackUp',
+        'settingsExport',
         'settingsImportOrRestore',
       ]) {
         await tester.tap(find.byKey(Key(key)));
@@ -853,7 +858,7 @@ void main() {
 
     testWidgets('a currency save leaves the data rows usable', (tester) async {
       await pump(tester);
-      for (final title in ['Back up or export', 'Import or restore']) {
+      for (final title in ['Back up', 'Export all data', 'Import or restore']) {
         final tile = tester.widget<ListTile>(
           find.ancestor(of: find.text(title), matching: find.byType(ListTile)),
         );

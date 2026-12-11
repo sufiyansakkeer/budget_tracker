@@ -9,8 +9,8 @@ import '../bloc/settings_event.dart';
 import 'backup_destination_sheet.dart';
 import 'data_format_sheet.dart';
 
-/// The Back up and Export flows, shared by Settings and Plan's Tools tab so
-/// both ask the same questions and send the same events.
+/// Settings' Back up and Export all data flows: the question each asks,
+/// then the event it sends.
 abstract final class DataFileFlows {
   /// Asks where the backup goes, then backs up. [context] is the tapped
   /// row's: the share sheet points at it on iPad.
@@ -60,19 +60,6 @@ abstract final class DataFileFlows {
       context.mounted ? FileDeliveryService.originOf(context) : null,
     );
   }
-
-  /// Exports in a [format] already picked (Settings' Back up or export
-  /// sheet). [context] is the tapped row's: the share sheet points at it
-  /// on iPad.
-  static void exportAs(
-    BuildContext context,
-    SettingsBloc bloc,
-    DataFormat format,
-  ) => _export(
-    bloc,
-    format,
-    context.mounted ? FileDeliveryService.originOf(context) : null,
-  );
 
   static void _export(SettingsBloc bloc, DataFormat format, Rect? origin) =>
       bloc.add(

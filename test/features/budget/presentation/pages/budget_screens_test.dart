@@ -1040,7 +1040,7 @@ void main() {
 
       expect(find.text('Not your active budget'), findsOneWidget);
       expect(
-        find.textContaining('Today, Activity and Reports follow Household.'),
+        find.textContaining('Today and Spending follow Household.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('budgetKey_perDay')), findsOneWidget);

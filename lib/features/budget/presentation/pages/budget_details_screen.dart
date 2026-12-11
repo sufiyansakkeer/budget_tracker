@@ -1075,7 +1075,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
               title: title,
               onRestore: _busy ? null : _restore,
               onOpenReports: () =>
-                  context.go('/app/reports?budget=${budget.id}'),
+                  context.go(AppRouter.reportLocation(budget.id)),
               onOpenSpent: () => _openSpent(budget),
               footer: footer,
             )
@@ -1156,8 +1156,8 @@ class _ArchiveActiveDialog extends StatelessWidget {
         textAlign: TextAlign.center,
       ),
       content: Text(
-        '"$name" will be archived; its expenses are kept. Today, Activity and '
-        'Reports keep following it until you choose another budget, and '
+        '"$name" will be archived; its expenses are kept. Today and Spending '
+        'keep following it until you choose another budget, and '
         "Today shows no Today's Safe Spending for an archived budget."
         '$billsLine',
         textAlign: TextAlign.center,

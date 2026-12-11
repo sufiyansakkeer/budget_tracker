@@ -79,10 +79,6 @@ void main() {
           ),
         ),
         const DataChoiceSheet(
-          title: 'Back up or export',
-          options: DataChoiceSheet.outOptions,
-        ),
-        const DataChoiceSheet(
           title: 'Import or restore',
           options: DataChoiceSheet.inOptions,
         ),

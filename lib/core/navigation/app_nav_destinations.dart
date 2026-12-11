@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 
 import 'nav_destination.dart';
 
-/// The four dock tabs, in bar order (spec §3, decision D3). The add
-/// button sits between Activity and Reports; it is an action, not a tab.
+/// The four dock tabs, in bar order (spec §3). The add button sits
+/// between Spending and Plan; it is an action, not a tab.
 ///
-/// The spec names Phosphor icons (path, list-bullets, chart-line-up,
-/// map-trifold), bold when idle and filled when selected. The app has no
-/// Phosphor set, so these are the closest Material glyphs; where Material
-/// has a filled twin (Today, Plan) the selected tab uses it, and the line
-/// glyphs (Activity, Reports) have no fill to switch to.
+/// Spending holds what was Activity and Reports: the expenses, by day or
+/// by category. Settings is a tab of its own, so the app's options are one
+/// tap from anywhere.
+///
+/// The spec names Phosphor icons, bold when idle and filled when selected.
+/// The app has no Phosphor set, so these are the closest Material glyphs,
+/// each with a filled twin for the selected tab.
 const List<AppNavDestination> appNavDestinations = [
   AppNavDestination(
     id: 'today',
@@ -18,16 +20,10 @@ const List<AppNavDestination> appNavDestinations = [
     selectedIcon: Icons.route,
   ),
   AppNavDestination(
-    id: 'activity',
-    label: 'Activity',
-    icon: Icons.format_list_bulleted,
-    selectedIcon: Icons.format_list_bulleted,
-  ),
-  AppNavDestination(
-    id: 'reports',
-    label: 'Reports',
-    icon: Icons.show_chart,
-    selectedIcon: Icons.show_chart,
+    id: 'spending',
+    label: 'Spending',
+    icon: Icons.receipt_long_outlined,
+    selectedIcon: Icons.receipt_long,
   ),
   AppNavDestination(
     id: 'plan',
@@ -35,13 +31,19 @@ const List<AppNavDestination> appNavDestinations = [
     icon: Icons.map_outlined,
     selectedIcon: Icons.map,
   ),
+  AppNavDestination(
+    id: 'settings',
+    label: 'Settings',
+    icon: Icons.settings_outlined,
+    selectedIcon: Icons.settings,
+  ),
 ];
 
 /// The `StatefulShellRoute` branches in `app_router.dart`, in order. Each
 /// tab opens the branch of the same index.
 abstract final class AppShellBranch {
   static const int today = 0;
-  static const int activity = 1;
-  static const int reports = 2;
-  static const int plan = 3;
+  static const int spending = 1;
+  static const int plan = 2;
+  static const int settings = 3;
 }

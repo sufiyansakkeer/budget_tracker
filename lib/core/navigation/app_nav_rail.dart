@@ -16,7 +16,7 @@ import 'nav_destination.dart';
 /// An 80 dp `nav-bg` column along the start edge with a `hair` line on its
 /// end side: the [leading] action on top (the +, the rail's one filled
 /// action), then the [destinations] with their labels always shown, drawn
-/// and announced like the dock's tabs ([NavTabItem]: "Activity, Tab 2 of
+/// and announced like the dock's tabs ([NavTabItem]: "Spending, Tab 2 of
 /// 4"). On a short window (a phone turned sideways) it packs tighter, and
 /// on one too short even for that it scrolls.
 ///

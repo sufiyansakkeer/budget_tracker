@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/app_router.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
@@ -222,7 +223,7 @@ class _DashboardContent extends StatelessWidget {
             delta: change?.delta,
             currency: e.currency,
             showRows: expenses.isEmpty && e.todaySpent <= 0,
-            onOpenDays: () => context.go('/app/reports?budget=${e.budgetId}'),
+            onOpenDays: () => context.go(AppRouter.reportLocation(e.budgetId)),
             onAddForgotten: (day) => context.pushUnique(
               '/app/expenses/add?budget=${e.budgetId}'
               '&date=${day.toIso8601String().substring(0, 10)}',

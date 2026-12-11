@@ -8,9 +8,11 @@ import '../constants/app_motion.dart';
 /// [t] (0 → 1 over [duration]; at 1 it is the plain icon).
 ///
 /// * Today (`route`): a `brand` dot runs the route from start to end.
-/// * Activity (`list`): the three rows come in from the start, 25 ms apart.
-/// * Reports (`chart`): the line draws from the start.
+/// * Spending (`receipt`): the receipt feeds out from the top, as if
+///   printed, and settles.
 /// * Plan (`map`): the map's three panels unfold, 25 ms apart.
+/// * Settings (`gear`): the gear turns a sixth of a turn into place,
+///   overshoots slightly and settles.
 ///
 /// Each part waits 20 ms and the whole takes [duration], inside the
 /// 200 ms the dock's frequent motion is allowed. Transform, opacity and
@@ -81,34 +83,17 @@ class NavIconMoment extends StatelessWidget {
           ),
         ],
       ),
-      'activity' => Stack(
-        children: [
-          for (final (k, r) in const [
-            Rect.fromLTRB(0, 0, 24, 9),
-            Rect.fromLTRB(0, 9, 24, 15),
-            Rect.fromLTRB(0, 15, 24, 24),
-          ].indexed)
-            band(r, (child) {
-              final e = AppMotion.lineOut.transform(_part(20 + 25.0 * k, 110));
-              return Opacity(
-                opacity: e,
-                child: Transform.translate(
-                  offset: Offset(-6 * scale * (1 - e), 0),
-                  child: child,
-                ),
-              );
-            }),
-        ],
-      ),
-      'reports' => band(
-        Rect.fromLTRB(
-          0,
-          0,
-          24 * AppMotion.lineOut.transform(_part(20, 160)),
-          24,
-        ),
-        (child) => child,
-      ),
+      'spending' => () {
+        // The paper feeds down 3 units while the clip opens top to bottom.
+        final e = AppMotion.lineOut.transform(_part(20, 160));
+        return band(
+          Rect.fromLTRB(0, 0, 24, 24 * e),
+          (child) => Transform.translate(
+            offset: Offset(0, -3 * scale * (1 - e)),
+            child: child,
+          ),
+        );
+      }(),
       'plan' => Stack(
         children: [
           for (final (k, r) in const [
@@ -130,6 +115,14 @@ class NavIconMoment extends StatelessWidget {
             }),
         ],
       ),
+      'settings' => () {
+        final u = _part(20, 170);
+        // -60° → +5° at 70 % → 0°: the gear turns into place and settles.
+        final deg = u < 0.7
+            ? -60 + 65 * AppMotion.lineOut.transform(u / 0.7)
+            : 5 - 5 * ((u - 0.7) / 0.3);
+        return Transform.rotate(angle: deg * math.pi / 180, child: icon);
+      }(),
       _ => icon,
     };
     return SizedBox.square(dimension: size, child: body);

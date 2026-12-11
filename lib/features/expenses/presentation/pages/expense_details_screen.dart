@@ -473,7 +473,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
                   IconButton(
                     key: const Key('expensePaneBack'),
                     icon: const BackButtonIcon(),
-                    tooltip: 'Back to Activity',
+                    tooltip: 'Back to Spending',
                     onPressed: onBack,
                   ),
                 Expanded(

@@ -66,10 +66,12 @@ void main() {
       final byId = {for (final d in appNavDestinations) d.id: d};
       expect(byId['today']!.icon, Icons.route_outlined);
       expect(byId['today']!.selectedIcon, Icons.route);
-      expect(byId['activity']!.icon, Icons.format_list_bulleted);
-      expect(byId['reports']!.icon, Icons.show_chart);
+      expect(byId['spending']!.icon, Icons.receipt_long_outlined);
+      expect(byId['spending']!.selectedIcon, Icons.receipt_long);
       expect(byId['plan']!.icon, Icons.map_outlined);
       expect(byId['plan']!.selectedIcon, Icons.map);
+      expect(byId['settings']!.icon, Icons.settings_outlined);
+      expect(byId['settings']!.selectedIcon, Icons.settings);
     },
   );
 
@@ -136,7 +138,7 @@ void main() {
     expect(mid.width, lessThanOrEqualTo(GlideSpan.maxStretch + 0.01));
     expect(dockPillPainter(tester).squash, lessThan(1), reason: 'thinner');
     await tester.pump(const Duration(milliseconds: 21));
-    expect(dockLitTab(tester), 'plan');
+    expect(dockLitTab(tester), 'settings');
     await tester.pump(const Duration(milliseconds: 90));
     expect(
       dockPillPainter(tester).squash,
@@ -144,7 +146,7 @@ void main() {
       reason: 'the landing squash',
     );
     await tester.pumpAndSettle();
-    expect(dockPillOn(tester), 'plan');
+    expect(dockPillOn(tester), 'settings');
     expect(dockPillPainter(tester).squash, 1);
   });
 
@@ -162,7 +164,7 @@ void main() {
     expect((after.left - before.left).abs(), lessThan(1));
     expect((after.right - before.right).abs(), lessThan(1));
     await tester.pumpAndSettle();
-    expect(dockPillOn(tester), 'activity');
+    expect(dockPillOn(tester), 'spending');
   });
 
   testWidgets('tapping the current tab squashes the pill in place', (
@@ -204,14 +206,51 @@ void main() {
     expect(moment.t, 1, reason: 'at rest it draws the plain icon');
   });
 
+  testWidgets('Spending prints its receipt and Settings turns its gear: '
+      'transform and clip only, ending on the plain icon', (tester) async {
+    Future<Widget> momentAt(String id, double t) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: NavIconMoment(
+              id: id,
+              icon: const Icon(Icons.settings, size: 24),
+              t: t,
+              size: 24,
+              dot: const Color(0xFFF5501A),
+            ),
+          ),
+        ),
+      );
+      return tester.widget(find.byType(NavIconMoment));
+    }
+
+    // Mid-way the receipt is cut short and moved up; the gear is turned.
+    await momentAt('spending', 0.4);
+    expect(find.byType(ClipRect), findsOneWidget);
+    expect(find.byType(Transform), findsOneWidget);
+    await momentAt('settings', 0.4);
+    final turn = tester.widget<Transform>(find.byType(Transform));
+    expect(turn.transform.getRotation().entry(0, 0), lessThan(1));
+    expect(find.byType(Opacity), findsNothing);
+
+    // At rest both draw the plain icon.
+    for (final id in ['spending', 'settings']) {
+      await momentAt(id, 1);
+      expect(find.byType(Transform), findsNothing);
+      expect(find.byType(ClipRect), findsNothing);
+    }
+  });
+
   testWidgets('reduced motion: the pill and the light jump; no moment', (
     tester,
   ) async {
     final dock = await pumpDock(tester, reduceMotion: true);
     dock.select(3);
     await tester.pump();
-    expect(dockPillOn(tester), 'plan');
-    expect(dockLitTab(tester), 'plan');
+    expect(dockPillOn(tester), 'settings');
+    expect(dockLitTab(tester), 'settings');
     expect(find.byType(NavIconMoment), findsNothing);
     expect(tester.hasRunningAnimations, isFalse);
   });
@@ -237,7 +276,7 @@ void main() {
       await gesture.moveTo(to);
       await tester.pump();
       expect(dockPillRect(tester).center.dx, closeTo(to.dx, 0.01));
-      expect(dockLitTab(tester), 'reports', reason: 'the tab under it lights');
+      expect(dockLitTab(tester), 'plan', reason: 'the tab under it lights');
       expect(dock.taps, isEmpty, reason: 'nothing opens until release');
       expect(haptics.where((h) => h == 'tick'), isNotEmpty);
 
@@ -245,8 +284,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(dock.taps, [2]);
       expect(haptics.last, 'selection');
-      expect(dockPillOn(tester), 'reports');
-      expect(dockLitTab(tester), 'reports');
+      expect(dockPillOn(tester), 'plan');
+      expect(dockLitTab(tester), 'plan');
     });
 
     testWidgets('past the last tab it gives a quarter of the pull', (
@@ -272,21 +311,21 @@ void main() {
       await gesture.moveBy(const Offset(0, -120));
       await tester.pump();
       expect(dockPillPainter(tester).bar, line.track);
-      expect(dockLitTab(tester), 'activity');
+      expect(dockLitTab(tester), 'spending');
       await tester.pump(const Duration(milliseconds: 250));
-      expect(dockPillOn(tester), 'activity');
+      expect(dockPillOn(tester), 'spending');
 
       // Back down: the drag carries on.
       await gesture.moveTo(iconOf(tester, 3));
       await tester.pump();
       expect(dockPillPainter(tester).bar, line.brand);
-      expect(dockLitTab(tester), 'plan');
+      expect(dockLitTab(tester), 'settings');
       await gesture.moveBy(const Offset(0, -120));
       await tester.pump();
       await gesture.up();
       await tester.pumpAndSettle();
       expect(dock.taps, isEmpty);
-      expect(dockPillOn(tester), 'activity');
+      expect(dockPillOn(tester), 'spending');
     });
 
     testWidgets('a drag from the system gesture inset is left alone', (
@@ -322,7 +361,7 @@ void main() {
       final small = dockPillRect(tester);
       expect(small.left, lessThan(rest.left));
       expect(small.right, rest.right, reason: 'the trailing edge stays');
-      expect(dockLitTab(tester), 'reports');
+      expect(dockLitTab(tester), 'plan');
 
       back.update(1);
       await tester.pump();
@@ -340,14 +379,17 @@ void main() {
       expect(full.left, closeTo(rest.left + (homeLeft - rest.left) * 0.8, 0.5));
       expect(dockLitTab(tester), 'today');
 
-      // Slid back: the preview eases away and Reports is lit again.
+      // Slid back: the preview eases away and Plan is lit again.
       back
         ..settle()
         ..update(0)
         ..end();
       await tester.pump();
-      expect(dockPillOn(tester), 'reports');
-      expect(dockLitTab(tester), 'reports');
+      // Plan lights again and replays its moment, whose panels scale
+      // from their edges; the pill is measured once they have settled.
+      await tester.pump(NavIconMoment.duration);
+      expect(dockPillOn(tester), 'plan');
+      expect(dockLitTab(tester), 'plan');
     });
 
     testWidgets('a commit glides home from the preview\'s shape', (
@@ -439,7 +481,7 @@ void main() {
     final plan = tester.getSemantics(find.byKey(appNavDestinations[3].key));
     expect(plan.hasFlag(SemanticsFlag.isButton), isTrue);
     expect(plan.hasFlag(SemanticsFlag.isSelected), isTrue);
-    expect(plan.label, contains('Plan'));
+    expect(plan.label, contains('Settings'));
 
     final home = tester.getSemantics(find.byKey(appNavDestinations[0].key));
     expect(home.hasFlag(SemanticsFlag.isSelected), isFalse);
@@ -531,8 +573,8 @@ void main() {
     expect(styleOf('Today').fontSize, 12);
     expect(styleOf('Today').fontWeight, FontWeight.w700);
     expect(styleOf('Today').color, scheme.onSurface);
-    expect(styleOf('Plan').fontWeight, FontWeight.w600);
-    expect(styleOf('Plan').color, scheme.onSurfaceVariant);
+    expect(styleOf('Settings').fontWeight, FontWeight.w600);
+    expect(styleOf('Settings').color, scheme.onSurfaceVariant);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -549,7 +591,7 @@ void main() {
         ),
       ),
     );
-    final scaled = tester.getSize(find.text('Activity'));
+    final scaled = tester.getSize(find.text('Spending'));
     expect(scaled.height, lessThanOrEqualTo(16 * 1.25));
     expect(tester.takeException(), isNull);
   });

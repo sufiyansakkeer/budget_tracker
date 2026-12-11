@@ -115,13 +115,13 @@ abstract final class PlanCopy {
 
   static const String notActiveTitle = 'Not your active budget';
 
-  /// "Today, Activity and Reports follow December. Make Personal active to
+  /// "Today and Spending follow December. Make Personal active to
   /// follow it there and add expenses to it."
   static String notActive({required String name, String? activeName}) =>
       activeName == null
-      ? 'Today, Activity and Reports follow the active budget. Make $name '
+      ? 'Today and Spending follow the active budget. Make $name '
             'active to follow it there and add expenses to it.'
-      : 'Today, Activity and Reports follow $activeName. Make $name active '
+      : 'Today and Spending follow $activeName. Make $name active '
             'to follow it there and add expenses to it.';
 
   /// "22 days left, today included".

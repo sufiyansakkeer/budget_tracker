@@ -10,7 +10,7 @@ import 'package:monivo/features/currency_converter/presentation/widgets/convert_
 import 'package:monivo/features/currency_converter/presentation/widgets/converter_copy.dart';
 
 import '../../helpers/converter_fakes.dart';
-import '../../../plan/helpers/tools_tab_fakes.dart';
+import '../../../settings/helpers/tools_fakes.dart';
 
 /// "Convert a price": the answer, the rate's own date, Swap, the To pill
 /// starting at the budget's currency, and "Use … in a new expense" only
