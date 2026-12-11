@@ -5,6 +5,7 @@ import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.
 import 'package:monivo/core/constants/app_spacing.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
+import 'package:monivo/core/widgets/fade_slide_in.dart';
 import 'package:monivo/features/expenses/domain/entities/activity_extra.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/usecases/calculate_expense_summary_usecase.dart';
@@ -170,6 +171,43 @@ void main() {
 
     expect(find.text('Lunch'), findsOneWidget);
     expect(expenses.store, contains('a'));
+  });
+
+  group('rows move in only for new data', () {
+    bool animates(WidgetTester tester, String id) =>
+        tester.widget<FadeSlideIn>(find.byKey(ValueKey('enter_$id'))).animate;
+
+    testWidgets('rows a search brings into view show in place', (tester) async {
+      seed([
+        _expense('a', 390, note: 'Lunch'),
+        _expense('b', 120, note: 'Taxi'),
+      ]);
+      await pump(tester, size: const Size(400, 1400));
+
+      await tester.tap(find.byKey(const Key('searchButton')));
+      await tester.pumpAndSettle();
+      for (final query in ['Lunch', 'Taxi', '']) {
+        await tester.enterText(find.byType(TextField).first, query);
+        await tester.pump(ExpenseHistoryBloc.searchDebounce);
+        await tester.pump();
+        if (query != 'Lunch') expect(animates(tester, 'b'), isFalse);
+        if (query != 'Taxi') expect(animates(tester, 'a'), isFalse);
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a new expense moves in', (tester) async {
+      seed([_expense('a', 390, note: 'Lunch')]);
+      final history = await pump(tester, size: const Size(400, 1400));
+
+      seed([_expense('c', 80, note: 'Tea')]);
+      history.add(const ExpenseHistoryRefresh());
+      await tester.pump();
+      await tester.pump();
+      expect(animates(tester, 'c'), isTrue);
+      expect(animates(tester, 'a'), isFalse);
+      await tester.pumpAndSettle();
+    });
   });
 
   testWidgets('a day header says what was spent and how many, quietly', (

@@ -324,6 +324,30 @@ void main() {
     expect(resized.width, inInclusiveRange(1, 400));
   });
 
+  testWidgets('the receipt row keeps its height while the file is checked', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('receipt');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/r.jpg')..writeAsBytesSync([0, 1, 2]);
+    expenses.store['e1'] = dinner.copyWith(receiptImagePath: file.path);
+    await pumpDetails(tester);
+    final row = find.ancestor(
+      of: find.text('Receipt'),
+      matching: find.byType(ConstrainedBox),
+    );
+    final checking = tester.getSize(row.first).height;
+    expect(find.text('Open photo'), findsNothing);
+
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Open photo'), findsOneWidget);
+    expect(tester.getSize(row.first).height, checking);
+  });
+
   testWidgets('a receipt whose file is gone says so', (tester) async {
     expenses.store['e1'] = dinner.copyWith(
       receiptImagePath: '/nonexistent/receipt.jpg',

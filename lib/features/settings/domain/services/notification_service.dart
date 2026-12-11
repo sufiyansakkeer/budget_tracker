@@ -6,9 +6,14 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../../core/currency/currency_formatter.dart';
+import '../../../../core/dates/calendar_dates.dart';
 import '../../../../features/budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../entities/app_settings.dart';
+import '../../../budget/domain/services/budget_names.dart';
+import '../../../budget/domain/services/next_period_dates.dart';
 import '../../../dashboard/domain/entities/budget_daily_limit_entity.dart';
+import '../../../dashboard/domain/services/period_ending.dart';
 import '../../../dashboard/domain/usecases/get_spending_targets_usecase.dart';
 import '../usecases/get_today_safe_spending_usecase.dart';
 
@@ -315,6 +320,11 @@ class NotificationService {
           '${CurrencyFormatter.formatFloored(tomorrow, code: bl.currency)}.',
         );
       }
+      // The period's last day: when it ends (the spec's period end).
+      final e = bl.safeToSpend;
+      if (e != null && e.remainingDays == 1) {
+        out.write(' ${bl.budgetName} ends at midnight.');
+      }
       if (_billsUnavailable(bl)) out.write(' $billsUnavailableNote');
       return out.toString();
     }
@@ -386,6 +396,125 @@ class NotificationService {
         )
         .join('\n');
     return "Today's Safe Spending per budget\n\n$lines";
+  }
+
+  /// The budgets in [yesterday] (the limits of the day before [day]) whose
+  /// period ended that day, so [day] is the morning after: their ended
+  /// notice replaces the morning reminder (the spec's period end). Not one
+  /// whose own next period already runs [today]: a budget in its currency
+  /// that started on [day] with the next period's name or, failing that,
+  /// its end date. Each budget that started stands for one ended budget at
+  /// most, so another budget starting that day hides nothing.
+  static List<BudgetDailyLimitEntity> endedBefore(
+    DateTime day,
+    List<BudgetDailyLimitEntity>? yesterday,
+    List<BudgetDailyLimitEntity>? today,
+  ) {
+    final d = day.dateOnly;
+    final ended = [
+      for (final bl in yesterday ?? const <BudgetDailyLimitEntity>[])
+        if (bl.safeToSpend case final e?
+            when e.endDate.dateOnly.addDays(1) == d)
+          (bl, e, NextPeriodDates.afterPeriod(e.startDate, e.endDate)),
+    ];
+    final started = [
+      for (final bl in today ?? const <BudgetDailyLimitEntity>[])
+        if (bl.safeToSpend case final e? when e.startDate.dateOnly == d) e,
+    ];
+    final running = <BudgetDailyLimitEntity>{};
+    void claim(
+      bool Function(
+        SafeToSpendEntity next,
+        SafeToSpendEntity ended,
+        ({DateTime start, DateTime end}) dates,
+      )
+      matches,
+    ) {
+      for (final (bl, e, dates) in ended) {
+        if (running.contains(bl)) continue;
+        final i = started.indexWhere(
+          (n) => n.currency == e.currency && matches(n, e, dates),
+        );
+        if (i < 0) continue;
+        started.removeAt(i);
+        running.add(bl);
+      }
+    }
+
+    // Its next name first ("November" → "December"), then its dates.
+    claim(
+      (n, e, dates) =>
+          n.budgetName ==
+          BudgetNames.nextName(
+            e.budgetName,
+            e.startDate,
+            e.endDate,
+            dates.start,
+            dates.end,
+          ),
+    );
+    claim((n, _, dates) => n.endDate.dateOnly == dates.end);
+    return [
+      for (final (bl, _, _) in ended)
+        if (!running.contains(bl)) bl,
+    ];
+  }
+
+  /// The ended notice's title: "November ended: savings goal met",
+  /// "November ended ₹640 over", "November ended ₹3,240 under"; several
+  /// ended: their names.
+  static String endedTitle(List<BudgetDailyLimitEntity> ended) {
+    if (ended.length != 1) {
+      return '${ended.map((b) => b.budgetName).join(' and ')} ended';
+    }
+    final bl = ended.single;
+    final r = PeriodEnding(bl.safeToSpend!);
+    final amount = CurrencyFormatter.format(r.verdictAmount, code: bl.currency);
+    final name = bl.budgetName;
+    return switch (r.verdict) {
+      EndingVerdict.savingsMet => '$name ended: savings goal met',
+      EndingVerdict.savingsShort => '$name ended: savings goal $amount short',
+      EndingVerdict.under => '$name ended $amount under',
+      EndingVerdict.over => '$name ended $amount over',
+    };
+  }
+
+  /// The ended notice's text: the next period is ready ("December is ready
+  /// to start. One tap on Today."), then the line of each budget still
+  /// running [today], as the morning reminder says them.
+  static String endedBody(
+    List<BudgetDailyLimitEntity> ended,
+    List<BudgetDailyLimitEntity>? today,
+  ) {
+    final out = StringBuffer();
+    for (final bl in ended) {
+      final e = bl.safeToSpend!;
+      final dates = NextPeriodDates.afterPeriod(e.startDate, e.endDate);
+      final next = BudgetNames.nextName(
+        e.budgetName,
+        e.startDate,
+        e.endDate,
+        dates.start,
+        dates.end,
+      );
+      if (out.isNotEmpty) out.write(' ');
+      out.write('$next is ready to start.');
+    }
+    out.write(' One tap on Today.');
+    final running = today ?? const <BudgetDailyLimitEntity>[];
+    if (running.isNotEmpty) {
+      out.write('\n\n');
+      out.write(
+        running
+            .map(
+              (bl) =>
+                  '${bl.budgetName}: '
+                  '${_nothingFree(bl) ? _nothingFreeShort(bl) : CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency)}',
+            )
+            .join('\n'),
+      );
+    }
+    return out.toString();
   }
 
   /// The morning notification's title: the amount itself for one budget
@@ -537,10 +666,17 @@ class NotificationService {
       final day = DateTime(first.year, first.month, first.day + i);
       final perBudget = await _getPerBudgetSafeSpending(referenceDate: day);
       final limits = perBudget?.budgetLimits;
-      final body = limits == null
+      // The morning after a period's last day: its ended notice takes the
+      // morning reminder's place, with the lines of what still runs.
+      final ended = endedBefore(day, previous, limits);
+      final body = ended.isNotEmpty
+          ? endedBody(ended, limits)
+          : limits == null
           ? morningUnavailableBody
           : morningBody(limits, yesterday: previous);
-      final title = limits == null
+      final title = ended.isNotEmpty
+          ? endedTitle(ended)
+          : limits == null
           ? "Today's Safe Spending"
           : morningTitle(limits);
       previous = limits;

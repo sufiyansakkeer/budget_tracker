@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,10 +16,15 @@ import 'package:monivo/features/pay_later/presentation/bloc/pay_later_overview_b
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
 import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
+import 'package:monivo/features/plan/presentation/pages/tools_tab_screen.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
+import 'package:monivo/features/settings/domain/entities/app_settings.dart';
+import 'package:monivo/features/settings/presentation/bloc/settings_event.dart';
+import 'package:monivo/features/settings/presentation/bloc/settings_state.dart';
 
 import '../../../../helpers/pay_later_fakes.dart';
 import '../../../../helpers/pay_later_fixtures.dart';
+import '../../helpers/tools_tab_fakes.dart';
 
 Widget _fakeBody(BuildContext _, PlanTab tab) =>
     Center(child: Text('${tab.id} body'));
@@ -297,6 +305,69 @@ void main() {
     expect(find.text('payLater body'), findsOneWidget);
   });
 
+  testWidgets('a tab is kept alive: coming back mounts nothing new', (
+    tester,
+  ) async {
+    final mounts = <PlanTab, int>{};
+    await pump(
+      tester,
+      bodyBuilder: (_, tab) => _CountMounts(
+        onMount: () => mounts[tab] = (mounts[tab] ?? 0) + 1,
+        child: Center(child: Text('${tab.id} body')),
+      ),
+    );
+    expect(mounts[PlanTab.budget], 1);
+
+    for (final tab in [PlanTab.payLater, PlanTab.budget, PlanTab.payLater]) {
+      await tester.tap(find.byKey(tab.key));
+      await tester.pumpAndSettle();
+    }
+    expect(mounts[PlanTab.budget], 1);
+    expect(mounts[PlanTab.payLater], 1);
+  });
+
+  // Settings keeps its own copy of the lock and backup state: Tools, kept
+  // alive off screen, reads them again when Settings closes.
+  testWidgets('App lock turned on in Settings shows on the kept-alive Tools '
+      'tab', (tester) async {
+    ToolsTabScreen.clock = () => toolsNoon;
+    addTearDown(() => ToolsTabScreen.clock = DateTime.now);
+    final converter = toolsConverterBloc();
+    addTearDown(converter.close);
+    final settings = _StoredSettings();
+    addTearDown(settings.states.close);
+    await pump(
+      tester,
+      bodyBuilder: (context, tab) => tab == PlanTab.tools
+          ? toolsTab(converter: converter, settings: settings)
+          : _fakeBody(context, tab),
+    );
+
+    await tester.tap(find.byKey(PlanTab.tools.key));
+    await tester.pumpAndSettle();
+    expect(find.text('Off. Fingerprint, face or screen lock.'), findsOne);
+    await tester.tap(find.byKey(PlanTab.budget.key));
+    await tester.pumpAndSettle();
+
+    // The gear's Settings turns the lock on, then closes.
+    await tester.tap(find.byKey(const Key('planSettings')));
+    await tester.pumpAndSettle();
+    settings.stored = const AppSettings(biometricEnabled: true);
+    router.pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(PlanTab.tools.key));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('toolsLock')),
+        matching: find.text('On'),
+      ),
+      findsOne,
+    );
+    expect(find.byKey(const Key('toolsTurnOnLock')), findsNothing);
+  });
+
   testWidgets('the Bills explainer is in the app bar on Bills only', (
     tester,
   ) async {
@@ -397,4 +468,51 @@ void main() {
       expect(find.byType(AppBar), findsOneWidget);
     });
   });
+}
+
+/// Calls [onMount] once per mount of its element.
+class _CountMounts extends StatefulWidget {
+  final VoidCallback onMount;
+  final Widget child;
+
+  const _CountMounts({required this.onMount, required this.child});
+
+  @override
+  State<_CountMounts> createState() => _CountMountsState();
+}
+
+class _CountMountsState extends State<_CountMounts> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// A settings bloc whose load reads [stored], as the real one reads the
+/// phone's saved settings.
+class _StoredSettings extends MockSettingsBloc {
+  final states = StreamController<SettingsState>();
+  AppSettings stored = const AppSettings();
+
+  _StoredSettings() {
+    whenListen(
+      this,
+      states.stream,
+      initialState: const SettingsState(status: SettingsStatus.loaded),
+    );
+  }
+
+  @override
+  void add(SettingsEvent event) {
+    super.add(event);
+    if (event is SettingsLoadEvent) {
+      states.add(
+        SettingsState(status: SettingsStatus.loaded, settings: stored),
+      );
+    }
+  }
 }

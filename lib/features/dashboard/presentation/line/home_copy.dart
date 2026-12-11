@@ -121,8 +121,6 @@ abstract final class HomeCopy {
   /// yet" before anything is spent.
   static const String spentTodayTitle = 'Spent today';
   static const String nothingYetShort = 'Nothing yet';
-  static String spentTodayAmount(SafeToSpendEntity e) =>
-      LineCopy.amount(e.todaySpent, e.currency);
 
   // ── Record again ─────────────────────────────────────────────────────────
 
@@ -228,6 +226,80 @@ abstract final class HomeCopy {
 
   /// "Settle up Ravi's canteen".
   static String settleUp(String tab) => 'Settle up $tab';
+
+  // ── Paying from Coming up's sheet (the spec) ─────────────────────────────
+
+  /// The sheet's one filled action: "Mark paid ₹1,850".
+  static String markPaid(String amount) => 'Mark paid $amount';
+
+  /// The button once it has worked.
+  static const String paid = 'Paid';
+  static const String changeAmountOrDate = 'Change amount or date';
+  static const String changeAmount = 'Change amount';
+
+  /// An overdue bill not linked to a budget: why paying it touches today.
+  static const String notLinkedOverdueSub =
+      'Overdue. Not linked to a budget, so it is not set aside. Paying it '
+      'comes out of what you spend that day';
+
+  static const String paidOn = 'Paid on';
+  static const String paidOnToday = 'Today';
+
+  /// "Sat 5 Dec, its due day".
+  static String paidOnDueDay(DateTime due) =>
+      '${AppDates.weekdayMonth(due)}, its due day';
+
+  /// "Paid today" / "Paid Sat 5 Dec".
+  static String paidWhen(DateTime day, DateTime today) =>
+      day == today ? 'Paid today' : 'Paid ${AppDates.weekdayMonth(day)}';
+
+  /// A set-aside bill: "Paid today from December, where it’s set aside.
+  /// Today’s amount stays ₹868.18." ([was] when it would change).
+  static String setAsideEffect({
+    required DateTime day,
+    required DateTime today,
+    required String budget,
+    required String safe,
+    String? was,
+  }) =>
+      '${paidWhen(day, today)} from $budget, where it’s set aside. '
+      '${was == null ? 'Today’s amount stays $safe.' : 'Today’s amount becomes $safe, was $was.'}';
+
+  /// Under the preview, paid today: what the outline is.
+  static const String draftToday =
+      'Outlined: this payment. Paid today, it comes out of today.';
+
+  /// Under the preview, paid on an earlier day: "Paid on Sat 5 Dec, it
+  /// counts as that day’s spending, shared over the 22 days left: today’s
+  /// amount becomes ₹850.04."
+  static String datedEffect(DateTime day, int daysLeft, String safe) =>
+      'Paid on ${AppDates.weekdayMonth(day)}, it counts as that day’s '
+      'spending, shared over the $daysLeft days left: today’s amount '
+      'becomes $safe.';
+
+  /// The sheet's row once paid: "Paid today, ₹1,850 from December".
+  static String paidSub(String when, String amount, String budget) =>
+      '$when, $amount from $budget';
+
+  /// The notice: "Electricity paid, ₹1,850." / "Phone paid, ₹399, dated
+  /// Sat 5 Dec." Today's figure follows only when nothing else on Home
+  /// says it.
+  static String billPaid(String title, String amount, {DateTime? dated}) =>
+      dated == null
+      ? '$title paid, $amount.'
+      : '$title paid, $amount, dated ${AppDates.weekdayMonth(dated)}.';
+
+  /// A tab's sheet: "Pays the whole ₹1,240 today. Today’s amount doesn’t
+  /// change." (its row already says the purchases were counted).
+  static String settleEffect(String amount) =>
+      'Pays the whole $amount today. Today’s amount doesn’t change.';
+
+  /// The tab's row once settled.
+  static const String settledSub = 'Settled today, nothing owed';
+  static const String settled = 'Settled';
+
+  /// Couldn't record it: said in the sheet, which stays open.
+  static const String payFailed = 'Couldn’t record it. Try again.';
 
   /// "Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your
   /// average of ₹712.50 a day."; null without a reliable forecast.

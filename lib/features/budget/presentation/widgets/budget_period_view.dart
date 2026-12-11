@@ -237,24 +237,9 @@ extension on BudgetPeriodView {
     final ink = Theme.of(context).colorScheme.onSurface;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            const TextSpan(text: '${PlanCopy.paidEarly} '),
-            // The ⋯ menu button's own icon, so the words point at it.
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Icon(
-                Icons.adaptive.more,
-                size: MediaQuery.textScalerOf(context).scale(18),
-                color: ink,
-              ),
-            ),
-            const TextSpan(text: '.'),
-          ],
-        ),
+      child: Text(
+        PlanCopy.paidEarly,
         key: const Key('budgetPaidEarly'),
-        semanticsLabel: PlanCopy.paidEarlySpoken,
         style: TextStyle(
           fontSize: 14,
           height: 1.45,

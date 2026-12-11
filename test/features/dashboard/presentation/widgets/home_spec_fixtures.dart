@@ -218,6 +218,7 @@ DashboardLoaded homeState(
   bool withPersonal = true,
   List<LineStop> unlinkedToday = const [],
   List<RepeatPurchase> repeatPurchases = const [],
+  Map<DateTime, DayTarget>? dayTargets,
 }) {
   final e = entity ?? homeEntity(scenario);
   return DashboardLoaded(
@@ -230,7 +231,7 @@ DashboardLoaded homeState(
     ],
     activeBudgetId: e.budgetId,
     todayExpenses: todayExpenses ?? homeTodayExpenses(scenario),
-    dayTargets: homeDayTargets(e),
+    dayTargets: dayTargets ?? homeDayTargets(e),
     lineStops: stops ?? homeStops(scenario),
     unlinkedToday: unlinkedToday,
     repeatPurchases: repeatPurchases,

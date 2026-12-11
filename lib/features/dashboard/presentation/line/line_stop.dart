@@ -139,25 +139,33 @@ List<LineStop> buildLineStops({
   return [for (final (_, stop) in indexed) stop];
 }
 
-/// The [unlinkedOccurrences] due today, in the budget's currency, as
-/// not-linked stops dated today. The line starts tomorrow, so these never
-/// reach it; Home lists them in Coming up instead. Empty when bills could
-/// not be read.
-List<LineStop> unlinkedDueToday({
+/// The [unlinkedOccurrences] the line can't hold because it starts
+/// tomorrow: the ones due today and the overdue ones, in the budget's
+/// currency, as not-linked stops on their own day, oldest first. Home lists
+/// them in Coming up instead (an overdue one as Overdue). Empty when bills
+/// could not be read.
+List<LineStop> unlinkedBeforeLine({
   required SafeToSpendEntity entity,
   required List<(DateTime, BillEntity)> unlinkedOccurrences,
 }) {
   if (!entity.commitmentsAvailable) return const [];
   final today = entity.today.dateOnly;
-  return [
+  final stops = [
     for (final (date, bill) in unlinkedOccurrences)
-      if (bill.currency == entity.currency && date.dateOnly == today)
+      if (bill.currency == entity.currency && !date.dateOnly.isAfter(today))
         LineStop(
-          day: today,
+          day: date.dateOnly,
           kind: LineStopKind.notLinked,
           title: bill.title,
           amount: bill.amount,
           id: bill.id,
         ),
   ];
+  // Stable: same-day stops keep their input order.
+  final indexed = stops.indexed.toList()
+    ..sort((a, b) {
+      final byDay = a.$2.day.compareTo(b.$2.day);
+      return byDay != 0 ? byDay : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, stop) in indexed) stop];
 }

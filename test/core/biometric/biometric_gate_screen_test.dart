@@ -8,8 +8,10 @@ import 'package:monivo/core/biometric/app_lock_bloc.dart';
 import 'package:monivo/core/biometric/app_lock_event.dart';
 import 'package:monivo/core/biometric/app_lock_state.dart';
 import 'package:monivo/core/biometric/lock_auth_result.dart';
+import 'package:monivo/core/biometric/unlock_method.dart';
 import 'package:monivo/core/biometric/biometric_gate_screen.dart';
 import 'package:monivo/core/platform/system_ui_session.dart';
+import 'package:monivo/core/splash/splash_mark.dart';
 
 import 'app_lock_bloc_test.mocks.dart';
 
@@ -34,6 +36,8 @@ class _AppState extends State<_App> {
   Widget build(BuildContext context) => const Text('app content');
 }
 
+const _fingerprintLine = 'Unlock with your fingerprint to see today’s amount.';
+
 void main() {
   late MockBiometricInitializer initializer;
   late Completer<LockAuthResult> prompt;
@@ -42,6 +46,9 @@ void main() {
     _AppState.mounts = 0;
     initializer = MockBiometricInitializer();
     when(initializer.isLockEnabled()).thenAnswer((_) async => true);
+    when(
+      initializer.unlockMethod(),
+    ).thenAnswer((_) async => UnlockMethod.fingerprint);
     // The prompt never resolves on its own; tests drive the state directly.
     prompt = Completer<LockAuthResult>();
     when(initializer.authenticateNow()).thenAnswer((_) => prompt.future);
@@ -93,7 +100,7 @@ void main() {
     // Settle by hand: the bloc's new state lands on the first pump, the
     // gate rebuilds on the next (the lock screen is still, so no frame is
     // waiting to pick it up sooner), then fades out over
-    // AppMotion.standard.
+    // AppMotion.crossFade.
     Future<void> settle() async {
       await tester.pump();
       await tester.pump();
@@ -133,7 +140,10 @@ void main() {
       );
 
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.text("Confirm it's you"), findsOneWidget);
+      // One heading and one line that says how it unlocks; nothing about
+      // the money.
+      expect(find.text(BiometricGateScreen.heading), findsOneWidget);
+      expect(find.text(_fingerprintLine), findsOneWidget);
       expect(unlock().onPressed, isNull);
 
       // A dismissed or failed prompt (driven through the bloc, as the
@@ -146,7 +156,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Unlock to continue'), findsOneWidget);
+      expect(find.text(_fingerprintLine), findsOneWidget);
       expect(
         find.textContaining('Not unlocked. Tap Unlock to try again.'),
         findsOneWidget,
@@ -178,7 +188,7 @@ void main() {
 
     final note = find.textContaining('Too many attempts');
     expect(note, findsOneWidget);
-    expect(find.text('Unlock to continue'), findsOneWidget);
+    expect(find.text(_fingerprintLine), findsOneWidget);
     // The icon sits inside the centred text, not at the row's far edge.
     expect(
       find.descendant(
@@ -197,6 +207,193 @@ void main() {
       findsOneWidget,
     );
     expect(bloc.state.status, AppLockStatus.locked);
+  });
+
+  group('the spec\'s lock screen', () {
+    /// Locked with the prompt in flight (arrival).
+    Future<AppLockBloc> arrive(WidgetTester tester) async {
+      final (:bloc, :widget) = harness();
+      await tester.pumpWidget(widget);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(bloc.state.status, AppLockStatus.authenticating);
+      return bloc;
+    }
+
+    testWidgets('the mark sits where the launch screen draws it', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.physicalSize = const Size(360, 780) * 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48, bottom: 32);
+      addTearDown(tester.view.reset);
+      await arrive(tester);
+      // The disc's centre is the window's centre, status bar or not.
+      expect(tester.getCenter(find.byType(SplashMark)), const Offset(180, 390));
+      expect(tester.getSize(find.byType(SplashMark)), const Size(160, 160));
+      // The one filled action sits at the bottom, in thumb reach.
+      final unlock = find.ancestor(
+        of: find.text('Unlock'),
+        matching: find.byWidgetPredicate((w) => w is FilledButton),
+      );
+      expect(tester.getBottomLeft(unlock).dy, greaterThan(780 - 32 - 48 - 1));
+    });
+
+    testWidgets('at 200 % text the mark moves up and the words scroll', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.physicalSize = const Size(360, 640) * 2.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final bloc = await arrive(tester);
+      bloc.add(const AppAuthFailed());
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getTopLeft(find.byType(SplashMark)).dy, 120);
+      expect(tester.takeException(), isNull);
+      // The failure line is reachable by scrolling, above the button.
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -600),
+      );
+      await tester.pump();
+      final note = find.textContaining('Not unlocked.');
+      final unlock = find.ancestor(
+        of: find.text('Unlock'),
+        matching: find.byWidgetPredicate((w) => w is FilledButton),
+      );
+      expect(
+        tester.getBottomLeft(note).dy,
+        lessThanOrEqualTo(tester.getTopLeft(unlock).dy),
+      );
+    });
+
+    testWidgets('face only: the first frame of the gate already says face', (
+      tester,
+    ) async {
+      // Not the state's default (screenLock), so a gate drawn before the
+      // method is read would show the screen-lock line and padlock.
+      when(
+        initializer.unlockMethod(),
+      ).thenAnswer((_) async => UnlockMethod.face);
+      final (:bloc, :widget) = harness();
+      await tester.pumpWidget(widget);
+      // Frame by frame until the gate's words first appear.
+      final words = find.textContaining('Unlock with');
+      for (var i = 0; i < 10 && words.evaluate().isEmpty; i++) {
+        await tester.pump();
+      }
+      expect(bloc.state.status, isNot(AppLockStatus.unlocked));
+      expect(
+        find.text('Unlock with your face to see today’s amount.'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.face_unlock_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.lock_outline_rounded), findsNothing);
+    });
+
+    test('the "how it unlocks" line, per method and platform', () {
+      String line(
+        UnlockMethod m, [
+        TargetPlatform p = TargetPlatform.android,
+      ]) => BiometricGateScreen.howItUnlocks(m, p);
+      expect(line(UnlockMethod.fingerprint), _fingerprintLine);
+      expect(
+        line(UnlockMethod.screenLock),
+        'Unlock with your phone’s screen lock (PIN, pattern or password) '
+        'to see today’s amount.',
+      );
+      expect(
+        line(UnlockMethod.face),
+        'Unlock with your face to see today’s amount.',
+      );
+      expect(
+        line(UnlockMethod.biometrics),
+        'Unlock with your fingerprint or face to see today’s amount.',
+      );
+      expect(
+        line(UnlockMethod.screenLock, TargetPlatform.iOS),
+        'Unlock with your passcode to see today’s amount.',
+      );
+      expect(
+        line(UnlockMethod.face, TargetPlatform.iOS),
+        'Unlock with your face to see today’s amount.',
+      );
+    });
+
+    testWidgets('unlocking: the mark steps back as the gate fades, 160 ms', (
+      tester,
+    ) async {
+      final bloc = await arrive(tester);
+      final appTop = tester.getTopLeft(
+        find.text('app content', skipOffstage: false),
+      );
+      bloc.add(const AppAuthenticated());
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+
+      // Halfway: the gate is still over the app, part faded, and the mark
+      // part of the way to 92%. The app is shown and hasn't moved.
+      final fade = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.byKey(const ValueKey('lock_gate')),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(fade.opacity.value, inExclusiveRange(0, 1));
+      final scale = tester.widget<ScaleTransition>(
+        find.ancestor(
+          of: find.byType(SplashMark),
+          matching: find.byType(ScaleTransition),
+        ),
+      );
+      expect(scale.scale.value, inExclusiveRange(0.92, 1));
+      expect(find.text('app content'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('app content')), appTop);
+
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(find.byKey(const ValueKey('lock_gate')), findsNothing);
+      expect(tester.getTopLeft(find.text('app content')), appTop);
+    });
+
+    testWidgets('reduced motion: the gate goes at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final bloc = await arrive(tester);
+      bloc.add(const AppAuthenticated());
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('lock_gate')), findsNothing);
+      expect(find.text('app content'), findsOneWidget);
+    });
+
+    testWidgets('locking again mid-fade is instant', (tester) async {
+      final bloc = await arrive(tester);
+      bloc.add(const AppAuthenticated());
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      bloc.add(const AppLocked());
+      await tester.pump();
+      await tester.pump();
+      final fade = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.byKey(const ValueKey('lock_gate')),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(fade.opacity.value, 1);
+      expect(find.text('app content'), findsNothing);
+    });
   });
 
   group('system screens the app opens itself', () {

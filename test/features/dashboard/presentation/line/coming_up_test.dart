@@ -14,7 +14,7 @@ import '../../../../helpers/pay_later_fixtures.dart';
 import 'home_harness.dart';
 
 /// December with Electricity on 15 Dec plus Water (overdue since 7 Dec)
-/// and Gas (due today): option A lists the urgent two first.
+/// and Gas (due today): the spec lists the urgent two first.
 final _urgent = safeToSpend(
   budgetId: 'december',
   name: 'December',
@@ -101,7 +101,7 @@ void main() {
       final items = comingUpItems(
         _urgent,
         homeStops(HomeScenario.home),
-        unlinkedToday: [_phoneToday],
+        unlinkedBeforeLine: [_phoneToday],
       );
       expect([for (final i in items) i.title].take(4), [
         'Water',
@@ -111,6 +111,33 @@ void main() {
       ]);
       expect(items[2].kind, LineStopKind.notLinked);
       expect(items[2].day, homeToday);
+    });
+
+    test('an overdue bill not linked is an overdue row among the overdue '
+        'bills, by date', () {
+      final items = comingUpItems(
+        _urgent,
+        homeStops(HomeScenario.home),
+        unlinkedBeforeLine: [
+          LineStop(
+            day: DateTime(2026, 12, 5),
+            kind: LineStopKind.notLinked,
+            title: 'Phone',
+            amount: 399,
+            id: 'phone',
+          ),
+        ],
+      );
+      expect([for (final i in items) i.title].take(3), [
+        'Phone',
+        'Water',
+        'Gas',
+      ]);
+      final phone = items.first;
+      expect(phone.kind, LineStopKind.notLinked);
+      expect(phone.overdue, isTrue);
+      expect(ComingUpRow.state(phone, homeToday), HomeCopy.overdue);
+      expect(ComingUpRow.when(phone, homeToday), 'Sat 5 Dec, 4 days ago');
     });
 
     test('pay later: every tab that owes is a row, the line ones in date '
@@ -164,7 +191,7 @@ void main() {
     });
   });
 
-  group('Home, option A', () {
+  group('Home, Coming up', () {
     testWidgets('the line has no labels; Coming up names each stop', (
       tester,
     ) async {
@@ -177,9 +204,15 @@ void main() {
       expect(find.text('Coming up'), findsOneWidget);
       expect(find.text('3 by 30 Dec'), findsOneWidget);
       final rows = [
-        ('comingUp_bill_electricity', ['Electricity', '₹2,200', 'Set aside']),
+        (
+          'comingUp_bill_electricity_2026-12-15',
+          ['Electricity', '₹2,200', 'Set aside'],
+        ),
         ('comingUp_tab_ravi', ["Ravi's canteen", 'Settle up']),
-        ('comingUp_notLinked_netflix', ['Netflix', '₹649', 'Not set aside']),
+        (
+          'comingUp_notLinked_netflix_2026-12-21',
+          ['Netflix', '₹649', 'Not set aside'],
+        ),
       ];
       for (final (key, texts) in rows) {
         final row = find.byKey(Key(key));
@@ -215,7 +248,7 @@ void main() {
       tester,
     ) async {
       await pumpHome(tester, homeState(HomeScenario.home));
-      final row = find.byKey(const Key('comingUp_bill_electricity'));
+      final row = find.byKey(const Key('comingUp_bill_electricity_2026-12-15'));
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(
@@ -232,7 +265,9 @@ void main() {
 
     testWidgets('the not-linked row offers Link bills', (tester) async {
       await pumpHome(tester, homeState(HomeScenario.home));
-      await tester.tap(find.byKey(const Key('comingUp_notLinked_netflix')));
+      await tester.tap(
+        find.byKey(const Key('comingUp_notLinked_netflix_2026-12-21')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Link bills'), findsOneWidget);
     });
@@ -241,9 +276,11 @@ void main() {
       tester,
     ) async {
       await pumpHome(tester, homeState(HomeScenario.home, entity: _urgent));
-      final water = find.byKey(const Key('comingUp_bill_water'));
-      final gas = find.byKey(const Key('comingUp_bill_gas'));
-      final electricity = find.byKey(const Key('comingUp_bill_electricity'));
+      final water = find.byKey(const Key('comingUp_bill_water_2026-12-07'));
+      final gas = find.byKey(const Key('comingUp_bill_gas_2026-12-09'));
+      final electricity = find.byKey(
+        const Key('comingUp_bill_electricity_2026-12-15'),
+      );
       expect(
         find.descendant(of: water, matching: find.text('Overdue')),
         findsOneWidget,
@@ -297,7 +334,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(
-        find.byKey(const Key('comingUp_bill_electricity')),
+        find.byKey(const Key('comingUp_bill_electricity_2026-12-15')),
         findsOneWidget,
       );
     });
@@ -322,7 +359,7 @@ void main() {
           ],
         ),
       );
-      final row = find.byKey(const Key('comingUp_notLinked_phone'));
+      final row = find.byKey(const Key('comingUp_notLinked_phone_2026-12-09'));
       expect(row, findsOneWidget);
       for (final t in ['Phone', 'Today', '₹649', 'Not set aside']) {
         expect(
@@ -394,11 +431,130 @@ void main() {
       ];
       await pumpHome(tester, homeState(HomeScenario.home, stops: twice));
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const Key('comingUp_notLinked_gym')), findsOneWidget);
+      expect(
+        find.byKey(const Key('comingUp_notLinked_gym_2026-12-14')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('comingUp_notLinked_gym_2026-12-21')),
         findsOneWidget,
       );
+    });
+
+    group('a recurring bill paid from its sheet', () {
+      ComingUpItem gym(int day, {bool overdue = false}) => ComingUpItem(
+        kind: LineStopKind.bill,
+        title: 'Gym',
+        amount: 200,
+        day: DateTime(2026, 12, day),
+        id: 'gym',
+        overdue: overdue,
+      );
+      Finder rowOn(int day) => find.byKey(
+        Key('comingUp_bill_gym_2026-12-${day.toString().padLeft(2, '0')}'),
+      );
+
+      /// Coming up on its own, showing [items]' value; null takes it off
+      /// the screen (Home in another state).
+      Future<void> pumpSection(
+        WidgetTester tester,
+        ValueNotifier<List<ComingUpItem>?> items,
+      ) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ValueListenableBuilder(
+                valueListenable: items,
+                builder: (context, list, _) => list == null
+                    ? const SizedBox()
+                    : ComingUpSection(
+                        entity: homeEntity(HomeScenario.home),
+                        items: list,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      testWidgets('the paid day leaves showing Paid; the next day keeps its '
+          'own row', (tester) async {
+        final before = [gym(7, overdue: true), gym(14), gym(21), gym(28)];
+        final items = ValueNotifier<List<ComingUpItem>?>(before);
+        addTearDown(items.dispose);
+        await pumpSection(tester, items);
+        expect(rowOn(7), findsOneWidget);
+        expect(rowOn(14), findsOneWidget);
+
+        // Paying the 7 Dec visit moves the bill to 14 Dec.
+        ComingUpSection.markPaid(before.first);
+        items.value = [gym(14), gym(21), gym(28)];
+        await tester.pump();
+        expect(rowOn(7), findsOneWidget, reason: 'the paid row leaves');
+        expect(
+          find.descendant(of: rowOn(7), matching: find.text('Paid')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: rowOn(14), matching: find.text('Set aside')),
+          findsOneWidget,
+          reason: 'the 14 Dec row is still itself',
+        );
+        await tester.pumpAndSettle();
+        expect(rowOn(7), findsNothing);
+        expect(rowOn(14), findsOneWidget);
+
+        // Nothing paid lingers: a later removal goes at once, not "Paid".
+        items.value = [gym(21), gym(28)];
+        await tester.pump();
+        expect(rowOn(14), findsNothing);
+        expect(find.text('Paid'), findsNothing);
+      });
+
+      testWidgets('a mark is forgotten when Coming up goes mid-leave', (
+        tester,
+      ) async {
+        final before = [gym(7, overdue: true), gym(14)];
+        final items = ValueNotifier<List<ComingUpItem>?>(before);
+        addTearDown(items.dispose);
+        await pumpSection(tester, items);
+        ComingUpSection.markPaid(before.first);
+        items.value = [gym(14)];
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(rowOn(7), findsOneWidget, reason: 'still leaving');
+
+        // Home goes (another state) before the row has left.
+        items.value = null;
+        await tester.pump();
+        expect(rowOn(7), findsNothing);
+
+        // The same day back, then gone without a payment: at once.
+        items.value = before;
+        await tester.pump();
+        expect(rowOn(7), findsOneWidget);
+        items.value = [gym(14)];
+        await tester.pump();
+        expect(rowOn(7), findsNothing);
+        expect(find.text('Paid'), findsNothing);
+      });
+
+      testWidgets('a mark no row used expires', (tester) async {
+        final before = [gym(7, overdue: true), gym(14)];
+        final items = ValueNotifier<List<ComingUpItem>?>(before);
+        addTearDown(items.dispose);
+        var now = DateTime(2026, 12, 9, 9);
+        ComingUpSection.now = () => now;
+        addTearDown(() => ComingUpSection.now = DateTime.now);
+        await pumpSection(tester, items);
+        // Marked, but the payment never reached Home in time.
+        ComingUpSection.markPaid(before.first);
+        now = now.add(ComingUpSection.paidFor + const Duration(seconds: 1));
+        items.value = [gym(14)];
+        await tester.pump();
+        expect(rowOn(7), findsNothing);
+        expect(find.text('Paid'), findsNothing);
+      });
     });
 
     testWidgets('pay later folds into Coming up: no separate section', (

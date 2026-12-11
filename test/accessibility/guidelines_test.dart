@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/features/dashboard/presentation/line/home_title_bar.dart';
 import 'package:monivo/core/navigation/animated_bottom_navigation.dart';
 import 'package:monivo/core/navigation/app_nav_destinations.dart';
 import 'package:monivo/core/navigation/nav_add_button.dart';
@@ -9,7 +10,6 @@ import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_list.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/widgets/app_section.dart';
-import 'package:monivo/features/dashboard/presentation/widgets/dashboard_header.dart';
 import 'package:monivo/features/categories/domain/usecases/archive_category_usecase.dart';
 import 'package:monivo/features/categories/domain/usecases/delete_category_usecase.dart';
 import 'package:monivo/features/categories/domain/usecases/load_categories_usecase.dart';
@@ -210,10 +210,7 @@ void main() {
   });
 
   group('UX-045 · Home reads in meaningful pieces', () {
-    setUp(() => DashboardHeader.clock = () => DateTime(2026, 10, 10, 14));
-    tearDown(() => DashboardHeader.clock = DateTime.now);
-
-    testWidgets('the header and a later section never share a node', (
+    testWidgets('the title bar and a later section never share a node', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -227,10 +224,11 @@ void main() {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DashboardHeader(
+                    HomeTitleBar(
                       budgetName: 'Groceries',
-                      caption: '1 Oct – 31 Oct 2026',
-                      onSwitchBudget: () {},
+                      budgetCount: 2,
+                      today: DateTime(2026, 10, 10),
+                      onOpen: () {},
                     ),
                     const AppSection(
                       title: 'Other budgets today',
@@ -246,19 +244,12 @@ void main() {
       );
 
       expect(
-        find.bySemanticsLabel(
-          RegExp('Good afternoon.*Each budget', dotAll: true),
-        ),
+        find.bySemanticsLabel(RegExp('Groceries.*Each budget', dotAll: true)),
         findsNothing,
       );
       expect(
-        find.bySemanticsLabel('Good afternoon, Saturday 10 October'),
-        findsOneWidget,
-      );
-      // The period belongs to the budget it describes.
-      expect(
         find.bySemanticsLabel(
-          'Active budget: Groceries, 1 Oct – 31 Oct 2026. Switch budget',
+          RegExp(r'^Groceries budget, one of 2 budgets\. Switch budget'),
         ),
         findsOneWidget,
       );

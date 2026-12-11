@@ -13,6 +13,7 @@ import '../../../budget/domain/services/new_period_undo.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
 import '../../../expenses/domain/repository/expense_repository.dart';
 import '../../domain/services/next_period_planner.dart';
+import 'home_ending.dart';
 import 'not_running_copy.dart';
 
 /// What Home's budget screens do without the budget form: create a budget
@@ -255,6 +256,9 @@ abstract final class HomeBudgetActions {
       }
       return;
     }
+    // The ended period's ending folds into one row on the new period's
+    // Home until midnight (the spec).
+    EndingStore.fold(endedId, clock());
     AppHaptics.confirm();
     RefreshBuses.budgets.notifyChanged();
     if (plan.links.isNotEmpty) RefreshBuses.bills.notifyChanged();

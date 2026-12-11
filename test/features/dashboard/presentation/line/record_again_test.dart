@@ -32,7 +32,7 @@ const _auto = RepeatPurchase(
   note: 'Auto to office',
 );
 
-/// Home's "Record again" (design A): up to three repeat purchases under
+/// Home's "Record again" (the spec): up to three repeat purchases under
 /// today's map, each one tap to record once more, with the add's Undo.
 void main() {
   Finder button(String title) => find.byKey(Key('recordAgain_$title'));

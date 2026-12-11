@@ -6,7 +6,6 @@ import 'package:monivo/core/theme/app_colors_extension.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/app_tone.dart';
 import 'package:monivo/core/widgets/app_list.dart';
-import 'package:monivo/core/widgets/app_metric.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/widgets/app_section.dart';
 import 'package:monivo/core/widgets/app_track.dart';
@@ -19,25 +18,6 @@ void main() {
       body: Padding(padding: const EdgeInsets.all(16), child: child),
     ),
   );
-
-  group('AppMetric', () {
-    testWidgets('reads as one phrase: label then value', (tester) async {
-      final handle = tester.ensureSemantics();
-      await tester.pumpWidget(
-        harness(
-          const AppMetric(
-            label: 'Spent today',
-            value: AppMoney(amount: 570, currency: 'INR'),
-          ),
-        ),
-      );
-      expect(
-        tester.getSemantics(find.byType(AppMetric)),
-        matchesSemantics(label: 'Spent today\n₹570'),
-      );
-      handle.dispose();
-    });
-  });
 
   group('AppSection', () {
     testWidgets('marks its title as a header and shows the action', (

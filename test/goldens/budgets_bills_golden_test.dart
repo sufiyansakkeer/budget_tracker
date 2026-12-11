@@ -15,6 +15,7 @@ import 'package:monivo/features/budget/domain/repository/budget_repository.dart'
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_list_screen.dart';
+import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
@@ -167,6 +168,14 @@ void main() {
   }, skip: goldenSkip);
 
   testWidgets('budget details', (tester) async {
+    // With the engine: the running page, not the no-figures one.
+    getIt.registerSingleton<GetSafeToSpendUseCase>(
+      fakeSafeToSpendUseCase(
+        getIt<BudgetRepository>(),
+        billRepository: SafeSpendFakeBillRepository(const []),
+        clock: () => fixedNow,
+      ),
+    );
     await expectGoldenMatrix(
       tester,
       'budget_details',

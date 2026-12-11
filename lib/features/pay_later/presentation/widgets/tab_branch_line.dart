@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
@@ -9,12 +10,15 @@ import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/money_shape.dart';
+import '../../../dashboard/presentation/line/line_motion.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/pay_later_overview.dart';
 import '../../domain/entities/settle_rhythm.dart';
 import '../../domain/entities/tab_ledger.dart';
+import 'settle_up.dart';
 import 'tab_visuals.dart';
 
 /// The mark at the left of a row on a tab's branch.
@@ -30,6 +34,10 @@ enum BranchMark {
 
   /// The settle-up: a 19 dp `fg` ring.
   settle,
+
+  /// Settled, nothing owed: the settle-up ring filled, an `fg` disc with a
+  /// cut-out tick.
+  settled,
 
   /// Owed with no settle-up day: a dashed `fg` ring.
   open,
@@ -53,6 +61,16 @@ class BranchRow {
   /// The settle-up has money overdue: its ring is drawn in `over`.
   final bool overdue;
 
+  /// A purchase (or what was owed from before) that payments have paid
+  /// off: its mark is filled with a cut-out tick, so it can't be taken for
+  /// a payment's ring.
+  final bool paidOff;
+
+  /// Money a settle-up pays off: a purchase, or a positive "From before".
+  /// Only these tick ([SettleUp.ticks]); "No purchases this month" and a
+  /// "From before" that was paid ahead never do.
+  final bool owes;
+
   const BranchRow(
     this.mark,
     this.title,
@@ -61,10 +79,22 @@ class BranchRow {
     this.expenseId,
     this.paymentId,
     this.overdue = false,
+    this.paidOff = false,
+    this.owes = false,
   });
 
   /// The settle-up (or "no day") row that ends a branch.
-  bool get isEnd => mark == BranchMark.settle || mark == BranchMark.open;
+  bool get isEnd =>
+      mark == BranchMark.settle ||
+      mark == BranchMark.settled ||
+      mark == BranchMark.open;
+
+  /// Which row this is across rebuilds: its purchase or payment, "from
+  /// before", or the end.
+  String get identity =>
+      expenseId ??
+      paymentId ??
+      (isEnd ? 'end' : (mark == BranchMark.older ? 'older:$title' : title));
 }
 
 /// Plan → Pay later (spec §3.6 item 3): one vertical `spent` line. Its
@@ -78,6 +108,12 @@ class BranchRow {
 /// what the tab owes ([TabLedger.owed]). "From before December" is the
 /// tab's purchases before the month less its payments before it, so the
 /// branch adds up to what is owed.
+///
+/// Each owing tab's button says what it settles, "Settle up ₹1,240"; one
+/// tap settles the whole amount (the spec). While a tab in [settling] is
+/// being settled its purchases tick oldest first and its button fades
+/// ([SettleUp]); when the payment arrives the tabs below glide to their
+/// new places.
 class TabBranchLine extends StatelessWidget {
   /// The tabs on the line, in the overview's order.
   final List<TabLedger> tabs;
@@ -91,6 +127,9 @@ class TabBranchLine extends StatelessWidget {
   final ValueChanged<TabLedger> onSettleUp;
   final VoidCallback onNewTab;
 
+  /// Tabs (by id) whose whole amount has just been paid.
+  final Set<String> settling;
+
   const TabBranchLine({
     super.key,
     required this.tabs,
@@ -99,6 +138,7 @@ class TabBranchLine extends StatelessWidget {
     required this.onOpenTab,
     required this.onSettleUp,
     required this.onNewTab,
+    this.settling = const {},
   });
 
   /// Left edge of the main line inside the row.
@@ -109,12 +149,16 @@ class TabBranchLine extends StatelessWidget {
 
   /// What a tab's branch lists, top to bottom. With [wholeHistory] (the
   /// tab's own screen) every purchase and payment is a row; otherwise those
-  /// before this month are one "From before" row.
+  /// before this month are one "From before" row. A purchase that owes
+  /// nothing ([PurchaseLine.owes]) is paid off, and so is "From before"
+  /// once every purchase in it is; with [settling] (the whole amount has
+  /// just been paid) every one of them is.
   static List<BranchRow> rows(
     TabLedger ledger, {
     required DateTime today,
     Map<String, String> categoryNames = const {},
     bool wholeHistory = false,
+    bool settling = false,
   }) {
     final code = ledger.tab.currency;
     final money = MoneyMath.forCurrency(code);
@@ -135,6 +179,10 @@ class TabBranchLine extends StatelessWidget {
             if (before(p.payment.paidDate)) p.payment.amount,
         ]);
     final older = money.toAmount(olderUnits);
+    bool paidOff(PurchaseLine p) => settling || money.toUnits(p.owes) <= 0;
+    final olderPaidOff = ledger.purchases
+        .where((p) => before(p.expense.date))
+        .every(paidOff);
 
     final items = <(DateTime, int, BranchRow)>[
       for (final p in ledger.payments)
@@ -172,6 +220,8 @@ class TabBranchLine extends StatelessWidget {
               ),
               amt(p.expense.amount),
               expenseId: p.expense.id,
+              paidOff: paidOff(p),
+              owes: true,
             ),
           ),
     ];
@@ -214,7 +264,7 @@ class TabBranchLine extends StatelessWidget {
       );
     } else {
       end = BranchRow(
-        BranchMark.settle,
+        BranchMark.settled,
         PlanCopy.settled,
         PlanCopy.nothingOwed,
         amt(0),
@@ -228,6 +278,8 @@ class TabBranchLine extends StatelessWidget {
           PlanCopy.fromBefore(today),
           PlanCopy.owedAtStart,
           older < 0 ? minus(-older) : amt(older),
+          paidOff: older > 0 && olderPaidOff,
+          owes: older > 0,
         ),
       for (final i in items) i.$3,
       // The tab's own screen says "Nothing yet" in its figure.
@@ -247,6 +299,12 @@ class TabBranchLine extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final line = context.line;
+    // Changes when a payment (or a purchase) changes what is listed, so
+    // the tabs under a branch that grew or lost its button glide.
+    final layout = Object.hashAll([
+      for (final l in tabs)
+        (l.tab.id, l.owed, l.payments.length, l.purchases.length),
+    ]);
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -278,67 +336,89 @@ class TabBranchLine extends StatelessWidget {
             ),
           ),
           for (final ledger in tabs)
-            _Stop(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: line.hair)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _TabHeader(
-                        ledger: ledger,
-                        onTap: () => onOpenTab(ledger),
-                      ),
-                      const SizedBox(height: 2),
-                      TabBranch(
-                        key: Key('payLaterBranch_${ledger.tab.id}'),
-                        name: ledger.tab.name,
-                        rows: rows(
-                          ledger,
-                          today: today,
-                          categoryNames: categoryNames,
-                        ),
-                      ),
-                      if (ledger.owed > 0) ...[
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: LineOutlineButton(
-                            key: Key('payLaterSettleUp_${ledger.tab.id}'),
-                            label: PlanCopy.settleUp,
-                            semanticLabel: PlanCopy.settleUpFor(
-                              ledger.tab.name,
-                            ),
-                            icon: Icons.payments_outlined,
-                            onPressed: () => onSettleUp(ledger),
-                          ),
-                        ),
-                      ],
-                    ],
+            Glide(
+              token: layout,
+              child: _Stop(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: line.hair)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 20),
+                    child: _tab(ledger),
                   ),
                 ),
               ),
             ),
-          _Stop(
-            lineHeight: 24,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: LineOutlineButton(
-                  key: const Key('payLaterNewTabButton'),
-                  label: PlanCopy.newTab,
-                  icon: Icons.add_rounded,
-                  onPressed: onNewTab,
+          Glide(
+            token: layout,
+            child: _Stop(
+              lineHeight: 24,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: LineOutlineButton(
+                    key: const Key('payLaterNewTabButton'),
+                    label: PlanCopy.newTab,
+                    icon: Icons.add_rounded,
+                    onPressed: onNewTab,
+                  ),
                 ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// A tab's header, its branch and, while it owes, "Settle up ₹1,240".
+  Widget _tab(TabLedger ledger) {
+    final settlingThis = settling.contains(ledger.tab.id);
+    List<BranchRow> rowsOf({required bool settling}) => TabBranchLine.rows(
+      ledger,
+      today: today,
+      categoryNames: categoryNames,
+      settling: settling,
+    );
+    final rows = rowsOf(settling: settlingThis);
+    final ticks = settlingThis ? SettleUp.ticks(rowsOf(settling: false)) : 0;
+    final owed = AppMoney.format(ledger.owed, currency: ledger.tab.currency);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _TabHeader(ledger: ledger, onTap: () => onOpenTab(ledger)),
+        const SizedBox(height: 2),
+        TabBranch(
+          key: Key('payLaterBranch_${ledger.tab.id}'),
+          name: ledger.tab.name,
+          rows: rows,
+        ),
+        if (ledger.owed > 0) ...[
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            // Once the ticks are done, the button fades: the branch's end
+            // says it is settled.
+            child: FadeAway(
+              gone: settlingThis,
+              delay: SettleUp.beforeBranch(ticks) - SettleUp.buttonOut,
+              child: LineOutlineButton(
+                key: Key('payLaterSettleUp_${ledger.tab.id}'),
+                label: PlanCopy.settleUpAmount(owed),
+                semanticLabel: CurrencyFormatter.forSpeech(
+                  PlanCopy.settleUpForAmount(ledger.tab.name, owed),
+                ),
+                icon: Icons.payments_outlined,
+                // Out of reach while it fades ([FadeAway]); never shown
+                // disabled, which would dim it before it goes.
+                onPressed: () => onSettleUp(ledger),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -514,7 +594,12 @@ class _TabHeader extends StatelessWidget {
 ///
 /// On the tab's own screen ([onRow] set) a purchase or payment row opens
 /// it, and the settle-up row is `raised` with [endAction] under its words.
-class TabBranch extends StatelessWidget {
+///
+/// Changes play in place (the spec's settle-up): marks that become paid
+/// off tick in date order ([SettleUp.tickDelay]); a new row fades in and
+/// the rows under it glide down (200 ms); the end's ring fills into the
+/// settled mark (200 ms) as its words cross-fade. Reduced motion: at once.
+class TabBranch extends StatefulWidget {
   final String name;
   final List<BranchRow> rows;
   final bool arm;
@@ -531,26 +616,95 @@ class TabBranch extends StatelessWidget {
   });
 
   @override
+  State<TabBranch> createState() => _TabBranchState();
+}
+
+class _TabBranchState extends State<TabBranch>
+    with SingleTickerProviderStateMixin {
+  /// When each row's mark change starts, for the change in flight.
+  Map<String, Duration> _delays = const {};
+
+  /// Rows that arrived with the last change: they fade in.
+  Set<String> _arriving = const {};
+  late final AnimationController _arrive;
+  late final Animation<double> _arriveOpacity;
+
+  /// 40 ms after the rows start to glide, a 160 ms fade.
+  static const Duration _arriveLength = Duration(milliseconds: 200);
+
+  /// Changes when the rows change, so the rows under a new one glide.
+  int _layout = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _arrive = AnimationController(
+      vsync: this,
+      duration: _arriveLength,
+      value: 1,
+    );
+    _arriveOpacity = CurvedAnimation(
+      parent: _arrive,
+      curve: const Interval(40 / 200, 1, curve: AppMotion.lineOut),
+    );
+  }
+
+  @override
+  void didUpdateWidget(TabBranch old) {
+    super.didUpdateWidget(old);
+    final before = {for (final r in old.rows) r.identity: r};
+    final ids = [for (final r in widget.rows) r.identity];
+    if (ids.length != old.rows.length ||
+        !ids.every(before.containsKey)) {
+      _layout++;
+    }
+    final reduced = AppMotion.isReduced(context);
+    final ticking = [
+      for (final r in widget.rows)
+        if (before[r.identity] case final b? when !b.paidOff && r.paidOff)
+          r.identity,
+    ];
+    _delays = {
+      for (final (i, id) in ticking.indexed)
+        id: SettleUp.tickDelay(i, ticking.length),
+    };
+    _arriving = reduced || old.rows.isEmpty
+        ? const {}
+        : {
+            for (final id in ids)
+              if (!before.containsKey(id)) id,
+          };
+    if (_arriving.isNotEmpty) _arrive.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _arrive.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final line = context.line;
+    final rows = widget.rows;
     // The arm reaches back from the branch to the main line's left edge.
     const armWidth = TabBranchLine.bodyStart - TabBranchLine.lineStart;
-    final raisedEnd = onRow != null;
+    final raisedEnd = widget.onRow != null;
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: PlanCopy.branchLabel(name),
+      label: PlanCopy.branchLabel(widget.name),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           PositionedDirectional(
             start: 6,
             width: 3,
-            top: arm ? 0 : 26,
+            top: widget.arm ? 0 : 26,
             bottom: raisedEnd ? 40 : 26,
             child: ColoredBox(color: line.spent),
           ),
-          if (arm)
+          if (widget.arm)
             PositionedDirectional(
               start: -armWidth,
               width: armWidth + 9,
@@ -571,21 +725,29 @@ class TabBranch extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (i, row) in rows.indexed)
-                  _BranchRowView(
-                    key: row.expenseId != null
-                        ? Key('tabPurchase_${row.expenseId}')
-                        : row.paymentId != null
-                        ? Key('tabPayment_${row.paymentId}')
-                        : null,
-                    row: row,
-                    first: i == 0,
-                    raised: raisedEnd && row.isEnd,
-                    action: row.isEnd ? endAction : null,
-                    onTap:
-                        onRow == null ||
-                            (row.expenseId == null && row.paymentId == null)
-                        ? null
-                        : () => onRow!(row),
+                  Glide(
+                    key: ValueKey(row.identity),
+                    token: _layout,
+                    child: _arrivingRow(
+                      row,
+                      _BranchRowView(
+                        key: row.expenseId != null
+                            ? Key('tabPurchase_${row.expenseId}')
+                            : row.paymentId != null
+                            ? Key('tabPayment_${row.paymentId}')
+                            : null,
+                        row: row,
+                        first: i == 0,
+                        raised: raisedEnd && row.isEnd,
+                        action: row.isEnd ? widget.endAction : null,
+                        markDelay: _delays[row.identity] ?? Duration.zero,
+                        onTap:
+                            widget.onRow == null ||
+                                (row.expenseId == null && row.paymentId == null)
+                            ? null
+                            : () => widget.onRow!(row),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -594,6 +756,11 @@ class TabBranch extends StatelessWidget {
       ),
     );
   }
+
+  Widget _arrivingRow(BranchRow row, Widget child) =>
+      _arriving.contains(row.identity)
+      ? FadeTransition(opacity: _arriveOpacity, child: child)
+      : child;
 }
 
 class _BranchRowView extends StatelessWidget {
@@ -605,6 +772,9 @@ class _BranchRowView extends StatelessWidget {
   final Widget? action;
   final VoidCallback? onTap;
 
+  /// When a change of this row's mark starts.
+  final Duration markDelay;
+
   const _BranchRowView({
     super.key,
     required this.row,
@@ -612,6 +782,7 @@ class _BranchRowView extends StatelessWidget {
     this.raised = false,
     this.action,
     this.onTap,
+    this.markDelay = Duration.zero,
   });
 
   @override
@@ -626,6 +797,9 @@ class _BranchRowView extends StatelessWidget {
     final dot = big ? 19.0 : 15.0;
     // A raised row's words sit 12 dp inside its fill.
     final inset = raised ? 12.0 : 0.0;
+    // The end's words cross-fade as it settles (160 ms).
+    Widget swap(String key, Widget child) =>
+        big ? FadeSwap(swapKey: key, child: child) : child;
     final words = MergeSemantics(
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 52),
@@ -643,41 +817,53 @@ class _BranchRowView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
+                    swap(
                       row.title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: big ? FontWeight.w700 : FontWeight.w600,
-                        color: ink,
+                      Text(
+                        row.title,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: big ? FontWeight.w700 : FontWeight.w600,
+                          color: ink,
+                        ),
                       ),
                     ),
-                    Text(
+                    swap(
                       row.subtitle,
-                      semanticsLabel: CurrencyFormatter.speechLabel(
+                      Text(
                         row.subtitle,
-                      ),
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.35,
-                        color: row.overdue ? line.over : muted,
+                        semanticsLabel: CurrencyFormatter.speechLabel(
+                          row.subtitle,
+                        ),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.35,
+                          color: row.overdue ? line.over : muted,
+                        ),
                       ),
                     ),
+                    if (row.paidOff)
+                      Semantics(label: PlanCopy.paidOff, child: const SizedBox()),
                   ],
                 ),
               ),
               const SizedBox(width: 12),
-              Text(
+              // ₹1,240 → ₹0 differ in length: a cross-fade, not a roll.
+              swap(
                 row.value,
-                semanticsLabel: CurrencyFormatter.forSpeech(row.value),
-                style: AppTypography.figureAt(
-                  type.moneyBody,
-                  size: big ? 17 : 15,
-                  weight: big
-                      ? FontWeight.w800
-                      : quiet
-                      ? FontWeight.w600
-                      : FontWeight.w700,
-                ).copyWith(color: ink),
+                Text(
+                  row.value,
+                  semanticsLabel: CurrencyFormatter.forSpeech(row.value),
+                  style: AppTypography.figureAt(
+                    type.moneyBody,
+                    size: big ? 17 : 15,
+                    weight: big
+                        ? FontWeight.w800
+                        : quiet
+                        ? FontWeight.w600
+                        : FontWeight.w700,
+                  ).copyWith(color: ink),
+                ),
               ),
             ],
           ),
@@ -736,16 +922,134 @@ class _BranchRowView extends StatelessWidget {
               height: raised ? 52 : null,
               bottom: raised ? null : 0,
               child: Center(
-                child: BranchDot(
+                child: _MarkSwap(
                   mark: row.mark,
+                  paidOff: row.paidOff,
                   size: dot,
                   overdue: row.overdue,
+                  delay: markDelay,
                 ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A row's mark that changes in place (the spec's settle-up): the new mark
+/// pops from 0.6 and fades in after [delay] (160 ms; the settled mark
+/// 200 ms) as the old one fades out (120 ms). At once with reduced motion.
+class _MarkSwap extends StatefulWidget {
+  final BranchMark mark;
+  final bool paidOff;
+  final double size;
+  final bool overdue;
+  final Duration delay;
+
+  const _MarkSwap({
+    required this.mark,
+    required this.paidOff,
+    required this.size,
+    required this.overdue,
+    required this.delay,
+  });
+
+  @override
+  State<_MarkSwap> createState() => _MarkSwapState();
+}
+
+class _MarkSwapState extends State<_MarkSwap>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  (BranchMark, bool, bool)? _old;
+
+  /// The change in flight; a newer one takes over its old mark.
+  int _run = 0;
+  Animation<double> _in = kAlwaysCompleteAnimation;
+  Animation<double> _out = kAlwaysDismissedAnimation;
+  Animation<double> _scale = kAlwaysCompleteAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    // Made here, not on first use: dispose must never be the first use.
+    _c = AnimationController(vsync: this, value: 1);
+  }
+
+  @override
+  void didUpdateWidget(_MarkSwap old) {
+    super.didUpdateWidget(old);
+    if (old.mark == widget.mark && old.paidOff == widget.paidOff) return;
+    if (AppMotion.isReduced(context)) {
+      _old = null;
+      _c.value = 1;
+      return;
+    }
+    final grow = widget.mark == BranchMark.settled
+        ? SettleUp.fill
+        : SettleUp.tick;
+    final total = widget.delay + grow;
+    double at(Duration d) => d.inMicroseconds / total.inMicroseconds;
+    final from = at(widget.delay);
+    _old = (old.mark, old.paidOff, old.overdue);
+    _in = CurvedAnimation(
+      parent: _c,
+      curve: Interval(from, 1, curve: AppMotion.lineOut),
+    );
+    _scale = Tween(begin: 0.6, end: 1.0).animate(_in);
+    _out = Tween(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _c,
+        curve: Interval(
+          from,
+          math.min(1, at(widget.delay + const Duration(milliseconds: 120))),
+          curve: AppMotion.lineIn,
+        ),
+      ),
+    );
+    _c.duration = total;
+    final run = ++_run;
+    _c.forward(from: 0).whenCompleteOrCancel(() {
+      if (mounted && run == _run) setState(() => _old = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = BranchDot(
+      mark: widget.mark,
+      size: widget.size,
+      overdue: widget.overdue,
+      paidOff: widget.paidOff,
+    );
+    final old = _old;
+    if (old == null) return mark;
+    return Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        FadeTransition(
+          opacity: _out,
+          child: BranchDot(
+            mark: old.$1,
+            size: widget.size,
+            paidOff: old.$2,
+            overdue: old.$3,
+          ),
+        ),
+        FadeTransition(
+          opacity: _in,
+          child: ScaleTransition(scale: _scale, child: mark),
+        ),
+      ],
     );
   }
 }
@@ -759,11 +1063,15 @@ class BranchDot extends StatelessWidget {
   /// Draws the ring in `over` (an overdue settle-up).
   final bool overdue;
 
+  /// A purchase (or "from before") paid off: filled, with a cut-out tick.
+  final bool paidOff;
+
   const BranchDot({
     super.key,
     required this.mark,
     this.size = 15,
     this.overdue = false,
+    this.paidOff = false,
   });
 
   @override
@@ -775,6 +1083,7 @@ class BranchDot extends StatelessWidget {
         size: Size.square(size),
         painter: _DotPainter(
           mark: mark,
+          paidOff: paidOff,
           spent: line.spent,
           ink: overdue ? line.over : theme.colorScheme.onSurface,
           ground: theme.scaffoldBackgroundColor,
@@ -788,12 +1097,14 @@ class BranchDot extends StatelessWidget {
 /// 3 dp halo of the ground.
 class _DotPainter extends CustomPainter {
   final BranchMark mark;
+  final bool paidOff;
   final Color spent;
   final Color ink;
   final Color ground;
 
   const _DotPainter({
     required this.mark,
+    required this.paidOff,
     required this.spent,
     required this.ink,
     required this.ground,
@@ -808,6 +1119,27 @@ class _DotPainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = w;
+    // A tick cut out of a filled disc, scaled to it.
+    void filledTick(Color fill, double w) {
+      canvas.drawCircle(c, r, Paint()..color = fill);
+      final k = r / 7.5;
+      final tick = Path()
+        ..moveTo(c.dx - 3.4 * k, c.dy + 0.2 * k)
+        ..lineTo(c.dx - 0.9 * k, c.dy + 2.7 * k)
+        ..lineTo(c.dx + 3.6 * k, c.dy - 2.4 * k);
+      canvas.drawPath(
+        tick,
+        stroke(ground, w)
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    if (paidOff &&
+        (mark == BranchMark.purchase || mark == BranchMark.older)) {
+      filledTick(spent, 2.2);
+      return;
+    }
     switch (mark) {
       case BranchMark.purchase:
         canvas.drawCircle(c, r, Paint()..color = spent);
@@ -827,6 +1159,8 @@ class _DotPainter extends CustomPainter {
         );
       case BranchMark.settle:
         canvas.drawCircle(c, r - 2, stroke(ink, 4));
+      case BranchMark.settled:
+        filledTick(ink, 2.4);
       case BranchMark.open:
         // A 3 dp dashed ring: ten dashes with equal gaps.
         final ring = Rect.fromCircle(center: c, radius: r - 1.5);
@@ -841,6 +1175,7 @@ class _DotPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DotPainter old) =>
       old.mark != mark ||
+      old.paidOff != paidOff ||
       old.spent != spent ||
       old.ink != ink ||
       old.ground != ground;
@@ -849,7 +1184,12 @@ class _DotPainter extends CustomPainter {
 /// What a currency's tabs owe (spec §3.6 item 2): "₹2,600 owed on 3 tabs"
 /// and "In December you added ₹1,050 and paid ₹600. Nothing is overdue."
 /// One per currency: amounts in different currencies are never added.
-class PayLaterHeadline extends StatelessWidget {
+///
+/// When a tab is settled the total rolls digit by digit where the lengths
+/// match (₹2,600 → ₹1,360: 220 ms a digit, rightmost first, within
+/// 300 ms), and the sentence under it cross-fades; otherwise, with reduced
+/// motion or when the line wraps, the new words show at once.
+class PayLaterHeadline extends StatefulWidget {
   final CurrencyTotals totals;
 
   /// Tabs in this currency that owe something.
@@ -868,11 +1208,79 @@ class PayLaterHeadline extends StatelessWidget {
   });
 
   @override
+  State<PayLaterHeadline> createState() => _PayLaterHeadlineState();
+}
+
+class _PayLaterHeadlineState extends State<PayLaterHeadline>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed && _plan != null && mounted) {
+          setState(() => _plan = null);
+        }
+      });
+  }
+
+  /// The roll in flight: index → its column; null at rest.
+  Map<int, (DigitRoll, Animation<double>)>? _plan;
+
+  String _figure(PayLaterHeadline w) =>
+      AppMoney.format(w.totals.owed, currency: w.totals.currency);
+
+  @override
+  void didUpdateWidget(PayLaterHeadline old) {
+    super.didUpdateWidget(old);
+    final from = old.totals.owed > 0 ? _figure(old) : '';
+    final to = widget.totals.owed > 0 ? _figure(widget) : '';
+    if (from == to) return;
+    final plan = AppMotion.isReduced(context) || from.isEmpty || to.isEmpty
+        ? null
+        : LineMotion.rollPlan(from, to);
+    if (plan == null) {
+      _plan = null;
+      _c.value = 0;
+      return;
+    }
+    final length = LineMotion.rollLength(plan);
+    final total = length.inMilliseconds.toDouble();
+    final digit = LineMotion.rollDigit.inMilliseconds;
+    _plan = {
+      for (final r in plan)
+        r.index: (
+          r,
+          CurvedAnimation(
+            parent: _c,
+            curve: Interval(
+              r.delayMs / total,
+              (r.delayMs + digit) / total,
+              curve: AppMotion.lineOut,
+            ),
+          ),
+        ),
+    };
+    _c.duration = length;
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final type = context.appTypography;
+    final totals = widget.totals;
+    final today = widget.today;
     final code = totals.currency;
     String amt(double v) => AppMoney.format(v, currency: code);
     final title = TextStyle(
@@ -882,59 +1290,164 @@ class PayLaterHeadline extends StatelessWidget {
       letterSpacing: -0.3,
       color: ink,
     );
+    final figureStyle = AppTypography.figureAt(
+      type.moneyDisplay,
+      size: 30,
+      weight: FontWeight.w800,
+    ).copyWith(color: ink, letterSpacing: -0.9);
+    final words = PlanCopy.owedOn(widget.owingTabs);
     final headline = totals.owed > 0
         ? TextSpan(
             children: [
-              TextSpan(
-                text: amt(totals.owed),
-                style: AppTypography.figureAt(
-                  type.moneyDisplay,
-                  size: 30,
-                  weight: FontWeight.w800,
-                ).copyWith(color: ink, letterSpacing: -0.9),
-              ),
-              TextSpan(text: PlanCopy.owedOn(owingTabs)),
+              TextSpan(text: amt(totals.owed), style: figureStyle),
+              TextSpan(text: words),
             ],
           )
         : TextSpan(
-            text: several
+            text: widget.several
                 ? '${PlanCopy.nothingOwed} in $code'
                 : PlanCopy.nothingOwed,
           );
+    final plain = headline.toPlainText();
+    final meta = PlanCopy.monthMeta(
+      today: today,
+      added: amt(totals.addedThisMonth),
+      paid: amt(totals.paidThisMonth),
+      overdue: totals.overdue > 0 ? amt(totals.overdue) : null,
+    );
+    final plan = _plan;
     return Column(
       key: Key('payLaterTotals_$code'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           header: true,
-          child: Text.rich(
-            headline,
-            style: title,
-            semanticsLabel: CurrencyFormatter.forSpeech(headline.toPlainText()),
-          ),
+          label: CurrencyFormatter.forSpeech(plain),
+          excludeSemantics: true,
+          child: plan == null
+              ? Text.rich(headline, style: title)
+              : _rolling(amt(totals.owed), words, plan, figureStyle, title),
         ),
         const SizedBox(height: 4),
         _Measure(
-          child: Text(
-            PlanCopy.monthMeta(
-              today: today,
-              added: amt(totals.addedThisMonth),
-              paid: amt(totals.paidThisMonth),
-              overdue: totals.overdue > 0 ? amt(totals.overdue) : null,
+          child: FadeSwap(
+            swapKey: meta,
+            child: Text(
+              meta,
+              semanticsLabel: CurrencyFormatter.forSpeech(meta),
+              style: TextStyle(fontSize: 15, height: 1.45, color: muted),
             ),
-            semanticsLabel: CurrencyFormatter.forSpeech(
-              PlanCopy.monthMeta(
-                today: today,
-                added: amt(totals.addedThisMonth),
-                paid: amt(totals.paidThisMonth),
-                overdue: totals.overdue > 0 ? amt(totals.overdue) : null,
-              ),
-            ),
-            style: TextStyle(fontSize: 15, height: 1.45, color: muted),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
       ],
+    );
+  }
+
+  /// The figure while it rolls: unchanged characters as they are, each
+  /// changed digit a column moving up one line; the words after it. On
+  /// one line (the figure only rolls when the line fits).
+  Widget _rolling(
+    String figure,
+    String words,
+    Map<int, (DigitRoll, Animation<double>)> plan,
+    TextStyle figureStyle,
+    TextStyle title,
+  ) {
+    final parts = <Widget>[];
+    final run = StringBuffer();
+    void flush() {
+      if (run.isEmpty) return;
+      parts.add(Text(run.toString(), style: figureStyle));
+      run.clear();
+    }
+
+    for (var i = 0; i < figure.length; i++) {
+      final column = plan[i];
+      if (column == null) {
+        run.write(figure[i]);
+        continue;
+      }
+      flush();
+      parts.add(
+        _RollColumn(
+          from: column.$1.from,
+          to: column.$1.to,
+          style: figureStyle,
+          progress: column.$2,
+        ),
+      );
+    }
+    flush();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final p = TextPainter(
+          text: TextSpan(
+            children: [
+              TextSpan(text: figure, style: figureStyle),
+              TextSpan(text: words, style: title),
+            ],
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final fits = p.width <= constraints.maxWidth;
+        p.dispose();
+        if (!fits) {
+          return Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: figure, style: figureStyle),
+                TextSpan(text: words),
+              ],
+            ),
+            style: title,
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [...parts, Text(words, style: title)],
+        );
+      },
+    );
+  }
+}
+
+/// One digit column of the roll: the old digit above the new, clipped to
+/// one line, moved up by [progress] at paint time.
+class _RollColumn extends StatelessWidget {
+  final String from;
+  final String to;
+  final TextStyle style;
+  final Animation<double> progress;
+
+  const _RollColumn({
+    required this.from,
+    required this.to,
+    required this.style,
+    required this.progress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 0.5,
+        child: PaintShift(
+          animation: progress,
+          offset: (size) => Offset(0, -0.5 * progress.value * size.height),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(from, style: style),
+              Text(to, style: style),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -73,6 +73,10 @@ abstract final class NotRunningCopy {
   static const String amountHint = 'Money you have now';
   static const String addMoneyFirst = 'Add the money you have first';
   static const String nextPay = 'Next pay arrives';
+
+  /// Under "Next pay arrives": what the payday picked decides.
+  static const String paydaySetsEnd =
+      'The budget starts today and ends the day before your pay.';
   static const String pickDate = 'Pick a date';
   static const String whenPaid = 'When does your next pay arrive?';
   static const String startBudget = 'Start budget';

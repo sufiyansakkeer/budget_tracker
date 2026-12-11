@@ -146,6 +146,21 @@ class AppMotion {
     return disabled || features.reduceMotion;
   }
 
+  /// A popup menu's open and close (`PopupMenuButton.popUpAnimationStyle`):
+  /// opens over [dialog] (200 ms, [lineOut]) and closes faster, within the
+  /// first [dialogExit] (160 ms) of its reverse. Flutter's popup route runs
+  /// its reverse as long as its forward, so the close lives in the reverse
+  /// curve's interval (0.2 = 1 − 160 / 200) and the tail is already
+  /// invisible; played backwards, [lineOut] reads as an ease-in exit. In
+  /// place with reduced motion.
+  static AnimationStyle menuStyle(BuildContext context) => isReduced(context)
+      ? AnimationStyle.noAnimation
+      : const AnimationStyle(
+          duration: dialog,
+          curve: lineOut,
+          reverseCurve: Interval(0.2, 1, curve: lineOut),
+        );
+
   /// Returns [duration] or [Duration.zero] when the platform asks to reduce
   /// motion, so animations degrade gracefully for accessibility.
   static Duration respectReducedMotion(

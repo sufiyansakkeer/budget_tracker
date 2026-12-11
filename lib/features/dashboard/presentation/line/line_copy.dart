@@ -100,12 +100,14 @@ class LineCopy {
   final String bracketWords;
 
   /// The day close (spec §5 demo 7): "Closed **₹568.18** under", what was
-  /// left of today; null when over (a day over does not close under).
+  /// left of today; over, how far over ("Closed **₹131.82** over").
   final String? closedFigure;
 
-  /// "Closed" and "under", around [closedFigure].
+  /// "Closed" and "under", around [closedFigure]; a day that went over
+  /// closes too (the spec's "closed at midnight"): "Closed ₹131.82 over".
   static const String closedLead = 'Closed';
   static const String closedTail = 'under';
+  static const String closedOverTail = 'over';
 
   /// "Then 21 days" / "1 mark = 1 day".
   final String thenTitle;
@@ -301,7 +303,7 @@ class LineCopy {
       // already say nothing is spent.
       bracketFigure: isOver ? amount(over, code) : safeFull(left, code),
       bracketWords: isOver ? 'over today' : 'left today',
-      closedFigure: isOver ? null : safeFull(left, code),
+      closedFigure: isOver ? amount(over, code) : safeFull(left, code),
       thenTitle: days > 0 ? 'Then ${_days(days)}' : 'Last day',
       thenSub: days > 0 ? '1 mark = 1 ${weekly ? 'week' : 'day'}' : null,
       groupLabel: CurrencyFormatter.forSpeech(bar.toString()),

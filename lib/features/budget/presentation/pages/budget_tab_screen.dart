@@ -74,8 +74,8 @@ class _BudgetTabScreenState extends State<BudgetTabScreen> {
           icon: Icons.account_balance_wallet_outlined,
           title: 'Create your first budget',
           message:
-              'A budget gives you a daily safe-spending amount and keeps '
-              'every expense in context.',
+              "A budget works out Today's Safe Spending and keeps every "
+              'expense in context.',
           actionLabel: 'Create budget',
           actionIcon: Icons.add_rounded,
           onAction: () => context.pushUnique('/app/budgets/create'),

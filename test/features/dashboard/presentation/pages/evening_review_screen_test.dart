@@ -87,9 +87,16 @@ void main() {
     await tester.tap(find.text('Add an expense from today'));
     await tester.pumpAndSettle();
     expect(quickAdds, 1);
-    // One ending.
+    // One ending, and it says what happens to the day.
     expect(find.byKey(const Key('reviewDone')), findsOneWidget);
     expect(find.text('Not now'), findsNothing);
+    expect(
+      find.text(
+        'Today closes itself at midnight. Your first look tomorrow shows '
+        'how it ended.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('no running budget: says so', (tester) async {

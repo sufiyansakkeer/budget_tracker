@@ -321,7 +321,11 @@ class AppRouter {
                 name: 'reports',
                 builder: (context, state) => BlocProvider(
                   create: (context) => getIt<ReportsBloc>(),
-                  child: const ReportsScreen(),
+                  // `?budget=<id>` opens on that budget's period (an
+                  // archived budget's "See October in Reports").
+                  child: ReportsScreen(
+                    budgetId: state.uri.queryParameters['budget'],
+                  ),
                 ),
               ),
             ],

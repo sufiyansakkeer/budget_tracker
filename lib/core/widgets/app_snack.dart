@@ -98,18 +98,28 @@ abstract final class AppSnack {
     ScaffoldMessengerState messenger,
     SnackBar snackBar,
   ) {
-    messenger.hideCurrentSnackBar();
+    // With reduced motion the snackbar appears and goes in place (spec §5);
+    // it still stays its full time. The old one goes at once too, so the
+    // messenger's controller is idle when its style changes below.
+    final reduced = AppMotion.isReduced(messenger.context);
+    if (reduced) {
+      messenger.removeCurrentSnackBar();
+    } else {
+      messenger.hideCurrentSnackBar();
+    }
     // Named every time: [presentUndo] runs the messenger's controller with
     // no animation, and the messenger keeps a controller until a different
     // style is asked for.
     return messenger.showSnackBar(
       snackBar,
-      snackBarAnimationStyle: _materialStyle,
+      snackBarAnimationStyle: reduced
+          ? AnimationStyle.noAnimation
+          : _materialStyle,
     );
   }
 
   /// The messenger's own snackbar transition, on the undo snackbar's
-  /// timing (in 200 ms, out 160 ms).
+  /// timing (in 200 ms, out 160 ms); none with reduced motion.
   static const _materialStyle = AnimationStyle(
     duration: undoEnter,
     reverseDuration: undoExit,

@@ -28,9 +28,11 @@ import '../../../../core/dates/calendar_dates.dart';
 /// - A linked bill in another currency is left out and disclosed in
 ///   [BillCommitments.currencyExcluded].
 /// - [BillCommitments.unlinked] discloses bills in the budget's currency
-///   with occurrences between today (or the start, if later) and the period
-///   end that no budget sets aside: not linked, or linked to a budget that
-///   is archived, deleted, or does not contain that occurrence.
+///   with occurrences up to the period end that no budget sets aside: not
+///   linked, or linked to a budget that is archived, deleted, ended, or
+///   does not contain that occurrence. A running budget discloses every such
+///   occurrence, overdue ones included (still owed, as with the linked
+///   ones it deducts); one that has not started discloses from its start.
 class BillOccurrenceEnumerator {
   /// Guard against corrupt data (e.g. a weekly bill overdue for decades).
   static const maxOccurrencesPerBill = 1000;
@@ -80,7 +82,7 @@ class BillOccurrenceEnumerator {
     var unlinkedCount = 0;
     var unlinkedUnits = 0;
 
-    final disclosureFrom = _disclosureFrom(start, day);
+    final disclosureFrom = _disclosureFrom(budget, day);
 
     for (final bill in bills) {
       if (bill.isPaid) continue;
@@ -147,9 +149,10 @@ class BillOccurrenceEnumerator {
     );
   }
 
-  /// The bills not linked to [budget] with an occurrence between today (or
-  /// the start, if later) and the period end that no budget sets aside, in
-  /// any currency, soonest due first.
+  /// The bills not linked to [budget] with an occurrence up to the period
+  /// end that no budget sets aside (overdue ones included while [budget]
+  /// runs; from its start before it has), in any currency, soonest due
+  /// first.
   ///
   /// The ones in [budget]'s currency are exactly the bills [forBudget]
   /// counts in [BillCommitments.unlinked]; the "Link bills" sheet offers
@@ -162,7 +165,7 @@ class BillOccurrenceEnumerator {
   }) {
     final day = today.dateOnly;
     final end = budget.endDate.dateOnly;
-    final from = _disclosureFrom(budget.startDate.dateOnly, day);
+    final from = _disclosureFrom(budget, day);
     final result = [
       for (final bill in bills)
         if (!bill.isPaid &&
@@ -201,32 +204,42 @@ class BillOccurrenceEnumerator {
     return _setsAside(budget, bill.dueDate.dateOnly, day);
   }
 
-  /// Lower bound for disclosing bills nobody sets aside: from today, but
-  /// never before the period.
-  static DateTime _disclosureFrom(DateTime start, DateTime today) =>
-      _daysBetween(today, start) > 0 ? start : today;
+  /// Lower bound for disclosing bills nobody sets aside: none while
+  /// [budget] runs (an overdue occurrence is still owed, the rule linked
+  /// bills are deducted by); its start before it has started; today once
+  /// it has ended (which leaves nothing up to its end).
+  static DateTime? _disclosureFrom(BudgetEntity budget, DateTime today) {
+    if (budget.isActiveOn(today)) return null;
+    final start = budget.startDate.dateOnly;
+    return _daysBetween(today, start) > 0 ? start : today;
+  }
 
-  /// [dates] of [bill] on or after [from] that the budget it is linked to
-  /// (if any) does not set aside.
+  /// [dates] of [bill] on or after [from] (all of them when null) that the
+  /// budget it is linked to (if any) does not set aside.
   static Iterable<DateTime> _notSetAside(
     BillEntity bill,
     List<DateTime> dates,
     Map<String, BudgetEntity> budgetsById, {
-    required DateTime from,
+    required DateTime? from,
     required DateTime today,
   }) {
     final linked = bill.budgetId == null ? null : budgetsById[bill.budgetId];
     return dates.where(
-      (d) => _daysBetween(from, d) >= 0 && !_setsAside(linked, d, today),
+      (d) =>
+          (from == null || _daysBetween(from, d) >= 0) &&
+          !_setsAside(linked, d, today),
     );
   }
 
   /// Whether [budget] (the one a bill is linked to) sets [due] aside on
-  /// [today], by the same window rule [forBudget] deducts with.
+  /// [today], by the same window rule [forBudget] deducts with. An ended
+  /// budget sets nothing aside (its result ignores bills), so a bill still
+  /// owed to it is disclosed instead of hidden.
   static bool _setsAside(BudgetEntity? budget, DateTime due, DateTime today) {
     if (budget == null || budget.isArchived) return false;
     final start = budget.startDate.dateOnly;
     final end = budget.endDate.dateOnly;
+    if (_daysBetween(end, today) > 0) return false;
     if (_daysBetween(due, end) < 0) return false;
     return budget.isActiveOn(today) || _daysBetween(start, due) >= 0;
   }

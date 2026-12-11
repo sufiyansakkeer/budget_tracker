@@ -62,10 +62,14 @@ class LineRow extends StatelessWidget {
 
   /// The map alone ([LineGeometry.map] with a draft), as a picture with
   /// the row's words as its label: the Add sheet's preview (spec §2.11).
-  const LineRow.preview({super.key, required this.geometry, required this.copy})
-    : onExpense = null,
+  /// [playback] moves its marks as the draft changes.
+  const LineRow.preview({
+    super.key,
+    required this.geometry,
+    required this.copy,
+    this.playback,
+  }) : onExpense = null,
       onStops = null,
-      playback = null,
       closing = false,
       shapesOnly = false,
       _preview = true;

@@ -6,6 +6,7 @@ import 'package:monivo/core/biometric/app_lock_bloc.dart';
 import 'package:monivo/core/biometric/app_lock_event.dart';
 import 'package:monivo/core/biometric/lock_auth_result.dart';
 import 'package:monivo/core/biometric/recents_privacy.dart';
+import 'package:monivo/core/biometric/unlock_method.dart';
 
 import 'app_lock_bloc_test.mocks.dart';
 
@@ -62,6 +63,9 @@ void main() {
       when(
         initializer.authenticateNow(),
       ).thenAnswer((_) async => LockAuthResult.success);
+      when(
+        initializer.unlockMethod(),
+      ).thenAnswer((_) async => UnlockMethod.fingerprint);
     });
 
     blocTest<AppLockBloc, dynamic>(

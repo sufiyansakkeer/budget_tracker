@@ -5,6 +5,7 @@ import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_snack.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
+import 'package:monivo/features/dashboard/presentation/line/coming_up.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_group.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_group_header.dart';
@@ -21,7 +22,7 @@ import '../features/dashboard/presentation/widgets/home_spec_fixtures.dart';
 import '../features/dashboard/presentation/widgets/safe_to_spend_fixtures.dart';
 import '../helpers/pay_later_fixtures.dart';
 
-/// UX-046 on the C4 surfaces: the Omani rial sign (U+20C4) is drawn from
+/// UX-046 on the spec's surfaces: the Omani rial sign (U+20C4) is drawn from
 /// the app's bundled fonts, but speech engines don't know it and skip it,
 /// so "⃄ 868.180" would be read as a bare number. Every label, value and
 /// announcement built from money says "OMR" instead
@@ -287,8 +288,15 @@ void main() {
     );
     expectNoSign(tester);
 
-    final netflix = find.byKey(const Key('comingUp_notLinked_netflix'));
-    expect(tester.getSemantics(netflix).label, contains('OMR 649'));
+    // The key is on the row's glide; the row itself carries the words.
+    final netflix = find.byKey(
+      const Key('comingUp_notLinked_netflix_2026-12-21'),
+    );
+    final row = find.descendant(
+      of: netflix,
+      matching: find.byType(ComingUpRow),
+    );
+    expect(tester.getSemantics(row).label, contains('OMR 649'));
     await tester.tap(netflix);
     await tester.pumpAndSettle();
     expectNoSign(tester);

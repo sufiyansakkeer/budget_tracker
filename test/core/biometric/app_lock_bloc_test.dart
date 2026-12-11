@@ -3,6 +3,7 @@ import 'package:monivo/core/biometric/app_lock_event.dart';
 import 'package:monivo/core/biometric/app_lock_state.dart';
 import 'package:monivo/core/biometric/biometric_initializer.dart';
 import 'package:monivo/core/biometric/lock_auth_result.dart';
+import 'package:monivo/core/biometric/unlock_method.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
@@ -20,6 +21,9 @@ void main() {
 
     setUp(() {
       initializer = MockBiometricInitializer();
+      when(
+        initializer.unlockMethod(),
+      ).thenAnswer((_) async => UnlockMethod.fingerprint);
     });
 
     test('start: biometrics not required -> unlocked immediately', () async {
@@ -163,6 +167,34 @@ void main() {
         await bloc.close();
       });
 
+      test('turning the lock on reads how the phone unlocks, so the first '
+          'lock after it already says so', () async {
+        when(initializer.isLockEnabled()).thenAnswer((_) async => false);
+        // Not the state's default (screenLock).
+        when(
+          initializer.unlockMethod(),
+        ).thenAnswer((_) async => UnlockMethod.face);
+        final bloc = buildBloc();
+        bloc.add(const AppStartLockCheck());
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.status, AppLockStatus.unlocked);
+
+        bloc.add(const AppLockPreferenceChanged(enabled: true));
+        await Future<void>.delayed(Duration.zero);
+
+        final seen = <AppLockState>[];
+        final sub = bloc.stream.listen(seen.add);
+        bloc.add(const AppLockRequested());
+        await Future<void>.delayed(Duration.zero);
+
+        final firstLocked = seen.firstWhere(
+          (s) => s.status == AppLockStatus.locked,
+        );
+        expect(firstLocked.method, UnlockMethod.face);
+        await sub.cancel();
+        await bloc.close();
+      });
+
       test('turning the lock off stops the re-lock at once', () async {
         when(initializer.isLockEnabled()).thenAnswer((_) async => true);
         when(
@@ -239,6 +271,39 @@ void main() {
           await bloc.close();
         });
       }
+    });
+
+    test('the gate knows how the phone unlocks before it shows, and '
+        'a fingerprint added while away updates it', () async {
+      when(initializer.isLockEnabled()).thenAnswer((_) async => true);
+      // Not the state's default (screenLock), so a locked state emitted
+      // before the read would show here.
+      when(
+        initializer.unlockMethod(),
+      ).thenAnswer((_) async => UnlockMethod.face);
+      when(
+        initializer.authenticateNow(),
+      ).thenAnswer((_) async => LockAuthResult.failed);
+
+      final bloc = buildBloc();
+      final seen = <AppLockState>[];
+      final sub = bloc.stream.listen(seen.add);
+      bloc.add(const AppStartLockCheck());
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.first.status, AppLockStatus.locked);
+      expect(seen.first.method, UnlockMethod.face);
+      expect(seen.every((s) => s.method == UnlockMethod.face), isTrue);
+
+      when(
+        initializer.unlockMethod(),
+      ).thenAnswer((_) async => UnlockMethod.fingerprint);
+      bloc.add(const AppLockSyncRequested());
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.method, UnlockMethod.fingerprint);
+      expect(bloc.state.status, AppLockStatus.locked);
+
+      await sub.cancel();
+      await bloc.close();
     });
 
     test('AppAuthenticated event unlocks directly', () async {

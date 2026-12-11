@@ -136,11 +136,18 @@ abstract final class SplashWheel {
 }
 
 /// Paints one [SplashFrame]: the page, the disc and the wheel, centred.
+/// Without [page] it paints the disc and the wheel alone (the lock
+/// screen's mark, on the screen's own page).
 class SplashPainter extends CustomPainter {
   final SplashFrame frame;
   final SplashColors colors;
+  final bool page;
 
-  const SplashPainter({required this.frame, required this.colors});
+  const SplashPainter({
+    required this.frame,
+    required this.colors,
+    this.page = true,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -152,7 +159,7 @@ class SplashPainter extends CustomPainter {
         Paint()..color = Color.fromRGBO(0, 0, 0, frame.opacity),
       );
     }
-    canvas.drawRect(whole, Paint()..color = colors.page);
+    if (page) canvas.drawRect(whole, Paint()..color = colors.page);
 
     final c = size.center(Offset.zero);
     final d =
@@ -210,5 +217,5 @@ class SplashPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(SplashPainter old) =>
-      old.frame != frame || old.colors != colors;
+      old.frame != frame || old.colors != colors || old.page != page;
 }

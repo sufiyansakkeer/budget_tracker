@@ -15,7 +15,9 @@ import 'package:monivo/features/dashboard/domain/services/next_period_planner.da
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
+import 'package:monivo/features/dashboard/domain/services/period_ending.dart';
 import 'package:monivo/features/dashboard/presentation/line/home_budget_actions.dart';
+import 'package:monivo/features/dashboard/presentation/line/home_ending.dart';
 import 'package:monivo/features/dashboard/presentation/line/home_no_budget.dart';
 import 'package:monivo/features/dashboard/presentation/line/home_set_up_focus.dart';
 import 'package:monivo/features/dashboard/presentation/pages/dashboard_screen.dart';
@@ -23,9 +25,11 @@ import 'package:monivo/features/budget/domain/services/new_period_undo.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/repository/expense_repository.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../helpers/bill_payment_fakes.dart';
 import '../../../pay_later/presentation/fake_pay_later_summary_cubit.dart';
+import '../widgets/home_spec_fixtures.dart';
 import '../widgets/safe_to_spend_fixtures.dart';
 
 class _StaticDashboardBloc extends Bloc<DashboardEvent, DashboardState>
@@ -525,9 +529,21 @@ void main() {
         'back', (tester) async {
       bills = _Bills(all);
       await pump(tester, ended());
+      // The ending leads Home (the spec): the verdict, the period to scale
+      // and its figures, then "Same again".
       expect(find.text('November ended Mon 30 Nov'), findsOneWidget);
-      expect(find.text('₹3,640 left, savings goal met'), findsOneWidget);
+      expect(find.text('Savings goal met'), findsOneWidget);
+      expect(find.text('Not spent'), findsOneWidget);
+      expect(find.text('₹640'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(r'November’s ₹30,000 drawn to scale')),
+        findsOneWidget,
+      );
       expect(find.text('December is ready to start'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Savings goal met')).dy,
+        lessThan(tester.getTopLeft(find.text('December is ready to start')).dy),
+      );
       expect(find.text('₹3,648'), findsOneWidget);
       expect(
         find.bySemanticsLabel(RegExp(r'December would start at ₹753\.29')),
@@ -582,7 +598,7 @@ void main() {
       tester,
     ) async {
       await pump(tester, ended(spent: 30860));
-      expect(find.text('₹860 over'), findsOneWidget);
+      expect(find.text('November ran ₹860 over'), findsOneWidget);
       final change = find.byKey(const Key('changeNextPeriod'));
       final start = find.byKey(const Key('startNextPeriod'));
       expect(tester.widget(change), isA<FilledButton>());
@@ -591,6 +607,104 @@ void main() {
         tester.getTopLeft(change).dy,
         lessThan(tester.getTopLeft(start).dy),
       );
+    });
+  });
+
+  group('the ending waits on Home', () {
+    late SharedPreferences prefs;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      EndingStore.prefs = () => prefs;
+    });
+    tearDown(() => EndingStore.prefs = () => null);
+
+    DashboardNotRunning ended({double spent = 26360, double? savings = 2000}) =>
+        DashboardNotRunning(
+          activeBudgetId: 'nov',
+          safeToSpend: safeToSpend(
+            budgetId: 'nov',
+            name: 'November',
+            today: DateTime(2026, 12, 1),
+            start: DateTime(2026, 11, 1),
+            end: DateTime(2026, 11, 30),
+            amount: 30000,
+            periodSpent: spent,
+            reserved: 1000,
+            savings: savings,
+          ),
+        );
+
+    testWidgets('it plays once, then shows at rest; it is stored as seen', (
+      tester,
+    ) async {
+      await pump(tester, ended());
+      expect(find.text('Savings goal met'), findsOneWidget);
+      final stored = EndingStore.read()!;
+      expect(stored.id, 'nov');
+      expect(stored.verdict, EndingVerdict.savingsMet);
+      expect(stored.folded, isNull);
+      // A later visit: no motion, the block at rest.
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, ended());
+      expect(find.byKey(const Key('periodEnding')), findsOneWidget);
+    });
+
+    testWidgets('no savings goal: it closed under, in Reports’ words', (
+      tester,
+    ) async {
+      await pump(tester, ended(savings: null));
+      expect(find.text('November closed ₹3,640 under'), findsOneWidget);
+    });
+
+    testWidgets('folded today (started, or its days opened): one row, '
+        'then the muted recap after midnight', (tester) async {
+      EndingStore.write(
+        EndingRecord.of(ended().safeToSpend).foldedOn(DateTime(2026, 12, 1)),
+      );
+      await pump(tester, ended());
+      expect(find.byKey(const Key('periodEnding')), findsNothing);
+      expect(find.text('November: savings goal met'), findsOneWidget);
+      expect(
+        find.text('Ended Mon 30 Nov. Here until midnight, then in Reports.'),
+        findsOneWidget,
+      );
+
+      EndingStore.write(
+        EndingRecord.of(ended().safeToSpend).foldedOn(DateTime(2026, 11, 30)),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, ended());
+      expect(find.byKey(const Key('endedRecap')), findsOneWidget);
+    });
+
+    testWidgets('the next period’s Home keeps the folded row until '
+        'midnight', (tester) async {
+      // Folded on Wed 9 Dec, the day Home shows December.
+      EndingStore.write(
+        EndingRecord.of(ended().safeToSpend).foldedOn(DateTime(2026, 12, 9)),
+      );
+      await pump(tester, homeState(HomeScenario.morning));
+      expect(find.byKey(const Key('endingFoldRow')), findsOneWidget);
+      expect(find.text('November: savings goal met'), findsOneWidget);
+
+      EndingStore.write(
+        EndingRecord.of(ended().safeToSpend).foldedOn(DateTime(2026, 12, 8)),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, homeState(HomeScenario.morning));
+      expect(find.byKey(const Key('endingFoldRow')), findsNothing);
+    });
+
+    test('Start folds an ending that was seen, and only that one', () {
+      final e = ended().safeToSpend;
+      EndingStore.fold('nov', DateTime(2026, 12, 1));
+      expect(EndingStore.read(), isNull);
+      EndingStore.write(EndingRecord.of(e));
+      EndingStore.fold('other', DateTime(2026, 12, 1));
+      expect(EndingStore.read()!.folded, isNull);
+      EndingStore.fold('nov', DateTime(2026, 12, 1));
+      expect(EndingStore.read()!.folded, DateTime(2026, 12, 1));
     });
   });
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
@@ -55,7 +57,11 @@ import '../widgets/reports_error_widget.dart';
 /// Export (CSV or PDF) is the app bar's one icon. A failed refresh keeps
 /// the last report on screen with "Try again".
 class ReportsScreen extends StatefulWidget {
-  const ReportsScreen({super.key});
+  /// Opens on this budget's period instead (an archived budget's page links
+  /// here); null follows the budgets as usual.
+  final String? budgetId;
+
+  const ReportsScreen({super.key, this.budgetId});
 
   /// Title of the range picker for custom dates.
   static const String customHelp = 'Custom dates';
@@ -80,6 +86,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
     // Opens on the active budget, or in a new budget's first days on the
     // one that ended; with no budget, on this month.
     context.read<ReportsBloc>().add(const ReportsLoad(followBudget: true));
+    _openOn(widget.budgetId);
+  }
+
+  @override
+  void didUpdateWidget(ReportsScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.budgetId != old.budgetId) _openOn(widget.budgetId);
+  }
+
+  /// Shows budget [id]'s period, then drops it from the link, so the next
+  /// "See … in Reports" for the same budget opens it again.
+  void _openOn(String? id) {
+    if (id == null) return;
+    context.read<ReportsBloc>().add(ReportsBudgetPeriodSelected(budgetId: id));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.go('/app/reports');
+    });
   }
 
   Future<void> _pickCustomRange() async {
@@ -210,6 +233,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 tooltip: ReportCopy.export,
                 position: PopupMenuPosition.under,
                 enabled: _exporting == null,
+                popUpAnimationStyle: AppMotion.menuStyle(origin),
                 icon: const Icon(Icons.ios_share_rounded),
                 onSelected: (csv) => _export(
                   csv: csv,

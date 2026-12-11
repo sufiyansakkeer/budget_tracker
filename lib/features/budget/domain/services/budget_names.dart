@@ -36,9 +36,20 @@ abstract final class BudgetNames {
   /// period starts early), the period is named for the month that holds
   /// most of its days ("January"), so December is followed by January,
   /// never by a second "December" or by "Dec–Jan".
-  static String next(BudgetEntity budget, DateTime start, DateTime end) {
-    final own = forPeriod(budget.startDate, budget.endDate);
-    if (budget.name.trim() != own) return budget.name;
+  static String next(BudgetEntity budget, DateTime start, DateTime end) =>
+      nextName(budget.name, budget.startDate, budget.endDate, start, end);
+
+  /// [next] for a budget given by its [name] and dates ([from] to [to]):
+  /// the name its period after, [start] to [end], gets.
+  static String nextName(
+    String name,
+    DateTime from,
+    DateTime to,
+    DateTime start,
+    DateTime end,
+  ) {
+    final own = forPeriod(from, to);
+    if (name.trim() != own) return name;
     final named = forPeriod(start, end);
     final wasMonth = own != 'Personal' && !own.contains('–');
     if (!wasMonth || !named.contains('–')) return named;

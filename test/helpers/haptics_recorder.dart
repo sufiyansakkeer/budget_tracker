@@ -23,3 +23,6 @@ List<String> recordHaptics(WidgetTester tester) {
 
 /// What `AppHaptics.confirm` sends.
 const confirmHaptic = 'HapticFeedbackType.lightImpact';
+
+/// What `AppHaptics.threshold` sends.
+const thresholdHaptic = 'HapticFeedbackType.mediumImpact';

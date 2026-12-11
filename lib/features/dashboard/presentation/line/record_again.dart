@@ -67,13 +67,20 @@ class RecordAgain extends StatelessWidget {
     );
     if (!messenger.mounted) return;
     if (outcome?.status == ExpenseBlocStatus.success) {
-      AppHaptics.confirm();
+      // No preview here, so an add that takes today over gets the
+      // crossing's tap at save instead of the ordinary one.
+      final after = outcome!.afterAdd;
+      if (e.overToday <= 0 && (after?.overToday ?? 0) > 0) {
+        AppHaptics.threshold();
+      } else {
+        AppHaptics.confirm();
+      }
       ExpenseUndo.offerAdded(
         messenger,
         expense,
         title: p.title,
         currency: e.currency,
-        after: outcome!.afterAdd,
+        after: after,
       );
     } else {
       AppSnack.showOn(

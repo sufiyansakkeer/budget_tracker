@@ -1,15 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/money_shape.dart';
+import '../../../bills/presentation/bloc/bill_state.dart';
+import '../../../bills/presentation/pages/bill_payment_dialogs.dart';
+import '../../../bills/presentation/pay/bill_pay_sheet.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../pay_later/domain/entities/tab_ledger.dart';
 import '../../domain/entities/today_expense.dart';
 import 'coming_up.dart';
+import 'coming_up_pay.dart';
+import 'coming_up_sheet.dart';
 import 'home_copy.dart';
 import 'line_copy.dart';
 import 'line_stop.dart';
@@ -20,10 +31,180 @@ import '../../../../core/theme/line_type.dart';
 /// expenses'. Each is a modal dialog named by its title, with a 48 dp Close
 /// that takes focus when it opens; closing returns focus to the opener.
 abstract final class HomeSheets {
+  static bool _opening = false;
+
   /// One Coming up row: what it is, its date and amount, why today's
-  /// amount does (or doesn't) allow for it, and where to act on it: the
-  /// bill (to pay it), the tab (to settle it) or Link bills.
+  /// amount does (or doesn't) allow for it, and what to do about it.
+  ///
+  /// With [pay], a bill the budget can pay today and a tab that owes get
+  /// [ComingUpPaySheet]: the one filled action pays it (the spec), with
+  /// the built pay sheet, the bill or the tab one link away. Anything
+  /// else, or Home without [pay], keeps one outline action: "Open bill",
+  /// "Open tab" or "Link bills".
   static Future<void> comingUp(
+    BuildContext context, {
+    required ComingUpItem item,
+    required SafeToSpendEntity entity,
+    VoidCallback? onOpenBill,
+    VoidCallback? onOpenTab,
+    VoidCallback? onLinkBills,
+    ComingUpPay? pay,
+  }) async {
+    if (pay != null) {
+      // The bill is read before the sheet rises, so it opens at its height.
+      if (_opening) return;
+      _opening = true;
+      final TabLedger? ledger;
+      final ComingUpBill? bill;
+      try {
+        ledger = pay.ledger(context, item);
+        bill = ledger == null ? await pay.bill(item, entity) : null;
+      } finally {
+        _opening = false;
+      }
+      if (!context.mounted) return;
+      if (bill != null || ledger != null) {
+        return _pays(
+          context,
+          item: item,
+          entity: entity,
+          pay: pay,
+          bill: bill,
+          ledger: ledger,
+          onOpenBill: onOpenBill,
+          onOpenTab: onOpenTab,
+          onLinkBills: onLinkBills,
+        );
+      }
+    }
+    if (!context.mounted) return;
+    return _linksOnly(
+      context,
+      item: item,
+      entity: entity,
+      onOpenBill: onOpenBill,
+      onOpenTab: onOpenTab,
+      onLinkBills: onLinkBills,
+    );
+  }
+
+  static Future<void> _pays(
+    BuildContext context, {
+    required ComingUpItem item,
+    required SafeToSpendEntity entity,
+    required ComingUpPay pay,
+    required ComingUpBill? bill,
+    required TabLedger? ledger,
+    VoidCallback? onOpenBill,
+    VoidCallback? onOpenTab,
+    VoidCallback? onLinkBills,
+  }) {
+    final messenger = ScaffoldMessenger.of(context);
+    final reduced = AppMotion.isReduced(context);
+    VoidCallback? thenClose(BuildContext sheet, VoidCallback? run) =>
+        run == null
+        ? null
+        : () {
+            Navigator.of(sheet).pop();
+            run();
+          };
+
+    Future<bool> payBill(ComingUpBill bill, DateTime day) async {
+      final result = await pay.pay(bill, day);
+      final undo = result.undo;
+      final bloc = result.bloc;
+      if (!result.ok) return false;
+      if (undo == null || bloc == null) return true;
+      final today = entity.today.dateOnly;
+      final end = ComingUpPaySheet.noticeEnd(bill, day);
+      final text = HomeCopy.billPaid(
+        bill.bill.title,
+        LineCopy.amount(bill.bill.amount, bill.bill.currency),
+        dated: day == today ? null : day,
+      );
+      Timer(ComingUpPaySheet.noticeAfter(reduced), () {
+        if (!messenger.mounted) return;
+        BillPaymentDialogs.presentUndo(
+          message: end == null ? text : '$text ',
+          bloc: bloc,
+          undo: BillUndo(
+            before: undo.before,
+            recordedExpenseId: undo.recordedExpenseId,
+            notice: BillPaidNotice(
+              figure: end?.figure ?? '',
+              words: end?.words ?? '',
+            ),
+          ),
+          messenger: messenger,
+        );
+      });
+      return true;
+    }
+
+    return TitledSheet.show(
+      context,
+      title: ledger != null ? HomeCopy.settleUp(item.title) : item.title,
+      builder: (sheet) => ComingUpPaySheet(
+        item: item,
+        entity: entity,
+        bill: bill,
+        ledger: ledger,
+        onPay: bill == null ? null : (day) => payBill(bill, day),
+        onSettle: ledger == null
+            ? null
+            : () => pay.settle(
+                messenger: messenger,
+                ledger: ledger,
+                today: entity.today,
+                reduced: reduced,
+                noticeAfter: ComingUpPaySheet.noticeAfter(reduced),
+              ),
+        onChange: bill == null
+            ? null
+            : thenClose(sheet, () => _change(context, pay, bill, messenger)),
+        onOpenBill: thenClose(sheet, onOpenBill),
+        onOpenTab: thenClose(sheet, onOpenTab),
+        onLinkBills: thenClose(sheet, onLinkBills),
+      ),
+    );
+  }
+
+  /// "Change amount or date": the built pay sheet, on a [BillBloc] of
+  /// Home's own whose payment Home confirms with Undo, as the Bills list
+  /// does.
+  static Future<void> _change(
+    BuildContext context,
+    ComingUpPay pay,
+    ComingUpBill bill,
+    ScaffoldMessengerState messenger,
+  ) async {
+    if (!context.mounted) return;
+    final bloc = pay.newBillBloc();
+    final listening = bloc.stream.listen((s) {
+      final undo = s.undo;
+      final message = s.message;
+      if (s.status != BillBlocStatus.success || message == null) return;
+      unawaited(AppHaptics.confirm());
+      if (undo == null) {
+        AppSnack.showOn(messenger, message);
+      } else {
+        BillPaymentDialogs.presentUndo(
+          message: message,
+          bloc: bloc,
+          undo: undo,
+          messenger: messenger,
+        );
+      }
+    });
+    try {
+      await BillPaySheet.show(context, bill.bill, bloc: bloc);
+    } finally {
+      await listening.cancel();
+      await bloc.close();
+    }
+  }
+
+  static Future<void> _linksOnly(
     BuildContext context, {
     required ComingUpItem item,
     required SafeToSpendEntity entity,
@@ -38,6 +219,7 @@ abstract final class HomeSheets {
       LineStopKind.bill => HomeCopy.billSub,
       LineStopKind.tab when item.overdue => HomeCopy.tabOverdueSub,
       LineStopKind.tab => HomeCopy.tabSub,
+      _ when item.overdue => HomeCopy.notLinkedOverdueSub,
       _ => HomeCopy.notLinkedSub,
     };
     final (IconData, String, VoidCallback?)? action = switch (item.kind) {

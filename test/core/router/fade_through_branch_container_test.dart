@@ -90,13 +90,16 @@ void main() {
   });
 
   double opacityOf(WidgetTester tester, String name) => tester
-      .widget<Opacity>(
-        find.ancestor(
-          of: tab(name),
-          matching: find.byType(Opacity, skipOffstage: false),
-        ),
+      .widget<FadeTransition>(
+        find
+            .ancestor(
+              of: tab(name),
+              matching: find.byType(FadeTransition, skipOffstage: false),
+            )
+            .last,
       )
-      .opacity;
+      .opacity
+      .value;
 
   double dxOf(WidgetTester tester, String name) => tester
       .widget<Transform>(
@@ -194,8 +197,8 @@ void main() {
       TickerMode,
       RepaintBoundary,
       Transform,
-      Opacity,
       AnimatedBuilder,
+      FadeTransition,
       ExcludeSemantics,
       ExcludeFocus,
       IgnorePointer,

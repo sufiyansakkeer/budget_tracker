@@ -139,13 +139,11 @@ abstract final class PlanCopy {
   static const String startNewPeriod = 'Start new budget period';
 
   /// Under a running budget's track before its last 7 days, when "Start
-  /// new budget period" is in the ⋯ menu.
-  /// The ⋯ is drawn as the menu's own icon after it.
-  static const String paidEarly = 'Paid early? Start new budget period is in';
-
-  /// [paidEarly] read aloud, the icon named as its button is.
-  static const String paidEarlySpoken =
-      'Paid early? Start new budget period is in More actions.';
+  /// new budget period" is only in the More actions menu: where to find it,
+  /// in words, the menu named as its button is.
+  static const String paidEarly =
+      'Paid early? Start new budget period is under More actions, at the '
+      'top.';
   static const String otherBudgets = 'Other budgets';
   static const String allBudgets = 'All budgets';
   static const String noOtherBudgets =
@@ -237,6 +235,21 @@ abstract final class PlanCopy {
   /// canteen", so each tab's button is told apart.
   static String settleUpFor(String tab) =>
       'Settle up, ${tab.replaceAll("'", '’')}';
+
+  /// The branch's button, which settles the whole amount in one tap: it
+  /// says the amount, "Settle up ₹1,240".
+  static String settleUpAmount(String amount) => '$settleUp $amount';
+
+  /// "Settle up, Ravi’s canteen, ₹1,240".
+  static String settleUpForAmount(String tab, String amount) =>
+      '${settleUpFor(tab)}, $amount';
+
+  /// The notice after settling: "Ravi’s canteen settled, ₹1,240."
+  static String settledNotice(String tab, String amount) =>
+      '${tab.replaceAll("'", '’')} settled, $amount.';
+
+  /// What a ticked purchase mark says: the money has paid it off.
+  static const String paidOff = 'Paid off';
 
   /// "Tue 15 Dec, in 6 days"; "…, today"; "…, tomorrow".
   static String settleWhen(DateTime settle, DateTime today) {

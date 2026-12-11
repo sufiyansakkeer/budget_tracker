@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/currency/currency_formatter.dart';
-import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
@@ -10,6 +9,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../../../budget/domain/services/budget_names.dart';
 import '../../../budget/presentation/start_next_period.dart';
 import '../../domain/services/next_period_planner.dart';
+import '../../domain/services/period_ending.dart';
 import 'home_budget_actions.dart';
 import 'home_figure.dart';
 import 'home_sheets.dart';
@@ -32,14 +32,9 @@ class EndedResult {
   double get savings => e.savingsTarget ?? 0;
 
   /// What was left beyond what was kept aside and saved.
-  double get notSpent {
-    final money = MoneyMath.forCurrency(e.currency);
-    return money.toAmount(
-      money.toUnits(left) - money.toUnits(kept) - money.toUnits(savings),
-    );
-  }
+  double get notSpent => PeriodEnding(e).notSpent;
 
-  bool get savingsMet => savings > 0 && notSpent >= 0;
+  bool get savingsMet => PeriodEnding(e).savingsMet;
 
   String get title => NotRunningCopy.endedOn(e.budgetName, e.endDate);
 

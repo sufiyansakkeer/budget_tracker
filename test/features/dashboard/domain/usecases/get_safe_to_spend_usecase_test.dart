@@ -271,10 +271,12 @@ void main() {
           august,
         ], referenceDate: today);
 
+        // July has ended, so it sets nothing aside: the overdue Jul 20
+        // occurrence is disclosed with Aug 20's, not hidden.
         final a = results['aug']!;
         expect(a.upcomingCommitments, 0);
         expect(a.unlinked.count, 1);
-        expect(a.unlinked.total, 2200);
+        expect(a.unlinked.total, 4400);
         expect(a.reasons.whereType<BillsNotLinkedReason>(), hasLength(1));
       },
     );

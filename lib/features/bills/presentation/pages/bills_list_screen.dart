@@ -181,21 +181,41 @@ class _BillsListScreenState extends State<BillsListScreen> {
 
   Map<String, BudgetEntity> _budgetsById = const {};
   BudgetEntity? _active;
-  StreamSubscription<void>? _budgetSubscription;
+
+  /// The budgets, and the day: Plan keeps the Bills tab alive off screen,
+  /// so a new day must redraw what "today" decides (Overdue, Today, the
+  /// sections and their order).
+  final List<StreamSubscription<void>> _subscriptions = [];
 
   @override
   void initState() {
     super.initState();
     context.read<BillBloc>().add(const BillLoadAll());
     _loadBudgets();
-    _budgetSubscription = RefreshBuses.budgets.changes.listen((_) {
-      if (mounted) _loadBudgets();
-    });
+    _subscriptions
+      ..add(
+        RefreshBuses.budgets.changes.listen((_) {
+          if (mounted) _loadBudgets();
+        }),
+      )
+      ..add(
+        RefreshBuses.day.changes.listen((_) {
+          if (!mounted) return;
+          // A budget may have started or ended with the day.
+          _loadBudgets();
+          context.read<BillBloc>().add(const BillRefresh());
+          // The bills may be unchanged (no new state): redraw on the
+          // new day regardless.
+          setState(() {});
+        }),
+      );
   }
 
   @override
   void dispose() {
-    _budgetSubscription?.cancel();
+    for (final s in _subscriptions) {
+      s.cancel();
+    }
     _searchController.dispose();
     _searchFocus.dispose();
     _fabCollapse.dispose();
@@ -300,7 +320,9 @@ class _BillsListScreenState extends State<BillsListScreen> {
           } else if (state.allBills.isEmpty) {
             child = EmptyState(
               key: const ValueKey('empty'),
-              icon: Icons.receipt_long_rounded,
+              // A due date that comes round: Bills' own mark, not the
+              // receipt Pay later's tabs use.
+              icon: Icons.event_repeat_rounded,
               title: 'No bills yet',
               message:
                   'Add rent, utilities, subscriptions and other payments. '

@@ -886,8 +886,22 @@ class _ReceiptState extends State<_Receipt> {
   @override
   Widget build(BuildContext context) {
     final over = context.line.over;
+    // The link's 48 dp row is kept while the file is checked, and for
+    // every answer, so nothing under the receipt moves when it arrives.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: _answer(over),
+      ),
+    );
+  }
+
+  Widget _answer(Color over) {
     return switch (_exists) {
-      null => const SizedBox(height: 22),
+      null => const SizedBox.shrink(),
       true => LineTextLink(label: 'Open photo', onTap: _open, offset: 3),
       false => Row(
         mainAxisSize: MainAxisSize.min,

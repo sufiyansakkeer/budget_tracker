@@ -39,8 +39,9 @@ final class BackspaceKey extends AmountPadKey {
 /// `design-artifacts/onboarding/HANDOVER.md` §2.2 item 6): keys at least
 /// 52 dp tall (48 at large text) with 6 dp gaps both ways (4 at large
 /// text), filled with `surface` (dark adds a `hair` inset), radius 14,
-/// figures 22 sp capped at 30 dp. Pressed: `raised` fill and scale 0.96
-/// (120 ms; the fill only under reduced motion). Holding delete for 550 ms
+/// figures 22 sp capped at 30 dp. Pressed: `raised` fill, at once (colours
+/// never animate, spec §5), and scale 0.96 over 120 ms (the fill only under
+/// reduced motion). Holding delete for 550 ms
 /// clears. The keys and their names are the same as the clear pad's.
 class AppAmountPad extends StatelessWidget {
   final ValueChanged<AmountPadKey> onKey;
@@ -320,8 +321,8 @@ class _FilledPadButtonState extends State<_FilledPadButton> {
         scale: _pressed && !reduced ? AppMotion.buttonPressedScale : 1,
         duration: reduced ? Duration.zero : AppMotion.micro,
         curve: AppMotion.lineOut,
-        child: AnimatedContainer(
-          duration: reduced ? Duration.zero : AppMotion.micro,
+        // The fill changes at once; only the scale moves.
+        child: Container(
           constraints: BoxConstraints(minHeight: widget.minHeight),
           alignment: Alignment.center,
           decoration: BoxDecoration(

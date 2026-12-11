@@ -243,23 +243,33 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   }
 
   /// The amount is not a live region (that spoke on every key, on top of
-  /// the key itself): once the keys stop, the preview's live region takes
-  /// the new figures and, with a screen reader on, the amount is said.
+  /// the key itself): once the keys stop, the preview's words line takes
+  /// the new figures and, with a screen reader on, the amount is said; if
+  /// the draft went past today's amount (or back within it) since it was
+  /// last said, that is said once with it.
   void _announceAmountSoon() {
     _announceTimer?.cancel();
     _announceTimer = Timer(QuickAddSheet.amountAnnounceDelay, () {
       if (!mounted) return;
+      final state = context.read<ExpenseBloc>().state;
+      final wasSaid = _preview(state)?.$3;
       if (_spokenDraft != _entry.value) {
         setState(() => _spokenDraft = _entry.value);
       }
       if (!MediaQuery.accessibleNavigationOf(context)) return;
-      final currency = context
-          .read<ExpenseBloc>()
-          .state
-          .quickAddBudget
-          ?.currency;
+      final now = _preview(state)?.$2;
+      final wasOver = (wasSaid?.overToday ?? 0) > 0;
+      final isOver = (now?.overToday ?? 0) > 0;
+      final crossing = wasSaid == null || now == null || wasOver == isOver
+          ? null
+          : (isOver ? AddCopy.crossed(now) : AddCopy.backUnder);
+      final amount = AddCopy.amount(
+        _entry.value,
+        state.quickAddBudget?.currency,
+        empty: _entry.isEmpty,
+      );
       SemanticsService.announce(
-        AddCopy.amount(_entry.value, currency, empty: _entry.isEmpty),
+        crossing == null ? amount : '$amount. $crossing',
         Directionality.of(context),
       );
     });
@@ -454,11 +464,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   void _onState(BuildContext context, ExpenseState state) {
     if (state.status == ExpenseBlocStatus.success &&
         state.lastAction == ExpenseAction.created) {
+      // An ordinary add, even one that went over: the crossing had its
+      // tap on the key that crossed.
       AppHaptics.confirm();
       final added = state.expense!;
       final messenger = ScaffoldMessenger.of(context);
       final reduced = AppMotion.isReduced(context);
-      // One after another (option B): the sheet drops, then the new piece
+      // One after another: the sheet drops, then the new piece
       // cuts into the line, then the snackbar rises 40 ms into it.
       if (!reduced) MotionHold.hold(AppMotion.addSheetExit);
       Navigator.of(context).pop();
@@ -887,7 +899,11 @@ class _AmountDisplay extends StatelessWidget {
 }
 
 /// The amount's caret: 3 × 43 dp in `brand`, on for half a second, off for
-/// half (CSS `steps(1)` over 1 s). Steady with reduced motion.
+/// half (CSS `steps(1)` over 1 s). Steady with reduced motion (spec §5).
+///
+/// The blink only runs while it can be seen: it stops (caret on) while
+/// tickers are muted below a covering route ([TickerMode]) and while the
+/// app is in the background, and starts again on return.
 class _Caret extends StatefulWidget {
   final Color color;
 
@@ -897,17 +913,52 @@ class _Caret extends StatefulWidget {
   State<_Caret> createState() => _CaretState();
 }
 
-class _CaretState extends State<_Caret> {
+class _CaretState extends State<_Caret> with WidgetsBindingObserver {
   Timer? _timer;
   bool _on = true;
+
+  /// Motion allowed and tickers on here.
+  bool _blinks = false;
+
+  /// The app is on screen.
+  bool _foreground = true;
+
+  static bool _isForeground(AppLifecycleState? state) =>
+      state == null ||
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _blinks = TickerMode.of(context) && !AppMotion.isReduced(context);
+    _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = _isForeground(state);
+    if (foreground == _foreground) return;
+    _foreground = foreground;
+    setState(_sync);
+  }
+
+  /// Starts or stops the blink to match [_blinks] and [_foreground]; the
+  /// caret is on whenever it starts or stops.
+  void _sync() {
+    final run = _blinks && _foreground;
+    if (run == (_timer != null)) return;
     _timer?.cancel();
     _timer = null;
     _on = true;
-    if (!AppMotion.isReduced(context)) {
+    if (run) {
       _timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
         if (mounted) setState(() => _on = !_on);
       });
@@ -916,6 +967,7 @@ class _CaretState extends State<_Caret> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }

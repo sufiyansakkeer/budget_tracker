@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/widgets/line_outline_button.dart';
+import 'package:monivo/core/widgets/money_shape.dart';
 import 'package:monivo/features/dashboard/presentation/line/the_sum.dart';
 import 'package:monivo/core/constants/app_spacing.dart';
 import 'package:monivo/core/di/injection.dart';
@@ -134,6 +135,73 @@ void main() {
     of: find.byKey(const ValueKey('paidFrom')),
     matching: find.text(value),
   );
+
+  group('this bill\'s mark and Delete', () {
+    MoneyShapeKind markOf(WidgetTester tester) => tester
+        .widget<MoneyShape>(
+          find.byWidgetPredicate(
+            (w) =>
+                w is MoneyShape &&
+                (w.kind == MoneyShapeKind.bill ||
+                    w.kind == MoneyShapeKind.branch),
+            skipOffstage: false,
+          ),
+        )
+        .kind;
+
+    testWidgets('a linked bill is set aside: the filled bill square', (
+      tester,
+    ) async {
+      await pumpDetails(tester, rent(budgetId: 'household'));
+      expect(markOf(tester), MoneyShapeKind.bill);
+    });
+
+    testWidgets('a bill not linked is not set aside: the dashed square', (
+      tester,
+    ) async {
+      await pumpDetails(tester, rent());
+      expect(markOf(tester), MoneyShapeKind.branch);
+    });
+
+    for (final (name, budget) in [
+      ('archived', household.copyWith(isArchived: true)),
+      (
+        'ended',
+        household.copyWith(
+          startDate: DateTime(2026, 9, 1),
+          endDate: DateTime(2026, 9, 30),
+        ),
+      ),
+    ]) {
+      testWidgets('linked to an $name budget, nothing is set aside: the '
+          'dashed square, as on Home', (tester) async {
+        await getIt.unregister<ManageBudgetUseCase>();
+        getIt.registerSingleton<ManageBudgetUseCase>(
+          ManageBudgetUseCase(
+            repository: ListBudgetRepository([budget]),
+            reconcileTabs: FakeReconcileTabUseCase(),
+          ),
+        );
+        await pumpDetails(tester, rent(budgetId: 'household'));
+        expect(markOf(tester), MoneyShapeKind.branch);
+        expect(find.text('Not set aside', skipOffstage: false), findsOneWidget);
+        expect(
+          find.textContaining('until it’s paid', skipOffstage: false),
+          findsNothing,
+        );
+      });
+    }
+
+    testWidgets('Delete bill is ink, as Delete expense is', (tester) async {
+      await pumpDetails(tester, rent());
+      await tester.scrollUntilVisible(
+        find.text('Delete bill'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(button<LineOutlineButton>('Delete bill'), findsOneWidget);
+    });
+  });
 
   group('linked bill', () {
     testWidgets('shows where it is paid from, with Mark paid as the one '

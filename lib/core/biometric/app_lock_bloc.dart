@@ -94,12 +94,16 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
 
     if (!enabled) {
       debugPrint('[AppLockBloc] App lock off -> unlocked');
-      emit(const AppLockState(status: AppLockStatus.unlocked));
+      emit(_at(AppLockStatus.unlocked));
       return;
     }
 
+    // Read before the gate shows, so its "how it unlocks" line is right
+    // from the first frame.
+    final method = await _biometricInitializer.unlockMethod();
+    if (isClosed) return;
     debugPrint('[AppLockBloc] Biometrics required -> locked');
-    emit(const AppLockState(status: AppLockStatus.locked));
+    emit(AppLockState(status: AppLockStatus.locked, method: method));
     // Kick off the first authentication prompt.
     add(const AppUnlockRequested());
   }
@@ -113,7 +117,7 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
         '[AppLockBloc] Lock requested but biometrics disabled -> staying unlocked',
       );
       if (state.status != AppLockStatus.unlocked) {
-        emit(const AppLockState(status: AppLockStatus.unlocked));
+        emit(_at(AppLockStatus.unlocked));
       }
       return;
     }
@@ -122,7 +126,7 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
     // authenticating, do nothing (avoid re-prompting).
     if (state.status == AppLockStatus.unlocked) {
       debugPrint('[AppLockBloc] Backgrounding -> locked');
-      emit(const AppLockState(status: AppLockStatus.locked));
+      emit(_at(AppLockStatus.locked));
     }
   }
 
@@ -156,12 +160,12 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
 
       if (result == LockAuthResult.success) {
         debugPrint('[AppLockBloc] Authentication successful -> unlocked');
-        emit(const AppLockState(status: AppLockStatus.unlocked));
+        emit(_at(AppLockStatus.unlocked));
       } else {
         debugPrint('[AppLockBloc] Not unlocked ($result) -> locked');
         emit(
-          AppLockState(
-            status: AppLockStatus.locked,
+          _at(
+            AppLockStatus.locked,
             errorMessage: switch (result) {
               LockAuthResult.unavailable => noScreenLock,
               LockAuthResult.lockedOut => lockedOutMessage,
@@ -181,7 +185,7 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
     Emitter<AppLockState> emit,
   ) async {
     debugPrint('[AppLockBloc] Event: AppAuthenticated -> unlocked');
-    emit(const AppLockState(status: AppLockStatus.unlocked));
+    emit(_at(AppLockStatus.unlocked));
   }
 
   Future<void> _onAuthFailed(
@@ -189,30 +193,35 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
     Emitter<AppLockState> emit,
   ) async {
     debugPrint('[AppLockBloc] Event: AppAuthFailed -> locked');
-    emit(
-      const AppLockState(
-        status: AppLockStatus.locked,
-        errorMessage: _notUnlocked,
-      ),
-    );
+    emit(_at(AppLockStatus.locked, errorMessage: _notUnlocked));
   }
 
   Future<void> _onLocked(AppLocked event, Emitter<AppLockState> emit) async {
     debugPrint('[AppLockBloc] Event: AppLocked');
-    emit(const AppLockState(status: AppLockStatus.locked));
+    emit(_at(AppLockStatus.locked));
   }
 
   /// Settings saved a new value: the next background locks (or not) at
   /// once, without a restart.
-  void _onPreferenceChanged(
+  Future<void> _onPreferenceChanged(
     AppLockPreferenceChanged event,
     Emitter<AppLockState> emit,
-  ) {
+  ) async {
     debugPrint('[AppLockBloc] Lock turned ${event.enabled ? 'on' : 'off'}');
     _biometricEnabled = event.enabled;
     _syncRecentsPrivacy();
-    if (!event.enabled && state.status != AppLockStatus.unlocked) {
-      emit(const AppLockState(status: AppLockStatus.unlocked));
+    if (!event.enabled) {
+      if (state.status != AppLockStatus.unlocked) {
+        emit(_at(AppLockStatus.unlocked));
+      }
+      return;
+    }
+    // Read now, not when the lock comes down: the cover must show at once
+    // on return, and its "how it unlocks" line must be right from its
+    // first frame.
+    final method = await _biometricInitializer.unlockMethod();
+    if (!isClosed && method != state.method) {
+      emit(state.copyWith(method: method));
     }
   }
 
@@ -228,7 +237,22 @@ class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
       _biometricEnabled = enabled;
       _syncRecentsPrivacy();
     }
+    // A fingerprint added or removed while away changes the lock
+    // screen's "how it unlocks" line.
+    if (!_biometricEnabled || isClosed) return;
+    final method = await _biometricInitializer.unlockMethod();
+    if (!isClosed && method != state.method) {
+      emit(state.copyWith(method: method));
+    }
   }
+
+  /// A state with [status], keeping how the phone unlocks.
+  AppLockState _at(AppLockStatus status, {String? errorMessage}) =>
+      AppLockState(
+        status: status,
+        errorMessage: errorMessage,
+        method: state.method,
+      );
 
   @override
   void onChange(Change<AppLockState> change) {

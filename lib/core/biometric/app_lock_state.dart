@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'unlock_method.dart';
+
 /// Authoritative lock status of the application.
 ///
 /// The UI derives its content from this value:
@@ -26,7 +28,14 @@ class AppLockState extends Equatable {
   /// Human-readable error message when the last authentication attempt failed.
   final String? errorMessage;
 
-  const AppLockState({this.status = AppLockStatus.checking, this.errorMessage});
+  /// How the phone confirms it's the user, for the lock screen's words.
+  final UnlockMethod method;
+
+  const AppLockState({
+    this.status = AppLockStatus.checking,
+    this.errorMessage,
+    this.method = UnlockMethod.screenLock,
+  });
 
   bool get isAuthenticating => status == AppLockStatus.authenticating;
 
@@ -34,13 +43,15 @@ class AppLockState extends Equatable {
     AppLockStatus? status,
     String? errorMessage,
     bool clearError = false,
+    UnlockMethod? method,
   }) {
     return AppLockState(
       status: status ?? this.status,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      method: method ?? this.method,
     );
   }
 
   @override
-  List<Object?> get props => [status, errorMessage];
+  List<Object?> get props => [status, errorMessage, method];
 }

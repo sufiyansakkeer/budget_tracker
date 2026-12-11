@@ -3,10 +3,11 @@ import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import 'bill_occurrence_enumerator.dart';
 
-/// The occurrences behind [budget]'s "not linked" disclosure: each due date,
-/// from today (or the period start, if later) to the period end, of a bill
-/// in [budget]'s currency that no budget sets aside. Read-only; Home draws
-/// them as not-linked stops on the line.
+/// The occurrences behind [budget]'s "not linked" disclosure: each due date
+/// up to the period end (overdue ones included while it runs, from its
+/// start before it has started) of a bill in [budget]'s currency that no
+/// budget sets aside. Read-only; Home lists them in Coming up (the overdue
+/// and today's ones) and as not-linked stops on the line (the rest).
 ///
 /// The decision is [BillOccurrenceEnumerator]'s, never restated here: the
 /// bills come from [BillOccurrenceEnumerator.billsNotSetAside] (the ones

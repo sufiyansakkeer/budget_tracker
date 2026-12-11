@@ -79,6 +79,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(retried, 1);
     });
+
+    testWidgets('reduced motion: in place, but still 4 s (spec §5)', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final key = GlobalKey<ScaffoldMessengerState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          scaffoldMessengerKey: key,
+          home: const Scaffold(body: SizedBox()),
+        ),
+      );
+      AppSnack.showOn(key.currentState!, 'First');
+      await tester.pump();
+      expect(find.text('First'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+
+      // A new one replaces it at once.
+      AppSnack.showOn(key.currentState!, 'Second');
+      await tester.pump();
+      expect(find.text('First'), findsNothing);
+      expect(find.text('Second'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 3900));
+      expect(find.text('Second'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(find.text('Second'), findsNothing);
+    });
   });
 
   group('AppSnack.presentUndo (spec §5 demo 8)', () {

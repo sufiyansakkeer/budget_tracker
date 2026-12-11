@@ -6,7 +6,7 @@ import 'package:monivo/features/dashboard/presentation/line/line_stop.dart';
 import '../widgets/home_spec_fixtures.dart';
 import 'home_harness.dart';
 
-/// Design A: Coming up shows the next week (and anything not set aside),
+/// The spec: Coming up shows the next week (and anything not set aside),
 /// the rest folds under one row; today's answer pins to the top once its
 /// figure scrolls away.
 void main() {

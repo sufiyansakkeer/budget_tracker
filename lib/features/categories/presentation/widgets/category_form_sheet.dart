@@ -401,7 +401,6 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
                               label:
                                   'Show all '
                                   '${CategoryCatalog.iconNames.length} icons',
-                              quiet: true,
                               onTap: () => setState(() => _allIcons = true),
                             ),
                           ],

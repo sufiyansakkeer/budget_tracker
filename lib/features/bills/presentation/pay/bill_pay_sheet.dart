@@ -85,12 +85,17 @@ class BillPaySheet extends StatefulWidget {
   static bool _open = false;
 
   /// Opens the sheet for [bill] over [context], whose [BillBloc] records
-  /// the payment (and whose screen shows the Undo notice).
-  static Future<void> show(BuildContext context, BillEntity bill) async {
+  /// the payment (and whose screen shows the Undo notice). A screen with no
+  /// [BillBloc] of its own (Home) passes [bloc] and listens to it.
+  static Future<void> show(
+    BuildContext context,
+    BillEntity bill, {
+    BillBloc? bloc,
+  }) async {
     if (_open) return;
     _open = true;
     try {
-      final bloc = context.read<BillBloc>();
+      final billBloc = bloc ?? context.read<BillBloc>();
       final pay = getIt<PayBillUseCase>();
       final now = clock();
       var budgets = const <BudgetEntity>[];
@@ -104,13 +109,31 @@ class BillPaySheet extends StatefulWidget {
       }
       if (!context.mounted) return;
       if (budgets.isEmpty) {
-        await BillPaymentDialogs.markPaid(
+        // A [bloc] passed in is the caller's own, closed once this returns:
+        // its answer is awaited, or closing would cut it (and Undo) off.
+        final answer = bloc?.stream.firstWhere(
+          (s) =>
+              s.status == BillBlocStatus.success ||
+              s.status == BillBlocStatus.error,
+        );
+        final confirmed = await BillPaymentDialogs.markPaid(
           context,
           bill,
+          bloc: billBloc,
           reason:
               'No running budget in ${bill.currency} can record it as an '
               "expense, so it's marked paid without one.",
         );
+        if (answer == null) return;
+        if (!confirmed) {
+          answer.ignore();
+          return;
+        }
+        try {
+          await answer.timeout(const Duration(seconds: 10));
+        } catch (e) {
+          debugPrint('[error] Waiting for a bill to be marked paid: $e');
+        }
         return;
       }
       final budgetId = budgets.any((b) => b.id == target)
@@ -122,7 +145,7 @@ class BillPaySheet extends StatefulWidget {
         enter: AppMotion.addSheet,
         exit: AppMotion.addSheetExit,
         builder: (_) => BlocProvider.value(
-          value: bloc,
+          value: billBloc,
           child: BillPaySheet(bill: bill, budgets: budgets, budgetId: budgetId),
         ),
       );
@@ -463,7 +486,7 @@ class _BillPaySheetState extends State<BillPaySheet> {
         if (preview != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-            child: _PayPlatform(
+            child: BillPayPlatform(
               key: const Key('billPayPlatform'),
               before: preview.$1,
               after: preview.$2,
@@ -1007,8 +1030,9 @@ class _AmountButton extends StatelessWidget {
 /// drawn at today's amount once it's paid, this payment outlined when it
 /// comes out of today, the bracket's words ("₹565.36 left today", small
 /// "was ₹568.18", or "unchanged"), tomorrow's amount and a note that says
-/// why. Named "What this payment does" with the figures.
-class _PayPlatform extends StatelessWidget {
+/// why. Named "What this payment does" with the figures. Home's Coming up
+/// sheet draws the same preview before "Mark paid".
+class BillPayPlatform extends StatelessWidget {
   final SafeToSpendEntity before;
   final SafeToSpendEntity after;
   final double draft;
@@ -1018,7 +1042,7 @@ class _PayPlatform extends StatelessWidget {
   /// the dashed outline of the piece drawn on today.
   final MoneyShapeKind? noteShape;
 
-  const _PayPlatform({
+  const BillPayPlatform({
     super.key,
     required this.before,
     required this.after,

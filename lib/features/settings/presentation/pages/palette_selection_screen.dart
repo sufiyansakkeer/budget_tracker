@@ -35,7 +35,7 @@ class PaletteSelectionScreen extends StatefulWidget {
   const PaletteSelectionScreen({super.key, this.clock = DateTime.now});
 
   /// The page's title.
-  static const String title = 'Color palette';
+  static const String title = 'Colour palette';
 
   static const Key useKey = Key('paletteUse');
 

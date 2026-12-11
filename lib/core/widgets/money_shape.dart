@@ -33,6 +33,11 @@ enum MoneyShapeKind {
 
   /// The end of the period: an upright `fg` bar.
   end,
+
+  /// A figure that can't be worked out: a short stretch of track outlined
+  /// 2 dp in `track`, like the outlined part of the line. Not a money
+  /// shape, so it never reads as an amount.
+  unknown,
 }
 
 /// One money shape, [size] dp square (the spec's 16 px list key by
@@ -177,6 +182,18 @@ class MoneyShapePainter extends CustomPainter {
           Rect.fromCenter(center: center, width: 4 * k, height: 14 * k),
           fill(ink),
         );
+      case MoneyShapeKind.unknown:
+        // 16 × 8, the border inside the box.
+        final stretch = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: center,
+            width: side - 2 * k,
+            height: 8 * k - 2 * k,
+          ),
+          Radius.circular(3 * k),
+        );
+        canvas.drawRRect(stretch, fill(ground));
+        canvas.drawRRect(stretch, stroke(line.track, 2));
     }
   }
 

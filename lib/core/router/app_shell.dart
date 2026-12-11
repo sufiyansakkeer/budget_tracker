@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/currency_converter/presentation/widgets/convert_sheet.dart';
 import '../../features/expenses/presentation/quick_add/quick_add_sheet.dart';
+import '../constants/app_motion.dart';
 import '../navigation/animated_bottom_navigation.dart';
 import '../navigation/app_nav_destinations.dart';
 import '../navigation/app_nav_rail.dart';
@@ -23,7 +24,8 @@ import '../widgets/app_window.dart';
 /// Tab i opens branch i ([AppShellBranch]).
 ///
 /// The shell is only responsible for navigation. Re-selecting the current
-/// tab pops that branch back to its root. The + opens New expense
+/// tab pops that branch back to its root, or, at its root, scrolls its page
+/// to the top. The + opens New expense
 /// ([QuickAddSheet], decision D4); holding it opens "Convert a price"
 /// ([ConvertSheet]), a shortcut only.
 ///
@@ -42,12 +44,46 @@ class AppShell extends StatelessWidget {
     this.onAdd = QuickAddSheet.show,
   });
 
+  /// How long re-selecting a tab at its root takes to scroll it to the top.
+  static const Duration scrollToTop = Duration(milliseconds: 250);
+
   void _onDestinationSelected(int branch) {
-    navigationShell.goBranch(
-      branch,
-      // Re-selecting the current tab pops it back to its root.
-      initialLocation: branch == navigationShell.currentIndex,
-    );
+    final again = branch == navigationShell.currentIndex;
+    final navigator =
+        navigationShell.route.branches[branch].navigatorKey.currentState;
+    // Re-selecting the current tab pops it back to its root; at its root,
+    // it scrolls the page to the top instead.
+    final atRoot = again && navigator != null && !navigator.canPop();
+    navigationShell.goBranch(branch, initialLocation: again);
+    if (atRoot) _scrollToTop(navigator.context);
+  }
+
+  /// Scrolls every vertical scroll view on the branch's root page back to
+  /// its start: over [scrollToTop] on [AppMotion.lineOut], or a jump under
+  /// reduced motion.
+  static void _scrollToTop(BuildContext branch) {
+    final reduced = AppMotion.isReduced(branch);
+    void visit(Element element) {
+      if (element is StatefulElement && element.state is ScrollableState) {
+        final position = (element.state as ScrollableState).position;
+        if (position.axis == Axis.vertical &&
+            position.hasContentDimensions &&
+            position.pixels > position.minScrollExtent) {
+          if (reduced) {
+            position.jumpTo(position.minScrollExtent);
+          } else {
+            position.animateTo(
+              position.minScrollExtent,
+              duration: scrollToTop,
+              curve: AppMotion.lineOut,
+            );
+          }
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    branch.visitChildElements(visit);
   }
 
   /// Today, the tab Back returns to before leaving the app.

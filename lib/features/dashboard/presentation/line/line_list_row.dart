@@ -22,6 +22,10 @@ class LineListRow extends StatefulWidget {
   final bool loud;
   final VoidCallback? onTap;
 
+  /// The room the leading shape gets (24 dp; a closed day's small platform
+  /// is wider).
+  final double leadingWidth;
+
   const LineListRow({
     super.key,
     required this.semantics,
@@ -32,6 +36,7 @@ class LineListRow extends StatefulWidget {
     this.state,
     this.loud = false,
     this.onTap,
+    this.leadingWidth = 24,
   });
 
   @override
@@ -92,7 +97,10 @@ class _LineListRowState extends State<LineListRow> {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
                     children: [
-                      SizedBox(width: 24, child: Center(child: widget.leading)),
+                      SizedBox(
+                        width: widget.leadingWidth,
+                        child: Center(child: widget.leading),
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

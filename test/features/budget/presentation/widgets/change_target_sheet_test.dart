@@ -60,7 +60,7 @@ void main() {
   testWidgets('starts from what is set, with nothing changed', (tester) async {
     await pump(tester);
 
-    expect(find.text('Change your daily target'), findsOneWidget);
+    expect(find.text("Change Today's Safe Spending"), findsOneWidget);
     expect(
       find.text(
         'Each change shows its effect a day. Nothing is saved until you '
@@ -68,7 +68,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Target from tomorrow'), findsOneWidget);
+    expect(find.text('Tomorrow about'), findsOneWidget);
     expect(find.text('₹880.56'), findsWidgets);
   });
 

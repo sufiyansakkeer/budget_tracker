@@ -205,7 +205,7 @@ void main() {
     );
 
     expect(find.text('Groceries ended Mon 31 Aug'), findsOneWidget);
-    expect(find.text('₹2,000 left'), findsOneWidget);
+    expect(find.text('Groceries closed ₹2,000 under'), findsOneWidget);
     expect(find.text('Start new budget period'), findsOneWidget);
   });
 
@@ -252,7 +252,7 @@ void main() {
     expect(find.text('Groceries'), findsOneWidget);
     // The full working is one tap away, not always open on the page.
 
-    final row = find.byKey(const Key('comingUp_notLinked_netflix'));
+    final row = find.byKey(const Key('comingUp_notLinked_netflix_2026-08-20'));
     await tester.ensureVisible(row);
     await tester.tap(row);
     await tester.pumpAndSettle();
@@ -333,11 +333,93 @@ void main() {
 
     expect(find.byKey(const ValueKey('paused_b1')), findsOneWidget);
     expect(find.textContaining('ended'), findsNothing);
-    expect(find.text("Today's Safe Spending isn't available"), findsOneWidget);
+    expect(find.text('Can’t be worked out right now'), findsOneWidget);
 
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.byKey(const Key('todayTryAgain')));
     await tester.pump();
     expect(bloc.received.single, isA<DashboardRefresh>());
+    expect(find.text('Trying again…'), findsOneWidget);
+  });
+
+  testWidgets('figures that come back land in place even when the budget '
+      'could not be named (the title bar keeps its slot)', (tester) async {
+    final bloc = await pump(
+      tester,
+      DashboardLoaded(
+        budgetSummary: summaryFor('INR'),
+        recentExpenses: const [],
+        insights: const [],
+        activeBudgetId: 'b1',
+        spentToday: 0,
+      ),
+    );
+    expect(find.byKey(const ValueKey('paused_b1')), findsOneWidget);
+
+    // ignore: invalid_use_of_protected_member
+    bloc.emit(
+      DashboardLoaded(
+        budgetSummary: summaryFor('INR'),
+        recentExpenses: const [],
+        insights: const [],
+        budgetDailyLimits: [limitFor(safeToSpend())],
+        activeBudgetId: 'b1',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    // The same slot: the message is still leaving as the figure arrives.
+    expect(find.byKey(const ValueKey('paused_b1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hero_b1')), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('paused_b1')), findsNothing);
+  });
+
+  testWidgets('without figures, what is known still shows: the budget, '
+      'Spent today and its rows; never ₹0', (tester) async {
+    final lunch = RecentExpenseEntity(
+      id: 'lunch',
+      amount: 180,
+      categoryId: 'food',
+      categoryName: 'Food',
+      categoryIcon: 'restaurant',
+      categoryColorHex: '#FF7043',
+      note: 'Lunch',
+      date: DateTime(2026, 12, 9, 12, 40),
+      createdAt: DateTime(2026, 12, 9, 12, 40),
+    );
+    await pump(
+      tester,
+      DashboardLoaded(
+        budgetSummary: summaryFor('INR'),
+        recentExpenses: [lunch],
+        todayExpenses: [TodayExpense(expense: lunch)],
+        spentToday: 180,
+        insights: const [],
+        activeBudgetId: 'b1',
+        activeBudget: BudgetEntity(
+          id: 'b1',
+          name: 'December',
+          monthlyAmount: 30000,
+          remainingAmount: 24000,
+          currency: 'INR',
+          startDate: DateTime(2026, 12, 1),
+          endDate: DateTime(2026, 12, 30),
+          createdAt: DateTime(2026, 12, 1),
+          updatedAt: DateTime(2026, 12, 1),
+        ),
+        today: DateTime(2026, 12, 9),
+      ),
+    );
+
+    expect(find.text('December'), findsOneWidget);
+    expect(find.textContaining('December’s figures'), findsOneWidget);
+    expect(find.text('Spent today'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('spentTodayAside'))).data,
+      '₹180',
+    );
+    expect(find.byKey(const ValueKey('recent_lunch')), findsOneWidget);
+    expect(find.text('₹0'), findsNothing);
   });
   group('first load and the add button (UX-105, UX-073)', () {
     DashboardLoaded loaded() => DashboardLoaded(

@@ -88,21 +88,25 @@ abstract final class NotRunningPlanCopy {
 }
 
 /// A budget's total: "₹28,000 budget" (spec §3.5).
-class _BudgetFigure extends StatelessWidget {
-  final SafeToSpendEntity e;
+class BudgetTotalFigure extends StatelessWidget {
+  final double amount;
+  final String currency;
 
-  const _BudgetFigure({required this.e});
+  const BudgetTotalFigure({
+    super.key,
+    required this.amount,
+    required this.currency,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final text =
-        '${LineCopy.amount(e.budgetAmount, e.currency)}${PlanCopy.budgetWord}';
+    final text = '${LineCopy.amount(amount, currency)}${PlanCopy.budgetWord}';
     return Text.rich(
       TextSpan(
         children: [
           TextSpan(
-            text: LineCopy.amount(e.budgetAmount, e.currency),
+            text: LineCopy.amount(amount, currency),
             style: context.appTypography.sheetFigure.copyWith(
               color: theme.colorScheme.onSurface,
               letterSpacing: -0.96,
@@ -184,7 +188,7 @@ class BudgetEndedView extends StatelessWidget {
         ?title,
         Text(NotRunningPlanCopy.ran(e.startDate, e.endDate), style: sub),
         const SizedBox(height: 14),
-        _BudgetFigure(e: e),
+        BudgetTotalFigure(amount: e.budgetAmount, currency: e.currency),
         const SizedBox(height: 6),
         BudgetTrack(
           mode: BudgetTrackMode.closed,
@@ -324,7 +328,7 @@ class BudgetNotStartedView extends StatelessWidget {
           style: sub,
         ),
         const SizedBox(height: 14),
-        _BudgetFigure(e: e),
+        BudgetTotalFigure(amount: e.budgetAmount, currency: e.currency),
         const SizedBox(height: 6),
         BudgetTrack(
           mode: BudgetTrackMode.future,

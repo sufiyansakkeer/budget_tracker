@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
+import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/widgets/money_shape.dart';
@@ -223,6 +224,23 @@ void main() {
       totals.textSpan!.toPlainText(),
       '₹2,200 set aside · ₹1,048 not linked\n₹399 of it overdue',
     );
+  });
+
+  testWidgets('kept mounted across midnight, the list moves to the new day '
+      'when the day changes', (tester) async {
+    await pump(tester, only: [_bill('gas', 'Gas', 400, _day(10))]);
+    Finder says(String text) => find.descendant(
+      of: row('gas'),
+      matching: find.textContaining(text, findRichText: true),
+    );
+    expect(says('Tomorrow, Thu 10 Dec'), findsOneWidget);
+
+    // Two days on (the tab stayed alive off screen).
+    BillsListScreen.clock = () => DateTime(2026, 12, 11, 0, 1);
+    RefreshBuses.day.notifyChanged();
+    await tester.pumpAndSettle();
+    expect(says('Overdue since Thu 10 Dec'), findsOneWidget);
+    expect(says('Tomorrow'), findsNothing);
   });
 
   testWidgets('each row carries its shape and its word', (tester) async {

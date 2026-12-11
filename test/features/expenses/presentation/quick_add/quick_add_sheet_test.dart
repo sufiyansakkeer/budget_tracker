@@ -19,12 +19,14 @@ import 'package:monivo/features/budget/domain/services/budget_calculation_servic
 import 'package:monivo/features/budget/domain/services/safe_to_spend_calculator.dart';
 import 'package:monivo/features/budget/presentation/start_next_period.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
+import 'package:monivo/features/dashboard/presentation/line/platform_painter.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/presentation/bloc/expense_bloc.dart';
 import 'package:monivo/features/expenses/presentation/quick_add/quick_add_sheet.dart';
 import 'package:monivo/features/expenses/presentation/widgets/expense_undo.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_tabs_usecase.dart';
 
+import '../../../../helpers/haptics_recorder.dart';
 import '../../../../helpers/pay_later_fakes.dart';
 import '../../../../helpers/pay_later_fixtures.dart';
 import '../expense_test_fakes.dart';
@@ -284,12 +286,15 @@ void main() {
     return results;
   }
 
+  /// Taps [keys] on the pad, then lets the preview's moves finish (300 ms,
+  /// well inside the amount's announce delay).
   Future<void> typeAmount(WidgetTester tester, String keys) async {
     for (final k in keys.split('')) {
       final key = k == '.' ? 'amountPad_decimal' : 'amountPad_$k';
       await tester.tap(find.byKey(Key(key)));
       await tester.pump();
     }
+    await tester.pump(const Duration(milliseconds: 300));
   }
 
   Future<void> tapCategory(WidgetTester tester, String id) async {
@@ -426,6 +431,65 @@ void main() {
     expect(find.text('Add ₹250'), findsOneWidget);
   });
 
+  group('the amount caret (spec §3.2, §5)', () {
+    double caret(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byWidgetPredicate(
+                  (w) => w is SizedBox && w.width == 3 && w.height == 43,
+                ),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    testWidgets('blinks in 1 s steps, and stops in the background', (
+      tester,
+    ) async {
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      await open(tester);
+      final a = caret(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(caret(tester), 1 - a);
+      if (caret(tester) == 1) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect(caret(tester), 0);
+
+      // In the background there are no frames; the blink stops with them,
+      // and comes back on, from the start, with the app.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(caret(tester), 1);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(caret(tester), 0);
+    });
+
+    testWidgets('steady with reduced motion', (tester) async {
+      // On the platform: the sheet's route is above the test's MediaQuery.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await open(tester);
+      expect(caret(tester), 1);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(caret(tester), 1);
+    });
+  });
+
   group('the preview platform (spec §2.11, §3.2)', () {
     testWidgets('preview_values', (tester) async {
       final handle = tester.ensureSemantics();
@@ -446,12 +510,17 @@ void main() {
         findsOneWidget,
       );
 
-      // A polite live region, named "What this expense does".
+      // Named "What this expense does"; only its words line is a polite
+      // live region.
       final region = tester
           .getSemantics(find.byKey(const Key('todayImpact')))
           .getSemanticsData();
-      expect(region.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
-      expect(region.label, startsWith('What this expense does'));
+      expect(region.hasFlag(SemanticsFlag.isLiveRegion), isFalse);
+      expect(region.label, 'What this expense does');
+      final words = tester
+          .getSemantics(find.byKey(const Key('todayImpactWords')))
+          .getSemanticsData();
+      expect(words.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
 
       // The platform is a picture that says every piece.
       final bar = tester
@@ -471,18 +540,25 @@ void main() {
       final safe = specDay();
       await open(tester, safeToSpend: safe);
       String label() => tester
-          .getSemantics(find.byKey(const Key('todayImpact')))
+          .getSemantics(find.byKey(const Key('todayImpactWords')))
           .getSemanticsData()
           .label;
       final before = label();
+      expect(before, '₹568.18 left today.');
       await typeAmount(tester, '250');
       // Not after every key.
       expect(label(), before);
       await tester.pump(QuickAddSheet.amountAnnounceDelay);
+      expect(label(), '₹318.18 left today, was ₹568.18.');
+      // Tomorrow is said where it is, not read out.
+      final tomorrow = find.bySemanticsLabel('Tomorrow, about ₹883.33');
+      expect(tomorrow, findsOneWidget);
       expect(
-        label(),
-        'What this expense does: ₹318.18 left today, was ₹568.18. '
-        'Tomorrow, about ₹883.33.',
+        tester
+            .getSemantics(tomorrow)
+            .getSemanticsData()
+            .hasFlag(SemanticsFlag.isLiveRegion),
+        isFalse,
       );
       handle.dispose();
     });
@@ -496,6 +572,140 @@ void main() {
       expect(rich('over today'), findsOneWidget);
       expect(rich('was ₹131.82 over'), findsOneWidget);
       expect(find.text('About ₹850.00'), findsOneWidget);
+    });
+
+    group('the key that crosses today’s amount', () {
+      const share = 'The overspend is shared by the next 21 days.';
+      const note =
+          'Outlined: this expense. Today’s amount stays ₹868.18 until '
+          'midnight.';
+
+      testWidgets('taps once, on that key only', (tester) async {
+        final haptics = recordHaptics(tester);
+        await open(tester, safeToSpend: specDay());
+        await typeAmount(tester, '70');
+        expect(haptics, isEmpty);
+        expect(find.text(note), findsOneWidget);
+
+        // ₹700: 1,000 spent today, ₹131.82 over.
+        await typeAmount(tester, '0');
+        expect(haptics, [thresholdHaptic]);
+        expect(rich('₹131.82'), findsOneWidget);
+        expect(rich('over today'), findsOneWidget);
+        expect(rich('was ₹568.18'), findsOneWidget);
+        expect(find.text('About ₹861.90'), findsOneWidget);
+        expect(find.text('$note $share'), findsOneWidget);
+
+        // More keys past it: no more taps.
+        await typeAmount(tester, '0');
+        expect(haptics, [thresholdHaptic]);
+      });
+
+      testWidgets('going back under reverses it with no tap', (tester) async {
+        final haptics = recordHaptics(tester);
+        await open(tester, safeToSpend: specDay());
+        await typeAmount(tester, '700');
+        haptics.clear();
+
+        await tester.tap(find.byKey(const Key('amountPad_backspace')));
+        await tester.pumpAndSettle();
+        expect(haptics, isEmpty);
+        expect(rich('₹498.18'), findsOneWidget);
+        expect(rich('left today'), findsOneWidget);
+        expect(find.text(note), findsOneWidget);
+        expect(find.textContaining(share), findsNothing);
+
+        // Crossing again taps again.
+        await typeAmount(tester, '0');
+        expect(haptics, [thresholdHaptic]);
+      });
+
+      testWidgets('the stop comes in and the overrun swells once', (
+        tester,
+      ) async {
+        await open(tester, safeToSpend: specDay());
+        await typeAmount(tester, '70');
+        await tester.tap(find.byKey(const Key('amountPad_0')));
+        await tester.pump();
+        final painter = tester
+            .widgetList<CustomPaint>(
+              find.descendant(
+                of: find.byKey(const Key('linePreview')),
+                matching: find.byType(CustomPaint),
+              ),
+            )
+            .map((c) => c.painter)
+            .whereType<PlatformPainter>()
+            .single;
+        final t = painter.playback!.transition!;
+        // Within 300 ms, the overrun 60 ms behind the stop.
+        expect(t.length, const Duration(milliseconds: 300));
+        expect(t.frameAt(40).overrun!.w, 0);
+        expect(t.frameAt(140).overrun!.w, greaterThan(0));
+        expect(t.frameAt(180).crossOpacity, closeTo(0.5, 1e-9));
+        expect(t.frameAt(0).stop!.x, greaterThan(t.frameAt(200).stop!.x));
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('with reduced motion it shows at once; the tap stays', (
+        tester,
+      ) async {
+        final haptics = recordHaptics(tester);
+        // The sheet's route sits above the test's MediaQuery: reduce
+        // motion as the platform asks for it.
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        await open(tester, safeToSpend: specDay());
+        await tester.tap(find.byKey(const Key('amountPad_7')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('amountPad_0')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('amountPad_0')));
+        await tester.pump();
+        expect(haptics, [thresholdHaptic]);
+        // No cross-fade: one copy of each, straight away.
+        expect(rich('over today'), findsOneWidget);
+        expect(find.text('$note $share'), findsOneWidget);
+        final painter = tester
+            .widgetList<CustomPaint>(
+              find.descendant(
+                of: find.byKey(const Key('linePreview')),
+                matching: find.byType(CustomPaint),
+              ),
+            )
+            .map((c) => c.painter)
+            .whereType<PlatformPainter>()
+            .single;
+        expect(painter.playback!.running, isFalse);
+      });
+
+      testWidgets('with 200% text the note is in view after the crossing', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          size: const Size(360, 700),
+          textScale: 2,
+          safeToSpend: specDay(),
+        );
+        await typeAmount(tester, '700');
+        await tester.pumpAndSettle();
+        final shared = find.text('$note $share');
+        final view = tester.getRect(
+          find
+              .descendant(
+                of: find.byType(QuickAddSheet),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        final noteRect = tester.getRect(shared);
+        expect(noteRect.bottom, lessThanOrEqualTo(view.bottom + 0.5));
+        expect(noteRect.top, greaterThanOrEqualTo(view.top - 0.5));
+      });
     });
 
     testWidgets('an expense on another day leaves today alone', (tester) async {
@@ -541,14 +751,23 @@ void main() {
       expect(rich('Food ₹40 added. Left today ₹60.00'), findsOneWidget);
     });
 
-    testWidgets('or how far over today it is', (tester) async {
+    // Home's words say "₹150 over today" right above it: the snackbar
+    // says only what was added.
+    testWidgets('an add that goes over says only what was added', (
+      tester,
+    ) async {
+      final haptics = recordHaptics(tester);
       final safe = _FakeSafeToSpend();
       await open(tester, safeToSpend: safe);
       await typeAmount(tester, '250');
       await tapCategory(tester, 'food');
+      haptics.clear();
       safe.todaySpent = 250;
       await tapAdd(tester);
-      expect(rich('Food ₹250 added. ₹150 over today'), findsOneWidget);
+      expect(rich('Food ₹250 added'), findsOneWidget);
+      expect(rich('over today'), findsNothing);
+      // An ordinary add: the light tap.
+      expect(haptics, [confirmHaptic]);
     });
 
     testWidgets('an expense on another day gives the amount only', (
@@ -1151,6 +1370,37 @@ void main() {
           .getSemanticsData();
       expect(data.hasFlag(SemanticsFlag.isLiveRegion), isFalse);
       handle.dispose();
+    });
+
+    testWidgets('crossing today’s amount is said once, with the amount', (
+      tester,
+    ) async {
+      await listen(tester);
+      await open(tester, safeToSpend: specDay());
+
+      await typeAmount(tester, '700');
+      await tester.pump(const Duration(seconds: 1));
+      expect(announced, [
+        'Amount ${AppMoney.spoken(700, currency: 'INR')}. Past today’s '
+            'amount. The overspend is shared by the next 21 days.',
+      ]);
+
+      // More past it: the amount only.
+      await typeAmount(tester, '1');
+      await tester.pump(const Duration(seconds: 1));
+      expect(announced.last, 'Amount ${AppMoney.spoken(7001, currency: 'INR')}');
+
+      // Back under, said once.
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byKey(const Key('amountPad_backspace')));
+        await tester.pump();
+      }
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        announced.last,
+        'Amount ${AppMoney.spoken(70, currency: 'INR')}. Back within '
+        'today’s amount.',
+      );
     });
 
     testWidgets('it is said once when typing pauses', (tester) async {

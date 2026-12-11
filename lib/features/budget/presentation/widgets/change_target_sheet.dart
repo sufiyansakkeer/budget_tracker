@@ -13,7 +13,7 @@ import '../../domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../domain/services/budget_calculation_service.dart';
 import '../../domain/services/safe_to_spend_calculator.dart';
 
-/// "Change your daily target" (blueprint): every lever on the target in one
+/// "Change Today's Safe Spending": every lever on the amount in one
 /// sheet. Each change shows its effect a day; nothing is saved until Apply.
 ///
 /// The set-asides (savings goal, kept aside) are edited here, previewed
@@ -160,7 +160,7 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const AppSheetHeader(
-            title: 'Change your daily target',
+            title: "Change Today's Safe Spending",
             padding: EdgeInsets.zero,
           ),
           Text(
@@ -192,7 +192,7 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
               AppListRow(
                 leading: const Icon(Icons.event_outlined),
                 title: 'End date',
-                subtitle: 'More days lower the target',
+                subtitle: "More days lower today's amount",
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: widget.onOpenForm,
               ),
@@ -208,7 +208,9 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
           const SizedBox(height: AppSpacing.md),
           Semantics(
             container: true,
-            label: 'Target from tomorrow, $from, becomes $to',
+            label: from == to
+                ? 'Tomorrow about $from'
+                : 'Tomorrow about $from, becomes $to',
             excludeSemantics: true,
             child: Container(
               padding: const EdgeInsets.all(AppSpacing.smd),
@@ -220,7 +222,7 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Target from tomorrow',
+                      'Tomorrow about',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),

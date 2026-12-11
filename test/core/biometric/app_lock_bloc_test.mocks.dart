@@ -8,6 +8,7 @@ import 'dart:async' as _i3;
 import 'package:mockito/mockito.dart' as _i1;
 import 'package:monivo/core/biometric/biometric_initializer.dart' as _i2;
 import 'package:monivo/core/biometric/lock_auth_result.dart' as _i4;
+import 'package:monivo/core/biometric/unlock_method.dart' as _i5;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -41,6 +42,16 @@ class MockBiometricInitializer extends _i1.Mock
             ),
           )
           as _i3.Future<_i4.LockAuthResult>);
+
+  @override
+  _i3.Future<_i5.UnlockMethod> unlockMethod() =>
+      (super.noSuchMethod(
+            Invocation.method(#unlockMethod, []),
+            returnValue: _i3.Future<_i5.UnlockMethod>.value(
+              _i5.UnlockMethod.fingerprint,
+            ),
+          )
+          as _i3.Future<_i5.UnlockMethod>);
 
   @override
   _i3.Future<bool?> isLockEnabled() =>

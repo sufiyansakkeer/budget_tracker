@@ -4,6 +4,7 @@ import '../../features/settings/domain/entities/settings_failure.dart';
 import '../../features/settings/domain/services/biometric_service.dart';
 import '../../features/settings/domain/usecases/load_settings_usecase.dart';
 import 'lock_auth_result.dart';
+import 'unlock_method.dart';
 
 /// Reads whether the app lock is on and runs the unlock prompt.
 ///
@@ -39,6 +40,19 @@ class BiometricInitializer {
     } catch (e, st) {
       debugPrint('[Biometric] authenticateNow error: $e\n$st');
       return LockAuthResult.error;
+    }
+  }
+
+  /// How the phone will confirm it's the user: the enrolled biometrics,
+  /// else its screen lock. A failed read counts as the screen lock, which
+  /// the prompt always accepts.
+  Future<UnlockMethod> unlockMethod() async {
+    try {
+      final availability = await _biometricService.getAvailability();
+      return UnlockMethod.fromTypes(availability.availableTypes);
+    } catch (e, st) {
+      debugPrint('[Biometric] unlockMethod error: $e\n$st');
+      return UnlockMethod.screenLock;
     }
   }
 

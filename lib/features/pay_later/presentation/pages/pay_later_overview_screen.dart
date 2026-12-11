@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/constants/app_motion.dart';
+
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/di/injection.dart';
-import '../../../../core/widgets/app_snack.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/domain/entities/expense_failure.dart';
 import '../../../expenses/domain/usecases/get_categories_usecase.dart';
 import '../../domain/usecases/tab_payment_usecase.dart';
-import '../widgets/payment_sheet.dart';
+import '../widgets/settle_up.dart';
 import '../widgets/tab_branch_line.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/router/app_router.dart';
@@ -52,6 +53,15 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
   /// unless) they load.
   Map<String, ExpenseCategory> _categories = const {};
 
+  /// Tabs whose whole amount has just been paid, while their branch ticks
+  /// ([SettleUp]); each leaves once the overview shows it owing nothing.
+  Set<String> _settling = const {};
+
+  /// Tabs in [_settling] whose payment is recorded: each leaves with the
+  /// next overview, settled or not (a purchase may have landed meanwhile,
+  /// or Undo come quickly), so its rows and button show the ledger again.
+  Set<String> _recorded = const {};
+
   @override
   void initState() {
     super.initState();
@@ -77,7 +87,25 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<PayLaterOverviewBloc, PayLaterOverviewState>(
+    return BlocConsumer<PayLaterOverviewBloc, PayLaterOverviewState>(
+      listenWhen: (a, b) => a.overview != b.overview && _settling.isNotEmpty,
+      listener: (context, state) {
+        final tabs = state.overview?.tabs ?? const <TabLedger>[];
+        final still = {
+          for (final l in tabs)
+            if (_settling.contains(l.tab.id) &&
+                !_recorded.contains(l.tab.id) &&
+                !SettleUp.isSettled(l))
+              l.tab.id,
+        };
+        // The payment is in: the branch now draws it from the ledger.
+        if (still.length != _settling.length) {
+          setState(() {
+            _settling = still;
+            _recorded = _recorded.intersection(still);
+          });
+        }
+      },
       builder: (context, state) {
         final overview = state.overview;
         final Widget body;
@@ -93,7 +121,9 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
         } else if (overview.isEmpty) {
           body = EmptyState(
             key: const ValueKey('empty'),
-            icon: Icons.receipt_long_rounded,
+            // The place that lets you pay later: Pay later's own mark, not
+            // Bills' due date.
+            icon: Icons.storefront_rounded,
             title: 'No tabs yet',
             message:
                 'A tab keeps track of what you owe a place that lets you pay '
@@ -177,8 +207,9 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
               today: overview.today,
               categoryNames: {for (final c in _categories.values) c.id: c.name},
               onOpenTab: (l) => _openTab(context, l.tab.id),
-              onSettleUp: (l) => _settleUp(context, l),
+              onSettleUp: (l) => _settleUp(context, l, overview.today),
               onNewTab: () => _newTab(context),
+              settling: _settling,
             ),
           ),
           if (archived.isNotEmpty) ...[
@@ -215,22 +246,40 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
   void _openTab(BuildContext context, String tabId) =>
       context.pushUnique('${AppRouter.payLaterPath}/$tabId');
 
-  /// "Settle up" (decision D4): the payment sheet, starting at what the
-  /// tab owes. Where payments can't be recorded from here, the tab's own
-  /// screen, which can.
-  Future<void> _settleUp(BuildContext context, TabLedger ledger) async {
+  /// "Settle up ₹1,240" (the spec): one tap pays the whole amount today,
+  /// the branch ticks and settles, and Undo is offered ([SettleUp]). Where
+  /// payments can't be recorded from here, the tab's own screen, which can.
+  Future<void> _settleUp(
+    BuildContext context,
+    TabLedger ledger,
+    DateTime today,
+  ) async {
+    if (_settling.contains(ledger.tab.id)) return;
     if (!getIt.isRegistered<TabPaymentUseCase>()) {
       _openTab(context, ledger.tab.id);
       return;
     }
-    final message = await PaymentSheet.show(
-      context,
-      ledger: ledger,
-      payments: getIt<TabPaymentUseCase>(),
-      settleAll: true,
-      categories: _categories,
+    final rows = TabBranchLine.rows(
+      ledger,
+      today: today,
+      categoryNames: {for (final c in _categories.values) c.id: c.name},
     );
-    if (message != null && context.mounted) AppSnack.show(context, message);
+    // The ticks start with the tap; a second tap does nothing.
+    setState(() => _settling = {..._settling, ledger.tab.id});
+    final settled = await SettleUp.settle(
+      messenger: ScaffoldMessenger.of(context),
+      payments: getIt<TabPaymentUseCase>(),
+      ledger: ledger,
+      today: today,
+      rows: rows,
+      reduced: AppMotion.isReduced(context),
+    );
+    if (!mounted) return;
+    if (settled) {
+      _recorded = {..._recorded, ledger.tab.id};
+    } else {
+      setState(() => _settling = {..._settling}..remove(ledger.tab.id));
+    }
   }
 
   /// Owing tabs count in the totals; tabs only in credit don't (the totals

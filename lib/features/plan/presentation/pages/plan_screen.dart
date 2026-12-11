@@ -109,6 +109,14 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
   TabController? _tabs;
   bool? _reduced;
 
+  /// Ticks when Settings, opened from the gear, closes ([PlanSettingsClosed]).
+  final ValueNotifier<int> _settingsClosed = ValueNotifier(0);
+
+  Future<void> _openSettings() async {
+    await context.pushUnique(AppRouter.settingsPath);
+    if (mounted) _settingsClosed.value++;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -153,6 +161,7 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
   void dispose() {
     _tabs?.removeListener(_onTabChanged);
     _tabs?.dispose();
+    _settingsClosed.dispose();
     super.dispose();
   }
 
@@ -206,7 +215,7 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
             key: const Key('planSettings'),
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined, size: 22),
-            onPressed: () => context.pushUnique(AppRouter.settingsPath),
+            onPressed: _openSettings,
           ),
           const SizedBox(width: 8),
         ],
@@ -251,14 +260,66 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
                 ),
               ),
       ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [
-          for (final tab in PlanTab.values)
-            KeyedSubtree(key: ValueKey(tab), child: body(context, tab)),
-        ],
+      // Each tab stays alive once built, so its bloc, scroll position and
+      // entrance are kept: coming back to a tab shows it as it was, with no
+      // second load and no replayed entrance. The blocs refresh themselves
+      // from the change buses while the tab is out of view; Tools, which
+      // shows what Settings changes, reads it again when Settings closes.
+      body: PlanSettingsClosed(
+        closed: _settingsClosed,
+        child: TabBarView(
+          controller: _tabs,
+          children: [
+            for (final tab in PlanTab.values)
+              PlanTabKeepAlive(key: ValueKey(tab), child: body(context, tab)),
+          ],
+        ),
       ),
     );
+  }
+}
+
+/// Tells Plan's tab bodies when Settings, opened from Plan's gear, has
+/// closed: a body that shows settings (Tools: app lock, last backup) and is
+/// kept alive off screen reads them again.
+class PlanSettingsClosed extends InheritedWidget {
+  /// Notifies each time Settings closes.
+  final Listenable closed;
+
+  const PlanSettingsClosed({
+    super.key,
+    required this.closed,
+    required super.child,
+  });
+
+  /// The nearest Plan's [closed]; null outside Plan.
+  static Listenable? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PlanSettingsClosed>()?.closed;
+
+  @override
+  bool updateShouldNotify(PlanSettingsClosed oldWidget) =>
+      closed != oldWidget.closed;
+}
+
+/// Keeps a Plan tab's body alive while [TabBarView] pages it out of view.
+class PlanTabKeepAlive extends StatefulWidget {
+  final Widget child;
+
+  const PlanTabKeepAlive({super.key, required this.child});
+
+  @override
+  State<PlanTabKeepAlive> createState() => _PlanTabKeepAliveState();
+}
+
+class _PlanTabKeepAliveState extends State<PlanTabKeepAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 

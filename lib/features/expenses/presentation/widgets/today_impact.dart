@@ -1,11 +1,16 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
@@ -20,7 +25,8 @@ import '../quick_add/add_copy.dart';
 /// starting where the bracket starts ("₹318.18 left today", small "was
 /// ₹568.18"; over: "₹381.82 over today", "was ₹131.82 over"); "Tomorrow …
 /// About ₹883.33"; and the note "Outlined: this expense. Today’s amount
-/// stays ₹868.18 until midnight."
+/// stays ₹868.18 until midnight.", which gains "The overspend is shared by
+/// the next 21 days." once the draft goes over.
 ///
 /// Every figure is the engine's: [before] with nothing added, [after] with
 /// this expense counted (both from `SafeToSpendCalculator.preview`).
@@ -28,11 +34,19 @@ import '../quick_add/add_copy.dart';
 /// pieces; when they don't add up to what the engine counted today (they
 /// couldn't all be read), today's spending is drawn as one piece.
 ///
-/// Named "What this expense does" with the figures it shows ([spoken], by
-/// default [after]). With [liveRegion] it is a polite live region; the
-/// caller then passes the figures as they were when typing paused, so it
-/// is not read out after every key.
-class TodayImpact extends StatelessWidget {
+/// The change that takes the draft past today's amount is the moment (the
+/// spec): one `AppHaptics.threshold()` tap; the stop comes in, the overrun
+/// grows out of it and swells once ([OverrunMotion.crossing]); the words,
+/// Tomorrow and the note cross-fade; the form scrolls so the note is in
+/// view. Going back under plays it the other way, with no tap. A change
+/// mid-move carries on from the marks as drawn. Reduced motion: each change
+/// shows at once, no swell; the tap still fires.
+///
+/// Named "What this expense does". Only its words line can be a live
+/// region ([liveRegion]); the caller then passes the figures as they were
+/// when typing paused ([spoken]), so it is not read out after every key.
+/// With [announceCrossing] the crossing is also said once as it happens.
+class TodayImpact extends StatefulWidget {
   final SafeToSpendEntity before;
   final SafeToSpendEntity after;
 
@@ -41,14 +55,17 @@ class TodayImpact extends StatelessWidget {
 
   final List<LineExpense> spentToday;
 
-  /// The figures the region's label says; [after] when null.
+  /// The figures the words line says; [after] when null.
   final SafeToSpendEntity? spoken;
 
-  /// Whether the region is a polite live region (spec §3.2.6), read out
-  /// when its label changes. Off by default: a caller that turns it on
-  /// passes [spoken] figures that change only when typing pauses, so the
-  /// sentence is not read after every key.
+  /// Whether the words line is a polite live region (spec §3.2.6), read
+  /// out when its label changes. Off by default: a caller that turns it on
+  /// passes [spoken] figures that change only when typing pauses.
   final bool liveRegion;
+
+  /// Says "Past today’s amount. …" (or "Back within today’s amount.") as
+  /// the draft crosses, for a caller that doesn't say it itself.
+  final bool announceCrossing;
 
   const TodayImpact({
     super.key,
@@ -58,7 +75,22 @@ class TodayImpact extends StatelessWidget {
     this.spentToday = const [],
     this.spoken,
     this.liveRegion = false,
+    this.announceCrossing = false,
   });
+
+  /// Whether going from [old] to [now] took today past its amount (true),
+  /// back within it (false), or neither (null): the same budget and day,
+  /// only the draft changed.
+  static bool? crossing(TodayImpact old, TodayImpact now) {
+    if (old.before.budgetId != now.before.budgetId ||
+        !DateUtils.isSameDay(old.before.today, now.before.today) ||
+        old._draft == now._draft) {
+      return null;
+    }
+    final wasOver = old.after.overToday > 0;
+    final isOver = now.after.overToday > 0;
+    return wasOver == isOver ? null : isOver;
+  }
 
   double get _draft {
     final d = draft;
@@ -82,37 +114,117 @@ class TodayImpact extends StatelessWidget {
   }
 
   @override
+  State<TodayImpact> createState() => _TodayImpactState();
+}
+
+class _TodayImpactState extends State<TodayImpact> {
+  final GlobalKey _mapKey = GlobalKey(debugLabel: 'todayImpact map');
+  final GlobalKey _noteKey = GlobalKey(debugLabel: 'todayImpact note');
+  Timer? _toNote;
+
+  @override
+  void didUpdateWidget(TodayImpact old) {
+    super.didUpdateWidget(old);
+    final crossed = TodayImpact.crossing(old, widget);
+    if (crossed == true) AppHaptics.threshold();
+    if (crossed != null &&
+        widget.announceCrossing &&
+        MediaQuery.accessibleNavigationOf(context)) {
+      SemanticsService.announce(
+        crossed ? AddCopy.crossed(widget.after) : AddCopy.backUnder,
+        Directionality.of(context),
+      );
+    }
+    if (old._draft != widget._draft) _keepInView(flipped: crossed != null);
+  }
+
+  /// With large text the preview can sit below the form's view: each
+  /// change brings the map into view, so the crossing is seen; when the
+  /// note gains or loses its sentence, the form scrolls on to the note's
+  /// end once the crossing has played (200 ms lineOut; at once with reduced
+  /// motion). Nothing moves when they are already in view.
+  void _keepInView({required bool flipped}) {
+    final reduced = AppMotion.isReduced(context);
+    final duration = reduced ? Duration.zero : AppMotion.standard;
+    void show(GlobalKey key) {
+      final target = key.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: duration,
+        curve: AppMotion.lineOut,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    }
+
+    _toNote?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      show(_mapKey);
+      if (!flipped) return;
+      if (reduced) {
+        show(_noteKey);
+      } else {
+        _toNote = Timer(
+          OverrunMotion.crossing.length + const Duration(milliseconds: 20),
+          () {
+            if (mounted) show(_noteKey);
+          },
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _toNote?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final draft = _draft;
-    final spokenAfter = spoken ?? after;
-    final spokenDraft = spoken == null
+    final w = widget;
+    final draft = w._draft;
+    final spokenAfter = w.spoken ?? w.after;
+    final spokenDraft = w.spoken == null
         ? draft > 0
-        : spokenAfter.todayDiscretionary != before.todayDiscretionary;
+        : spokenAfter.todayDiscretionary != w.before.todayDiscretionary;
     return Semantics(
       key: const Key('todayImpact'),
       container: true,
-      liveRegion: liveRegion,
       explicitChildNodes: true,
-      label: AddCopy.spokenPreview(before, spokenAfter, hasDraft: spokenDraft),
+      label: AddCopy.previewLabel,
       child: LayoutBuilder(
         builder: (context, constraints) => _Preview(
           width: constraints.maxWidth,
-          before: before,
-          after: after,
+          before: w.before,
+          after: w.after,
           draft: draft,
-          pieces: _pieces,
+          pieces: w._pieces,
+          spokenWords: AddCopy.spokenWords(
+            w.before,
+            spokenAfter,
+            hasDraft: spokenDraft,
+          ),
+          liveRegion: w.liveRegion,
+          mapKey: _mapKey,
+          noteKey: _noteKey,
         ),
       ),
     );
   }
 }
 
-class _Preview extends StatelessWidget {
+class _Preview extends StatefulWidget {
   final double width;
   final SafeToSpendEntity before;
   final SafeToSpendEntity after;
   final double draft;
   final List<LineExpense> pieces;
+  final String spokenWords;
+  final bool liveRegion;
+  final Key mapKey;
+  final Key noteKey;
 
   const _Preview({
     required this.width,
@@ -120,7 +232,67 @@ class _Preview extends StatelessWidget {
     required this.after,
     required this.draft,
     required this.pieces,
+    required this.spokenWords,
+    required this.liveRegion,
+    required this.mapKey,
+    required this.noteKey,
   });
+
+  LineGeometry get geometry => LineGeometry.map(
+    rowWidth: width,
+    safe: before.dailySafeToSpend,
+    spentInOrder: [for (final p in pieces) (p.id, p.amount)],
+    draft: draft,
+    daysAfterToday: 0,
+    today: before.today,
+  );
+
+  @override
+  State<_Preview> createState() => _PreviewState();
+}
+
+class _PreviewState extends State<_Preview> with TickerProviderStateMixin {
+  late final AnimationController _move = AnimationController(
+    vsync: this,
+    duration: LineMotion.move,
+    value: 1,
+  );
+  late final AnimationController _close = AnimationController(vsync: this);
+  late final LinePlayback _playback = LinePlayback(move: _move, close: _close);
+  late LineGeometry _g = widget.geometry;
+
+  @override
+  void didUpdateWidget(_Preview old) {
+    super.didUpdateWidget(old);
+    final to = widget.geometry;
+    if (to == _g) return;
+    final from = _g;
+    _g = to;
+    if (AppMotion.isReduced(context) || from.rowWidth != to.rowWidth) {
+      _playback.transition = null;
+      _move.value = 1;
+      return;
+    }
+    // From the marks as drawn, so a key pressed mid-move never jumps.
+    final marks = _playback.running
+        ? _playback.transition!.marksAt(_playback.ms)
+        : LineMotion.marksOf(from);
+    final t = LineTransition.between(
+      marks,
+      to,
+      overrun: OverrunMotion.crossing,
+    );
+    _playback.transition = t;
+    _move.duration = t.length;
+    _move.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    _close.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -129,21 +301,18 @@ class _Preview extends StatelessWidget {
     final type = context.appTypography;
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
+    final before = widget.before;
+    final after = widget.after;
+    final draft = widget.draft;
+    final width = widget.width;
     final code = after.currency;
+    final g = _g;
 
-    final g = LineGeometry.map(
-      rowWidth: width,
-      safe: before.dailySafeToSpend,
-      spentInOrder: [for (final p in pieces) (p.id, p.amount)],
-      draft: draft,
-      daysAfterToday: 0,
-      today: before.today,
-    );
     final copy = LineCopy.preview(
       after,
       g,
       currencyCode: code,
-      expenses: pieces,
+      expenses: widget.pieces,
       draft: draft,
     );
 
@@ -166,13 +335,16 @@ class _Preview extends StatelessWidget {
       color: muted,
     );
 
+    final figureText = AddCopy.figure(after);
+    final wordsText = AddCopy.words(after);
+    final wasText = draft > 0 ? AddCopy.was(before) : null;
     final span = TextSpan(
       children: [
-        TextSpan(text: AddCopy.figure(after), style: figure),
-        TextSpan(text: ' ${AddCopy.words(after)}', style: words),
-        if (draft > 0) ...[
+        TextSpan(text: figureText, style: figure),
+        TextSpan(text: ' $wordsText', style: words),
+        if (wasText != null) ...[
           TextSpan(text: '  ', style: small),
-          TextSpan(text: AddCopy.was(before), style: small),
+          TextSpan(text: wasText, style: small),
         ],
       ],
     );
@@ -180,7 +352,8 @@ class _Preview extends StatelessWidget {
 
     // As on Home's map, the words start where the bracket starts, moved in
     // so they end at the row's end (and from the row's start when they
-    // wrap). The over shape beside them takes 22 dp.
+    // wrap), and follow the bracket as it moves. The over shape beside
+    // them takes 22 dp.
     final measure = TextPainter(
       text: TextSpan(
         children: [span],
@@ -191,40 +364,64 @@ class _Preview extends StatelessWidget {
     )..layout(maxWidth: math.max(0, width - (over ? 22 : 0)));
     final wordsWidth = measure.width + (over ? 22 : 0);
     measure.dispose();
-    final start = LineFrame.of(g).bracket?.x ?? g.overrun?.start ?? g.restStart;
-    final indent = start
-        .clamp(0.0, math.max(0.0, width - 2 - wordsWidth))
-        .toDouble();
+    double indent() {
+      final frame = _playback.frameFor(g);
+      final start = frame.bracket?.x ?? g.overrun?.start ?? g.restStart;
+      return start.clamp(0.0, math.max(0.0, width - 2 - wordsWidth));
+    }
 
     final tomorrow = AddCopy.tomorrowFigure(after);
+    final spokenTomorrow = AddCopy.spokenTomorrow(after);
+    final note = AddCopy.note(before, after: after);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        LineRow.preview(geometry: g, copy: copy),
-        ExcludeSemantics(
-          child: Padding(
-            padding: EdgeInsetsDirectional.only(start: indent),
+        KeyedSubtree(
+          key: widget.mapKey,
+          child: LineRow.preview(
+            geometry: g,
+            copy: copy,
+            playback: _playback,
+          ),
+        ),
+        // The words line: the only part that may be a live region.
+        Semantics(
+          key: const Key('todayImpactWords'),
+          container: true,
+          liveRegion: widget.liveRegion,
+          label: widget.spokenWords,
+          excludeSemantics: true,
+          child: PaintShift(
+            animation: _move,
+            offset: (_) => Offset(indent(), 0),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: over
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 4, right: 6),
-                          child: MoneyShape(kind: MoneyShapeKind.over),
-                        ),
-                        Flexible(child: bracket),
-                      ],
-                    )
-                  : bracket,
+              // The words cross-fade (160 ms) as they change.
+              child: FadeSwap(
+                swapKey: (figureText, wordsText, wasText),
+                child: over
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 4, right: 6),
+                            child: MoneyShape(kind: MoneyShapeKind.over),
+                          ),
+                          Flexible(child: bracket),
+                        ],
+                      )
+                    : bracket,
+              ),
             ),
           ),
         ),
         if (tomorrow != null)
-          ExcludeSemantics(
+          Semantics(
+            container: true,
+            label: spokenTomorrow,
+            excludeSemantics: true,
             child: Padding(
               padding: const EdgeInsets.only(top: 2),
               child: _TomorrowRow(
@@ -246,6 +443,7 @@ class _Preview extends StatelessWidget {
           maintainAnimation: true,
           maintainState: true,
           child: Padding(
+            key: widget.noteKey,
             padding: const EdgeInsets.only(top: 2),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,14 +454,17 @@ class _Preview extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    AddCopy.note(before),
-                    semanticsLabel: CurrencyFormatter.speechLabel(
-                      AddCopy.note(before),
-                    ),
-                    style: small.copyWith(
-                      fontWeight: FontWeight.w400,
-                      height: 1.4,
+                  // The sentence about the overspend comes and goes with
+                  // a cross-fade (160 ms).
+                  child: FadeSwap(
+                    swapKey: note,
+                    child: Text(
+                      note,
+                      semanticsLabel: CurrencyFormatter.speechLabel(note),
+                      style: small.copyWith(
+                        fontWeight: FontWeight.w400,
+                        height: 1.4,
+                      ),
                     ),
                   ),
                 ),
@@ -312,7 +513,12 @@ class _TomorrowRow extends StatelessWidget {
         final fits =
             widthOf(label, labelStyle) + 12 + widthOf(figure, figureStyle) <=
             constraints.maxWidth;
-        final figureText = Text(figure, style: figureStyle, softWrap: false);
+        // The figure fades up from 0.25 as it changes (160 ms).
+        final figureText = FadeOnChange(
+          changeKey: figure,
+          from: 0.25,
+          child: Text(figure, style: figureStyle, softWrap: false),
+        );
         if (fits) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,

@@ -73,13 +73,29 @@ class DashboardLoaded extends DashboardState {
   /// (`buildLineStops`). Empty when the active budget has no figures.
   final List<LineStop> lineStops;
 
-  /// Bills no budget sets aside that are due today: not on the line (it
-  /// starts tomorrow), so Coming up lists them (`unlinkedDueToday`).
+  /// Bills no budget sets aside that are due today or overdue: not on the
+  /// line (it starts tomorrow), so Coming up lists them
+  /// (`unlinkedBeforeLine`).
   final List<LineStop> unlinkedToday;
 
   /// What "Record again" offers: things bought on two or more of the 14
   /// days before today, worked out once per load (`RepeatPurchase.pick`).
   final List<RepeatPurchase> repeatPurchases;
+
+  /// The active budget when its figures couldn't be worked out, so Home can
+  /// name it and say what is still known; null otherwise, or when it can't
+  /// be read.
+  final BudgetEntity? activeBudget;
+
+  /// The day this was loaded for (the bloc's clock); null means the
+  /// screen reads the clock (states built without the bloc).
+  final DateTime? today;
+
+  /// What was spent today when the active budget's figures couldn't be
+  /// worked out: its plain spending (bill payments left out), in its
+  /// currency. Null when the figures are there (they carry what was spent
+  /// today) or no budget is active.
+  final double? spentToday;
 
   const DashboardLoaded({
     required this.budgetSummary,
@@ -96,6 +112,9 @@ class DashboardLoaded extends DashboardState {
     this.lineStops = const [],
     this.unlinkedToday = const [],
     this.repeatPurchases = const [],
+    this.activeBudget,
+    this.today,
+    this.spentToday,
   });
 
   /// The daily limit entry belonging to the active budget, if it is running
@@ -162,6 +181,9 @@ class DashboardLoaded extends DashboardState {
     lineStops,
     unlinkedToday,
     repeatPurchases,
+    activeBudget,
+    today,
+    spentToday,
   ];
 }
 

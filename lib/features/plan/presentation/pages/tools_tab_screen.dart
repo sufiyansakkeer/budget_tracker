@@ -22,6 +22,7 @@ import '../../../settings/presentation/bloc/settings_event.dart';
 import '../../../settings/presentation/bloc/settings_state.dart';
 import '../../../settings/presentation/widgets/data_file_flows.dart';
 import '../../../widgets/home_widget_shortcut.dart';
+import 'plan_screen.dart';
 
 /// Reads the active budget's currency; null without a budget.
 typedef BudgetCurrencyReader = Future<String?> Function();
@@ -61,6 +62,9 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
   late final AppLifecycleListener _lifecycle;
   StreamSubscription<void>? _budgets;
 
+  /// Plan's "Settings closed" ([PlanSettingsClosed]); null outside Plan.
+  Listenable? _settingsClosed;
+
   @override
   void initState() {
     super.initState();
@@ -73,10 +77,25 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final closed = PlanSettingsClosed.maybeOf(context);
+    if (closed == _settingsClosed) return;
+    _settingsClosed?.removeListener(_reloadSettings);
+    _settingsClosed = closed?..addListener(_reloadSettings);
+  }
+
+  @override
   void dispose() {
+    _settingsClosed?.removeListener(_reloadSettings);
     _lifecycle.dispose();
     _budgets?.cancel();
     super.dispose();
+  }
+
+  /// Settings has its own copy: read the lock and backup state again.
+  void _reloadSettings() {
+    if (mounted) context.read<SettingsBloc>().add(const SettingsLoadEvent());
   }
 
   Future<void> _readWidget() async {
@@ -120,10 +139,9 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
     );
   }
 
-  Future<void> _openSettings(SettingsBloc bloc) async {
+  Future<void> _openSettings() async {
     await context.pushUnique(AppRouter.settingsPath);
-    // Settings has its own copy: read the lock and backup state again.
-    if (mounted) bloc.add(const SettingsLoadEvent());
+    _reloadSettings();
   }
 
   void _onSettingsMessage(BuildContext context, SettingsState state) {
@@ -247,7 +265,7 @@ class _ToolsTabScreenState extends State<ToolsTabScreen> {
         icon: Icons.lock_outline_rounded,
         title: title,
         state: 'On',
-        onTap: () => _openSettings(bloc),
+        onTap: _openSettings,
       );
     }
     final noLock = state.biometricMessage == SettingsBloc.noScreenLockMessage;

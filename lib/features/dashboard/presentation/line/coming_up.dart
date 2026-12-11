@@ -5,13 +5,16 @@ import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../pay_later/domain/entities/tab_ledger.dart';
+import '../../../pay_later/presentation/widgets/tab_branch_line.dart';
 import 'home_copy.dart';
 import 'line_copy.dart';
 import 'line_list_row.dart';
+import 'line_motion.dart';
 import 'line_stop.dart';
 import '../../../../core/theme/line_type.dart';
 
@@ -31,8 +34,8 @@ class ComingUpItem {
   /// Bill id or tab id.
   final String? id;
 
-  /// A linked bill past due (still set aside), or a tab with money owed
-  /// from a settle-up day that has passed.
+  /// A bill past due (linked, so still set aside, or not linked), or a tab
+  /// with money owed from a settle-up day that has passed.
   final bool overdue;
 
   /// The amount's currency when it isn't the budget's (a tab in another
@@ -71,19 +74,21 @@ class ComingUpItem {
       '${currency == null ? '' : ', $currency'})';
 }
 
-/// Coming up, in order: overdue linked bills, overdue tabs with no
-/// settle-up this period, linked bills due today, bills not linked due
-/// today, then every stop on the line except the end (by day, then
-/// [LineStopKind] order), then the other tabs that owe something but settle
-/// up after the period, in another currency or whenever. Overdue and
+/// Coming up, in order: overdue bills, linked or not (oldest first), overdue
+/// tabs with no settle-up this period, linked bills due today, bills not
+/// linked due today, then every stop on the line except the end (by day,
+/// then [LineStopKind] order), then the other tabs that owe something but
+/// settle up after the period, in another currency or whenever. Overdue and
 /// due-today bills are not stops (the line starts tomorrow), so they come
-/// from the engine's commitments. A tab's amount is what its ledger
-/// ([tabs]) says it owes; nothing here computes a figure.
+/// from the engine's commitments and, for bills not linked,
+/// [unlinkedBeforeLine] (`unlinkedBeforeLine` in line_stop.dart). A tab's
+/// amount is what its ledger ([tabs]) says it owes; nothing here computes
+/// a figure.
 List<ComingUpItem> comingUpItems(
   SafeToSpendEntity e,
   List<LineStop> stops, {
   List<TabLedger> tabs = const [],
-  List<LineStop> unlinkedToday = const [],
+  List<LineStop> unlinkedBeforeLine = const [],
 }) {
   final today = e.today.dateOnly;
   final overdueBills = <ComingUpItem>[];
@@ -103,7 +108,29 @@ List<ComingUpItem> comingUpItems(
         ),
       );
     }
-    overdueBills.sort((a, b) => a.day!.compareTo(b.day!));
+    // Not set aside and overdue: still owed, so with the overdue ones.
+    for (final s in unlinkedBeforeLine) {
+      if (!s.day.isBefore(today)) continue;
+      overdueBills.add(
+        ComingUpItem(
+          kind: LineStopKind.notLinked,
+          title: s.title,
+          amount: s.amount,
+          day: s.day,
+          id: s.id,
+          overdue: true,
+        ),
+      );
+    }
+    // Stable: same-day bills keep their order (linked first).
+    final byDay = overdueBills.indexed.toList()
+      ..sort((a, b) {
+        final d = a.$2.day!.compareTo(b.$2.day!);
+        return d != 0 ? d : a.$1.compareTo(b.$1);
+      });
+    overdueBills
+      ..clear()
+      ..addAll([for (final (_, i) in byDay) i]);
   }
 
   final ledgers = {for (final l in tabs) l.tab.id: l};
@@ -131,14 +158,15 @@ List<ComingUpItem> comingUpItems(
     ...todayBills,
     // Not set aside and due today: the line starts tomorrow, so only here.
     if (e.commitmentsAvailable)
-      for (final s in unlinkedToday)
-        ComingUpItem(
-          kind: LineStopKind.notLinked,
-          title: s.title,
-          amount: s.amount,
-          day: s.day,
-          id: s.id,
-        ),
+      for (final s in unlinkedBeforeLine)
+        if (s.day == today)
+          ComingUpItem(
+            kind: LineStopKind.notLinked,
+            title: s.title,
+            amount: s.amount,
+            day: s.day,
+            id: s.id,
+          ),
     for (final s in stops)
       if (s.kind != LineStopKind.end)
         ComingUpItem(
@@ -155,17 +183,29 @@ List<ComingUpItem> comingUpItems(
 }
 
 /// A Home section's heading: the title, and at its end a short fact
-/// ("3 by 30 Dec", "₹300 spent").
+/// ("3 by 30 Dec", "₹300 spent"). With [rollAside], a change to the fact
+/// rolls its changed digits (the app's digit roll, spec §5 demo 7: 220 ms
+/// each, rightmost first, within 300 ms); a change of length swaps it.
 class HomeSectionHeading extends StatelessWidget {
   final String title;
   final String? aside;
+  final bool rollAside;
 
-  const HomeSectionHeading({super.key, required this.title, this.aside});
+  const HomeSectionHeading({
+    super.key,
+    required this.title,
+    this.aside,
+    this.rollAside = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final a = aside;
+    final style = LineType.body.copyWith(
+      fontWeight: FontWeight.w600,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: 2),
       child: Wrap(
@@ -183,15 +223,138 @@ class HomeSectionHeading extends StatelessWidget {
             ),
           ),
           if (a != null)
-            Text(
-              a,
-              semanticsLabel: CurrencyFormatter.speechLabel(a),
-              style: LineType.body.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+            rollAside
+                ? RollingText(a, style: style)
+                : Text(
+                    a,
+                    semanticsLabel: CurrencyFormatter.speechLabel(a),
+                    style: style,
+                  ),
         ],
+      ),
+    );
+  }
+}
+
+/// [text], whose changed digits roll when it changes to one of the same
+/// length ([LineMotion.rollPlan]); any other change shows at once. Reduced
+/// motion: at once. Said once, as the new text.
+class RollingText extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+
+  const RollingText(this.text, {super.key, required this.style});
+
+  @override
+  State<RollingText> createState() => _RollingTextState();
+}
+
+class _RollingTextState extends State<RollingText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed && _plan != null && mounted) {
+          setState(() => _setPlan(null));
+        }
+      });
+  }
+
+  /// The roll in flight: index → its column; null at rest.
+  Map<int, (DigitRoll, CurvedAnimation)>? _plan;
+
+  void _setPlan(Map<int, (DigitRoll, CurvedAnimation)>? next) {
+    for (final (_, curve) in _plan?.values ?? const <Never>[]) {
+      curve.dispose();
+    }
+    _plan = next;
+  }
+
+  @override
+  void didUpdateWidget(RollingText old) {
+    super.didUpdateWidget(old);
+    if (old.text == widget.text) return;
+    final plan = AppMotion.isReduced(context)
+        ? null
+        : LineMotion.rollPlan(old.text, widget.text);
+    if (plan == null) {
+      _setPlan(null);
+      _c.value = 0;
+      return;
+    }
+    final length = LineMotion.rollLength(plan);
+    final total = length.inMilliseconds.toDouble();
+    final digit = LineMotion.rollDigit.inMilliseconds;
+    _setPlan({
+      for (final r in plan)
+        r.index: (
+          r,
+          CurvedAnimation(
+            parent: _c,
+            curve: Interval(
+              r.delayMs / total,
+              (r.delayMs + digit) / total,
+              curve: AppMotion.lineOut,
+            ),
+          ),
+        ),
+    });
+    _c.duration = length;
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _setPlan(null);
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.text;
+    final plan = _plan;
+    final spoken = CurrencyFormatter.speechLabel(text);
+    if (plan == null) {
+      return Text(text, semanticsLabel: spoken, style: widget.style);
+    }
+    Widget digit(String d) => Text(d, style: widget.style);
+    return Semantics(
+      label: spoken,
+      excludeSemantics: true,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            for (var i = 0; i < text.length; i++)
+              if (plan[i] case (final r, final a))
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  child: ClipRect(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: 0.5,
+                      child: PaintShift(
+                        animation: a,
+                        offset: (size) =>
+                            Offset(0, -0.5 * a.value * size.height),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [digit(r.from), digit(r.to)],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                TextSpan(text: text[i]),
+          ],
+        ),
+        style: widget.style,
       ),
     );
   }
@@ -225,6 +388,45 @@ class ComingUpSection extends StatefulWidget {
   /// How many days ahead always show.
   static const int nearDays = 7;
 
+  /// How long a row that has left takes to fade before its space closes.
+  static const Duration leave = Duration(milliseconds: 160);
+
+  /// Bumped each time a leaving row's space closes, so what sits under
+  /// Coming up on Home glides to its place too.
+  static final ValueNotifier<int> closed = ValueNotifier(0);
+
+  /// Rows just paid or settled from their sheet, by the key the row had,
+  /// and when: when one leaves, it leaves showing the paid mark, as the
+  /// sheet did. A mark goes once its row has left, comes back (Undo) or
+  /// stops showing mid-leave, and is ignored after [paidFor].
+  static final Map<Key, DateTime> _paid = {};
+
+  /// How long a mark waits for its row to leave: past the sheet's write
+  /// and Home's reload. A row that goes later goes at once, unmarked.
+  static const Duration paidFor = Duration(seconds: 30);
+
+  /// The clock marks are timed by; tests replace it.
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
+
+  static void markPaid(ComingUpItem item) =>
+      _paid[ComingUpRow.keyOf(item)] = now();
+
+  static void unmarkPaid(ComingUpItem item) =>
+      _paid.remove(ComingUpRow.keyOf(item));
+
+  static void _forget(Key key) => _paid.remove(key);
+
+  /// [key] was paid from its sheet within [paidFor]; an older mark is
+  /// dropped.
+  static bool _isPaid(Key key) {
+    final at = _paid[key];
+    if (at == null) return false;
+    if (now().difference(at) <= paidFor) return true;
+    _paid.remove(key);
+    return false;
+  }
+
   /// [items] split into what shows and what folds, both in their order.
   static (List<ComingUpItem>, List<ComingUpItem>) split(
     List<ComingUpItem> items,
@@ -248,31 +450,116 @@ class ComingUpSection extends StatefulWidget {
 class _ComingUpSectionState extends State<ComingUpSection> {
   bool _open = false;
 
+  /// The rows as shown, in order: the items, and any row still leaving
+  /// (kept in its old place until it has faded).
+  late List<(ComingUpItem, Key)> _rows = _keyed(widget.items);
+
+  /// Rows that left the items and are fading where they were.
+  final Set<Key> _leaving = {};
+
+  /// Bumped when a leaving row's space closes, so the rows under it glide.
+  int _closed = 0;
+
+  @override
+  void didUpdateWidget(ComingUpSection old) {
+    super.didUpdateWidget(old);
+    if (identical(old.items, widget.items)) return;
+    final next = _keyed(widget.items);
+    final present = {for (final (_, k) in next) k};
+    // A row back in the items (Undo) stops leaving, and isn't paid.
+    _leaving.removeWhere((k) {
+      if (!present.contains(k)) return false;
+      ComingUpSection._forget(k);
+      return true;
+    });
+    final merged = [...next];
+    for (final (i, (item, key)) in _rows.indexed) {
+      if (present.contains(key)) continue;
+      // Only a row paid or settled from its sheet leaves slowly; any other
+      // row that goes (a new day, a deleted bill) goes at once, as before.
+      if (!_leaving.contains(key) && !ComingUpSection._isPaid(key)) {
+        continue;
+      }
+      _leaving.add(key);
+      // Where it was: after the nearest row above it that is still shown.
+      var at = 0;
+      for (var j = i - 1; j >= 0; j--) {
+        final above = merged.indexWhere((r) => r.$2 == _rows[j].$2);
+        if (above >= 0) {
+          at = above + 1;
+          break;
+        }
+      }
+      merged.insert(at, (item, key));
+    }
+    _rows = merged;
+  }
+
+  @override
+  void dispose() {
+    // A row still leaving never finishes here: its mark goes with it.
+    _leaving.forEach(ComingUpSection._forget);
+    super.dispose();
+  }
+
+  void _gone(Key key) {
+    if (!mounted || !_leaving.remove(key)) return;
+    setState(() {
+      _rows = [
+        for (final r in _rows)
+          if (r.$2 != key) r,
+      ];
+      _closed++;
+    });
+    ComingUpSection._forget(key);
+    ComingUpSection.closed.value++;
+  }
+
   @override
   Widget build(BuildContext context) {
     final entity = widget.entity;
-    final items = widget.items;
     final notice = widget.notice;
     final end = entity.endDate.dateOnly;
+    final items = [for (final (i, _) in _rows) i];
     // "3 by 30 Dec" counts what falls due in the period, not the tabs
-    // that settle up later or whenever.
+    // that settle up later or whenever. A leaving row counts until it has
+    // gone, so the count changes as its space closes.
     final dueByEnd = items
         .where((i) => i.day != null && !i.day!.isAfter(end))
         .length;
     final (shown, folded) = ComingUpSection.split(items, entity.today.dateOnly);
-    final keys = {for (final (item, key) in _keyed(items)) item: key};
-    Widget row(ComingUpItem item) => ComingUpRow(
-      key: keys[item],
-      item: item,
-      entity: entity,
-      onTap: widget.onOpen == null ? null : () => widget.onOpen!(item),
-    );
+    final keys = {for (final (item, key) in _rows) item: key};
+    Widget row(ComingUpItem item) {
+      final key = keys[item]!;
+      if (_leaving.contains(key)) {
+        return _LeavingRow(
+          key: key,
+          onGone: () => _gone(key),
+          child: ComingUpRow(
+            item: item,
+            entity: entity,
+            done: ComingUpSection._paid.containsKey(key),
+          ),
+        );
+      }
+      return Glide(
+        key: key,
+        token: _closed,
+        child: ComingUpRow(
+          item: item,
+          entity: entity,
+          onTap: widget.onOpen == null ? null : () => widget.onOpen!(item),
+        ),
+      );
+    }
+
     return Column(
       key: const Key('comingUp'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeSectionHeading(
           title: HomeCopy.comingUpTitle,
+          rollAside: true,
           // Bills couldn't load: the rows are tabs only, so a count would
           // claim to be all that's due.
           aside: dueByEnd == 0 || !entity.commitmentsAvailable
@@ -293,16 +580,19 @@ class _ComingUpSectionState extends State<ComingUpSection> {
         else ...[
           for (final item in shown) row(item),
           if (folded.isNotEmpty) ...[
-            _FoldRow(
-              label: HomeCopy.moreBy(
-                folded.length,
-                folded
-                    .map((i) => i.day ?? end)
-                    .reduce((a, b) => a.isAfter(b) ? a : b),
-                [for (final i in folded) i.title],
+            Glide(
+              token: _closed,
+              child: _FoldRow(
+                label: HomeCopy.moreBy(
+                  folded.length,
+                  folded
+                      .map((i) => i.day ?? end)
+                      .reduce((a, b) => a.isAfter(b) ? a : b),
+                  [for (final i in folded) i.title],
+                ),
+                open: _open,
+                onTap: () => setState(() => _open = !_open),
               ),
-              open: _open,
-              onTap: () => setState(() => _open = !_open),
             ),
             if (_open)
               TweenAnimationBuilder<double>(
@@ -324,6 +614,65 @@ class _ComingUpSectionState extends State<ComingUpSection> {
       ],
     );
   }
+}
+
+/// A Coming up row that has left the list: it stays in its place while
+/// [MotionHold] holds (the sheet that paid it is still dropping), then
+/// fades out ([ComingUpSection.leave], ease-in) and calls [onGone], when
+/// its space closes and the rows under it glide up. With reduced motion it
+/// goes as soon as the hold ends. It takes no taps while it goes.
+class _LeavingRow extends StatefulWidget {
+  final VoidCallback onGone;
+  final Widget child;
+
+  const _LeavingRow({super.key, required this.onGone, required this.child});
+
+  @override
+  State<_LeavingRow> createState() => _LeavingRowState();
+}
+
+class _LeavingRowState extends State<_LeavingRow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this, duration: ComingUpSection.leave);
+    _opacity = Tween(
+      begin: 1.0,
+      end: 0.0,
+    ).animate(CurvedAnimation(parent: _c, curve: AppMotion.lineIn));
+    // After the first frame: the reduced-motion check reads the context.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => MotionHold.after(_start),
+    );
+  }
+
+  void _start() {
+    if (!mounted) return;
+    if (AppMotion.isReduced(context)) {
+      widget.onGone();
+      return;
+    }
+    _c.forward().whenCompleteOrCancel(() {
+      if (mounted) widget.onGone();
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: FadeTransition(opacity: _opacity, child: widget.child),
+    ),
+  );
 }
 
 /// "2 more by 30 Dec: Rent, Gym" with ▾, one button that opens the rest of
@@ -403,7 +752,7 @@ class _FoldRow extends StatelessWidget {
 }
 
 /// Each item with its row key: [ComingUpRow.keyOf], plus the date when a
-/// recurring bill is due twice in the period (keys must be unique).
+/// tab shows twice in the period (keys must be unique).
 List<(ComingUpItem, Key)> _keyed(List<ComingUpItem> items) {
   final seen = <String>{};
   final keyed = <(ComingUpItem, Key)>[];
@@ -425,18 +774,29 @@ class ComingUpRow extends StatelessWidget {
   final SafeToSpendEntity entity;
   final VoidCallback? onTap;
 
+  /// Paid (a bill) or settled (a tab) from its sheet, as it leaves: the
+  /// paid ring or the settled mark, and the word.
+  final bool done;
+
   const ComingUpRow({
     super.key,
     required this.item,
     required this.entity,
     this.onTap,
+    this.done = false,
   });
 
-  /// `comingUp_bill_electricity`, `comingUp_tab_ravi`.
+  /// `comingUp_bill_electricity_2026-12-15`, `comingUp_tab_ravi`. A bill's
+  /// row is one occurrence, so its day is in the key: paying a recurring
+  /// bill takes that day's row away, and the next day's row stays itself.
   static Key keyOf(ComingUpItem i) => Key(keyName(i));
 
-  static String keyName(ComingUpItem i) =>
-      'comingUp_${i.kind.name}_${i.id ?? i.title}';
+  static String keyName(ComingUpItem i) {
+    final name = 'comingUp_${i.kind.name}_${i.id ?? i.title}';
+    final day = i.day;
+    if (i.kind == LineStopKind.tab || day == null) return name;
+    return '${name}_${day.toIso8601String().substring(0, 10)}';
+  }
 
   static MoneyShapeKind shapeOf(LineStopKind k) => switch (k) {
     LineStopKind.bill => MoneyShapeKind.bill,
@@ -475,7 +835,10 @@ class ComingUpRow extends StatelessWidget {
     final code = entity.currency;
     final today = entity.today.dateOnly;
     final when = ComingUpRow.when(i, today);
-    final state = ComingUpRow.state(i, today);
+    final tab = i.kind == LineStopKind.tab;
+    final state = done
+        ? (tab ? HomeCopy.settled : HomeCopy.paid)
+        : ComingUpRow.state(i, today);
     final amount = i.amount == null
         ? null
         : LineCopy.amount(i.amount!, i.currency ?? code);
@@ -488,12 +851,17 @@ class ComingUpRow extends StatelessWidget {
           '${state[0].toLowerCase()}${state.substring(1)}. Open details',
         ].join(', '),
       ),
-      leading: MoneyShape(kind: shapeOf(i.kind), size: 16),
+      leading: done
+          ? BranchDot(
+              mark: tab ? BranchMark.settled : BranchMark.paid,
+              size: 16,
+            )
+          : MoneyShape(kind: shapeOf(i.kind), size: 16),
       title: i.title,
       sub: when,
       amount: amount,
       state: state,
-      loud: i.overdue || i.kind == LineStopKind.notLinked,
+      loud: !done && (i.overdue || i.kind == LineStopKind.notLinked),
       onTap: onTap,
     );
   }

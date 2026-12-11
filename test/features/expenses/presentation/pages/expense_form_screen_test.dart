@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:monivo/core/dates/calendar_dates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
@@ -22,6 +23,7 @@ import 'package:monivo/features/expenses/presentation/quick_add/add_parts.dart';
 import 'package:monivo/features/expenses/presentation/widgets/expense_undo.dart';
 
 import '../expense_test_fakes.dart';
+import '../../../../helpers/haptics_recorder.dart';
 import '../../../../helpers/pay_later_fakes.dart';
 import 'package:monivo/core/constants/app_copy.dart';
 
@@ -632,6 +634,46 @@ void main() {
       expect(dialog.lastDate, DateTime(now.year, now.month, now.day));
     });
 
+    testWidgets('choosing today again takes its time from the form\'s clock', (
+      tester,
+    ) async {
+      tall(tester);
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      ExpenseFormScreen.clock = () => today.add(const Duration(minutes: 187));
+      addTearDown(() => ExpenseFormScreen.clock = DateTime.now);
+      await pumpForm(
+        tester,
+        prefill: ExpensePrefill(
+          amount: '42',
+          date: today.addDays(-1),
+          budgetId: 'personal',
+        ),
+      );
+      await tester.tap(find.byKey(const Key('expenseWhenChip')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('expenseDatePicker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.edit_outlined));
+      await tester.pumpAndSettle();
+      final l10n = MaterialLocalizations.of(
+        tester.element(find.byType(DatePickerDialog)),
+      );
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(DatePickerDialog),
+          matching: find.byType(TextField),
+        ),
+        l10n.formatCompactDate(today),
+      );
+      await tester.tap(find.text(l10n.okButtonLabel));
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(ExpenseFormScreen));
+      final pinned = const TimeOfDay(hour: 3, minute: 7).format(context);
+      expect(find.textContaining(pinned), findsWidgets);
+    });
+
     // UX-079: categories that couldn't be read left a shimmer forever.
     testWidgets('categories that cannot be read say so, and Retry loads them', (
       tester,
@@ -848,6 +890,62 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    // The spec: the change that takes today over taps once and says so
+    // once; going back under taps nothing.
+    testWidgets('crossing today’s amount taps once and is said once', (
+      tester,
+    ) async {
+      final haptics = recordHaptics(tester);
+      final announced = <String>[];
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (
+            message,
+          ) async {
+            final map = message as Map;
+            if (map['type'] == 'announce') {
+              announced.add((map['data'] as Map)['message'] as String);
+            }
+            return null;
+          });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+              SystemChannels.accessibility,
+              null,
+            ),
+      );
+      await pumpForm(tester, safeToSpend: _TodayInput());
+      haptics.clear();
+
+      // 100 a day, 11 days left: 150 is 50 over.
+      for (final text in ['1', '15', '150', '1500']) {
+        await tester.enterText(amountField(), text);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(haptics.where((h) => h == thresholdHaptic), hasLength(1));
+      expect(announced, [
+        'Past today’s amount. The overspend is shared by the next 10 days.',
+      ]);
+      // At 1,500 the period's 1,100 is gone and tomorrow is 0: the engine
+      // states no spread (CALCULATION_RULES §Tomorrow), so none is said.
+      expect(
+        find.text(
+          'Outlined: this expense. Today’s amount stays ₹100.00 until '
+          'midnight.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.enterText(amountField(), '15');
+      await tester.pumpAndSettle();
+      expect(haptics.where((h) => h == thresholdHaptic), hasLength(1));
+      expect(announced.last, 'Back within today’s amount.');
     });
 
     // The form previews on every character typed: its region is not a

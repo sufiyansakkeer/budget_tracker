@@ -211,18 +211,27 @@ void main() {
     ]);
   });
 
-  group('unlinkedDueToday', () {
+  group('unlinkedBeforeLine', () {
     final water = _bill('water', 'Water', 350, _today);
+    final phone = _bill('phone', 'Phone', 399, DateTime(2026, 12, 5));
     final occurrences = [
       (_today, water),
       (DateTime(2026, 12, 21), _netflix),
       (_today, _bill('aws', 'AWS', 40, _today, currency: 'USD')),
+      (DateTime(2026, 12, 5), phone),
     ];
 
-    test('only today, only the budget currency', () {
+    test('overdue and today, oldest first, only the budget currency', () {
       expect(
-        unlinkedDueToday(entity: _entity(), unlinkedOccurrences: occurrences),
+        unlinkedBeforeLine(entity: _entity(), unlinkedOccurrences: occurrences),
         [
+          LineStop(
+            day: DateTime(2026, 12, 5),
+            kind: LineStopKind.notLinked,
+            title: 'Phone',
+            amount: 399,
+            id: 'phone',
+          ),
           LineStop(
             day: _today,
             kind: LineStopKind.notLinked,
@@ -236,7 +245,7 @@ void main() {
 
     test('none when bills could not be read', () {
       expect(
-        unlinkedDueToday(
+        unlinkedBeforeLine(
           entity: _entity(billsUnavailable: true),
           unlinkedOccurrences: occurrences,
         ),

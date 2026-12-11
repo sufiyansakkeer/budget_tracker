@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../theme/line_type.dart';
 import 'delayed_reveal.dart';
 
 /// Wraps skeleton placeholders in a single, shared shimmer sweep.
@@ -209,31 +210,90 @@ class SkeletonListTile extends StatelessWidget {
   }
 }
 
-/// Skeleton of the Home screen, with the same structure, padding and type
-/// sizes as the loaded layout, so the cross-fade to content does not jump:
-/// header, the hero surface, the "Free to spend" row and a list section.
+/// Skeleton of Home (spec §3.1) at the loaded page's padding, sizes and
+/// type, so the switch to content does not jump: the title bar, today's
+/// figure and the line under it, the map (the platform, its bracket and the
+/// words under the bracket), "Spent today" with two rows, then "Coming up"
+/// with two.
 class DashboardSkeleton extends StatelessWidget {
   const DashboardSkeleton({super.key});
 
+  /// Home's page padding: 20 dp sides (spec §1.4).
+  static const EdgeInsets padding = EdgeInsets.fromLTRB(20, 2, 20, 32);
+
+  /// The map's platform row: a 14 dp bar 6 dp down a 26 dp row, then the
+  /// bracket row (3 dp gap, 9 dp tall) with its 3 dp stroke at the foot.
+  static const double _platformRow = 26;
+  static const double _platformBar = 14;
+  static const double _bracketRow = 12;
+
+  /// Where the bracket starts, as a share of the row: today's rest on a
+  /// day with a little spent.
+  static const double _bracketShare = 0.66;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final text = theme.textTheme;
     final type = context.appTypography;
-    final heroColor =
-        theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
-    // Two lines (title + caption) and the row's vertical padding.
-    final freeRowHeight =
-        (text.titleSmall?.fontSize ?? 14) * (text.titleSmall?.height ?? 1.4) +
-        (text.bodySmall?.fontSize ?? 12) * (text.bodySmall?.height ?? 1.4) +
-        AppSpacing.xxs +
-        AppSpacing.smd * 2;
+    Widget ends(Widget start, Widget end) => Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [start, const Spacer(), end],
+    );
+
+    // A row of "Spent today": a 14 dp mark, the title and the time, the
+    // amount at the end (48 dp tall).
+    Widget spentRow(double title) => ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
+      child: Row(
+        children: [
+          const SkeletonBox(width: 14, height: 14, radius: 7),
+          const SizedBox(width: 12),
+          SkeletonText(style: LineType.rowTitle, width: title),
+          const Spacer(),
+          SkeletonText(style: type.moneyBody, width: 44),
+        ],
+      ),
+    );
+
+    // A row of "Coming up": the 16 dp shape in a 24 dp column, the title
+    // over its date, the amount over its state (60 dp tall).
+    Widget comingRow(double title) => ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 24,
+              child: Center(
+                child: SkeletonBox(width: 16, height: 16, radius: 3),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SkeletonText(style: LineType.rowTitle, width: title),
+                const SkeletonText(style: LineType.meta, width: 140),
+              ],
+            ),
+            const Spacer(),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SkeletonText(style: type.moneyBody, width: 56),
+                const SkeletonText(style: LineType.status, width: 64),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
 
     return Shimmer(
       semanticsLabel: 'Loading Home',
       child: ListView(
         physics: const NeverScrollableScrollPhysics(),
-        padding: AppSpacing.pagePaddingWithFab,
+        padding: padding,
         children: [
           Center(
             child: ConstrainedBox(
@@ -243,65 +303,84 @@ class DashboardSkeleton extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SkeletonText(style: type.eyebrow, width: 150),
-                  const SizedBox(height: AppSpacing.xs),
-                  SkeletonText(style: text.headlineSmall, width: 210),
-                  SkeletonText(style: text.bodySmall, width: 130),
-                  const SizedBox(height: AppSpacing.md),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: heroColor,
-                      borderRadius: AppSpacing.borderRadiusLg,
+                  // The title bar: the budget's name, the date at the end.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: AppSizes.touchTarget,
                     ),
+                    child: ends(
+                      const SkeletonText(style: LineType.word, width: 120),
+                      const SkeletonText(style: LineType.body, width: 76),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  // Today's figure and its status, then the fixed line.
+                  ends(
+                    SkeletonText(style: type.moneyHero, width: 168),
+                    const SkeletonText(style: LineType.status, width: 72),
+                  ),
+                  const SkeletonText(style: LineType.meta, width: 250),
+                  // The map starts where Home's does, under the fixed
+                  // line and its chevron.
+                  const SizedBox(height: 11),
+                  // The map: the platform, the bracket under today's rest
+                  // and the words under the bracket.
+                  const SizedBox(
+                    height: _platformRow,
                     child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.mlg),
+                      padding: EdgeInsets.only(top: 6, bottom: 6),
+                      child: SkeletonBox(
+                        height: _platformBar,
+                        radius: _platformBar / 2,
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FractionallySizedBox(
+                      widthFactor: _bracketShare,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          SkeletonText(style: text.titleSmall, width: 150),
-                          SkeletonText(style: type.moneyHero, width: 180),
-                          const SizedBox(height: AppSpacing.sm),
-                          const Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: SkeletonBox(
-                              width: 88,
-                              height: 24,
-                              radius: AppSpacing.radiusFull,
+                          const SizedBox(
+                            height: _bracketRow,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: SkeletonBox(height: 3, radius: 1.5),
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.mlg),
-                          const SkeletonBox(
-                            height: AppSizes.progressSm,
-                            radius: AppSpacing.radiusFull,
-                          ),
-                          const SizedBox(height: AppSpacing.smd),
-                          Row(
-                            children: [
-                              SkeletonText(style: type.moneyBody, width: 70),
-                              const Spacer(),
-                              SkeletonText(style: type.moneyBody, width: 90),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                          SkeletonText(style: text.titleSmall, width: 190),
-                          const SizedBox(height: AppSpacing.sm),
-                          const SkeletonBox(
-                            height: AppSizes.progressThin,
-                            radius: AppSpacing.radiusFull,
-                          ),
+                          SkeletonText(style: type.figureMini, width: 170),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  SkeletonBox(
-                    height: freeRowHeight,
-                    radius: AppSpacing.radiusMd,
+                  // Spent today.
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: AppSpacing.md,
+                      bottom: 2,
+                    ),
+                    child: ends(
+                      const SkeletonText(style: LineType.rowTitle, width: 96),
+                      const SkeletonText(style: LineType.rowTitle, width: 44),
+                    ),
                   ),
-                  const SizedBox(height: AppSpacing.xl),
-                  SkeletonText(style: text.titleMedium, width: 110),
-                  for (var i = 0; i < 3; i++)
-                    const SkeletonListTile(leadingSize: AppSizes.avatarSm),
+                  const SizedBox(height: 4),
+                  spentRow(96),
+                  spentRow(124),
+                  // Coming up.
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: AppSpacing.lg,
+                      bottom: 2,
+                    ),
+                    child: ends(
+                      const SkeletonText(style: LineType.heading, width: 112),
+                      const SkeletonText(style: LineType.meta, width: 72),
+                    ),
+                  ),
+                  comingRow(104),
+                  comingRow(88),
                 ],
               ),
             ),

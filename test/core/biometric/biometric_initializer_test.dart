@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_auth/error_codes.dart' as auth_error;
+import 'package:local_auth/local_auth.dart';
 import 'package:monivo/core/biometric/biometric_initializer.dart';
 import 'package:monivo/core/biometric/lock_auth_result.dart';
+import 'package:monivo/core/biometric/unlock_method.dart';
 import 'package:monivo/features/settings/domain/entities/app_settings.dart';
 import 'package:monivo/features/settings/domain/entities/settings_failure.dart';
 import 'package:monivo/features/settings/domain/services/biometric_service.dart';
@@ -61,6 +63,41 @@ void main() {
     expect(await initializer.isLockEnabled(), isNull);
   });
 
+  test('how it unlocks: the enrolled biometrics, else the screen lock', () {
+    expect(UnlockMethod.fromTypes(const []), UnlockMethod.screenLock);
+    expect(
+      UnlockMethod.fromTypes(const [BiometricType.fingerprint]),
+      UnlockMethod.fingerprint,
+    );
+    expect(
+      UnlockMethod.fromTypes(const [BiometricType.face]),
+      UnlockMethod.face,
+    );
+    // Android names only the class.
+    expect(
+      UnlockMethod.fromTypes(const [BiometricType.strong]),
+      UnlockMethod.biometrics,
+    );
+    expect(
+      UnlockMethod.fromTypes(const [
+        BiometricType.fingerprint,
+        BiometricType.face,
+      ]),
+      UnlockMethod.biometrics,
+    );
+  });
+
+  test('the initializer reads the method from the enrolled types', () async {
+    final initializer = BiometricInitializer(
+      biometricService: _Service(
+        supported: true,
+        types: const [BiometricType.fingerprint],
+      ),
+      loadSettingsUseCase: _Settings(enabled: true),
+    );
+    expect(await initializer.unlockMethod(), UnlockMethod.fingerprint);
+  });
+
   test('local_auth error codes map to the gate\'s outcomes', () {
     expect(
       BiometricService.lockResultFor(auth_error.passcodeNotSet),
@@ -90,17 +127,22 @@ class _Service extends BiometricService {
   final bool supported;
   final LockAuthResult result;
   final bool throwOnPrompt;
+  final List<BiometricType> types;
   int prompts = 0;
 
   _Service({
     required this.supported,
     this.result = LockAuthResult.failed,
     this.throwOnPrompt = false,
+    this.types = const [],
   });
 
   @override
   Future<BiometricAvailability> getAvailability() async =>
-      BiometricAvailability(isDeviceSupported: supported);
+      BiometricAvailability(
+        isDeviceSupported: supported,
+        availableTypes: types,
+      );
 
   @override
   Future<LockAuthResult> authenticateForUnlock({
