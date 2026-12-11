@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/database/app_database.dart';
 import 'package:monivo/features/settings/domain/entities/settings_failure.dart';
@@ -87,13 +88,97 @@ void main() {
 
     final result = await useCase.preview(path);
 
-    final summary = (result as SettingsSuccess<BackupSummary>).data;
+    final preview = (result as SettingsSuccess<RestorePreview>).data;
+    final summary = preview.backup;
     expect(summary.createdAt, DateTime(2026, 10, 3, 14, 30));
     expect(summary.budgets, 2);
     expect(summary.expenses, 3);
     expect(summary.bills, 0);
+    expect(summary.newestExpense, DateTime(2024, 1, 10));
+    // This phone, beside it.
+    expect(preview.phone.budgets, 2);
+    expect(preview.phone.expenses, 0);
+    expect(preview.losesAnything, isFalse);
     expect(await database.select(database.expenses).get(), isEmpty);
   });
+
+  test('counts what only this phone has, which a restore would lose', () async {
+    await seed();
+    final payload = await BackupService(
+      database: database,
+      reconcileTabs: reconcileTabsOn(database),
+    ).buildBackupPayload();
+    final path = await write('older', payload);
+    // Added after the backup was made.
+    await database
+        .into(database.budgets)
+        .insert(
+          BudgetsCompanion.insert(
+            id: 'b3',
+            name: 'Goa trip',
+            monthlyAmount: 500,
+            remainingAmount: 500,
+            currency: 'USD',
+            startDate: DateTime(2024, 2, 1),
+            endDate: DateTime(2024, 2, 29),
+          ),
+        );
+    final written = DateTime(2024, 2, 3, 9);
+    for (final id in ['e4', 'e5']) {
+      await database
+          .into(database.expenses)
+          .insert(
+            ExpensesCompanion.insert(
+              id: id,
+              budgetId: 'b3',
+              amount: 3,
+              categoryId: 'food',
+              date: DateTime(2024, 2, 3),
+              updatedAt: Value(written),
+            ),
+          );
+    }
+
+    final preview =
+        ((await useCase.preview(path)) as SettingsSuccess<RestorePreview>).data;
+
+    expect(preview.lostBudgets, 1);
+    expect(preview.lostExpenses, 2);
+    expect(preview.lostBills, 0);
+    expect(preview.phone.expenses, 5);
+    expect(preview.phone.newestExpense, DateTime(2024, 2, 3));
+    // The newest write on the phone (the seeded rows default to now).
+    expect(preview.phoneLastWrite!.isBefore(written), isFalse);
+    expect(preview.losesAnything, isTrue);
+  });
+
+  test(
+    'a backup from a newer Monivo names both versions, not damage',
+    () async {
+      final service = BackupService(
+        database: database,
+        reconcileTabs: reconcileTabsOn(database),
+        appVersionResolver: () async => '1.0.5',
+      );
+      final payload = await service.buildBackupPayload();
+      final meta = payload['metadata'] as Map<String, Object?>;
+      meta['schemaVersion'] = database.schemaVersion + 1;
+      meta['appVersion'] = '1.1.0';
+      final path = await write('newer', payload);
+
+      final result = await RestoreDataUseCase(
+        backupService: service,
+      ).preview(path);
+
+      final failure = (result as SettingsError).failure;
+      expect(failure.type, SettingsErrorType.unsupportedSchema);
+      expect(
+        failure.message,
+        'It was made with Monivo 1.1.0. This phone has 1.0.5. Update Monivo, '
+        'then restore it.',
+      );
+    },
+  );
 
   test('an export is refused before the confirmation', () async {
     await seed();

@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/dates/calendar_dates.dart';
+
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_forecast.dart';
@@ -46,6 +48,25 @@ class ReportBudgetDays extends Equatable {
   /// Whether the budget has ended: its days are all finished, none is in
   /// progress.
   bool get ended => safeToSpend?.status == SafeToSpendStatus.periodEnded;
+
+  /// Whether the budget hasn't started yet: no days, only what it will
+  /// start with.
+  bool get notStarted => safeToSpend?.status == SafeToSpendStatus.notStarted;
+
+  /// The running budget's days from [start] to [end], for a stretch of
+  /// other dates. Only when [start] is inside the budget, so every day of
+  /// the stretch has a target; otherwise none, and the stretch shows its
+  /// own daily columns.
+  List<DayTarget> daysFor(DateTime start, DateTime end) {
+    if (ended || days.isEmpty) return const [];
+    final from = start.dateOnly;
+    final to = end.dateOnly;
+    if (from.isBefore(days.first.date.dateOnly)) return const [];
+    return [
+      for (final d in days)
+        if (!d.date.isBefore(from) && !d.date.isAfter(to)) d,
+    ];
+  }
 
   @override
   List<Object?> get props => [days, today, endDate, forecast, safeToSpend];

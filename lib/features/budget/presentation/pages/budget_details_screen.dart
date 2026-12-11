@@ -13,6 +13,7 @@ import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/app_colors_extension.dart';
 import '../../../../core/theme/app_tone.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
@@ -24,6 +25,10 @@ import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
 import '../../../bills/domain/usecases/get_bills_usecase.dart';
+import '../../../expenses/domain/entities/expense_entity.dart';
+import '../../../expenses/domain/entities/expense_failure.dart';
+import '../../../expenses/domain/usecases/get_expenses_usecase.dart';
+import '../budget_form/budget_draft_preview.dart';
 import '../../../dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import '../../domain/entities/budget_error.dart';
 import '../../domain/entities/monthly_statistics_entity.dart';
@@ -36,19 +41,21 @@ import '../widgets/active_budget_selector.dart';
 import '../widgets/budget_period_view.dart';
 import '../widgets/budget_tab_title.dart';
 import '../widgets/change_target_sheet.dart';
-import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../widgets/delete_budget_dialog.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../widgets/budget_visuals.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_fab.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../core/constants/app_copy.dart';
 import '../../../plan/presentation/plan_tab.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../widgets/budget_known_view.dart';
 import '../widgets/budget_not_running_view.dart';
 import '../widgets/start_period_sheet.dart';
+import '../start_next_period.dart';
 
 /// Entry point for a selected budget: what is left on one surface (bar
 /// with a tick for today, the period, spent, spent today, expenses), then
@@ -102,6 +109,10 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
 
   /// The active budget when it is another one.
   BudgetEntity? _activeOther;
+
+  /// For an ended budget, the budget that already carries on from it
+  /// ([StartNextPeriod.carriedOnBy]): Start gives way to a line about it.
+  BudgetEntity? _carriedOnBy;
   bool _loading = true;
   bool _busy = false;
 
@@ -177,8 +188,12 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
           ? null
           : await _manageBudget.getById(activeId);
       final activeName = activeOther?.name;
+      final carriedOnBy = budget == null
+          ? null
+          : await _readCarriedOnBy(budget);
       if (!mounted) return;
       setState(() {
+        _carriedOnBy = carriedOnBy;
         _budget = budget;
         _stats = stats;
         _safeToSpend = safeToSpend;
@@ -236,6 +251,21 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     } catch (e) {
       debugPrint('[error] Reading the other budgets: $e');
       return const [];
+    }
+  }
+
+  /// Best effort: the budget that carries on from [budget] once it has
+  /// ended; null while it runs or when the budgets can't be read.
+  Future<BudgetEntity?> _readCarriedOnBy(BudgetEntity budget) async {
+    if (budget.isArchived ||
+        budget.phaseOn(BudgetDetailsScreen.clock()) != BudgetPhase.ended) {
+      return null;
+    }
+    try {
+      return StartNextPeriod.carriedOnBy(budget, await _manageBudget.getAll());
+    } catch (e) {
+      debugPrint('[error] Finding what carries on from a budget: $e');
+      return null;
     }
   }
 
@@ -369,7 +399,6 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
             '"${_budget?.name}" will be archived; its expenses are '
             'kept.$billsLine',
         confirmLabel: 'Archive',
-        icon: Icons.archive_outlined,
       );
       if (!confirmed || !mounted) return;
     }
@@ -399,6 +428,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   void _offerUndoArchive(String message, {required bool switchedAway}) {
     final manageBudget = _manageBudget;
     final id = widget.budgetId;
+    final name = _budget?.name;
     final messenger = ScaffoldMessenger.of(context);
     AppSnack.showOn(
       messenger,
@@ -410,10 +440,10 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
           await manageBudget.archive(id, archived: false);
           if (switchedAway) await manageBudget.setActive(id);
           RefreshBuses.budgets.notifyChanged();
-          done = 'Budget restored';
+          done = '${name ?? 'Budget'} unarchived';
         } catch (e) {
           debugPrint('[error] Undoing an archive: $e');
-          done = "Couldn't restore the budget. Try again.";
+          done = "Couldn't unarchive the budget. Try again.";
         }
         AppSnack.showOn(messenger, done);
       },
@@ -425,8 +455,8 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     RefreshBuses.budgets.notifyChanged();
     if (!mounted) return;
     setState(() => _budget = _budget?.copyWith(isArchived: false));
-    _notify('Budget restored');
-  }, failed: "Couldn't restore the budget.");
+    _notify('${_budget?.name ?? 'Budget'} unarchived');
+  }, failed: "Couldn't unarchive the budget.");
 
   Future<void> _duplicate() async {
     final budget = _budget!;
@@ -463,9 +493,9 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   }
 
   static String _tabsLine(int count) => count == 1
-      ? ' 1 purchase on a Pay later tab will be removed from its tab; any '
+      ? '1 purchase on a Pay later tab will be removed from its tab; any '
             'money paid on it moves to other purchases or stays as credit.'
-      : ' $count purchases on Pay later tabs will be removed from their '
+      : '$count purchases on Pay later tabs will be removed from their '
             'tabs; any money paid on them moves to other purchases or stays '
             'as credit.';
 
@@ -473,36 +503,41 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     final linked = (await _linkedBills()).length;
     final tabPurchases = await _tabPurchases();
     if (!mounted) return;
-    final billsLine = linked == 0
-        ? ''
-        : ' $linked ${_bills(linked)} paid from it will become not linked.';
-    final tabsLine = (tabPurchases ?? 0) == 0 ? '' : _tabsLine(tabPurchases!);
+    final lines = [
+      if (linked > 0)
+        '$linked ${_bills(linked)} paid from it will become not linked.',
+      if ((tabPurchases ?? 0) > 0) _tabsLine(tabPurchases!),
+    ];
     // Deleting the active budget hands "active" to another one; say which.
     final wasActive = _isActive;
-    var switchLine = '';
     if (wasActive) {
       try {
         final next = _successorIfDeleted(await _manageBudget.getAll());
-        switchLine = next == null
-            ? ' Home will have no budget until you create one.'
-            : ' Home will switch to "${next.name}".';
+        lines.add(
+          next == null
+              ? 'Home will have no budget until you create one.'
+              : 'Home will switch to "${next.name}".',
+        );
       } catch (e) {
         debugPrint('[error] Loading budgets for the delete confirmation: $e');
       }
     }
-    if (!mounted) return;
-    final confirmed = await ConfirmationDialog.show(
-      context: context,
-      title: 'Delete this budget?',
-      message:
-          'This permanently deletes "${_budget?.name}" and every expense '
-          'recorded in it.$billsLine$tabsLine$switchLine This cannot be '
-          'undone.',
-      confirmLabel: 'Delete',
-      icon: Icons.delete_forever_rounded,
-      isDestructive: true,
+    final budget = _budget;
+    if (!mounted || budget == null) return;
+    // The size of the loss in the question; Archive offered instead.
+    final choice = await DeleteBudgetDialog.show(
+      context,
+      name: budget.name,
+      expenses: _stats.expenseCount,
+      spent: AppMoney.format(_stats.totalSpent, currency: budget.currency),
+      start: budget.startDate,
+      end: budget.endDate,
+      lines: lines,
+      canArchive: !budget.isArchived,
+      now: BudgetDetailsScreen.clock(),
     );
-    if (!confirmed || !mounted) return;
+    if (choice == null || !mounted) return;
+    if (choice == DeleteBudgetChoice.archive) return _archive();
     await _run(() async {
       _deleting = true;
       try {
@@ -570,6 +605,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       },
       itemBuilder: (context) => [
         if (!budget.isArchived &&
+            _carriedOnBy == null &&
             budget.phaseOn(BudgetDetailsScreen.clock()) != BudgetPhase.upcoming)
           const PopupMenuItem(
             value: 'startNew',
@@ -595,7 +631,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                   ? Icons.unarchive_outlined
                   : Icons.archive_outlined,
             ),
-            title: Text(budget.isArchived ? 'Restore' : 'Archive'),
+            title: Text(budget.isArchived ? 'Unarchive' : 'Archive'),
           ),
         ),
         const PopupMenuItem(
@@ -623,9 +659,9 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     ),
   ];
 
-  /// "Change Today's Safe Spending": the set-asides previewed and
-  /// applied in a sheet; the end date and amount stay in the form. Without
-  /// the engine's input the form opens instead.
+  /// "Change Today's Safe Spending": the set-asides, the amount and the
+  /// end date previewed and applied in a sheet. Without the engine's input
+  /// the form opens instead.
   Future<void> _changeTarget(BudgetEntity budget) async {
     final edit = '/app/budgets/${budget.id}/edit';
     SafeToSpendInput? input;
@@ -644,47 +680,69 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       await context.pushUnique(edit);
       return;
     }
-    final openForm = await AppBottomSheet.show<bool>(
-      context: context,
-      builder: (sheetContext) => ChangeTargetSheet(
-        input: input!,
-        onOpenForm: () => Navigator.of(sheetContext).pop(true),
-        onApply: (reserved, savings) async {
-          final error = _manageBudget.validate(
-            budget.name,
-            budget.monthlyAmount,
-            budget.startDate,
-            budget.endDate,
-            reservedAmount: reserved,
-            savingsTarget: savings,
+    // Every lever stays in the sheet; Apply saves them together.
+    final notice = await ChangeTargetSheet.show(
+      context,
+      input: input,
+      budget: budget,
+      readSources: () => _draftSources(budget.id),
+      onApply: (change) async {
+        final error = _manageBudget.validate(
+          budget.name,
+          change.amount,
+          budget.startDate,
+          change.endDate,
+          reservedAmount: change.reserved,
+          savingsTarget: change.savings,
+        );
+        if (error != null) {
+          debugPrint("[error] Changing Today's Safe Spending: $error");
+          return false;
+        }
+        try {
+          await _manageBudget.update(
+            budget.copyWith(
+              monthlyAmount: change.amount,
+              endDate: change.endDate,
+              reservedAmount: change.reserved,
+              savingsTarget: change.savings,
+              clearReservedAmount: change.reserved == null,
+              clearSavingsTarget: change.savings == null,
+            ),
           );
-          if (error != null) {
-            AppSnack.show(sheetContext, error);
-            return;
-          }
-          try {
-            await _manageBudget.update(
-              budget.copyWith(
-                reservedAmount: reserved,
-                savingsTarget: savings,
-                clearReservedAmount: reserved == null,
-                clearSavingsTarget: savings == null,
-              ),
-            );
-          } catch (e) {
-            debugPrint("[error] Changing Today's Safe Spending: $e");
-            if (sheetContext.mounted) {
-              AppSnack.show(sheetContext, "Couldn't change it. Try again.");
-            }
-            return;
-          }
-          RefreshBuses.budgets.notifyChanged();
-          if (sheetContext.mounted) Navigator.of(sheetContext).pop(false);
-          _notify("Today's Safe Spending updated");
-        },
-      ),
+        } catch (e) {
+          debugPrint("[error] Changing Today's Safe Spending: $e");
+          return false;
+        }
+        RefreshBuses.budgets.notifyChanged();
+        return true;
+      },
     );
-    if (openForm == true && mounted) await context.pushUnique(edit);
+    if (notice != null && mounted) _notify(notice);
+  }
+
+  /// What a new end date is worked out with in the target sheet: every
+  /// bill and budget, and this budget's expenses. Null when any of them
+  /// can't be read (the sheet then works on what it has).
+  Future<BudgetDraftSources?> _draftSources(String budgetId) async {
+    try {
+      final bills = await getIt<GetBillsUseCase>()();
+      final expenses = getIt.isRegistered<GetExpensesUseCase>()
+          ? await getIt<GetExpensesUseCase>()(budgetId: budgetId)
+          : null;
+      if (bills is! BillSuccess<List<BillEntity>> ||
+          expenses is! ExpenseSuccess<List<ExpenseEntity>>) {
+        return null;
+      }
+      return BudgetDraftSources(
+        bills: bills.data,
+        budgets: await _manageBudget.getAll(),
+        expenses: expenses.data,
+      );
+    } catch (e) {
+      debugPrint('[error] Reading bills for a new end date: $e');
+      return null;
+    }
   }
 
   /// The tab's title row (spec §3.5 item 2): the budget's name (22/700),
@@ -722,6 +780,17 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     if (_loading || _error != null || budget == null || e == null) return null;
     if (budget.isArchived || e.isRunning) return null;
     return e;
+  }
+
+  /// "Spent" opens the expenses of the budget it belongs to: the Activity
+  /// tab for the active budget, otherwise the budget's own page over Plan,
+  /// so the list matches the figure tapped.
+  void _openSpent(BudgetEntity budget) {
+    if (_isActive) {
+      context.go(AppRouter.expensesPath);
+    } else {
+      context.pushUnique(AppRouter.budgetExpensesPath(budget.id));
+    }
   }
 
   /// Asks when the new period starts and starts it (the spec's sheet).
@@ -793,7 +862,12 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
               e: e,
               title: head,
               onStartNew: () => _startNew(budget),
-              onOpenSpent: () => context.go('/app/expenses'),
+              onOpenSpent: () => _openSpent(budget),
+              carriedOnBy: _carriedOnBy,
+              onOpenCarriedOn: _carriedOnBy == null
+                  ? null
+                  : () =>
+                        context.pushUnique('/app/budgets/${_carriedOnBy!.id}'),
               footer: footer,
             ),
         ],
@@ -892,7 +966,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
             onStartNewPeriod: _busy ? null : () => _startNew(budget),
             onChangeTarget: () => _changeTarget(budget),
             onOpenBills: () => context.go(PlanTab.bills.location),
-            onOpenSpent: () => context.go('/app/expenses'),
+            onOpenSpent: () => _openSpent(budget),
             onAllBudgets: () => context.pushUnique('/app/budgets/all'),
             onOpenOther: (other) =>
                 context.pushUnique('/app/budgets/${other.id}'),
@@ -1001,8 +1075,8 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
               title: title,
               onRestore: _busy ? null : _restore,
               onOpenReports: () =>
-                  context.go('/app/reports?budget=${budget.id}'),
-              onOpenSpent: () => context.go('/app/expenses'),
+                  context.go(AppRouter.reportLocation(budget.id)),
+              onOpenSpent: () => _openSpent(budget),
               footer: footer,
             )
           else
@@ -1027,7 +1101,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                   : _busy
                   ? null
                   : _setActive,
-              onOpenSpent: () => context.go('/app/expenses'),
+              onOpenSpent: () => _openSpent(budget),
               onOpenBills: () => context.go(PlanTab.bills.location),
               onChangeTarget: () => _changeTarget(budget),
               footer: footer,
@@ -1082,8 +1156,8 @@ class _ArchiveActiveDialog extends StatelessWidget {
         textAlign: TextAlign.center,
       ),
       content: Text(
-        '"$name" will be archived; its expenses are kept. Today, Activity and '
-        'Reports keep following it until you choose another budget, and '
+        '"$name" will be archived; its expenses are kept. Today and Spending '
+        'keep following it until you choose another budget, and '
         "Today shows no Today's Safe Spending for an archived budget."
         '$billsLine',
         textAlign: TextAlign.center,

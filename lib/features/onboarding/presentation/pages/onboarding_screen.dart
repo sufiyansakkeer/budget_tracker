@@ -34,8 +34,11 @@ class OnboardingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locale = Localizations.maybeLocaleOf(context);
-    final countryCode = locale?.countryCode;
+    // The phone's own region: the app declares no supported locales, so
+    // its resolved locale is always en_US and says nothing about where
+    // the phone is.
+    final countryCode =
+        WidgetsBinding.instance.platformDispatcher.locale.countryCode;
 
     return BlocProvider<OnboardingBloc>(
       create: (context) =>
@@ -84,8 +87,15 @@ class _OnboardingViewState extends State<_OnboardingView>
   /// Welcome has been left once: going back to it shows it at rest.
   bool _leftWelcome = false;
 
-  /// A Ready row opened this step: its Continue comes back to Ready.
+  /// A Ready row opened this step: its Continue (then "Done") and Back
+  /// both come back to Ready.
   bool _returnToReady = false;
+
+  /// The Ready row that opened the detour, tinted when Ready comes back.
+  String? _openedRow;
+
+  /// Bumped each time Ready comes back from a detour, so its tint plays.
+  int _returns = 0;
 
   /// The page move: outgoing 0–160 ms on [AppMotion.lineIn], incoming
   /// 80–320 ms on [AppMotion.lineOut] (the spec §2.0).
@@ -238,22 +248,34 @@ class _OnboardingViewState extends State<_OnboardingView>
 
   void _next() {
     if (_returnToReady && _step != OnboardingStep.ready) {
-      _returnToReady = false;
-      _goTo(OnboardingStep.ready, forward: true);
+      _backToReady();
       return;
     }
     _goTo(_step + 1, forward: true);
   }
 
+  /// Back ends a detour from Ready: Ready comes back, from the right,
+  /// where it sits in the flow, with what was typed kept.
   void _back() {
-    _returnToReady = false;
+    if (_returnToReady && _step != OnboardingStep.ready) {
+      _backToReady();
+      return;
+    }
     _goTo(_step - 1, forward: false);
   }
 
-  /// A Ready row: back to [step]; its Continue returns to Ready.
-  void _edit(int step) {
+  void _backToReady() {
+    _returnToReady = false;
+    _returns++;
+    _goTo(OnboardingStep.ready, forward: true);
+  }
+
+  /// A Ready row ([row]): back to [step]; its Continue and Back return to
+  /// Ready.
+  void _edit(int step, String row) {
     if (_step != OnboardingStep.ready || step >= OnboardingStep.ready) return;
     _returnToReady = true;
+    _openedRow = row;
     _goTo(step, forward: false);
   }
 
@@ -270,7 +292,6 @@ class _OnboardingViewState extends State<_OnboardingView>
       final path = await RestoreBackupFlow.pickAndConfirm(
         context,
         preview: settings.restoreDataUseCase.preview,
-        onRefused: show,
       );
       if (path == null || !mounted) return;
       setState(() => _restoring = true);
@@ -337,16 +358,19 @@ class _OnboardingViewState extends State<_OnboardingView>
       ),
       OnboardingStep.amount => AmountStepWidget(
         onContinue: _next,
+        detour: _returnToReady,
         focusNode: _focus[index],
       ),
       OnboardingStep.dates => DatesStepWidget(
         onContinue: _next,
+        detour: _returnToReady,
         playEntrance: _enteredForward[index],
         focusNode: _focus[index],
       ),
       _ => ReadyStepWidget(
         onEdit: _edit,
         onCreate: () => bloc.add(const OnboardingSubmittedEvent()),
+        changedRow: _returns > 0 ? (row: _openedRow, mark: _returns) : null,
         focusNode: _focus[index],
       ),
     };

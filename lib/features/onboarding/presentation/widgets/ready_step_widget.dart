@@ -40,8 +40,12 @@ import 'onboarding_continue_button.dart';
 ///   caps it at `OnboardingState.nameMaxLength`; empty saves
 ///   `state.suggestedName`, see `state.budgetName`). Figures only from
 ///   `state.safeToSpendPreview(clock())`.
-/// * [onEdit]: a row goes back to its screen: `onEdit(OnboardingStep.amount)`
-///   for Amount and Currency, `onEdit(OnboardingStep.dates)` for Days.
+/// * [onEdit]: a row goes back to its screen: `onEdit(OnboardingStep.amount,
+///   'amount')` for Amount, `(OnboardingStep.amount, 'currency')` for
+///   Currency, `(OnboardingStep.dates, 'days')` for Days.
+/// * [changedRow]: the row whose screen was just left with Back or Done;
+///   it is tinted `raised`, fading out over 300 ms (it stays without
+///   fading with reduced motion), so the eye lands on what changed.
 /// * [onCreate]: the parent dispatches `OnboardingSubmittedEvent`. Called
 ///   only when `state.isAllValid`. In the same tap, before it, this screen
 ///   reads its rects and starts the hand-off ([ReadyHandOff.start]), whose
@@ -56,8 +60,13 @@ import 'onboarding_continue_button.dart';
 /// * [clock] gives "now" for the preview's day; tests replace it.
 class ReadyStepWidget extends StatefulWidget {
   /// Go back to a step to change it: [OnboardingStep.amount] or
-  /// [OnboardingStep.dates].
-  final ValueChanged<int> onEdit;
+  /// [OnboardingStep.dates], with the row tapped ("amount", "days",
+  /// "currency").
+  final void Function(int step, String row) onEdit;
+
+  /// The row just come back from ([row] as [onEdit] names it); [mark]
+  /// changes with each return. Null after none.
+  final ({String? row, int mark})? changedRow;
 
   /// Create the budget (the parent submits); see the class comment.
   final VoidCallback onCreate;
@@ -69,6 +78,7 @@ class ReadyStepWidget extends StatefulWidget {
     super.key,
     required this.onEdit,
     required this.onCreate,
+    this.changedRow,
     this.focusNode,
   });
 
@@ -251,6 +261,12 @@ class _ReadyStepWidgetState extends State<ReadyStepWidget>
     );
   }
 
+  /// The tint mark for [row] when it is the one just come back from.
+  int? _tintFor(String row) {
+    final changed = widget.changedRow;
+    return changed != null && changed.row == row ? changed.mark : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -279,19 +295,22 @@ class _ReadyStepWidgetState extends State<ReadyStepWidget>
                   key: const Key('readyRowAmount'),
                   term: 'Amount',
                   value: facts.amountWords,
-                  onTap: () => widget.onEdit(OnboardingStep.amount),
+                  tint: _tintFor('amount'),
+                  onTap: () => widget.onEdit(OnboardingStep.amount, 'amount'),
                 ),
                 _ReadyRow(
                   key: const Key('readyRowDays'),
                   term: 'Days',
                   value: facts.daysWords,
-                  onTap: () => widget.onEdit(OnboardingStep.dates),
+                  tint: _tintFor('days'),
+                  onTap: () => widget.onEdit(OnboardingStep.dates, 'days'),
                 ),
                 _ReadyRow(
                   key: const Key('readyRowCurrency'),
                   term: 'Currency',
                   value: facts.currencyWords,
-                  onTap: () => widget.onEdit(OnboardingStep.amount),
+                  tint: _tintFor('currency'),
+                  onTap: () => widget.onEdit(OnboardingStep.amount, 'currency'),
                 ),
                 if (reason != null)
                   Padding(
@@ -839,19 +858,70 @@ class _ReadyRow extends StatefulWidget {
   final String value;
   final VoidCallback onTap;
 
+  /// Set when this row's screen was just left: the row is tinted, the
+  /// tint fading out. A new value plays it again.
+  final int? tint;
+
   const _ReadyRow({
     super.key,
     required this.term,
     required this.value,
     required this.onTap,
+    this.tint,
   });
+
+  /// How long the tint takes to fade.
+  static const Duration tintFade = Duration(milliseconds: 300);
+
+  /// The tint holds while Ready moves back in (the page move's 80 ms
+  /// delay and its 240 ms), so the fade is seen.
+  static const Duration tintHold = Duration(milliseconds: 320);
 
   @override
   State<_ReadyRow> createState() => _ReadyRowState();
 }
 
-class _ReadyRowState extends State<_ReadyRow> {
+class _ReadyRowState extends State<_ReadyRow>
+    with SingleTickerProviderStateMixin {
   bool _focused = false;
+
+  /// The tint's strength: 1 when it starts, 0 when gone.
+  late final AnimationController _tint = AnimationController(
+    vsync: this,
+    duration: _ReadyRow.tintHold + _ReadyRow.tintFade,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.tint != null && _tint.value == 0 && !_tint.isAnimating) {
+      _playTint();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ReadyRow old) {
+    super.didUpdateWidget(old);
+    if (widget.tint != null && widget.tint != old.tint) _playTint();
+  }
+
+  /// Tinted at once, then fading out once Ready has settled; with
+  /// reduced motion it stays.
+  void _playTint() {
+    _tint.value = 1;
+    if (!AppMotion.isReduced(context)) {
+      final hold =
+          _ReadyRow.tintHold.inMicroseconds /
+          (_ReadyRow.tintHold + _ReadyRow.tintFade).inMicroseconds;
+      _tint.animateTo(0, curve: Interval(hold, 1, curve: AppMotion.lineOut));
+    }
+  }
+
+  @override
+  void dispose() {
+    _tint.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -873,24 +943,37 @@ class _ReadyRowState extends State<_ReadyRow> {
           highlightColor: line.raised,
           focusColor: Colors.transparent,
           hoverColor: line.raised,
-          child: _RowFrame(
-            focused: _focused,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.term, style: _termStyle(context)),
-                      const SizedBox(height: 2),
-                      Text(widget.value, style: _valueStyle(context)),
-                    ],
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: FadeTransition(
+                    key: ValueKey('${widget.term} tint'),
+                    opacity: _tint,
+                    child: ColoredBox(color: line.raised),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.smd),
-                Icon(Icons.chevron_right_rounded, color: muted),
-              ],
-            ),
+              ),
+              _RowFrame(
+                focused: _focused,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.term, style: _termStyle(context)),
+                          const SizedBox(height: 2),
+                          Text(widget.value, style: _valueStyle(context)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.smd),
+                    Icon(Icons.chevron_right_rounded, color: muted),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

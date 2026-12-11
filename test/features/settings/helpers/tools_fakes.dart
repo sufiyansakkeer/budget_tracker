@@ -9,7 +9,7 @@ import 'package:monivo/features/currency_converter/domain/usecases/converter_pre
 import 'package:monivo/features/currency_converter/domain/usecases/get_exchange_rate_usecase.dart';
 import 'package:monivo/features/currency_converter/domain/usecases/get_supported_currencies_usecase.dart';
 import 'package:monivo/features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
-import 'package:monivo/features/plan/presentation/pages/tools_tab_screen.dart';
+import 'package:monivo/features/settings/presentation/widgets/settings_tools_section.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_event.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_state.dart';
@@ -20,7 +20,7 @@ import '../../currency_converter/helpers/converter_fakes.dart';
 /// Noon, local, so "today 12:00 PM" reads the same in every zone.
 final DateTime toolsNoon = DateTime(2026, 9, 26, 12);
 
-/// The converter as the Tools tab's goldens show it: $25 → ₹ at [rate],
+/// The converter as Settings → Tools shows it: $25 → ₹ at [rate],
 /// fetched today at noon. [failWith] makes every network call fail;
 /// [cached] is a rate already saved on the phone.
 CurrencyConverterBloc toolsConverterBloc({
@@ -28,11 +28,14 @@ CurrencyConverterBloc toolsConverterBloc({
   String amount = '25',
   ExchangeRateFailure? failWith,
   ExchangeRate? cached,
+  String sourceCode = 'USD',
+  String targetCode = 'INR',
+  bool start = true,
 }) {
   final local = FakeCurrencyLocalDataSource()
     ..preferences = ConverterPreferences(
-      sourceCode: 'USD',
-      targetCode: 'INR',
+      sourceCode: sourceCode,
+      targetCode: targetCode,
       amountText: amount,
     );
   if (cached != null) local.rates[cached.id] = cached;
@@ -45,14 +48,15 @@ CurrencyConverterBloc toolsConverterBloc({
     localDataSource: local,
     clock: () => toolsNoon,
   );
-  return CurrencyConverterBloc(
+  final bloc = CurrencyConverterBloc(
     getSupportedCurrencies: GetSupportedCurrenciesUseCase(
       repository: repository,
     ),
     getExchangeRate: GetExchangeRateUseCase(repository: repository),
     loadPreferences: LoadConverterPreferencesUseCase(repository: repository),
     savePreferences: SaveConverterPreferencesUseCase(repository: repository),
-  )..add(const CurrencyConverterStarted());
+  );
+  return start ? (bloc..add(const CurrencyConverterStarted())) : bloc;
 }
 
 class MockSettingsBloc extends MockBloc<SettingsEvent, SettingsState>
@@ -91,19 +95,20 @@ class FakeWidgetShortcut extends HomeWidgetShortcut {
   Future<void> requestPin() async => pinRequests++;
 }
 
-/// The Tools tab with its two blocs, as Plan provides them.
-Widget toolsTab({
+/// Settings → Tools with the converter bloc, as the Settings tab provides
+/// it, in a list as Settings shows it.
+Widget toolsSection({
   required CurrencyConverterBloc converter,
-  required SettingsBloc settings,
   HomeWidgetShortcut? shortcut,
   String? budgetCurrency = 'INR',
-}) => MultiBlocProvider(
-  providers: [
-    BlocProvider<CurrencyConverterBloc>.value(value: converter),
-    BlocProvider<SettingsBloc>.value(value: settings),
-  ],
-  child: ToolsTabScreen(
-    widgetShortcut: shortcut ?? FakeWidgetShortcut(),
-    budgetCurrency: () async => budgetCurrency,
+}) => BlocProvider<CurrencyConverterBloc>.value(
+  value: converter,
+  child: ListView(
+    children: [
+      SettingsToolsSection(
+        widgetShortcut: shortcut ?? FakeWidgetShortcut(),
+        budgetCurrency: () async => budgetCurrency,
+      ),
+    ],
   ),
 );

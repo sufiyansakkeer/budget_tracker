@@ -5,14 +5,13 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_list.dart';
 
-/// What Settings' two data sheets offer. Settings acts on the choice once
-/// the sheet has closed, so the next step (where to save, a file picker,
-/// the share sheet) never opens on top of it.
-enum DataChoice { backUp, exportCsv, exportJson, import, restore }
+/// What Settings' Import or restore sheet offers. Settings acts on the
+/// choice once the sheet has closed, so the next step (a file picker) never
+/// opens on top of it.
+enum DataChoice { import, restore }
 
-/// A sheet of data jobs split by direction: copies going out ([showOut])
-/// or data coming in ([showIn]). Each row acts at once and returns its
-/// [DataChoice].
+/// The sheet of data coming in ([showIn]): import, or restore. Each row
+/// acts at once and returns its [DataChoice].
 class DataChoiceSheet extends StatelessWidget {
   final String title;
   final List<DataChoiceOption> options;
@@ -22,32 +21,6 @@ class DataChoiceSheet extends StatelessWidget {
     required this.title,
     required this.options,
   });
-
-  /// Back up, or export the expenses as a spreadsheet or a data file.
-  static const outOptions = [
-    DataChoiceOption(
-      choice: DataChoice.backUp,
-      key: Key('settingsSheetBackUp'),
-      icon: Icons.cloud_upload_outlined,
-      title: 'Back up',
-      detail:
-          'Everything: budgets, expenses, bills and settings. Can be restored.',
-    ),
-    DataChoiceOption(
-      choice: DataChoice.exportCsv,
-      key: Key('settingsSheetExportCsv'),
-      icon: Icons.table_chart_outlined,
-      title: 'Export a spreadsheet (CSV)',
-      detail: "Your expenses, for Excel or Google Sheets. Can't be restored.",
-    ),
-    DataChoiceOption(
-      choice: DataChoice.exportJson,
-      key: Key('settingsSheetExportJson'),
-      icon: Icons.data_object_rounded,
-      title: 'Export a data file (JSON)',
-      detail: "All your data, to import later. Can't be restored.",
-    ),
-  ];
 
   /// Import data, or restore a backup (last, in red).
   static const inOptions = [
@@ -66,18 +39,8 @@ class DataChoiceSheet extends StatelessWidget {
       icon: Icons.settings_backup_restore_rounded,
       title: 'Restore from backup',
       detail: 'Replaces everything on this phone. You see what is in it first.',
-      destructive: true,
     ),
   ];
-
-  static Future<DataChoice?> showOut(BuildContext context) =>
-      AppBottomSheet.show<DataChoice>(
-        context: context,
-        builder: (_) => const DataChoiceSheet(
-          title: 'Back up or export',
-          options: outOptions,
-        ),
-      );
 
   static Future<DataChoice?> showIn(BuildContext context) =>
       AppBottomSheet.show<DataChoice>(
@@ -117,13 +80,10 @@ class DataChoiceSheet extends StatelessWidget {
                     key: option.key,
                     leading: IconTile(
                       icon: option.icon,
-                      color: option.destructive
-                          ? scheme.error
-                          : scheme.onSurfaceVariant,
+                      color: scheme.onSurfaceVariant,
                       size: AppSizes.avatarSm,
                     ),
                     title: option.title,
-                    titleColor: option.destructive ? scheme.error : null,
                     subtitleWidget: Text(option.detail, style: muted),
                     semanticLabel: '${option.title}. ${option.detail}',
                     trailing: Icon(
@@ -149,15 +109,11 @@ class DataChoiceOption {
   final String title;
   final String detail;
 
-  /// Restore: red, because it replaces what is on the phone.
-  final bool destructive;
-
   const DataChoiceOption({
     required this.choice,
     required this.key,
     required this.icon,
     required this.title,
     required this.detail,
-    this.destructive = false,
   });
 }

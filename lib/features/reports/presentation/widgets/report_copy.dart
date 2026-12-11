@@ -16,10 +16,14 @@ abstract final class ReportCopy {
   /// "December budget", under the title.
   static String budgetLine(String name) => '$name budget';
 
-  /// "Switch to Personal" (the one other running budget), else "Switch
-  /// budget".
+  /// "Make Personal active" (the one other running budget: it says what
+  /// the tap does), else "Switch budget".
   static String switchTo(String? name) =>
-      name == null ? 'Switch budget' : 'Switch to $name';
+      name == null ? 'Switch budget' : 'Make $name active';
+
+  /// Said once another budget has been made active from Reports.
+  static String nowActive(String name) =>
+      '$name is now your active budget. Today follows it.';
 
   static const String budgetPeriods = 'Budget period';
 
@@ -134,6 +138,35 @@ abstract final class ReportCopy {
 
   /// "See December".
   static String see(String name) => 'See $name';
+
+  /// "December starts Tue 15 Dec": a budget that hasn't started.
+  static String startsOn(String name, DateTime start) =>
+      '$name starts ${AppDates.weekdayMonth(start)}';
+
+  /// "₹31,000 to Thu 14 Jan 2027, ₹1,000 a day": what a budget that hasn't
+  /// started will run with.
+  static String startsWith({
+    required String amount,
+    required DateTime end,
+    required String daily,
+    required DateTime today,
+  }) => '$amount to ${AppDates.weekday(end, now: today)}, $daily a day';
+
+  /// Under a budget that hasn't started: what fills in, and when.
+  static const String fillsInFromThen =
+      'Day by day and Where it went fill in from then.';
+
+  /// The hand-over from an ended budget to one that hasn't started:
+  /// "₹31,000 to Thu 14 Jan 2027, ₹1,000 a day from then. November’s ₹600
+  /// isn’t added."
+  static String handOverToStart({
+    required String startsWith,
+    required String ended,
+    required String result,
+    required bool over,
+  }) =>
+      '$startsWith from then. $ended’s $result '
+      '${over ? 'over isn’t taken off' : 'isn’t added'}.';
 
   // ── A running budget ──────────────────────────────────────────────────
 

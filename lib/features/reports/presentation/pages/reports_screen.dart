@@ -2,23 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
-import '../../../../core/files/file_delivery_service.dart';
 import '../../../../core/navigation/push_unique.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_tone.dart';
-import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_notice.dart';
+import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../../budget/presentation/widgets/active_budget_selector.dart';
-import '../../../expenses/presentation/history/widgets/activity_header.dart';
+import '../../../dashboard/presentation/line/home_not_started.dart';
+import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../expenses/presentation/quick_add/quick_add_sheet.dart';
 import '../../domain/entities/report_budget_days.dart';
 import '../../domain/entities/report_data.dart';
@@ -33,15 +34,15 @@ import '../widgets/day_figures.dart';
 import '../widgets/empty_reports_state.dart';
 import '../widgets/report_copy.dart';
 import '../widgets/report_cycle.dart';
-import '../widgets/report_export.dart';
+import '../widgets/report_export_action.dart';
 import '../widgets/report_headline.dart';
-import '../widgets/report_pdf.dart';
 import '../widgets/report_section.dart';
 import '../widgets/report_sheets.dart';
 import '../widgets/reports_error_widget.dart';
 
-/// Reports tab (spec §3.4). Reports follow the budgets: under the title
-/// the budget by name ("December budget · Switch to Personal"), then its
+/// The full report (spec §3.4), over Spending with Back: an ended budget's
+/// review, earlier budgets and other dates. Reports follow the budgets:
+/// under the title the budget by name ("December budget · Switch to Personal"), then its
 /// periods side by side, the one that ended and the running one, and
 /// "Other dates" for any other stretch (This week, Last 30 days, earlier
 /// budgets, custom dates).
@@ -54,8 +55,8 @@ import '../widgets/reports_error_widget.dart';
 ///   Day by day (the latest 7 days; a row opens the day), Where it went.
 /// - Other dates: the headline, Day by day, Where it went.
 ///
-/// Export (CSV or PDF) is the app bar's one icon. A failed refresh keeps
-/// the last report on screen with "Try again".
+/// Export (CSV or PDF) is the app bar's one icon ([ReportExportAction]).
+/// A failed refresh keeps the last report on screen with "Try again".
 class ReportsScreen extends StatefulWidget {
   /// Opens on this budget's period instead (an archived budget's page links
   /// here); null follows the budgets as usual.
@@ -101,7 +102,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (id == null) return;
     context.read<ReportsBloc>().add(ReportsBudgetPeriodSelected(budgetId: id));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.go('/app/reports');
+      if (mounted) context.go(AppRouter.reportPath);
     });
   }
 
@@ -172,22 +173,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  Future<void> _export({required bool csv, Rect? shareOrigin}) async {
-    final state = context.read<ReportsBloc>().state;
-    final data = state.data;
-    if (data == null || _exporting != null) return;
-    setState(() => _exporting = csv ? 'CSV' : 'PDF');
-    await ReportExport.run(
-      context,
-      data,
-      csv: csv,
-      shareOrigin: shareOrigin,
-      budgetName: (state.budget ?? state.activeBudget)?.name,
-      pdf: ReportPdf.builder(state, data),
-    );
-    if (mounted) setState(() => _exporting = null);
-  }
-
   Future<void> _refresh() async {
     final bloc = context.read<ReportsBloc>();
     final done = bloc.stream
@@ -205,72 +190,26 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Reports is its own dock tab (decision D3); it shares Activity's
-    // header layout so the title and icons sit in the same places.
-    final theme = Theme.of(context);
-    final header = ActivityHeader(
-      title: 'Reports',
-      start: 20,
-      // App bar h1: 22/700 (spec §1.3), as Activity's.
-      titleStyle: theme.textTheme.titleLarge?.copyWith(
-        fontSize: 22,
-        height: 1.25,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.33,
-        color: theme.colorScheme.onSurface,
-      ),
-      actions: [
-        // "Export CSV or PDF" (spec §3.4, §6), the one icon: only with
-        // something to export (UX-089).
-        BlocBuilder<ReportsBloc, ReportsState>(
-          buildWhen: (a, b) =>
-              (a.data?.isEmpty ?? true) != (b.data?.isEmpty ?? true),
-          builder: (context, state) {
-            if (state.data?.isEmpty ?? true) return const SizedBox.shrink();
-            return Builder(
-              builder: (origin) => PopupMenuButton<bool>(
-                key: const Key('reportsExport'),
-                tooltip: ReportCopy.export,
-                position: PopupMenuPosition.under,
-                enabled: _exporting == null,
-                popUpAnimationStyle: AppMotion.menuStyle(origin),
-                icon: const Icon(Icons.ios_share_rounded),
-                onSelected: (csv) => _export(
-                  csv: csv,
-                  shareOrigin: FileDeliveryService.originOf(origin),
-                ),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: true,
-                    child: ListTile(
-                      leading: Icon(Icons.table_chart_outlined),
-                      title: Text(ReportCopy.exportCsv),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: false,
-                    child: ListTile(
-                      leading: Icon(Icons.picture_as_pdf_outlined),
-                      title: Text(ReportCopy.exportPdf),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ],
-      below: [
-        // The export's status line (R-11): said while the file is made.
-        if (_exporting != null)
-          _ExportStatus(
+    // A full report over Spending, with Back: the app bar names it and
+    // holds Export; the export's status line (R-11) is the report's first
+    // line while the file is made.
+    final header = _exporting == null
+        ? const SizedBox.shrink()
+        : ReportExportStatus(
             key: const ValueKey('reportsExportStatus'),
             kind: _exporting!,
-          ),
-      ],
-    );
+          );
 
     return Scaffold(
+      appBar: AppBar(
+        title: const Text('Reports'),
+        actions: [
+          ReportExportAction(
+            onExporting: (kind) => setState(() => _exporting = kind),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: SafeArea(
         bottom: false,
         child: BlocBuilder<ReportsBloc, ReportsState>(
@@ -366,42 +305,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 }
 
-/// "Making the PDF…" under the title while an export is made (R-11): a
-/// small ring and the words, said once.
-class _ExportStatus extends StatelessWidget {
-  final String kind;
-
-  const _ExportStatus({super.key, required this.kind});
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-      child: Semantics(
-        liveRegion: true,
-        child: Row(
-          children: [
-            SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator(strokeWidth: 2, color: muted),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                ReportCopy.making(kind),
-                style: LineType.meta.copyWith(color: muted),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ReportContent extends StatelessWidget {
-  /// The shared Activity header; it scrolls with the report.
+  /// The export's status line, while a file is made; it scrolls with
+  /// the report.
   final Widget header;
   final ReportsState state;
   final ReportData data;
@@ -444,6 +350,25 @@ class _ReportContent extends StatelessWidget {
       ReportPeriod.thisMonth => 'This month',
       _ => ReportCopy.span(range.start, range.end),
     };
+  }
+
+  /// Makes [budget] the active budget for the whole app, then says so,
+  /// with Undo, which makes [was] active again.
+  static Future<void> _makeActive(
+    BuildContext context,
+    BudgetEntity budget, {
+    required BudgetEntity was,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await ActiveBudgetSelector.select(budget.id);
+    final message = ReportCopy.nowActive(budget.name);
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('reportsActiveNotice'),
+      actionKey: const Key('reportsActiveUndo'),
+      message: TextSpan(text: message),
+      onUndo: () => ActiveBudgetSelector.select(was.id),
+    );
   }
 
   /// Opens [day]'s expenses, then the one picked.
@@ -514,10 +439,29 @@ class _ReportContent extends StatelessWidget {
       ),
     );
 
-    final empty = EmptyReportsState(
-      span: ReportCopy.span(data.range.start, data.range.end),
-      onAddExpense: () => QuickAddSheet.show(context),
-    );
+    // A budget that hasn't started has nothing to add to yet: when it
+    // starts and what it will run with, and no Add expense.
+    final notStarted = followed != null && state.budgetDays?.notStarted == true
+        ? state.budgetDays!.safeToSpend
+        : null;
+    final Widget empty = notStarted != null
+        ? EmptyState(
+            key: const ValueKey('reportsNotStarted'),
+            icon: Icons.calendar_today_rounded,
+            title: ReportCopy.startsOn(followed!.name, notStarted.startDate),
+            message:
+                '${ReportCopy.startsWith(
+                  amount: AppMoney.format(notStarted.budgetAmount, currency: notStarted.currency),
+                  end: notStarted.endDate,
+                  daily: LineCopy.safeShort(NotStartedFigures.firstDay(notStarted), notStarted.currency),
+                  today: now,
+                )}. '
+                '${ReportCopy.fillsInFromThen}',
+          )
+        : EmptyReportsState(
+            span: ReportCopy.span(data.range.start, data.range.end),
+            onAddExpense: () => QuickAddSheet.show(context),
+          );
 
     final List<Widget> body;
     switch (mode) {
@@ -535,6 +479,18 @@ class _ReportContent extends StatelessWidget {
                 _openDay(context, day, days.days, currency, null),
           ),
           if (!data.isEmpty) _section(whereItWent()),
+          if (running != null &&
+              active != null &&
+              running.status == SafeToSpendStatus.notStarted)
+            _section(
+              ReportStartsHandOver(
+                endedName: followed.name,
+                endedBalance: days.safeToSpend!.availableBalance,
+                next: running,
+                nextName: active.name,
+                today: now,
+              ),
+            ),
           if (running != null && active != null && running.isRunning)
             _section(
               ReportHandOver(
@@ -584,18 +540,12 @@ class _ReportContent extends StatelessWidget {
           ],
         ];
       case ReportPageKind.dates:
-        // The engine's days in this range, when it falls in the running
-        // budget.
+        // The engine's days in this range, when it starts inside the
+        // running budget; otherwise the stretch's own daily columns.
         final budgetDays = state.budgetDays;
         final range = data.range;
-        final List<DayTarget> days = budgetDays == null || budgetDays.ended
-            ? const []
-            : [
-                for (final d in budgetDays.days)
-                  if (!d.date.isBefore(range.start.dateOnly) &&
-                      !d.date.isAfter(range.end.dateOnly))
-                    d,
-              ];
+        final List<DayTarget> days =
+            budgetDays?.daysFor(range.start, range.end) ?? const [];
         body = [
           if (data.isEmpty)
             _section(empty)
@@ -659,7 +609,7 @@ class _ReportContent extends StatelessWidget {
             onSwitch: others.isEmpty
                 ? null
                 : () => others.length == 1
-                      ? ActiveBudgetSelector.select(others.single.id)
+                      ? _makeActive(context, others.single, was: active)
                       : ActiveBudgetSelector.open(context),
           ),
         if (periods.isNotEmpty)

@@ -6,22 +6,28 @@ import '../../../../core/platform/system_ui_session.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../domain/entities/settings_failure.dart';
 import '../../domain/services/backup_service.dart';
-import '../bloc/settings_bloc.dart';
-import 'reset_confirmation_dialog.dart';
-import '../../../../core/dates/date_range_format.dart';
+import 'restore_backup_sheet.dart';
+import 'restore_refused_dialog.dart';
 
-/// Restore's first half, shared by Settings and onboarding's Welcome: pick
-/// a backup, read what it holds, and ask before anything is replaced.
+/// Restore's first half, shared by Settings, Home and onboarding's
+/// Welcome: pick a backup, set it beside what this phone holds, and ask
+/// before anything is replaced.
 abstract final class RestoreBackupFlow {
-  /// The picked backup's path once the user confirmed, or null. A file that
-  /// isn't a usable backup is refused before the question, and
-  /// [onRefused] says why.
+  /// The picked backup's path once the person chose Restore, or null. A
+  /// file that isn't a usable backup is refused before the question, in a
+  /// dialog that waits ([RestoreRefusedDialog]).
+  ///
+  /// [backUp] offers "Back up this phone first" when the restore would lose
+  /// something; [lastBackupAt] is when a backup of this phone last reached
+  /// the person, so a recent one leaves the caution out.
   static Future<String?> pickAndConfirm(
     BuildContext context, {
-    required Future<SettingsResult<BackupSummary>> Function(String path)
+    required Future<SettingsResult<RestorePreview>> Function(String path)
     preview,
-    required void Function(String message) onRefused,
+    RestoreBackUp? backUp,
+    DateTime? lastBackupAt,
     @visibleForTesting Future<String?> Function()? pickFile,
+    @visibleForTesting DateTime Function() clock = DateTime.now,
   }) async {
     final path = await (pickFile ?? _pickBackup)();
     if (path == null || !context.mounted) return null;
@@ -29,19 +35,15 @@ abstract final class RestoreBackupFlow {
     if (!context.mounted) return null;
     switch (result) {
       case SettingsError(:final failure):
-        onRefused(SettingsBloc.restoreErrorMessage(failure));
+        await RestoreRefusedDialog.show(context, failure);
         return null;
-      case SettingsSuccess(data: final summary):
-        final confirmed = await ResetConfirmationDialog.show(
+      case SettingsSuccess(data: final comparison):
+        final confirmed = await RestoreBackupSheet.show(
           context,
-          title: 'Restore this backup?',
-          message:
-              '${describe(context, summary)}\n\n'
-              'Your current budgets, expenses, bills and settings will be '
-              'replaced with this backup. This cannot be undone.',
-          confirmLabel: 'Restore',
-          icon: Icons.settings_backup_restore_rounded,
-          isDestructive: true,
+          preview: comparison,
+          backUp: backUp,
+          lastBackupAt: lastBackupAt,
+          clock: clock,
         );
         return confirmed ? path : null;
     }
@@ -69,22 +71,6 @@ abstract final class RestoreBackupFlow {
     } finally {
       if (open && navigator.mounted) navigator.pop();
     }
-  }
-
-  /// "Backup from 3 Oct 2026, 2:30 PM · 3 budgets · 412 expenses · 2 bills"
-  /// (the time in the device's 12/24-hour format).
-  @visibleForTesting
-  static String describe(BuildContext context, BackupSummary summary) {
-    String count(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
-    final createdAt = summary.createdAt;
-    return [
-      createdAt == null
-          ? 'Backup'
-          : 'Backup from ${AppDates.dateTime(context, createdAt)}',
-      count(summary.budgets, 'budget'),
-      count(summary.expenses, 'expense'),
-      count(summary.bills, 'bill'),
-    ].join(' · ');
   }
 
   static Future<String?> _pickBackup() async {

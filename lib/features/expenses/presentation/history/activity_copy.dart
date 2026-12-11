@@ -1,6 +1,7 @@
 import '../../../../core/dates/date_range_format.dart';
 import '../../domain/entities/expense_history_filter.dart';
 import '../../domain/entities/expense_history_sort.dart';
+import '../../domain/entities/expense_tag.dart';
 import '../../domain/entities/quick_date_preset.dart';
 
 /// Every Activity string (docs/design/design-spec.md §3.3 and §6, verbatim
@@ -8,8 +9,11 @@ import '../../domain/entities/quick_date_preset.dart';
 abstract final class ActivityCopy {
   // ── App bar and chips ────────────────────────────────────────────────────
 
-  static const String title = 'Activity';
+  static const String title = 'Spending';
   static const String search = 'Search expenses';
+
+  /// The empty search field: what it searches.
+  static const String searchHint = 'Name, category, #tag or amount';
   static const String sortAndFilter = 'Sort and filter';
   static const String filterByCategory = 'Filter by category';
   static const String activeFilters = 'Active filters';
@@ -28,16 +32,32 @@ abstract final class ActivityCopy {
   /// "All 21 expenses, ₹6,000", "3 of 21 expenses, ₹670", "2 expenses match
   /// “chai”, ₹210", or "0 of 21 expenses". [amount] is left out when the
   /// shown expenses mix currencies.
+  ///
+  /// A "#" search names the [tags] it matched: "2 expenses tagged #work,
+  /// ₹240". A number search whose every result matched by amount names
+  /// it, [amountOf]: "2 expenses of ₹120, ₹240 in all".
   static String countLine({
     required int shown,
     required int total,
     required bool narrowed,
     String query = '',
     String? amount,
+    List<String> tags = const [],
+    String? amountOf,
   }) {
     String n(int c) => '$c ${c == 1 ? 'expense' : 'expenses'}';
     final money = amount == null ? '' : ', $amount';
     if (shown == 0) return '0 of ${n(total)}';
+    if (query.isNotEmpty && tags.isNotEmpty) {
+      final named = tags.length == 1
+          ? tags.single
+          : '${tags.sublist(0, tags.length - 1).join(', ')} or ${tags.last}';
+      return '${n(shown)} tagged $named$money';
+    }
+    if (query.isNotEmpty && amountOf != null) {
+      final inAll = shown == 1 || amount == null ? '' : ' in all';
+      return '${n(shown)} of $amountOf$money$inAll';
+    }
     if (query.isNotEmpty) {
       return '${n(shown)} ${shown == 1 ? 'matches' : 'match'} “$query”$money';
     }
@@ -118,20 +138,19 @@ abstract final class ActivityCopy {
 
   // ── Lead ─────────────────────────────────────────────────────────────────
 
-  /// "December, " · "₹6,000" · " spent in 9 days": the amount is bold.
-  /// Without a day count (the budget is not running) the sentence stops
-  /// after "spent".
-  static ({String before, String amount, String after}) lead(
-    String budgetName,
-    String amount,
-    int? days,
-  ) => (
-    before: '$budgetName, ',
+  /// "₹6,000" · " spent in 9 days", the sentence under (or beside) the
+  /// budget's button: the amount is bold. Without a day count (the budget
+  /// is not running) the sentence stops after "spent".
+  static ({String amount, String after}) lead(String amount, int? days) => (
     amount: amount,
     after: days == null
         ? ' spent'
         : ' spent in $days ${days == 1 ? 'day' : 'days'}',
   );
+
+  /// Under a budget's own Spent page when another budget is active.
+  static String notActiveBudget(String active) =>
+      'Not the active budget. Today follows $active.';
 
   // ── Day headers ──────────────────────────────────────────────────────────
 
@@ -256,7 +275,8 @@ abstract final class ActivityCopy {
     }
     if (query.isNotEmpty) b.write(' matching “$query”');
     if (filter.tags.isNotEmpty) {
-      b.write(' tagged ${_and([for (final t in filter.tags) '#$t'])}');
+      final tags = [for (final t in filter.tags) ExpenseTag.label(t)];
+      b.write(' tagged ${_and(tags)}');
     }
     if (filter.receiptOnly) b.write(' with a receipt');
     if (filter.kind == ExpenseKind.payLater) b.write(' was paid later');

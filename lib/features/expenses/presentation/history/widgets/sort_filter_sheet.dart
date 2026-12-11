@@ -4,6 +4,7 @@ import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/currency/money_input.dart';
 import '../../../../../core/dates/calendar_dates.dart';
 import '../../../../../core/dates/date_range_format.dart';
+import '../../../../../core/feedback/app_haptics.dart';
 import '../../../../../core/theme/line_tokens.dart';
 import '../../../../../core/theme/line_type.dart';
 import '../../../../../core/widgets/app_amount_field.dart';
@@ -15,6 +16,7 @@ import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_entity.dart';
 import '../../../domain/entities/expense_history_filter.dart';
 import '../../../domain/entities/expense_history_sort.dart';
+import '../../../domain/entities/expense_tag.dart';
 import '../../../domain/entities/quick_date_preset.dart';
 import '../../widgets/category_chooser_sheet.dart';
 import '../activity_copy.dart';
@@ -196,13 +198,12 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
     _set(_filter.copyWithMinAmount(min).copyWithMaxAmount(max));
   }
 
+  /// Clears Show, When, Category and More filters, as the empty state's
+  /// Clear filters does. The sort is kept: it has its own radios.
   void _clear() {
     _min.clear();
     _max.clear();
-    setState(() {
-      _filter = const ExpenseHistoryFilter();
-      _sort = ExpenseSortOption.newestFirst;
-    });
+    _set(const ExpenseHistoryFilter());
   }
 
   String _rangeLabel(ExpenseHistoryFilter f) {
@@ -364,8 +365,7 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
               child: Row(
                 children: [
-                  if (_filter.isActive ||
-                      _sort != ExpenseSortOption.newestFirst)
+                  if (_filter.isActive)
                     LineTextLink(
                       key: const Key('sheetClearFilters'),
                       label: ActivityCopy.clearFilters,
@@ -446,10 +446,10 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
               for (final tag in widget.tags)
                 ActivityChip(
                   key: Key('sheetTag_$tag'),
-                  label: '#$tag',
-                  selected: _filter.tags.contains(tag),
+                  label: ExpenseTag.label(tag),
+                  selected: _filter.tags.any((t) => ExpenseTag.same(t, tag)),
                   onTap: () {
-                    final on = _filter.tags.contains(tag);
+                    final on = _filter.tags.any((t) => ExpenseTag.same(t, tag));
                     _set(
                       on
                           ? _filter.copyWithoutTag(tag)
@@ -482,7 +482,10 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
               ),
             ),
             value: _filter.receiptOnly,
-            onChanged: (v) => _set(_filter.copyWithReceiptOnly(v)),
+            onChanged: (v) {
+              AppHaptics.toggle(v);
+              _set(_filter.copyWithReceiptOnly(v));
+            },
           ),
         ),
       ],

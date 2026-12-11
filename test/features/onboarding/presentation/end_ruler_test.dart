@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/onboarding/presentation/widgets/end_ruler.dart';
 
+import '../../../helpers/haptics_recorder.dart';
+
 /// The Dates screen's ruler on its own (the spec,
 /// `design-artifacts/onboarding/HANDOVER.md` §2.3, "The ruler's rules").
 void main() {
@@ -135,6 +137,41 @@ void main() {
       await g.up();
       await tester.pumpAndSettle();
       expect(state(tester).debugKnobX, closeTo(42 * p, 0.01));
+    });
+
+    testWidgets('felt under the finger: days tick, a catch clicks, the '
+        'band is felt once, a limit refuses', (tester) async {
+      final haptics = recordHaptics(tester);
+      await pump(tester);
+      final p = px(42);
+
+      // A day at a time from 31: past the slop it lands on 28 (4 weeks) and
+      // 27 (a month end), each a click; 26 is a plain day, a tick.
+      final down = await tester.startGesture(tester.getCenter(knob()));
+      for (var i = 0; i < 5; i++) {
+        await down.moveBy(Offset(-p, 0));
+        await tester.pump();
+      }
+      await down.up();
+      await tester.pumpAndSettle();
+      expect(changes, [28, 27, 26]);
+      expect(haptics, ['selection', 'selection', 'tick']);
+
+      // Far past the end: into the rubber band, felt once.
+      haptics.clear();
+      final g = await tester.startGesture(tester.getCenter(knob()));
+      for (var i = 0; i < 6; i++) {
+        await g.moveBy(const Offset(80, 0));
+        await tester.pump();
+      }
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(haptics.where((h) => h == 'edge'), hasLength(1));
+
+      haptics.clear();
+      state(tester).nudge(1);
+      await tester.pumpAndSettle();
+      expect(haptics, [rejectHaptic]);
     });
 
     testWidgets('before the shortest it stops at the shortest', (tester) async {

@@ -1,3 +1,4 @@
+import '../entities/csv_import_preview.dart';
 import '../entities/import_report.dart';
 import '../entities/settings_failure.dart';
 import '../services/import_service.dart';
@@ -12,12 +13,31 @@ class ImportDataUseCase {
   Future<SettingsResult<ImportReport>> call(
     String path, {
     required bool json,
-  }) async {
+  }) => _guard(
+    () => json ? importService.importJson(path) : importService.importCsv(path),
+  );
+
+  /// Reads and checks a spreadsheet without writing anything, for the
+  /// preview.
+  Future<SettingsResult<CsvImportPreview>> previewCsv(String path) =>
+      _guard(() => importService.previewCsv(path));
+
+  /// Writes a previewed spreadsheet, the rows that name no budget going
+  /// into [targetBudgetId].
+  Future<SettingsResult<ImportReport>> importPreview(
+    CsvImportPreview preview, {
+    String? targetBudgetId,
+  }) => _guard(
+    () => importService.importPreview(preview, targetBudgetId: targetBudgetId),
+  );
+
+  /// Takes an import's expenses back out.
+  Future<SettingsResult<void>> undo(List<String> expenseIds) =>
+      _guard(() => importService.undoImport(expenseIds));
+
+  Future<SettingsResult<T>> _guard<T>(Future<T> Function() run) async {
     try {
-      final report = json
-          ? await importService.importJson(path)
-          : await importService.importCsv(path);
-      return SettingsSuccess(report);
+      return SettingsSuccess(await run());
     } on FormatException catch (e) {
       return SettingsError(
         SettingsFailure(

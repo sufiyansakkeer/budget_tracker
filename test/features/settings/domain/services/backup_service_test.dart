@@ -110,11 +110,23 @@ void main() {
     test('restore rejects a backup with a newer schema version', () async {
       final file = File('${Directory.systemTemp.path}/bad_backup.json');
       await file.writeAsString(
-        '{"type":"monivo_backup","metadata":{"schemaVersion":99},'
+        '{"type":"monivo_backup","metadata":{"schemaVersion":99,'
+        '"appVersion":"1.1.0"},'
         '"data":{"budgets":[],"categories":[],"expenses":[],"settings":{}}}',
       );
 
-      expect(() => backupService.restore(file.path), throwsFormatException);
+      // The file is fine: the app is out of date, and the refusal says
+      // which version made it.
+      await expectLater(
+        () => backupService.restore(file.path),
+        throwsA(
+          isA<NewerBackupException>().having(
+            (e) => e.backupVersion,
+            'backupVersion',
+            '1.1.0',
+          ),
+        ),
+      );
     });
 
     test('restore handles a corrupted backup file', () async {
@@ -447,6 +459,40 @@ void main() {
         );
       },
     );
+
+    test('a backup from before schema 12 brings yen in whole: spending up, '
+        'the budget amount down', () async {
+      final path = await writePayload(
+        backupOf({
+          'budgets': [
+            budgetJson(
+              'tokyo',
+              extra: {
+                'currency': 'JPY',
+                'monthlyAmount': 120000.5,
+                'remainingAmount': 120000.5,
+                'reservedAmount': 300.2,
+              },
+            ),
+          ],
+          'bills': [
+            {
+              ...billJson('wifi', budgetId: 'tokyo'),
+              'currency': 'JPY',
+              'amount': 1500.75,
+            },
+          ],
+        }),
+      );
+
+      await backupService.restore(path);
+
+      final budget = await database.select(database.budgets).getSingle();
+      expect(budget.monthlyAmount, 120000);
+      expect(budget.reservedAmount, 301);
+      final bill = await database.select(database.bills).getSingle();
+      expect(bill.amount, 1501);
+    });
 
     test('integer JSON amounts restore as doubles', () async {
       final path = await writePayload(

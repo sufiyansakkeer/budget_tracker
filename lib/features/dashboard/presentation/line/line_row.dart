@@ -69,10 +69,10 @@ class LineRow extends StatelessWidget {
     required this.copy,
     this.playback,
   }) : onExpense = null,
-      onStops = null,
-      closing = false,
-      shapesOnly = false,
-      _preview = true;
+       onStops = null,
+       closing = false,
+       shapesOnly = false,
+       _preview = true;
 
   /// Key of a stop's button: `lineStop_2026-12-15`.
   static Key stopKey(DateTime day) => Key(

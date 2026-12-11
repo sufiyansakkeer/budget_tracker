@@ -126,7 +126,14 @@ abstract final class HomeCopy {
 
   static const String recordAgainTitle = 'Record again';
   static const String recordAgainAside = 'One tap, with Undo';
-  static const String recordAgainFailed = 'Couldn’t record it. Try again.';
+
+  /// A Record again save that failed: "Couldn’t record Chai and samosa.
+  /// Try again."
+  static String recordAgainFailedFor(String title) =>
+      'Couldn’t record $title. Try again.';
+
+  /// Said on the tap that records: "Recorded. 2 today".
+  static String recordedSpoken(int n) => 'Recorded. $n today';
 
   /// "1 today".
   static String recordedToday(int n) => '$n today';
@@ -217,6 +224,34 @@ abstract final class HomeCopy {
       'Not linked to a budget, so it is not set aside. Paying it will come '
       'out of what you spend that day';
   static const String linkBills = 'Link bills';
+
+  /// One bill's own link: "Link Netflix to December".
+  static String linkBill(String bill, String budget) => 'Link $bill to $budget';
+
+  /// What linking one bill does, said before the tap: "Linking sets it
+  /// aside. Today’s amount ₹868.18 → ₹838.68." ("stays ₹868.18" when it
+  /// doesn't move).
+  static String linkEffect(String before, String after) => before == after
+      ? 'Linking sets it aside. Today’s amount stays $before.'
+      // The change reads as one piece: it never breaks around the arrow.
+      : 'Linking sets it aside. Today’s amount $before\u00A0→\u00A0$after.';
+
+  /// [linkEffect] for a screen reader: "… from ₹868.18 to ₹838.68."
+  static String linkEffectSpoken(String before, String after) =>
+      CurrencyFormatter.forSpeech(
+        before == after
+            ? linkEffect(before, after)
+            : 'Linking sets it aside. Today’s amount goes from $before to '
+                  '$after.',
+      );
+
+  /// The notice after linking one bill: "Netflix ₹649 linked to December".
+  static String billLinked(String bill, String amount, String budget) =>
+      '$bill $amount linked to $budget';
+
+  /// After Undo on [billLinked]: "Netflix unlinked".
+  static String billUnlinked(String bill) => '$bill unlinked';
+  static const String linkFailed = 'Couldn’t link the bill. Try again.';
 
   /// "Today, 1:10 PM".
   static String expenseWhen(String time) => 'Today, $time';

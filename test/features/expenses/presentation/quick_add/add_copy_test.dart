@@ -40,4 +40,55 @@ void main() {
       expect(AddCopy.overShare(after), isNull);
     });
   });
+
+  group('the undo notices', () {
+    const lunch = (title: 'Lunch', amount: 120.0, currency: 'INR');
+    const auto = (title: 'Auto to office', amount: 120.0, currency: 'INR');
+    const chai = (title: 'Chai', amount: 60.0, currency: 'INR');
+
+    test('deletes: one, two by name, three and more counted', () {
+      expect(AddCopy.deletedMany([lunch]), 'Lunch ₹120 deleted');
+      expect(
+        AddCopy.deletedMany([lunch, auto]),
+        'Lunch and Auto to office ₹240 deleted',
+      );
+      expect(
+        AddCopy.deletedMany([lunch, auto, chai]),
+        '3 expenses deleted, ₹300',
+      );
+    });
+
+    test('deletes in two currencies give no total', () {
+      const taxi = (title: 'Taxi', amount: 2.5, currency: 'OMR');
+      expect(AddCopy.deletedMany([lunch, taxi]), 'Lunch and Taxi deleted');
+      expect(AddCopy.deletedMany([lunch, taxi, chai]), '3 expenses deleted');
+    });
+
+    test('back after Undo: named, or counted', () {
+      expect(AddCopy.back([lunch]), 'Lunch ₹120 is back');
+      expect(AddCopy.back([lunch, auto]), '2 expenses are back');
+    });
+
+    test('a move: what moved and where; Left today of the budget it left', () {
+      final after = safeToSpend(periodSpent: 0, todaySpent: 0);
+      final words = AddCopy.moved(
+        title: 'Lunch',
+        amount: 120,
+        currency: 'INR',
+        to: 'Personal',
+        after: after,
+      );
+      expect(words.lead, 'Lunch ₹120 moved to Personal. Left today ');
+      expect(words.figure, isNotNull);
+      expect(
+        AddCopy.moved(
+          title: 'Lunch',
+          amount: 120,
+          currency: 'INR',
+          to: 'Personal',
+        ).lead,
+        'Lunch ₹120 moved to Personal',
+      );
+    });
+  });
 }

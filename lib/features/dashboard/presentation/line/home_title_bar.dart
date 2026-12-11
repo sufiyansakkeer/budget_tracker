@@ -59,11 +59,15 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
       fontWeight: FontWeight.w600,
       color: muted,
     );
+    // At large text the name may take two lines, with ▾ after its last
+    // word, and "2 budgets" moves onto the date line.
+    final large = AppSizes.isLargeText(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         // "2 budgets" gives way to the name: shown only when the name, the
         // count and ▾ fit on one line (the label still says the count).
         final showCount =
+            !large &&
             n > 1 &&
             _width(context, widget.budgetName, nameStyle) +
                     _width(context, HomeCopy.budgetCount(n), countStyle) +
@@ -78,6 +82,7 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
           nameStyle: nameStyle,
           countStyle: countStyle,
           showCount: showCount,
+          large: large,
         );
       },
     );
@@ -107,7 +112,13 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
     required TextStyle nameStyle,
     required TextStyle countStyle,
     required bool showCount,
+    required bool large,
   }) {
+    final dateStyle = LineType.body.copyWith(
+      fontWeight: FontWeight.w600,
+      color: countStyle.color,
+    );
+    final date = AppDates.weekdayMonth(widget.today);
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Wrap(
@@ -169,32 +180,34 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
                             10,
                             0,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  widget.budgetName,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: nameStyle,
+                          child: large
+                              ? _wrappingName(context, nameStyle, countStyle)
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        widget.budgetName,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: nameStyle,
+                                      ),
+                                    ),
+                                    if (showCount) ...[
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        HomeCopy.budgetCount(n),
+                                        style: countStyle,
+                                      ),
+                                    ],
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.expand_more_rounded,
+                                      size: 20,
+                                      color: countStyle.color,
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              if (showCount) ...[
-                                const SizedBox(width: 6),
-                                Text(
-                                  HomeCopy.budgetCount(n),
-                                  style: countStyle,
-                                ),
-                              ],
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.expand_more_rounded,
-                                size: 20,
-                                color: countStyle.color,
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                     ),
@@ -203,14 +216,40 @@ class _HomeTitleBarState extends State<HomeTitleBar> {
               ),
             ),
           Text(
-            AppDates.weekdayMonth(widget.today),
-            style: LineType.body.copyWith(
-              fontWeight: FontWeight.w600,
+            large && n > 1 ? '$date · ${HomeCopy.budgetCount(n)}' : date,
+            style: dateStyle,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The name over at most two lines, cut only after the second, with ▾
+  /// after its last word, sized with the text (up to 24 dp).
+  Widget _wrappingName(
+    BuildContext context,
+    TextStyle nameStyle,
+    TextStyle countStyle,
+  ) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: widget.budgetName),
+          // A no-break space keeps ▾ with the last word.
+          const TextSpan(text: '\u00A0'),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Icon(
+              Icons.expand_more_rounded,
+              size: AppSizes.inlineIcon(context, 20),
               color: countStyle.color,
             ),
           ),
         ],
       ),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: nameStyle,
     );
   }
 }

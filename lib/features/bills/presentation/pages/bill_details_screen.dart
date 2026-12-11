@@ -59,7 +59,26 @@ class BillDetailsScreen extends StatefulWidget {
   /// Shown in a pane of a wide layout rather than as its own screen.
   final BillDetailsPane? pane;
 
-  const BillDetailsScreen({super.key, required this.billId, this.pane});
+  /// Opened from the bill's reminder: Mark paid is the page's one filled
+  /// action, and this bill's stop is marked as the page arrives.
+  final bool fromReminder;
+
+  /// Opened from the reminder's Mark paid: the pay sheet opens once the
+  /// bill is read, if it is still unpaid.
+  final bool payOnArrival;
+
+  const BillDetailsScreen({
+    super.key,
+    required this.billId,
+    this.pane,
+    this.fromReminder = false,
+    this.payOnArrival = false,
+  });
+
+  /// Where a bill reminder leads: this bill, opened [fromReminder]; with
+  /// [pay] (the reminder's Mark paid) its pay sheet opens too.
+  static String reminderLocation(String billId, {bool pay = false}) =>
+      '/app/bills/$billId?from=reminder${pay ? '&pay=1' : ''}';
 
   /// "Now", for how overdue the bill is; replaced in tests.
   @visibleForTesting
@@ -94,6 +113,9 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
 
   /// The bill couldn't be read (as opposed to no longer existing).
   bool _openFailed = false;
+
+  /// The pay sheet [BillDetailsScreen.payOnArrival] asks for was offered.
+  bool _payOffered = false;
   Map<String, BudgetEntity> _budgetsById = const {};
   bool _budgetsLoaded = false;
   StreamSubscription<void>? _budgetSubscription;
@@ -199,7 +221,6 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
           '"${bill.title}" and its scheduled reminders will be removed. '
           'Expenses you already recorded are kept.',
       confirmLabel: 'Delete',
-      icon: Icons.delete_rounded,
       isDestructive: true,
     );
     if (confirmed && mounted) {
@@ -310,6 +331,13 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
           } else {
             _loadPayments();
           }
+        } else if (state.status == BillBlocStatus.loaded &&
+            widget.payOnArrival &&
+            !_payOffered &&
+            state.selectedBill?.id == widget.billId) {
+          _payOffered = true;
+          final bill = state.selectedBill!;
+          if (!bill.isPaid) BillPaySheet.show(context, bill);
         } else if (state.status == BillBlocStatus.error) {
           // A failed read shows the error view with a retry, not "not
           // found" and a toast.
@@ -388,6 +416,7 @@ class _BillDetailsScreenState extends State<BillDetailsScreen> {
               BillDetailsScreen.clock(),
             ),
             padding: panePadding,
+            fromReminder: widget.fromReminder,
             payments: ownPayments ? _payments : const [],
             paymentsFailed: ownPayments && _paymentsFailed,
             busy: state.isBusy,
@@ -468,6 +497,9 @@ class _Details extends StatelessWidget {
   /// A pane's padding; null on its own screen, where the page body centres
   /// the content.
   final EdgeInsets? padding;
+
+  /// Opened from the bill's reminder ([BillDetailsScreen.fromReminder]).
+  final bool fromReminder;
   final List<BillPaymentRecord> payments;
   final bool paymentsFailed;
   final bool busy;
@@ -486,6 +518,7 @@ class _Details extends StatelessWidget {
     required this.paidFrom,
     required this.setAside,
     this.padding,
+    this.fromReminder = false,
     required this.payments,
     required this.paymentsFailed,
     required this.busy,
@@ -576,6 +609,7 @@ class _Details extends StatelessWidget {
                 first: history.isEmpty && !paymentsFailed,
                 last: !bill.repeats,
                 raised: true,
+                arrive: fromReminder,
                 marker: bill.isPaid
                     ? const BranchDot(mark: BranchMark.paid, size: 16)
                     : Row(
@@ -714,7 +748,7 @@ class _Details extends StatelessWidget {
             key: const ValueKey('paidActions'),
             alignment: AlignmentDirectional.centerStart,
             child: LineOutlineButton(
-              label: 'Mark as unpaid',
+              label: 'Mark unpaid',
               icon: Icons.undo_rounded,
               onPressed: busy ? null : onMarkUnpaid,
             ),
@@ -728,12 +762,22 @@ class _Details extends StatelessWidget {
             ),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              LineOutlineButton(
-                key: const Key('billDetailsMarkPaid'),
-                label: 'Mark paid',
-                icon: Icons.check_rounded,
-                onPressed: busy ? null : onMarkPaidAndExpense,
-              ),
+              // Arriving from the reminder, paying is what the person came
+              // for: it is the page's one filled action.
+              if (fromReminder)
+                FilledButton.icon(
+                  key: const Key('billDetailsMarkPaid'),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Mark paid'),
+                  onPressed: busy ? null : onMarkPaidAndExpense,
+                )
+              else
+                LineOutlineButton(
+                  key: const Key('billDetailsMarkPaid'),
+                  label: 'Mark paid',
+                  icon: Icons.check_rounded,
+                  onPressed: busy ? null : onMarkPaidAndExpense,
+                ),
               LineTextLink(
                 label: bill.budgetId != null
                     ? 'Paid outside this budget'
@@ -765,13 +809,16 @@ class _Details extends StatelessWidget {
 /// One stop on the bill's line: the 4 dp `spent` rail down its start (a
 /// dashed `track` rail when [dashed]), its [marker] on the rail and its
 /// words after 36 dp. The rail starts at the first stop's marker and ends
-/// at the last's. A [raised] stop (this bill) sits on a `raised` fill.
+/// at the last's. A [raised] stop (this bill) sits on a `raised` fill;
+/// with [arrive] (opened from its reminder) the fill starts with a 2 dp ink
+/// edge that fades over 300 ms, none with reduced motion.
 class _Stop extends StatelessWidget {
   final Widget marker;
   final Widget child;
   final bool first;
   final bool last;
   final bool raised;
+  final bool arrive;
   final bool dashed;
 
   const _Stop({
@@ -780,6 +827,7 @@ class _Stop extends StatelessWidget {
     this.first = false,
     this.last = false,
     this.raised = false,
+    this.arrive = false,
     this.dashed = false,
   });
 
@@ -815,6 +863,30 @@ class _Stop extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: line.raised,
                   borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          if (raised && arrive && !AppMotion.isReduced(context))
+            PositionedDirectional(
+              start: 28,
+              end: 0,
+              top: 0,
+              bottom: 0,
+              child: TweenAnimationBuilder<double>(
+                key: const Key('billStopArrival'),
+                tween: Tween(begin: 1, end: 0),
+                duration: AppMotion.emphasized,
+                curve: AppMotion.lineOut,
+                builder: (context, edge, _) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: edge),
+                      width: 2,
+                    ),
+                  ),
                 ),
               ),
             ),

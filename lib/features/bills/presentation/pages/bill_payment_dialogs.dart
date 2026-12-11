@@ -6,7 +6,13 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
+import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_dialog.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../dashboard/domain/services/bill_occurrence_enumerator.dart';
+import '../../../dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
+import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../domain/entities/bill_entity.dart';
 import '../../domain/entities/bill_enums.dart';
@@ -47,7 +53,6 @@ class BillPaymentDialogs {
                 'occurrence.'
           : '$lead"${bill.title}" will be marked as paid.',
       confirmLabel: 'Mark paid',
-      icon: Icons.check_circle_rounded,
     );
     if (confirmed) bills.add(BillMarkPaid(bill.id));
     return confirmed;
@@ -55,10 +60,13 @@ class BillPaymentDialogs {
 
   /// "Paid outside this budget" for a linked bill: marks it paid without an
   /// expense. When [budget] (the linked budget, if known) is setting this
-  /// occurrence aside on [today], it says that money is released into its
-  /// safe-to-spend. Otherwise (archived, ended, another currency, due after
-  /// its end, or unknown) nothing is set aside, so it asks with the plain
-  /// [markPaid] wording instead of promising a change that won't happen.
+  /// occurrence aside on [today], it asks "Paid outside December?" and shows
+  /// the two figures that move, from the engine: Free to spend and today's
+  /// amount, each from → to, and the next due date. Without the figures it
+  /// says Free to spend goes up by the bill and today's amount rises with
+  /// it. Otherwise (archived, ended, another currency, due after its end,
+  /// or unknown) nothing is set aside, so it asks with the plain [markPaid]
+  /// wording instead of promising a change that won't happen.
   static Future<bool> paidOutsideBudget(
     BuildContext context,
     BillEntity bill, {
@@ -74,24 +82,97 @@ class BillPaymentDialogs {
       return markPaid(context, bill, bloc: bloc);
     }
     final bills = bloc ?? context.read<BillBloc>();
+    final name = budget!.name;
     final amount = CurrencyFormatter.format(bill.amount, code: bill.currency);
-    final whose = "${budget!.name}'s";
-    final confirmed = await ConfirmationDialog.show(
+    final figures = await _paidOutsideFigures(bill, budget, today);
+    if (!context.mounted) return false;
+    final facts = figures == null
+        ? null
+        : paidOutsideFacts(bill, figures.before, figures.after, today: today);
+    final confirmed = await AppDialog.show<bool>(
       context: context,
-      title: 'Paid outside this budget?',
-      message:
-          '"${bill.title}" won\'t be recorded as an expense, so $amount will '
-          'stop being set aside and $whose safe-to-spend will go up by that '
-          'amount. Use this only if you paid it from money outside this '
-          'budget.${_nextOccurrence(bill)}',
-      confirmLabel: 'Mark paid',
-      icon: Icons.check_circle_outline_rounded,
+      builder: (dc) => _PaidOutsideDialog(
+        title: 'Paid outside $name?',
+        message:
+            "${bill.title} won't be recorded as an expense. Use this only "
+            "if the $amount didn't come from $name.",
+        facts: facts,
+        fallback: facts == null
+            ? 'Free to spend goes up by $amount and today\'s amount rises '
+                  'with it.${_nextOccurrence(bill)}'
+            : null,
+      ),
     );
-    if (confirmed) bills.add(BillMarkPaid(bill.id));
-    return confirmed;
+    if (confirmed ?? false) bills.add(BillMarkPaid(bill.id));
+    return confirmed ?? false;
   }
 
-  /// "Mark as unpaid": names the expense that recorded the payment, which
+  /// The engine's figures before and after [bill] is paid outside
+  /// [budget]; null when they can't be worked out.
+  static Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  _paidOutsideFigures(
+    BillEntity bill,
+    BudgetEntity budget,
+    DateTime today,
+  ) async {
+    if (!getIt.isRegistered<GetSafeToSpendUseCase>()) return null;
+    try {
+      return await getIt<GetSafeToSpendUseCase>().withBillPaidOutside(
+        budgetId: budget.id,
+        billId: bill.id,
+        referenceDate: today,
+      );
+    } catch (e) {
+      debugPrint('[error] Working out what paying a bill outside does: $e');
+      return null;
+    }
+  }
+
+  /// The rows of the Paid outside question: Free to spend and today's
+  /// amount from [before] to [after] (today's only while the budget runs),
+  /// then the next due date of a repeating bill.
+  static List<({String label, String value, String spoken})> paidOutsideFacts(
+    BillEntity bill,
+    SafeToSpendEntity before,
+    SafeToSpendEntity after, {
+    required DateTime today,
+  }) {
+    final code = before.currency;
+    ({String label, String value, String spoken}) change(
+      String label,
+      double from,
+      double to,
+    ) {
+      final a = LineCopy.safeFull(from, code);
+      final b = LineCopy.safeFull(to, code);
+      return a == b
+          ? (label: label, value: a, spoken: '$label: $a, unchanged')
+          : (
+              label: label,
+              value: '$a\u00A0→\u00A0$b',
+              spoken: '$label: from $a to $b',
+            );
+    }
+
+    return [
+      change('Free to spend', before.freeToSpend, after.freeToSpend),
+      if (before.isRunning)
+        change(
+          'Today\u2019s amount',
+          before.dailySafeToSpend,
+          after.dailySafeToSpend,
+        ),
+      if (bill.repeats)
+        (
+          label: 'Next due',
+          value: AppDates.weekday(bill.nextDueDate, now: today),
+          spoken:
+              'Next due ${AppDates.spokenDay(bill.nextDueDate, now: today)}',
+        ),
+    ];
+  }
+
+  /// "Mark unpaid": names the expense that recorded the payment, which
   /// is deleted with it so the bill is set aside again without also
   /// counting as spent.
   static Future<void> markUnpaid(BuildContext context, BillEntity bill) async {
@@ -113,10 +194,9 @@ class BillPaymentDialogs {
 
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Mark as unpaid?',
+      title: 'Mark unpaid?',
       message: unpaidMessage(bill, expenses),
       confirmLabel: 'Mark unpaid',
-      icon: Icons.undo_rounded,
       isDestructive: expenses == null || expenses.isNotEmpty,
     );
     if (confirmed) bloc.add(BillMarkUnpaid(bill.id));
@@ -262,4 +342,102 @@ class BillPaymentDialogs {
       ? ' Its due date moves to the next '
             '${bill.recurrenceType.label.toLowerCase()} occurrence.'
       : '';
+}
+
+/// "Paid outside December?": one sentence, then the figures that move in
+/// parallel rows, end-aligned in tabular figures, each read out as "from …
+/// to …". Cancel holds the focus; Mark paid is the ink button.
+class _PaidOutsideDialog extends StatelessWidget {
+  final String title;
+  final String message;
+  final List<({String label, String value, String spoken})>? facts;
+  final String? fallback;
+
+  const _PaidOutsideDialog({
+    required this.title,
+    required this.message,
+    required this.facts,
+    required this.fallback,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final body = TextStyle(fontSize: 15, height: 1.45, color: ink);
+    final figure = AppTypography.figureAt(
+      context.appTypography.moneyBody,
+      size: 15,
+      weight: FontWeight.w700,
+    ).copyWith(color: ink);
+    final rows = facts;
+    return AlertDialog(
+      key: const Key('paidOutsideDialog'),
+      title: Text(title),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            message,
+            style: body,
+            semanticsLabel: CurrencyFormatter.speechLabel(message),
+          ),
+          if (fallback != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              fallback!,
+              style: body.copyWith(color: muted),
+              semanticsLabel: CurrencyFormatter.speechLabel(fallback!),
+            ),
+          ],
+          if (rows != null) ...[
+            const SizedBox(height: AppSpacing.smd),
+            for (final row in rows)
+              Semantics(
+                container: true,
+                label: CurrencyFormatter.forSpeech(row.spoken),
+                excludeSemantics: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: AppSpacing.sm,
+                    children: [
+                      Text(row.label, style: body.copyWith(color: muted)),
+                      Text(row.value, style: figure),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
+      actions: [
+        TextButton(
+          key: const Key('paidOutsideCancel'),
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('paidOutsideConfirm'),
+          style: FilledButton.styleFrom(
+            backgroundColor: ink,
+            foregroundColor: theme.scaffoldBackgroundColor,
+          ),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Mark paid'),
+        ),
+      ],
+    );
+  }
 }

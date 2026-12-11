@@ -102,6 +102,14 @@ class BillReminderService {
       color: NotificationService.notificationColor,
       importance: Importance.high,
       priority: Priority.high,
+      // Opens the bill with its pay sheet ready to confirm.
+      actions: [
+        AndroidNotificationAction(
+          NotificationService.markPaidActionId,
+          'Mark paid',
+          showsUserInterface: true,
+        ),
+      ],
     );
     const iosDetails = DarwinNotificationDetails(
       presentAlert: true,
@@ -123,6 +131,8 @@ class BillReminderService {
         scheduled,
         platformDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        // A tap opens this bill (NotificationService.billIdFrom).
+        payload: NotificationService.billPayload(bill.id),
       );
       debugPrint(
         '[BillReminder] Scheduled notification ${bill.notificationId} '

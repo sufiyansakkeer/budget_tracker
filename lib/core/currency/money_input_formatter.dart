@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
 import 'money_input.dart';
+import 'pasted_amount.dart';
 
 /// The input formatter of every money field: [MoneyInput.pattern], after
 /// reading the separators people type and paste.
@@ -20,11 +21,36 @@ import 'money_input.dart';
 ///
 /// Filtering alone kept only the leading match: a pasted "1,250.00" became
 /// "1".
+///
+/// Before those rules, a paste with words or signs around its amount
+/// ("Rs. 1,200.50", a bank SMS) is read by [PastedAmount]: one amount in
+/// [currency] goes in, and anything else (two or three amounts, another
+/// currency, none) puts nothing in and goes to [onPaste] for the field to
+/// say. In a currency with no decimals (yen) a pasted fraction rounds up,
+/// or down when [roundsUp] is false, and [onPaste] hears it.
 class MoneyInputFormatter extends TextInputFormatter {
   /// [decimals] as for [MoneyInput.pattern].
-  MoneyInputFormatter(int decimals)
-    : _filter = FilteringTextInputFormatter.allow(MoneyInput.pattern(decimals));
+  MoneyInputFormatter(
+    int decimals, {
+    this.currency,
+    this.roundsUp = true,
+    this.onPaste,
+  }) : _decimals = decimals,
+       _filter = FilteringTextInputFormatter.allow(
+         MoneyInput.pattern(decimals),
+       );
 
+  /// The field's currency, whose signs and code a paste may carry.
+  final String? currency;
+
+  /// Whether a pasted fraction in a currency with no decimals rounds up (a
+  /// spending) or down (a budget).
+  final bool roundsUp;
+
+  /// Hears a paste that put nothing in, or was rounded.
+  final ValueChanged<PastedAmount>? onPaste;
+
+  final int _decimals;
   final TextInputFormatter _filter;
 
   static final RegExp _marks = RegExp(r'[,.\s]');
@@ -33,7 +59,55 @@ class MoneyInputFormatter extends TextInputFormatter {
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
-  ) => _filter.formatEditUpdate(oldValue, _normalise(oldValue.text, newValue));
+  ) {
+    final read = _readPaste(oldValue.text, newValue);
+    if (read == null) return oldValue;
+    return _filter.formatEditUpdate(oldValue, _normalise(oldValue.text, read));
+  }
+
+  /// [value] with the amount of what this edit put in, or null when that
+  /// held none to put in (said through [onPaste]). A single key, or a plain
+  /// number, is [value] itself.
+  TextEditingValue? _readPaste(String before, TextEditingValue value) {
+    final text = value.text;
+    var start = 0;
+    while (start < before.length &&
+        start < text.length &&
+        before[start] == text[start]) {
+      start++;
+    }
+    var end = 0;
+    while (end < before.length - start &&
+        end < text.length - start &&
+        before[before.length - 1 - end] == text[text.length - 1 - end]) {
+      end++;
+    }
+    final pasted = text.substring(start, text.length - end);
+    if (pasted.length < 2) return value;
+    var digits = pasted;
+    final found = PastedAmount.read(pasted, currency: currency);
+    if (found is PastedOne) {
+      digits = found.digits;
+    } else if (found != null) {
+      onPaste?.call(found);
+      return null;
+    }
+    if (_decimals == 0) {
+      final amount = double.tryParse(
+        _normalise('', TextEditingValue(text: digits)).text,
+      );
+      if (amount != null && amount != amount.truncateToDouble()) {
+        digits = '${roundsUp ? amount.ceil() : amount.floor()}';
+        onPaste?.call(PastedRounded(digits));
+      }
+    }
+    if (digits == pasted) return value;
+    return TextEditingValue(
+      text:
+          '${text.substring(0, start)}$digits${text.substring(text.length - end)}',
+      selection: TextSelection.collapsed(offset: start + digits.length),
+    );
+  }
 
   static TextEditingValue _normalise(String before, TextEditingValue value) {
     final text = value.text;

@@ -185,11 +185,16 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
       if (i > 0) list.insert(0, list.removeAt(i));
     }
 
-    // The latest to end, which "Start new budget period" carries on from.
+    // The latest to end, which "Start new budget period" carries on from;
+    // offered only while nothing carries on from it yet.
     final ended = groups[BudgetPhase.ended];
-    final lastEnded = ended == null || ended.isEmpty
+    final latest = ended == null || ended.isEmpty
         ? null
         : ended.reduce((a, b) => b.endDate.isAfter(a.endDate) ? b : a);
+    final lastEnded =
+        latest == null || StartNextPeriod.carriedOnBy(latest, budgets) != null
+        ? null
+        : latest;
     final order = [
       (BudgetPhase.running, 'Running today', null),
       (BudgetPhase.upcoming, 'Starting later', null),
@@ -222,7 +227,12 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
             if (active != null && active.phaseOn(now) == BudgetPhase.ended) ...[
               FadeSlideIn(
                 index: index++,
-                child: EndedBudgetNotice(budget: active, isActive: true),
+                child: EndedBudgetNotice(
+                  budget: active,
+                  isActive: true,
+                  carriedOnBy: StartNextPeriod.carriedOnBy(active, budgets),
+                  now: now,
+                ),
               ),
               const SizedBox(height: AppSpacing.lg),
             ],
@@ -277,7 +287,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
                             alignment: AlignmentDirectional.centerStart,
                             child: LineOutlineButton(
                               key: const Key('budgetsStartNext'),
-                              label: _startNextLabel(lastEnded),
+                              label: _startNextLabel(lastEnded, now),
                               icon: Icons.add_rounded,
                               onPressed: () =>
                                   StartNextPeriod.open(context, lastEnded.id),
@@ -306,9 +316,10 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
 
   /// "Start December from November" when the next period is a calendar
   /// month; otherwise "Start new budget period".
-  static String _startNextLabel(BudgetEntity ended) {
-    final next = StartNextPeriod.datesAfter(ended);
+  static String _startNextLabel(BudgetEntity ended, DateTime now) {
+    final next = StartNextPeriod.datesFor(ended, now);
     final wholeMonth =
+        next.passed == null &&
         next.start.day == 1 &&
         next.end.month == next.start.month &&
         next.end.add(const Duration(days: 1)).month != next.start.month;

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/app_motion.dart';
@@ -22,10 +25,17 @@ import 'line_copy.dart';
 /// more, now, through the same save as + ([record]), and the same
 /// "… added. Left today … · Undo" note follows. Nothing shows when there
 /// is nothing to offer.
+///
+/// A tap records once: the button ignores taps while it saves and for
+/// [lockFor] after, which covers a double tap but not a second purchase a
+/// moment later. Its count changes on the tap ("✓ 2 today"), and goes
+/// back if the save fails.
 class RecordAgain extends StatelessWidget {
   final SafeToSpendEntity entity;
   final List<RepeatPurchase> items;
-  final ValueChanged<RepeatPurchase> onRecord;
+
+  /// Records one; true once it is saved.
+  final Future<bool> Function(RepeatPurchase) onRecord;
 
   const RecordAgain({
     super.key,
@@ -42,8 +52,12 @@ class RecordAgain extends StatelessWidget {
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 
+  /// How long a button ignores taps after one, at the least.
+  static const Duration lockFor = Duration(seconds: 1);
+
   /// Records [p] in [e]'s budget, now, on its tab, then says so with Undo.
-  static Future<void> record(
+  /// True once it is saved.
+  static Future<bool> record(
     BuildContext context,
     RepeatPurchase p,
     SafeToSpendEntity e,
@@ -65,8 +79,9 @@ class RecordAgain extends StatelessWidget {
     final outcome = await ExpenseUndo.run(
       ExpenseCreate(expense, tabId: p.tabId),
     );
-    if (!messenger.mounted) return;
-    if (outcome?.status == ExpenseBlocStatus.success) {
+    final saved = outcome?.status == ExpenseBlocStatus.success;
+    if (!messenger.mounted) return saved;
+    if (saved) {
       // No preview here, so an add that takes today over gets the
       // crossing's tap at save instead of the ordinary one.
       final after = outcome!.afterAdd;
@@ -83,11 +98,9 @@ class RecordAgain extends StatelessWidget {
         after: after,
       );
     } else {
-      AppSnack.showOn(
-        messenger,
-        outcome?.message ?? HomeCopy.recordAgainFailed,
-      );
+      AppSnack.showOn(messenger, HomeCopy.recordAgainFailedFor(p.title));
     }
+    return saved;
   }
 
   @override
@@ -185,7 +198,7 @@ class RecordAgain extends StatelessWidget {
 class _RecordButton extends StatefulWidget {
   final RepeatPurchase item;
   final String currency;
-  final VoidCallback onTap;
+  final Future<bool> Function() onTap;
 
   const _RecordButton({
     super.key,
@@ -198,8 +211,81 @@ class _RecordButton extends StatefulWidget {
   State<_RecordButton> createState() => _RecordButtonState();
 }
 
-class _RecordButtonState extends State<_RecordButton> {
+class _RecordButtonState extends State<_RecordButton>
+    with SingleTickerProviderStateMixin {
   bool _pressed = false;
+
+  /// Taps are ignored while this is set: from the tap until the save is
+  /// done and [RecordAgain.lockFor] has passed.
+  bool _locked = false;
+
+  /// The count shown from the tap until Home's own count catches up (or
+  /// the save fails); null when Home's count is shown.
+  int? _counted;
+
+  /// The tick beside the count, from the tap until the Undo notice ends.
+  bool _ticked = false;
+  Timer? _tickTimer;
+
+  /// The count's 160 ms pop on the tap.
+  late final AnimationController _pop;
+
+  @override
+  void initState() {
+    super.initState();
+    _pop = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 160),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _RecordButton old) {
+    super.didUpdateWidget(old);
+    final counted = _counted;
+    if (counted != null && widget.item.today >= counted) _counted = null;
+  }
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    _pop.dispose();
+    super.dispose();
+  }
+
+  Future<void> _tap() async {
+    if (_locked) return;
+    final count = widget.item.today + 1;
+    _tickTimer?.cancel();
+    setState(() {
+      _locked = true;
+      _counted = count;
+      _ticked = true;
+    });
+    if (!AppMotion.isReduced(context)) _pop.forward(from: 0);
+    SemanticsService.announce(
+      HomeCopy.recordedSpoken(count),
+      Directionality.maybeOf(context) ?? TextDirection.ltr,
+    );
+    final results = await Future.wait([
+      widget.onTap(),
+      Future<bool>.delayed(RecordAgain.lockFor, () => true),
+    ]);
+    if (!mounted) return;
+    final saved = results.first;
+    setState(() {
+      _locked = false;
+      if (!saved) {
+        _counted = null;
+        _ticked = false;
+      }
+    });
+    if (saved) {
+      _tickTimer = Timer(AppSnack.undoDuration - RecordAgain.lockFor, () {
+        if (mounted) setState(() => _ticked = false);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -211,6 +297,7 @@ class _RecordButtonState extends State<_RecordButton> {
     final reduced = AppMotion.isReduced(context);
     final dark = theme.brightness == Brightness.dark;
     final p = widget.item;
+    final today = _counted ?? p.today;
     final amount = LineCopy.amount(p.amount, widget.currency);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
@@ -222,10 +309,10 @@ class _RecordButtonState extends State<_RecordButton> {
         title: p.title,
         amount: amount,
         tab: p.tabName,
-        today: p.today,
+        today: today,
       ),
       excludeSemantics: true,
-      onTap: widget.onTap,
+      onTap: _tap,
       child: AnimatedScale(
         scale: _pressed && !reduced ? 0.96 : 1,
         duration: reduced ? Duration.zero : AppMotion.micro,
@@ -234,7 +321,7 @@ class _RecordButtonState extends State<_RecordButton> {
           color: dark ? Colors.transparent : theme.colorScheme.surface,
           shape: shape,
           child: InkWell(
-            onTap: widget.onTap,
+            onTap: _tap,
             onHighlightChanged: (v) => setState(() => _pressed = v),
             customBorder: shape,
             splashFactory: NoSplash.splashFactory,
@@ -283,10 +370,38 @@ class _RecordButtonState extends State<_RecordButton> {
                         ],
                       ],
                     ),
-                    if (p.today > 0)
-                      Text(
-                        HomeCopy.recordedToday(p.today),
-                        style: LineType.caption.copyWith(color: muted),
+                    if (today > 0)
+                      // The count pops (1 → 1.15 → 1) on the tap.
+                      ScaleTransition(
+                        key: const Key('recordAgainCount'),
+                        alignment: AlignmentDirectional.centerStart.resolve(
+                          Directionality.of(context),
+                        ),
+                        scale:
+                            TweenSequence<double>([
+                              TweenSequenceItem(
+                                tween: Tween(begin: 1, end: 1.15),
+                                weight: 1,
+                              ),
+                              TweenSequenceItem(
+                                tween: Tween(begin: 1.15, end: 1),
+                                weight: 1,
+                              ),
+                            ]).animate(
+                              CurvedAnimation(
+                                parent: _pop,
+                                curve: AppMotion.lineOut,
+                              ),
+                            ),
+                        child: Text(
+                          _ticked
+                              ? '✓ ${HomeCopy.recordedToday(today)}'
+                              : HomeCopy.recordedToday(today),
+                          style: LineType.caption.copyWith(
+                            color: _ticked ? ink : muted,
+                            fontWeight: _ticked ? FontWeight.w700 : null,
+                          ),
+                        ),
                       ),
                   ],
                 ),

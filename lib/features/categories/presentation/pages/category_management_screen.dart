@@ -37,16 +37,16 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
   static const _info = InfoContent(
     title: 'Categories',
     whatIsThis:
-        'Every expense has one category. Activity’s chips, the Add sheet '
-        'and Reports’ Where it went all use them.',
+        'Every expense has one category. The Add sheet and Spending’s By '
+        'category use them.',
     howIsItCalculated:
         'Built-in categories come with the app: rename them or change '
         'their icon, but they can’t be deleted. A category you add can be '
         'deleted while no expense uses it.',
     additionalNotes:
         '• Archiving hides a category when adding. Its expenses keep it '
-        'and still count in Reports\n'
-        '• Restore an archived category at any time\n'
+        'and still count in Spending\n'
+        '• Unarchive an archived category at any time\n'
         '• At least one category always stays available',
   );
 
@@ -76,13 +76,14 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
       case CategoryArchiveRequest(category: final c):
         _archiving = c;
         bloc.add(CategorySetArchived(c.id, archived: true));
-      case CategoryDeleteRequest(category: final c):
+      case CategoryDeleteRequest(category: final c, :final discardsChanges):
         final confirmed = await ConfirmationDialog.show(
           context: context,
           title: 'Delete ${c.name}?',
-          message: 'No expense uses it. This can’t be undone.',
+          message:
+              'No expense uses it. This can’t be undone.'
+              '${discardsChanges ? ' Your unsaved changes go with it.' : ''}',
           confirmLabel: 'Delete',
-          icon: Icons.delete_outline_rounded,
         );
         if (confirmed && context.mounted) bloc.add(CategoryDelete(c.id));
     }
@@ -253,13 +254,13 @@ class _CategoryList extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Semantics(
-                    label: 'Restore ${c.name}',
+                    label: 'Unarchive ${c.name}',
                     excludeSemantics: true,
                     button: true,
                     onTap: () => onRestore(c),
                     child: LineTextLink(
                       key: Key('restore_${c.id}'),
-                      label: 'Restore',
+                      label: 'Unarchive',
                       onTap: () => onRestore(c),
                     ),
                   ),

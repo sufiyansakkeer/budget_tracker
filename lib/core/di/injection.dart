@@ -3,6 +3,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/services/database_integrity_service.dart';
+import '../widgets/app_amount_field.dart';
+import '../../features/settings/domain/services/import_today_figures.dart';
 import '../../features/settings/data/datasource/backup_record.dart';
 import '../../features/settings/data/datasource/settings_local_datasource.dart';
 import '../../features/settings/data/datasource/settings_local_datasource_impl.dart';
@@ -38,6 +40,8 @@ import '../biometric/app_lock_event.dart';
 import '../../features/budget/data/datasource/budget_local_datasource.dart';
 import '../../features/budget/data/datasource/budget_local_datasource_impl.dart';
 import '../../features/budget/data/repository/budget_repository_impl.dart';
+import '../../features/budget/domain/entities/budget_error.dart';
+import '../../features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../features/budget/domain/repository/budget_repository.dart';
 import '../../features/budget/domain/services/budget_calculation_service.dart';
 import '../../features/budget/domain/services/safe_to_spend_calculator.dart';
@@ -119,6 +123,7 @@ import '../../features/bills/presentation/bloc/bill_bloc.dart';
 import '../../features/pay_later/data/datasource/pay_later_local_datasource.dart';
 import '../../features/pay_later/data/services/tab_reminder_service.dart';
 import '../../features/pay_later/presentation/open_tab_from_notification.dart';
+import '../../features/bills/presentation/open_bill_from_notification.dart';
 import '../router/open_route_from_notification.dart';
 import '../../features/pay_later/data/datasource/pay_later_local_datasource_impl.dart';
 import '../../features/pay_later/data/repository/pay_later_repository_impl.dart';
@@ -151,6 +156,7 @@ import '../../features/currency_converter/domain/usecases/converter_preferences_
 import '../../features/currency_converter/domain/usecases/get_exchange_rate_usecase.dart';
 import '../../features/currency_converter/domain/usecases/get_supported_currencies_usecase.dart';
 import '../../features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
+import '../../features/currency_converter/presentation/widgets/convert_sheet.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -558,6 +564,9 @@ Future<void> initDependencyInjection({
       rescheduleTabReminders: () => getIt<TabReminderService>().rescheduleAll(),
       onPayLaterTap: openTabFromNotification,
       onEveningReviewTap: openEveningReviewFromNotification,
+      // Resolved on use: BillRepository is registered further down.
+      onBillTap: (tap) => openBillFromNotification(tap),
+      onMorningTap: openTodayFromNotification,
     ),
   );
   getIt.registerLazySingleton<BiometricService>(() => BiometricService());
@@ -659,6 +668,31 @@ Future<void> initDependencyInjection({
       scheduleNotificationsUseCase: getIt<ScheduleNotificationsUseCase>(),
       integrityService: getIt<DatabaseIntegrityService>(),
       backupRecord: getIt<BackupRecord>(),
+      todayFigures: ImportTodayFigures(
+        active: () async {
+          final budget = await getIt<BudgetRepository>().getActiveBudget();
+          if (budget == null) return null;
+          final result = await getIt<GetSafeToSpendUseCase>()(
+            budgetId: budget.id,
+          );
+          return result is BudgetSuccess<SafeToSpendEntity> &&
+                  result.data.isRunning
+              ? _todayFigure(result.data)
+              : null;
+        },
+        withExpenses: (budgetId, added) async {
+          final run = await getIt<GetSafeToSpendUseCase>().withExpensesAdded(
+            budgetId: budgetId,
+            added: added,
+          );
+          return run == null
+              ? null
+              : (
+                  before: _todayFigure(run.before),
+                  after: _todayFigure(run.after),
+                );
+        },
+      ),
       // The lock bloc is a singleton above the router; telling it here makes
       // the toggle take effect without a restart.
       onLockPreferenceChanged: (enabled) =>
@@ -929,4 +963,16 @@ Future<void> initDependencyInjection({
       savePreferences: getIt<SaveConverterPreferencesUseCase>(),
     ),
   );
+  // A money field's "convert it" after a paste in another currency.
+  AppAmountField.convertPasted = ConvertSheet.fillField;
 }
+
+/// An engine result as an import's preview and result say it.
+TodayFigure _todayFigure(SafeToSpendEntity e) => TodayFigure(
+  budgetId: e.budgetId,
+  budgetName: e.budgetName,
+  currency: e.currency,
+  daily: e.dailySafeToSpend,
+  leftToday: e.remainingToday,
+  overToday: e.overToday,
+);

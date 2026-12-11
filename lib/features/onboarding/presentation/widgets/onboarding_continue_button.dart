@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/widgets/primary_button.dart';
 
 /// Primary onboarding action: the app's [PrimaryButton], so it looks and
@@ -41,6 +42,12 @@ class OnboardingContinueButton extends StatelessWidget {
     this.blockedReason,
   });
 
+  /// A tap while blocked: the reject haptic, then the reason.
+  void _blockedTap() {
+    AppHaptics.reject();
+    onBlockedTap?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -73,7 +80,7 @@ class OnboardingContinueButton extends StatelessWidget {
             buttonKey: buttonKey,
             label: label,
             icon: icon,
-            onPressed: shownBlocked ? (onBlockedTap ?? () {}) : onPressed,
+            onPressed: shownBlocked ? _blockedTap : onPressed,
             isLoading: isLoading,
             pressedScale: shownBlocked ? 1 : AppMotion.buttonPressedScale,
           ),

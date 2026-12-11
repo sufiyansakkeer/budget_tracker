@@ -20,6 +20,7 @@ import '../../../budget/domain/services/budget_names.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
 import '../../../settings/presentation/bloc/settings_bloc.dart';
 import '../../../settings/presentation/bloc/settings_event.dart';
+import '../../../settings/presentation/widgets/data_file_flows.dart';
 import '../../../settings/presentation/widgets/restore_backup_flow.dart';
 import '../../domain/services/bill_occurrence_enumerator.dart';
 import '../../domain/services/next_period_planner.dart';
@@ -95,7 +96,10 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
 
   /// Picked with "Pick a date" (not one of the likely ones).
   DateTime? _pickedPayday;
-  bool _missingAmount = false;
+
+  /// Why Start couldn't go on (no amount, or more than the app holds),
+  /// said under the field until the amount changes to one it can.
+  String? _amountProblem;
   bool _saving = false;
 
   DateTime get _today => (widget.state.today ?? DateTime.now()).dateOnly;
@@ -124,7 +128,7 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
   }
 
   void _changed() => setState(() {
-    if (_typed > 0) _missingAmount = false;
+    if (_typed > 0 && MoneyMath.isWithinLimit(_typed)) _amountProblem = null;
   });
 
   @override
@@ -231,8 +235,12 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
     if (_saving) return;
     final f = _figures;
     if (f == null) {
-      if (_typed <= 0) {
-        setState(() => _missingAmount = true);
+      if (_typed <= 0 || !MoneyMath.isWithinLimit(_typed)) {
+        setState(
+          () => _amountProblem = _typed <= 0
+              ? NotRunningCopy.addMoneyFirst
+              : NotRunningCopy.tooMuch,
+        );
         _focusAmount();
       }
       return;
@@ -273,7 +281,9 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
       final path = await RestoreBackupFlow.pickAndConfirm(
         context,
         preview: settings.restoreDataUseCase.preview,
-        onRefused: show,
+        backUp: (sheetContext) =>
+            DataFileFlows.backUpAndReport(sheetContext, settings),
+        lastBackupAt: settings.backupRecord?.lastBackupAt,
       );
       if (path == null || !mounted) return;
       final done = settings.stream
@@ -377,6 +387,7 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
             focusNode: _amountNode,
             currency: _currency,
             hero: true,
+            roundsDown: true,
             label: NotRunningCopy.amountLabel,
             hintText: NotRunningCopy.amountHint,
           ),
@@ -391,7 +402,7 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
               style: LineType.meta.copyWith(color: muted),
             ),
           ),
-        if (_missingAmount) const _MissingAmount(),
+        if (_amountProblem case final problem?) _AmountProblem(problem),
         const SizedBox(height: 20),
         Text(
           NotRunningCopy.nextPay,
@@ -453,10 +464,13 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
   }
 }
 
-/// "Add the money you have first", under the amount after Start with it
-/// empty: in ink (crimson is only for over), said once.
-class _MissingAmount extends StatelessWidget {
-  const _MissingAmount();
+/// "Add the money you have first" (Start with the amount empty) or
+/// "That’s more than Monivo can hold" (at or over the app's limit), under
+/// the amount: in ink (crimson is only for over), said once.
+class _AmountProblem extends StatelessWidget {
+  final String message;
+
+  const _AmountProblem(this.message);
 
   @override
   Widget build(BuildContext context) {
@@ -471,7 +485,7 @@ class _MissingAmount extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                NotRunningCopy.addMoneyFirst,
+                message,
                 style: LineType.meta.copyWith(
                   color: ink,
                   fontWeight: FontWeight.w700,

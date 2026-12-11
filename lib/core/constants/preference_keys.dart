@@ -26,4 +26,11 @@ abstract final class PreferenceKeys {
 
   /// When a backup last reached the user, in milliseconds since the epoch.
   static const String lastBackupAt = 'last_backup_at';
+
+  /// The Vibration setting: `false` turns the app's haptics off.
+  static const String hapticsEnabled = 'haptics_enabled';
+
+  /// The dock's one-time hint ("Drag along the dock to switch") has been
+  /// shown, or the user already dragged the dock.
+  static const String dockDragHintShown = 'dock_drag_hint_shown';
 }

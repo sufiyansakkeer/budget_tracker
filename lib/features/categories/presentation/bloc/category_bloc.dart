@@ -90,7 +90,7 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
           emit,
           message: event.archived
               ? '"${data.name}" archived'
-              : '"${data.name}" restored',
+              : '${data.name} unarchived',
         );
       case CategoryError(:final failure):
         emit(

@@ -178,6 +178,45 @@ void main() {
     }
   });
 
+  group('the CSV says what the page says', () {
+    List<String> lines(String csv) => csv.split(RegExp(r'\r?\n'));
+
+    test('no budget named: no Budget row, the dates head the file', () {
+      final csv = const ExportCsvUseCase().buildCsv(report(), null);
+      expect(csv, isNot(contains('Budget,')));
+      expect(lines(csv).first, startsWith('Expense Report - 2026-09-01'));
+    });
+
+    test('a budget page writes its own average without the bills, then '
+        'the bills on their own row', () {
+      final csv = const ExportCsvUseCase().buildCsv(
+        report(),
+        'September',
+        pageAverage: (daily: 0.002, billsSetAside: 0.24),
+      );
+      final rows = lines(csv);
+      final at = rows.indexWhere(
+        (r) => r.startsWith('Average Daily Spending (bills set aside not '),
+      );
+      expect(
+        rows[at],
+        'Average Daily Spending (bills set aside not counted),0.002',
+      );
+      expect(rows[at + 1], 'Bills set aside,0.240');
+      expect(csv, contains('Budget,September'));
+    });
+
+    test('without bills set aside the average keeps its plain name', () {
+      final csv = const ExportCsvUseCase().buildCsv(
+        report(),
+        'September',
+        pageAverage: (daily: 0.01, billsSetAside: 0),
+      );
+      expect(csv, contains('Average Daily Spending,0.010'));
+      expect(csv, isNot(contains('Bills set aside')));
+    });
+  });
+
   group('UX-053: a filtered export says so', () {
     const food = ExpenseHistoryFilter(
       categoryId: 'food',
@@ -221,6 +260,7 @@ class _Csv extends ExportCsvUseCase {
     ReportData data, {
     Rect? shareOrigin,
     String? budgetName,
+    ReportPageAverage? pageAverage,
   }) async => ReportSuccess(outcome);
 }
 

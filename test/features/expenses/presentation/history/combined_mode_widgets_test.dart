@@ -10,7 +10,6 @@ import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/repository/expense_repository.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/budget_info_bottom_sheet.dart';
-import 'package:monivo/features/expenses/presentation/history/widgets/budget_selection_sheet.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_history_empty_state.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_history_item.dart';
 
@@ -288,90 +287,6 @@ void main() {
       expect(row.label, 'Budget\nHousehold');
       expect(tester.getSemantics(find.text('Household')), same(row));
       handle.dispose();
-    });
-  });
-
-  group('BudgetSelectionSheet', () {
-    testWidgets('shows header and apply button', (tester) async {
-      final budgets = [
-        budgetEntity(id: 'food', name: 'Food', spent: 2500),
-        budgetEntity(id: 'travel', name: 'Travel', spent: 1500),
-      ];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: ElevatedButton(
-                onPressed: () async {
-                  await BudgetSelectionSheet.show(
-                    context: context,
-                    allBudgets: budgets,
-                    initiallySelected: ['food'],
-                  );
-                },
-                child: const Text('Open'),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Select budgets'), findsOneWidget);
-      expect(find.text('Apply'), findsOneWidget);
-      expect(find.text('Select all'), findsOneWidget);
-    });
-
-    // UX-081: the SnackBar showed under the sheet; Apply is now off, with
-    // the reason beside it.
-    testWidgets('with nothing selected, Apply is off and says why', (
-      tester,
-    ) async {
-      final budgets = [budgetEntity(id: 'food', name: 'Food')];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: ElevatedButton(
-                onPressed: () async {
-                  await BudgetSelectionSheet.show(
-                    context: context,
-                    allBudgets: budgets,
-                    initiallySelected: [],
-                  );
-                },
-                child: const Text('Open'),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-
-      // Tap Apply with nothing selected
-      await tester.tap(find.text('Apply'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Select at least one budget'), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
-      FilledButton apply() => tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Apply'),
-      );
-      expect(apply().onPressed, isNull);
-      expect(find.text('Select budgets'), findsOneWidget, reason: 'still open');
-
-      await tester.tap(find.text('Food'));
-      await tester.pump();
-      expect(find.text('Select at least one budget'), findsNothing);
-      expect(apply().onPressed, isNotNull);
     });
   });
 

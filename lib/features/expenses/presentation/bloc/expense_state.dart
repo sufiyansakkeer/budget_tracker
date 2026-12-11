@@ -6,6 +6,8 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../../pay_later/domain/entities/purchase_change_impact.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
+import '../../domain/usecases/rank_categories_by_use_usecase.dart';
+import '../../domain/usecases/rank_descriptions_by_use_usecase.dart';
 
 enum ExpenseBlocStatus {
   initial,
@@ -47,8 +49,9 @@ class ExpenseState extends Equatable {
   final TabLinkSnapshot? lastDeletedLink;
 
   /// After an add dated today in a running period: that budget's Today's
-  /// Safe Spending with the expense counted, for "₹627 left today". Null
-  /// otherwise, or when it couldn't be read.
+  /// Safe Spending with the expense counted, for "₹627 left today"; after a
+  /// move ([ExpenseUpdate.movedFrom]) of one dated today, the budget it
+  /// left. Null otherwise, or when it couldn't be read.
   final SafeToSpendEntity? afterAdd;
 
   /// Default date captured once when the Add Expense form is initialized.
@@ -72,6 +75,10 @@ class ExpenseState extends Equatable {
   /// Quick add: the category shortcuts, most used first.
   final List<ExpenseCategory> frequentCategories;
 
+  /// Every category that can be picked, most used first, then the ones not
+  /// used yet: what "Choose a category" lists in both ways of adding.
+  final CategoryRanking categoryRanking;
+
   /// Quick add: today's expenses in [quickAddBudget], oldest first, bill
   /// payments left out: the preview platform's pieces (spec §2.11).
   final List<ExpenseEntity> quickAddToday;
@@ -79,6 +86,10 @@ class ExpenseState extends Equatable {
   /// Quick add: every budget running today (not archived), so the sheet
   /// can name where it saves and offer the others when there are several.
   final List<BudgetEntity> quickAddRunning;
+
+  /// Descriptions written before, most used first, each with the category
+  /// it was last saved in: what the Description field offers.
+  final List<PastDescription> pastDescriptions;
 
   const ExpenseState({
     this.status = ExpenseBlocStatus.initial,
@@ -96,8 +107,10 @@ class ExpenseState extends Equatable {
     this.quickAddBudget,
     this.quickAddInput,
     this.frequentCategories = const [],
+    this.categoryRanking = const CategoryRanking(),
     this.quickAddToday = const [],
     this.quickAddRunning = const [],
+    this.pastDescriptions = const [],
   });
 
   bool get isBusy =>
@@ -130,8 +143,10 @@ class ExpenseState extends Equatable {
     SafeToSpendInput? quickAddInput,
     bool clearQuickAddInput = false,
     List<ExpenseCategory>? frequentCategories,
+    CategoryRanking? categoryRanking,
     List<ExpenseEntity>? quickAddToday,
     List<BudgetEntity>? quickAddRunning,
+    List<PastDescription>? pastDescriptions,
   }) {
     return ExpenseState(
       status: status ?? this.status,
@@ -155,8 +170,10 @@ class ExpenseState extends Equatable {
           ? null
           : (quickAddInput ?? this.quickAddInput),
       frequentCategories: frequentCategories ?? this.frequentCategories,
+      categoryRanking: categoryRanking ?? this.categoryRanking,
       quickAddToday: quickAddToday ?? this.quickAddToday,
       quickAddRunning: quickAddRunning ?? this.quickAddRunning,
+      pastDescriptions: pastDescriptions ?? this.pastDescriptions,
     );
   }
 
@@ -177,7 +194,9 @@ class ExpenseState extends Equatable {
     quickAddBudget,
     quickAddInput,
     frequentCategories,
+    categoryRanking,
     quickAddToday,
     quickAddRunning,
+    pastDescriptions,
   ];
 }

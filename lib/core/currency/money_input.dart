@@ -7,15 +7,17 @@ import '../constants/app_copy.dart';
 /// the validators behind them, so a form never rejects what its field let
 /// through.
 ///
-/// An amount may have as many decimals as its currency's minor units, and
-/// never fewer than two: OMR 7.125, INR 249.50, and JPY up to two decimals
-/// as before. That is exactly [MoneyMath]'s unit, so whatever is entered is
-/// summed and compared without being rounded.
+/// An amount may have as many decimals as its currency's minor units, as
+/// the amount pads allow: OMR 7.125, INR 249.50, JPY whole yen. Each fits
+/// [MoneyMath]'s unit, so whatever is entered is summed and compared
+/// without being rounded.
 abstract final class MoneyInput {
-  /// Decimals allowed for an amount in [currency] (OMR 3, INR 2, JPY 2).
+  /// Decimals allowed for an amount in [currency] (OMR 3, INR 2, JPY 0).
   /// An unknown or missing currency gets two.
   static int maxDecimals(String? currency) =>
-      MoneyMath.forCurrency(currency ?? '').digits;
+      currency == null || currency.isEmpty
+      ? 2
+      : CurrencyFormatter.decimalDigitsFor(currency);
 
   /// The most decimals any supported currency takes, for fields that are
   /// not tied to one currency (such as a filter across budgets).
@@ -33,10 +35,17 @@ abstract final class MoneyInput {
     final parts = input.trim().split('.');
     final allowed = maxDecimals(currency);
     if (parts.length > 1 && parts[1].length > allowed) {
-      return ValidationCopy.tooManyDecimals(allowed);
+      return allowed == 0
+          ? ValidationCopy.noDecimals(wholeName(currency))
+          : ValidationCopy.tooManyDecimals(allowed);
     }
     return null;
   }
+
+  /// What a currency with no decimals is called in a sentence: "Yen";
+  /// another one by its code.
+  static String wholeName(String? currency) =>
+      currency?.toUpperCase() == 'JPY' ? 'Yen' : (currency ?? '');
 
   /// [amount] as text to edit, with every decimal it has and none it does
   /// not: 250 → "250", 12.5 → "12.5", OMR 7.125 → "7.125". Never rounds a

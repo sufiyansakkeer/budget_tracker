@@ -72,6 +72,9 @@ abstract final class NotRunningCopy {
   static const String amountLabel = 'Amount';
   static const String amountHint = 'Money you have now';
   static const String addMoneyFirst = 'Add the money you have first';
+
+  /// Start with an amount at or over MoneyMath's largest amount.
+  static const String tooMuch = 'That’s more than Monivo can hold';
   static const String nextPay = 'Next pay arrives';
 
   /// Under "Next pay arrives": what the payday picked decides.
@@ -153,6 +156,15 @@ abstract final class NotRunningCopy {
   static String keepStart(DateTime start) =>
       'Keep ${AppDates.weekdayMonth(start)}';
   static String startedToday(String name) => '$name starts today.';
+  static String startsOn(String name, DateTime start) =>
+      '$name starts ${AppDates.weekdayMonth(start)}';
+  static String aDayFromThen(String figure) =>
+      '$figure a day from then, if nothing changes. Not for today.';
+
+  /// Another budget that runs today: "Personal runs today: ₹170.90 safe
+  /// today."
+  static String runsToday(String name, String figure) =>
+      '$name runs today: $figure safe today.';
 
   // ── Has ended ────────────────────────────────────────────────────────────
 
@@ -209,6 +221,9 @@ abstract final class NotRunningCopy {
       ' $tab settles up ${AppDates.dayMonth(day)} and is already counted.';
   static String start(String name) => 'Start $name';
   static String startAsItIs(String name) => 'Start $name as it is';
+
+  /// The start button while the start runs: "Starting December…".
+  static String starting(String name) => 'Starting $name…';
   static const String changeFirst = 'Change something first';
   static const String changeAmountFirst = 'Change the amount first';
   static String started(String name) => '$name started.';

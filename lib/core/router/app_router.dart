@@ -15,9 +15,11 @@ import '../../features/dashboard/presentation/pages/evening_review_screen.dart';
 import '../../features/expenses/presentation/bloc/expense_bloc.dart';
 import '../../features/expenses/presentation/history/bloc/expense_history_bloc.dart';
 import '../../features/expenses/presentation/history/pages/expense_history_screen.dart';
+import '../../features/expenses/presentation/history/spending_view.dart';
 import '../../features/expenses/presentation/pages/expense_details_screen.dart';
 import '../../features/expenses/presentation/pages/expense_form_screen.dart';
 import '../../features/expenses/presentation/quick_add/quick_add_sheet.dart';
+import '../../features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
 import '../../features/onboarding/domain/usecases/check_first_launch_usecase.dart';
 import '../../features/onboarding/presentation/pages/onboarding_screen.dart';
 import '../../features/reports/presentation/bloc/reports_bloc.dart';
@@ -50,7 +52,15 @@ class AppRouter {
   static const String appPath = '/app';
   static const String homePath = '/app/home';
   static const String expensesPath = '/app/expenses';
+
+  /// The old Reports tab. It redirects into Spending
+  /// ([legacyReportsRedirect]).
   static const String reportsPath = '/app/reports';
+
+  /// A full report over Spending, with Back: an ended budget's review,
+  /// earlier budgets and other dates. `?budget=<id>` opens that budget's
+  /// period ([reportLocation]).
+  static const String reportPath = '/app/expenses/report';
   static const String budgetsPath = '/app/budgets';
   static const String settingsPath = '/app/settings';
   static const String billsPath = '/app/bills';
@@ -62,6 +72,33 @@ class AppRouter {
   /// Plan: Budget | Bills | Pay later (decision D3). `?tab=` picks the tab
   /// ([PlanTab.location]).
   static const String planPath = PlanTab.path;
+
+  /// Spending on [view]: by day, or by category.
+  static String spendingLocation(SpendingView view) =>
+      view == SpendingView.byDay
+      ? expensesPath
+      : '$expensesPath?view=${view.id}';
+
+  /// The full report on budget [budgetId]'s period, over Spending.
+  static String reportLocation(String budgetId) =>
+      '$reportPath?budget=$budgetId';
+
+  /// Where the old Reports tab leads now: `/app/reports` opens Spending by
+  /// category, and `/app/reports?budget=<id>` that budget's full report
+  /// over Spending ([reportLocation]), so links made before keep working.
+  static String? legacyReportsRedirect(Uri uri) {
+    if (uri.path != reportsPath) return null;
+    final id = uri.queryParameters['budget'];
+    return id == null || id.isEmpty
+        ? spendingLocation(SpendingView.byCategory)
+        : reportLocation(id);
+  }
+
+  /// Plan's old Tools tab: what it held is in Settings now.
+  static String? legacyToolsRedirect(Uri uri) =>
+      uri.path == planPath && uri.queryParameters['tab'] == 'tools'
+      ? settingsPath
+      : null;
 
   /// Where the old tab roots lead now: `/app/budgets`, `/app/bills` and
   /// `/app/pay-later` open Plan on their tab, so links and deep links made
@@ -77,6 +114,20 @@ class AppRouter {
     return tab?.location;
   }
 
+  /// A budget's own Spent page: its expenses over Plan, with Back, while
+  /// the dock's Spending keeps following the active budget.
+  static String budgetExpensesPath(String budgetId) =>
+      '$budgetsPath/$budgetId/expenses';
+
+  /// `/app/expenses?budget=<id>` opens that budget's own Spent page
+  /// ([budgetExpensesPath]) rather than changing the Spending tab, which
+  /// follows the active budget.
+  static String? budgetExpensesRedirect(Uri uri) {
+    if (uri.path != expensesPath) return null;
+    final id = uri.queryParameters['budget'];
+    return id == null || id.isEmpty ? null : budgetExpensesPath(id);
+  }
+
   /// Plan on [tab]; the old tab roots ([legacyPlanRedirect]) build this
   /// too, under the screens pushed from them.
   static Widget _plan(GoRouterState state, [PlanTab? tab]) => PlanScreen(
@@ -90,11 +141,33 @@ class AppRouter {
 
   /// Opens what a home-screen widget tap asked for while the app is
   /// running. Quick add opens over whatever is on screen, which keeps an
-  /// open form and its input, and never as a second sheet.
-  static void openFromWidget(String route) {
-    if (route != widgetAddExpensePath) return router.go(route);
+  /// open form and its input, and never as a second sheet. Any other tap
+  /// goes to [route] only when nothing is open over the dock
+  /// ([openTodayUnlessSomethingIsOpen]).
+  static void openFromWidget(String route, {GoRouter? router}) {
+    if (route != widgetAddExpensePath) {
+      return openTodayUnlessSomethingIsOpen(route: route, router: router);
+    }
     final context = rootNavigatorKey.currentState?.overlay?.context;
     if (context != null) QuickAddSheet.show(context);
+  }
+
+  /// Whether anything is open over the dock: a screen (a form with its
+  /// Discard question, details), a sheet, a dialog or a picker. They all
+  /// sit on the root navigator.
+  static bool get somethingIsOpen =>
+      rootNavigatorKey.currentState?.canPop() ?? false;
+
+  /// Goes to [route] (Today by default), unless something is open over the
+  /// dock: then the app resumes exactly as it was, so a half-filled form
+  /// keeps its input and its Discard question. For a tap on the widget's
+  /// body or the morning notification.
+  static void openTodayUnlessSomethingIsOpen({
+    String route = homePath,
+    GoRouter? router,
+  }) {
+    if (somethingIsOpen) return;
+    (router ?? AppRouter.router).go(route);
   }
 
   static final GoRouter router = GoRouter(
@@ -121,7 +194,10 @@ class AppRouter {
         return widgetRoute;
       }
 
-      return legacyPlanRedirect(state.uri);
+      return legacyPlanRedirect(state.uri) ??
+          legacyToolsRedirect(state.uri) ??
+          legacyReportsRedirect(state.uri) ??
+          budgetExpensesRedirect(state.uri);
     },
     routes: [
       GoRoute(
@@ -159,33 +235,6 @@ class AppRouter {
             child: const CategoryManagementScreen(),
           ),
         ),
-      ),
-
-      // Settings: pushed over the dock from Plan's gear (decision D3).
-      GoRoute(
-        path: settingsPath,
-        name: 'settings',
-        parentNavigatorKey: rootNavigatorKey,
-        pageBuilder: (context, state) => AppPageTransitions.page(
-          context: context,
-          state: state,
-          child: BlocProvider(
-            create: (context) => getIt<SettingsBloc>(),
-            child: const SettingsScreen(),
-          ),
-        ),
-        routes: [
-          GoRoute(
-            path: 'palette',
-            name: 'palette',
-            parentNavigatorKey: rootNavigatorKey,
-            pageBuilder: (context, state) => AppPageTransitions.page(
-              context: context,
-              state: state,
-              child: const PaletteSelectionScreen(),
-            ),
-          ),
-        ],
       ),
 
       // ── Shell route (bottom-navigation tabs) ─────────────────────────
@@ -232,7 +281,8 @@ class AppRouter {
               ),
             ],
           ),
-          // Activity
+          // Spending: the expenses by day or by category (Activity and
+          // Reports in one). `?view=category` opens By category.
           StatefulShellBranch(
             // Preloaded so the first visit fades in with data instead of a
             // skeleton; everything is local so the cost is a few queries.
@@ -247,10 +297,35 @@ class AppRouter {
                       create: (context) => getIt<ExpenseHistoryBloc>(),
                     ),
                     BlocProvider(create: (context) => getIt<ExpenseBloc>()),
+                    // By category's comparison with the stretch before,
+                    // and Share; it follows the active budget.
+                    BlocProvider(create: (context) => getIt<ReportsBloc>()),
                   ],
-                  child: const ExpenseHistoryScreen(),
+                  child: ExpenseHistoryScreen(
+                    view: SpendingView.fromQuery(
+                      state.uri.queryParameters['view'],
+                    ),
+                  ),
                 ),
                 routes: [
+                  // Before ':id', which would otherwise match "report".
+                  GoRoute(
+                    path: 'report',
+                    name: 'report',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      child: BlocProvider(
+                        create: (context) => getIt<ReportsBloc>(),
+                        // `?budget=<id>` opens on that budget's period (an
+                        // archived budget's "See October in Reports").
+                        child: ReportsScreen(
+                          budgetId: state.uri.queryParameters['budget'],
+                        ),
+                      ),
+                    ),
+                  ),
                   GoRoute(
                     path: 'add',
                     name: 'addExpense',
@@ -312,24 +387,6 @@ class AppRouter {
               ),
             ],
           ),
-          // Reports
-          StatefulShellBranch(
-            preload: true,
-            routes: [
-              GoRoute(
-                path: reportsPath,
-                name: 'reports',
-                builder: (context, state) => BlocProvider(
-                  create: (context) => getIt<ReportsBloc>(),
-                  // `?budget=<id>` opens on that budget's period (an
-                  // archived budget's "See October in Reports").
-                  child: ReportsScreen(
-                    budgetId: state.uri.queryParameters['budget'],
-                  ),
-                ),
-              ),
-            ],
-          ),
           // Plan: Budget | Bills | Pay later (decision D3). The old tab roots
           // live here too: they redirect to Plan ([legacyPlanRedirect]), but
           // a link straight to a screen under them builds Plan beneath it,
@@ -383,6 +440,30 @@ class AppRouter {
                       ),
                     ),
                     routes: [
+                      GoRoute(
+                        path: 'expenses',
+                        name: 'budgetExpenses',
+                        parentNavigatorKey: rootNavigatorKey,
+                        pageBuilder: (context, state) =>
+                            AppPageTransitions.page(
+                              context: context,
+                              state: state,
+                              child: MultiBlocProvider(
+                                providers: [
+                                  BlocProvider(
+                                    create: (context) =>
+                                        getIt<ExpenseHistoryBloc>(),
+                                  ),
+                                  BlocProvider(
+                                    create: (context) => getIt<ExpenseBloc>(),
+                                  ),
+                                ],
+                                child: ExpenseHistoryScreen(
+                                  budgetId: state.pathParameters['id'],
+                                ),
+                              ),
+                            ),
+                      ),
                       GoRoute(
                         path: 'edit',
                         name: 'editBudget',
@@ -442,8 +523,13 @@ class AppRouter {
                       state: state,
                       child: BlocProvider(
                         create: (context) => getIt<BillBloc>(),
+                        // `?from=reminder` (and `&pay=1` for its Mark
+                        // paid): BillDetailsScreen.reminderLocation.
                         child: BillDetailsScreen(
                           billId: state.pathParameters['id']!,
+                          fromReminder:
+                              state.uri.queryParameters['from'] == 'reminder',
+                          payOnArrival: state.uri.queryParameters['pay'] == '1',
                         ),
                       ),
                     ),
@@ -497,6 +583,40 @@ class AppRouter {
                           tabId: state.pathParameters['id']!,
                         ),
                       ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          // Settings: a dock tab of its own. Theme and palette open over
+          // the dock, with Back.
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: settingsPath,
+                name: 'settings',
+                builder: (context, state) => MultiBlocProvider(
+                  providers: [
+                    BlocProvider(create: (context) => getIt<SettingsBloc>()),
+                    // Tools → Convert a price says the currency last used.
+                    BlocProvider(
+                      create: (context) =>
+                          getIt<CurrencyConverterBloc>()
+                            ..add(const CurrencyConverterStarted()),
+                    ),
+                  ],
+                  child: const SettingsScreen(),
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'palette',
+                    name: 'palette',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      child: const PaletteSelectionScreen(),
                     ),
                   ),
                 ],

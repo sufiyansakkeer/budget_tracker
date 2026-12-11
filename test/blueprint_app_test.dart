@@ -16,9 +16,10 @@ import 'package:monivo/main.dart';
 import 'helpers/in_memory_database.dart';
 
 /// The dock end to end in the real app (real router, DI and database,
-/// in memory): every tab of Today | Activity | + | Reports | Plan shows its
-/// face for a running budget with spending today; Plan holds Budget, Bills
-/// and Pay later, and its gear opens Settings (decision D3).
+/// in memory): every tab of Today | Spending | + | Plan | Settings shows
+/// its face for a running budget with spending today; Spending groups the
+/// expenses by day or by category, and Plan holds Budget, Bills and Pay
+/// later.
 void main() {
   setUp(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -35,7 +36,7 @@ void main() {
     }
   }
 
-  testWidgets('Today, Activity, +, Reports and Plan', (tester) async {
+  testWidgets('Today, Spending, +, Plan and Settings', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -97,10 +98,12 @@ void main() {
     await settle(tester);
     expect(find.text('New expense'), findsNothing);
 
-    // Activity: today's header carries its marker and result.
-    await tester.tap(find.byKey(const Key('nav_activity')));
+    // Spending, by day: today's header carries its marker and result, under
+    // "Day by day", folded.
+    await tester.tap(find.byKey(const Key('nav_spending')));
     await settle(tester);
-    expect(find.text('Activity'), findsWidgets);
+    expect(find.text('Spending'), findsWidgets);
+    expect(find.byKey(const Key('dayByDayFold')), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (w) => w is DayMarker && w.kind == DayMarkerKind.today,
@@ -109,10 +112,35 @@ void main() {
     );
     expect(find.textContaining(' left'), findsWidgets);
 
-    // Reports: a tab of its own now.
-    await tester.tap(find.byKey(const Key('nav_reports')));
+    // By category: Food ranked, with lunch under it.
+    await tester.tap(find.byKey(const Key('spendingTab_category')));
     await settle(tester);
-    expect(find.text('Reports'), findsWidgets);
+    expect(find.byKey(const Key('spendingCategory_food')), findsOneWidget);
+    expect(
+      find.byKey(const Key('spendingCategoryExpense_lunch')),
+      findsOneWidget,
+    );
+    expect(
+      AppRouter.router.routerDelegate.currentConfiguration.uri.toString(),
+      '/app/expenses?view=category',
+    );
+
+    // Food's row opens By day showing only Food, with a chip to clear it.
+    await tester.tap(find.byKey(const Key('spendingCategory_food')));
+    await settle(tester);
+    expect(find.byKey(const Key('spendingCategory_food')), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is DayMarker && w.kind == DayMarkerKind.today,
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Food'), findsWidgets);
+
+    // An old link to Reports opens Spending by category.
+    AppRouter.router.go(AppRouter.reportsPath);
+    await settle(tester);
+    expect(find.byKey(const Key('spendingCategory_food')), findsOneWidget);
 
     // Plan opens on Budget: the active budget's period, its total and the
     // budget track (spec §3.5).
@@ -143,10 +171,12 @@ void main() {
       '/app/plan?tab=payLater',
     );
 
-    // The gear opens Settings over the dock.
-    await tester.tap(find.byKey(const Key('planSettings')));
+    // Settings is a tab of its own, under the dock, with Tools.
+    await tester.tap(find.byKey(const Key('nav_settings')));
     await settle(tester);
-    expect(find.text('Reminders'), findsOneWidget);
-    expect(find.byKey(const Key('nav_plan')), findsNothing);
+    expect(find.text('Your data'), findsOneWidget);
+    expect(find.text('Tools'), findsOneWidget);
+    expect(find.byKey(const Key('settingsConvert')), findsOneWidget);
+    expect(find.byKey(const Key('nav_plan')), findsOneWidget);
   });
 }

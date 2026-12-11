@@ -13,8 +13,13 @@ void main() {
   // The evening review on Wed 9 Dec (spec §8): ₹300 of ₹868.18 spent;
   // Done says what happens to the day.
   testWidgets('evening review', (tester) async {
-    RecentExpenseEntity x(String id, String note, double amount, int h, int m) =>
-        homeExpense(id, note, amount, h, m);
+    RecentExpenseEntity x(
+      String id,
+      String note,
+      double amount,
+      int h,
+      int m,
+    ) => homeExpense(id, note, amount, h, m);
     await expectGoldenMatrix(
       tester,
       'evening_review',

@@ -5,11 +5,13 @@ import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_history_filter.dart';
+import '../../../domain/entities/expense_tag.dart';
 import '../../../domain/entities/quick_date_preset.dart';
 import '../../widgets/category_visuals.dart';
 import '../../../../../core/currency/money_input.dart';
 import '../../../../../core/widgets/app_amount_field.dart';
 import '../../../../../core/dates/date_range_format.dart';
+import '../../../../../core/feedback/app_haptics.dart';
 
 /// Bottom sheet for applying expense filters.
 ///
@@ -105,10 +107,10 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
   }
 
   void _addTag() {
-    final tag = _tagController.text.trim();
+    final tag = ExpenseTag.shown(_tagController.text);
     if (tag.isEmpty) return;
     setState(() {
-      if (!_tags.contains(tag)) _tags.add(tag);
+      if (!_tags.any((t) => ExpenseTag.same(t, tag))) _tags.add(tag);
       _tagController.clear();
     });
   }
@@ -324,7 +326,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                       children: [
                         for (final tag in _tags)
                           InputChip(
-                            label: Text('#$tag'),
+                            label: Text(ExpenseTag.label(tag)),
                             onDeleted: () => setState(() => _tags.remove(tag)),
                           ),
                       ],
@@ -337,7 +339,10 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Only expenses with a receipt'),
                     value: _receiptOnly,
-                    onChanged: (value) => setState(() => _receiptOnly = value),
+                    onChanged: (value) {
+                      AppHaptics.toggle(value);
+                      setState(() => _receiptOnly = value);
+                    },
                   ),
                   const SizedBox(height: AppSpacing.sm),
                 ],

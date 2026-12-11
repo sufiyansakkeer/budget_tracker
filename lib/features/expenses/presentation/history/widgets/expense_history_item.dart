@@ -9,6 +9,7 @@ import '../../../../../core/theme/line_tokens.dart';
 import '../../../../../core/widgets/app_money.dart';
 import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_entity.dart';
+import '../../../domain/entities/expense_tag.dart';
 import '../../widgets/category_visuals.dart';
 import '../../../../../core/dates/date_range_format.dart';
 
@@ -49,6 +50,17 @@ class ExpenseHistoryItem extends StatelessWidget {
   /// a screen (a phone): no fill, no inset.
   final bool? selected;
 
+  /// The tag a "#" search matched, as shown ("work"): drawn as "#work"
+  /// beside the time, so each result says why it is there.
+  final String? matchedTag;
+
+  /// A screen reader's "Delete" action on the row: asks first, as a swipe
+  /// does. Null offers none.
+  final VoidCallback? onDelete;
+
+  /// The label of the row's screen-reader Delete action.
+  static const String deleteActionLabel = 'Delete';
+
   const ExpenseHistoryItem({
     super.key,
     required this.expense,
@@ -61,6 +73,8 @@ class ExpenseHistoryItem extends StatelessWidget {
     this.tabName,
     this.when,
     this.selected,
+    this.matchedTag,
+    this.onDelete,
   });
 
   /// Spec §1.4: Activity rows are 60 dp at least.
@@ -126,6 +140,8 @@ class ExpenseHistoryItem extends StatelessWidget {
                 color: muted,
               ),
             if (budgetName != null) _BudgetTag(name: budgetName!),
+            if (matchedTag != null)
+              _BudgetTag(name: ExpenseTag.label(matchedTag!)),
           ],
         ),
         if (tab != null) Text(tab, style: small),
@@ -205,17 +221,24 @@ class ExpenseHistoryItem extends StatelessWidget {
       '${hasNote ? '$note, $categoryName' : categoryName}, $amount'
       '${time != null ? ', $time' : ''}${tab != null ? ', $tab' : ''}'
       '${budgetName != null ? ', budget $budgetName' : ''}'
+      '${matchedTag != null ? ', tag $matchedTag' : ''}'
       '${hasReceipt ? ', receipt attached' : ''}',
     );
     // One node for a screen reader; the info button's action is offered on
     // the row instead.
     final info = onInfoTap;
+    final delete = onDelete;
     // While its Undo notice is up, the row offers Undo too.
     return RowUndoSemantics(
       rowId: expense.id,
-      actions: info == null
+      actions: info == null && delete == null
           ? null
-          : {const CustomSemanticsAction(label: infoActionLabel): info},
+          : {
+              if (info != null)
+                const CustomSemanticsAction(label: infoActionLabel): info,
+              if (delete != null)
+                const CustomSemanticsAction(label: deleteActionLabel): delete,
+            },
       builder: (context, actions) => Semantics(
         button: true,
         selected: picking ? picked : null,

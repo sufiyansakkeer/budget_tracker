@@ -436,4 +436,58 @@ void main() {
     expect(repo.payments['p1']!.amount, 2);
     expect(results, ['Payment updated']);
   });
+
+  group('closing with something typed', () {
+    Finder sheetOpen() => find.byKey(const Key('paymentAmountField'));
+
+    testWidgets('an untouched sheet closes at once', (tester) async {
+      final results = await open(tester);
+      await tester.tap(find.byKey(const Key('sheetClose')));
+      await tester.pumpAndSettle();
+      expect(sheetOpen(), findsNothing);
+      expect(results, [null]);
+    });
+
+    testWidgets('Close asks before dropping a typed amount; Keep editing '
+        'keeps it, Discard drops it unsaved', (tester) async {
+      await open(tester);
+      await enterAmount(tester, '1');
+      await tester.tap(find.byKey(const Key('sheetClose')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Discard this payment?'), findsOneWidget);
+      expect(find.text("What you entered hasn't been saved."), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(amountText(tester), '1');
+
+      await tester.tap(find.byKey(const Key('sheetClose')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(sheetOpen(), findsNothing);
+      expect(repo.payments, isEmpty);
+    });
+
+    testWidgets('a tap outside asks too', (tester) async {
+      await open(tester);
+      await enterAmount(tester, '1');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this payment?'), findsOneWidget);
+    });
+
+    testWidgets('an edited payment asks "Discard changes?"', (tester) async {
+      await open(tester, editing: await creditPayment());
+      await tester.enterText(
+        find.byKey(const Key('paymentNoteField')),
+        'Card at the counter',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('sheetClose')));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      expect(find.text("Your changes haven't been saved."), findsOneWidget);
+    });
+  });
 }

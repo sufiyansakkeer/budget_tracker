@@ -1,17 +1,21 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/presentation/widgets/budget_track.dart';
@@ -98,14 +102,50 @@ class EveningReviewScreen extends StatefulWidget {
 class _EveningReviewScreenState extends State<EveningReviewScreen> {
   late Future<EveningReview?> _review = widget.load();
 
+  /// Set while a change elsewhere (an expense edited or deleted from here,
+  /// Undo, a budget or bill change, a new day) is read again: the review
+  /// keeps showing what it has and swaps in the new figures in place,
+  /// never the loading skeleton.
+  bool _inPlace = false;
+
+  final List<StreamSubscription<void>> _changes = [];
+  late final RefreshCoalescer _reload = RefreshCoalescer(_readAgain);
+
+  @override
+  void initState() {
+    super.initState();
+    for (final bus in [
+      RefreshBuses.expenses,
+      RefreshBuses.budgets,
+      RefreshBuses.bills,
+      RefreshBuses.day,
+    ]) {
+      _changes.add(bus.changes.listen((_) => _reload()));
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _changes) {
+      c.cancel();
+    }
+    super.dispose();
+  }
+
+  void _readAgain() {
+    if (!mounted) return;
+    setState(() {
+      _inPlace = true;
+      _review = widget.load();
+    });
+  }
+
   void _done() => context.canPop() ? context.pop() : context.go('/app/home');
 
   Future<void> _addForgotten() async {
     await widget.onAddForgotten(context);
     if (!mounted) return;
-    setState(() {
-      _review = widget.load();
-    });
+    _readAgain();
   }
 
   @override
@@ -114,7 +154,9 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
       future: _review,
       builder: (context, snapshot) {
         final review = snapshot.data;
-        final loading = snapshot.connectionState != ConnectionState.done;
+        final loading =
+            snapshot.connectionState != ConnectionState.done &&
+            !(_inPlace && snapshot.hasData);
         final Widget child;
         if (loading) {
           child = const FormSkeleton(key: ValueKey('loading'), rows: 3);
@@ -126,6 +168,7 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
                 'Your budget and expenses are still on this device. Try '
                 'again in a moment.',
             onRetry: () => setState(() {
+              _inPlace = false;
               _review = widget.load();
             }),
           );
@@ -254,21 +297,24 @@ class _Review extends StatelessWidget {
             style: mutedBody,
           ),
           const SizedBox(height: 20),
-          Text.rich(
-            TextSpan(
-              children: [
-                const TextSpan(
-                  text: 'Today ',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                TextSpan(
-                  text: todayText,
-                  style: TextStyle(color: muted),
-                ),
-              ],
+          FadeSwap(
+            swapKey: todayText,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(
+                    text: 'Today ',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: todayText,
+                    style: TextStyle(color: muted),
+                  ),
+                ],
+              ),
+              style: const TextStyle(fontSize: 15, height: 1.45),
+              semanticsLabel: CurrencyFormatter.forSpeech('Today $todayText'),
             ),
-            style: const TextStyle(fontSize: 15, height: 1.45),
-            semanticsLabel: CurrencyFormatter.forSpeech('Today $todayText'),
           ),
           const SizedBox(height: 8),
           _TwoBars(
@@ -281,61 +327,67 @@ class _Review extends StatelessWidget {
           ),
           if (tomorrow != null) ...[
             const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                Text(
-                  'About ${SafeToSpendCopy.safeAmount(tomorrow, c)}',
-                  semanticsLabel: CurrencyFormatter.forSpeech(
+            FadeSwap(
+              swapKey: (tomorrow, change),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 12,
+                runSpacing: 6,
+                children: [
+                  Text(
                     'About ${SafeToSpendCopy.safeAmount(tomorrow, c)}',
-                  ),
-                  style: context.appTypography.bracketFigure.copyWith(
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                if (change.abs() >= 0.005)
-                  MergeSemantics(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${change > 0 ? '+' : '−'}'
-                          '${AppMoney.format(change.abs(), currency: c)}',
-                          semanticsLabel: CurrencyFormatter.forSpeech(
-                            '${change > 0 ? '+' : '−'}'
-                            '${AppMoney.format(change.abs(), currency: c)}',
-                          ),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            height: 1.45,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (change > 0)
-                          Text(
-                            'the outlined end',
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.35,
-                              color: muted,
-                            ),
-                          ),
-                      ],
+                    semanticsLabel: CurrencyFormatter.forSpeech(
+                      'About ${SafeToSpendCopy.safeAmount(tomorrow, c)}',
+                    ),
+                    style: context.appTypography.bracketFigure.copyWith(
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
-              ],
+                  if (change.abs() >= 0.005)
+                    MergeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${change > 0 ? '+' : '−'}'
+                            '${AppMoney.format(change.abs(), currency: c)}',
+                            semanticsLabel: CurrencyFormatter.forSpeech(
+                              '${change > 0 ? '+' : '−'}'
+                              '${AppMoney.format(change.abs(), currency: c)}',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              height: 1.45,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (change > 0)
+                            Text(
+                              'the outlined end',
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.35,
+                                color: muted,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
             if (description != null) ...[
               const SizedBox(height: 8),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 34 * 15),
-                child: Text(
-                  description,
-                  semanticsLabel: CurrencyFormatter.forSpeech(description),
-                  style: mutedBody,
+                child: FadeSwap(
+                  swapKey: description,
+                  child: Text(
+                    description,
+                    semanticsLabel: CurrencyFormatter.forSpeech(description),
+                    style: mutedBody,
+                  ),
                 ),
               ),
             ],
@@ -350,17 +402,32 @@ class _Review extends StatelessWidget {
             ),
           ),
           heading('Spent today'),
-          if (expenses.isEmpty)
-            Text('Nothing spent today.', style: mutedBody)
-          else
-            for (final (i, x) in expenses.indexed)
-              _SpentRow(
-                key: ValueKey('review_${x.id}'),
-                expense: x,
-                currency: c,
-                first: i == 0,
-                onTap: () => context.pushUnique('/app/expenses/${x.id}'),
-              ),
+          // A row deleted or edited elsewhere folds out (or in) here; the
+          // list's height follows over 200 ms (at once with reduced motion).
+          AnimatedSize(
+            duration: AppMotion.respectReducedMotion(
+              context,
+              AppMotion.standard,
+            ),
+            curve: AppMotion.lineOut,
+            alignment: AlignmentDirectional.topStart,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (expenses.isEmpty)
+                  Text('Nothing spent today.', style: mutedBody)
+                else
+                  for (final (i, x) in expenses.indexed)
+                    _SpentRow(
+                      key: ValueKey('review_${x.id}'),
+                      expense: x,
+                      currency: c,
+                      first: i == 0,
+                      onTap: () => context.pushUnique('/app/expenses/${x.id}'),
+                    ),
+              ],
+            ),
+          ),
           const SizedBox(height: 28),
           // One ending: the review records nothing, so it just closes. It
           // says what happens to the day: the app closes it at midnight and

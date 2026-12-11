@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../data/datasource/backup_record.dart';
-import '../../domain/entities/import_report.dart';
 import '../../domain/entities/settings_failure.dart';
 import '../../domain/services/biometric_service.dart';
+import '../../domain/services/import_today_figures.dart';
 import '../../../../core/files/file_delivery_service.dart';
 import '../../domain/usecases/backup_data_usecase.dart';
 import '../../domain/usecases/export_data_usecase.dart';
@@ -54,6 +54,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   /// tests can omit it.
   final BackupRecord? backupRecord;
 
+  /// Today's figures, for what an import does to today; optional so
+  /// lightweight tests can omit it.
+  final ImportTodayFigures? todayFigures;
+
   SettingsBloc({
     required this.loadSettingsUseCase,
     required this.updateCurrencyUseCase,
@@ -70,6 +74,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     this.onLockPreferenceChanged,
     this.onSettingsRestored,
     this.backupRecord,
+    this.todayFigures,
   }) : super(const SettingsState()) {
     on<SettingsLoadEvent>(_onLoadSettings);
     on<SettingsUpdateCurrencyEvent>(_onUpdateCurrency);
@@ -83,6 +88,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<SettingsResetMonthEvent>(_onResetMonth);
     on<SettingsClearMessageEvent>(_onClearMessage);
     on<SettingsCheckIntegrityEvent>(_onCheckIntegrity);
+    on<SettingsRecheckLockEvent>(_onRecheckLock);
+    on<SettingsUndoImportEvent>(_onUndoImport);
   }
 
   Future<void> _onCheckIntegrity(
@@ -91,7 +98,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   ) async {
     final service = integrityService;
     if (service == null) {
-      emit(state.copyWith(errorMessage: 'Database check is unavailable.'));
+      emit(state.copyWith(errorMessage: 'The records check is unavailable.'));
       return;
     }
     emit(
@@ -112,7 +119,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           errorMessage: userFacingError(
             '$e',
             forPeople: false,
-            fallback: "Couldn't check the database. Try again.",
+            fallback: "Couldn't check your records. Try again.",
           ),
         ),
       );
@@ -170,8 +177,16 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   }
 
   /// Why the app lock can't be turned on: the phone has no screen lock.
+  /// The screens put the door to the phone's settings under it.
   static const noScreenLockMessage =
-      'Set up a screen lock or fingerprint on your phone first.';
+      'Fingerprint, face or screen lock. This phone has none set up yet.';
+
+  /// Reads again whether the phone has a screen lock: back from its
+  /// settings, App lock gets its switch back.
+  Future<void> _onRecheckLock(
+    SettingsRecheckLockEvent event,
+    Emitter<SettingsState> emit,
+  ) => _checkBiometricAvailability(emit);
 
   Future<void> _onUpdateCurrency(
     SettingsUpdateCurrencyEvent event,
@@ -340,13 +355,11 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       shareOrigin: event.shareOrigin,
     );
     switch (result) {
-      case SettingsSuccess():
+      case SettingsSuccess(:final data):
         emit(
           state.copyWith(
             isBusy: false,
-            infoMessage: event.csv
-                ? 'Spreadsheet exported.'
-                : 'Data file exported.',
+            infoMessage: exportMessage(data, csv: event.csv),
           ),
         );
       case SettingsError(:final failure):
@@ -362,12 +375,39 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     }
   }
 
+  /// What the share sheet did with an export, in Back up's words: a closed
+  /// share sheet is never called an export.
+  @visibleForTesting
+  static String exportMessage(
+    FileDeliveryOutcome outcome, {
+    required bool csv,
+  }) {
+    final kind = csv ? 'Spreadsheet' : 'Data file';
+    return switch (outcome) {
+      FileDeliveryOutcome.saved => '$kind saved.',
+      FileDeliveryOutcome.shared => '$kind shared.',
+      FileDeliveryOutcome.handedOff =>
+        '$kind sent to the share sheet. Check it arrived where you sent it.',
+      FileDeliveryOutcome.cancelled =>
+        '$kind not sent. Nothing was kept on this phone.',
+    };
+  }
+
   Future<void> _onImport(
     SettingsImportEvent event,
     Emitter<SettingsState> emit,
   ) async {
     emit(state.copyWith(isBusy: true, clearError: true, clearInfo: true));
-    final result = await importDataUseCase(event.path, json: event.json);
+    final preview = event.preview;
+    // A data file isn't previewed: its result sheet says what it did to
+    // today, read before and after.
+    final before = event.json ? await _readToday() : null;
+    final result = preview == null
+        ? await importDataUseCase(event.path, json: event.json)
+        : await importDataUseCase.importPreview(
+            preview,
+            targetBudgetId: event.targetBudgetId,
+          );
     switch (result) {
       case SettingsSuccess(:final data):
         // Budgets, expenses, bills and Pay later tabs were written: tabs
@@ -375,69 +415,88 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         // notification, bills, Pay later) to re-read. The bills and Pay
         // later buses also re-schedule their reminders. Settings are not
         // in the file, so nothing else re-reads.
-        RefreshBuses.budgets.notifyChanged();
-        RefreshBuses.expenses.notifyChanged();
-        RefreshBuses.bills.notifyChanged();
-        RefreshBuses.payLater.notifyChanged();
-        emit(state.copyWith(isBusy: false, infoMessage: importMessage(data)));
+        _notifyImported();
+        final after = event.json ? await _readToday() : null;
+        emit(
+          state.copyWith(
+            isBusy: false,
+            importOutcome: ImportOutcome(
+              report: data,
+              json: event.json,
+              fileName: event.path.split(RegExp(r'[/\\]')).last,
+              todayBefore: before,
+              todayAfter: after,
+            ),
+          ),
+        );
       case SettingsError(:final failure):
         emit(
           state.copyWith(
             isBusy: false,
-            errorMessage: failure.type == SettingsErrorType.invalidData
-                ? _shown(
-                    failure,
-                    "This file couldn't be imported. Use a CSV with date, "
-                    'amount and category columns, or a JSON file exported '
-                    'from Monivo.',
-                  )
-                : _shown(failure, "Couldn't import the file. Try again."),
+            errorMessage: importErrorMessage(failure),
           ),
         );
     }
   }
 
-  /// What an import did, in one or two sentences: what was added or
-  /// updated, then what was skipped and why. A re-import that adds nothing
-  /// says so instead of reporting success.
-  @visibleForTesting
-  static String importMessage(ImportReport report) {
-    String count(int n, String one, [String? many]) =>
-        '$n ${n == 1 ? one : (many ?? '${one}s')}';
-
-    String done;
-    if (report.imported > 0 && report.updated > 0) {
-      done =
-          'Imported ${count(report.imported, 'new expense')} and updated '
-          '${report.updated}.';
-    } else if (report.imported > 0) {
-      done = 'Imported ${count(report.imported, 'expense')}.';
-    } else if (report.updated > 0) {
-      done = 'Updated ${count(report.updated, 'expense')}. Nothing new to add.';
-    } else if (report.skipped > 0) {
-      done = 'Nothing new to import.';
-    } else {
-      done = 'Import complete. The file had no expenses.';
+  Future<void> _onUndoImport(
+    SettingsUndoImportEvent event,
+    Emitter<SettingsState> emit,
+  ) async {
+    emit(state.copyWith(isBusy: true, clearError: true, clearInfo: true));
+    final result = await importDataUseCase.undo(event.expenseIds);
+    switch (result) {
+      case SettingsSuccess():
+        _notifyImported();
+        final n = event.expenseIds.length;
+        emit(
+          state.copyWith(
+            isBusy: false,
+            infoMessage:
+                'Import undone. ${n == 1 ? '1 expense' : '$n expenses'} '
+                'taken back out.',
+          ),
+        );
+      case SettingsError(:final failure):
+        emit(
+          state.copyWith(
+            isBusy: false,
+            errorMessage: _shown(
+              failure,
+              "Couldn't undo the import. Try again.",
+            ),
+          ),
+        );
     }
-    final outside = report.outsidePeriod;
-    if (outside > 0) {
-      done +=
-          ' $outside ${outside == 1 ? 'is' : 'are'} dated outside your '
-          'budgets, so no budget counts ${outside == 1 ? 'it' : 'them'}.';
-    }
+  }
 
-    final reasons = [
-      if (report.duplicates > 0) '${report.duplicates} already on this device',
-      if (report.unreadable > 0) "${report.unreadable} couldn't be read",
-      if (report.otherCurrency > 0)
-        '${report.otherCurrency} in a currency none of your budgets use',
-    ];
-    if (reasons.isEmpty) return done;
-    final skipped = reasons.length == 1
-        ? reasons.single
-        : '${reasons.sublist(0, reasons.length - 1).join(', ')} and '
-              '${reasons.last}';
-    return '$done Skipped ${count(report.skipped, 'row')}: $skipped.';
+  /// What an import, or the read before its preview, says when it fails.
+  String importErrorMessage(SettingsFailure failure) =>
+      failure.type == SettingsErrorType.invalidData
+      ? _shown(
+          failure,
+          "This file couldn't be imported. Use a CSV with date, "
+          'amount and category columns, or a JSON file exported '
+          'from Monivo.',
+        )
+      : _shown(failure, "Couldn't import the file. Try again.");
+
+  /// Tells the mounted tabs an import or its Undo changed their data.
+  static void _notifyImported() {
+    RefreshBuses.budgets.notifyChanged();
+    RefreshBuses.expenses.notifyChanged();
+    RefreshBuses.bills.notifyChanged();
+    RefreshBuses.payLater.notifyChanged();
+  }
+
+  /// The active budget's figures for today, or null.
+  Future<TodayFigure?> _readToday() async {
+    try {
+      return await todayFigures?.active();
+    } catch (e) {
+      debugPrint('[error] Reading today for an import: $e');
+      return null;
+    }
   }
 
   Future<void> _onBackup(
@@ -449,6 +508,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       destination: event.destination,
       shareOrigin: event.shareOrigin,
     );
+    final reply = event.reply;
     switch (result) {
       case SettingsSuccess(:final data):
         // Recorded and said only once the file reached the user: a backup
@@ -457,6 +517,11 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             data == FileDeliveryOutcome.saved ||
             data == FileDeliveryOutcome.shared;
         final at = reached ? await backupRecord?.markNow() : null;
+        if (reply != null) {
+          emit(state.copyWith(isBusy: false, lastBackupAt: at));
+          reply.complete(result);
+          return;
+        }
         emit(
           state.copyWith(
             isBusy: false,
@@ -469,11 +534,17 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
                 'Backup sent to the share sheet. Check it arrived where you '
                     'sent it.',
               FileDeliveryOutcome.cancelled =>
-                'Backup not saved. Nothing was kept on this device.',
+                'Backup not saved. Nothing was kept on this phone.',
             },
           ),
         );
       case SettingsError(:final failure):
+        if (reply != null) {
+          debugPrint('[error] ${failure.message}');
+          emit(state.copyWith(isBusy: false));
+          reply.complete(result);
+          return;
+        }
         emit(
           state.copyWith(
             isBusy: false,
@@ -528,8 +599,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   /// used when the file is refused before the confirmation.
   static String restoreErrorMessage(SettingsFailure failure) =>
       switch (failure.type) {
-        // An export picked by mistake: say which action to use.
-        SettingsErrorType.wrongFileKind => failure.message,
+        // An export picked by mistake: say which action to use. A backup
+        // from a newer Monivo: the app is out of date, not the file.
+        SettingsErrorType.wrongFileKind ||
+        SettingsErrorType.unsupportedSchema => failure.message,
         SettingsErrorType.invalidData => userFacingError(
           failure.message,
           forPeople: false,
@@ -612,6 +685,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         clearError: true,
         clearInfo: true,
         clearIntegrityResult: true,
+        clearImportOutcome: true,
       ),
     );
   }

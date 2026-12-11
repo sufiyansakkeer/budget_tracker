@@ -3,6 +3,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/di/injection.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
+import 'package:monivo/features/budget/domain/services/budget_calculation_service.dart';
+import 'package:monivo/features/budget/domain/services/safe_to_spend_calculator.dart';
+import 'package:monivo/features/reports/domain/entities/report_budget_days.dart';
+import 'package:monivo/features/reports/domain/entities/report_pdf_content.dart';
+import 'package:monivo/features/reports/presentation/widgets/daily_columns_chart.dart';
+import 'package:monivo/features/reports/presentation/widgets/report_copy.dart';
+import 'package:monivo/features/reports/presentation/widgets/report_pdf.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_track.dart';
@@ -265,14 +273,14 @@ void main() {
       expect(find.byKey(const ValueKey('reportsSwitchBudget')), findsNothing);
     });
 
-    testWidgets('one other running budget: "Switch to" names it', (
+    testWidgets('one other running budget: the link names what it does', (
       tester,
     ) async {
       budgets.budgets.add(
         _household().copyWith(id: 'personal', name: 'Personal'),
       );
       await pump(tester);
-      expect(find.text('Switch to Personal'), findsOneWidget);
+      expect(find.text('Make Personal active'), findsOneWidget);
     });
   });
 
@@ -571,7 +579,7 @@ void main() {
     ) async {
       await pumpDemo(tester);
       expect(find.text('December budget'), findsOneWidget);
-      expect(find.text('Switch to Personal'), findsOneWidget);
+      expect(find.text('Make Personal active'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('reportCycle_november')),
         findsOneWidget,
@@ -582,6 +590,72 @@ void main() {
       );
       expect(find.text('Ended 30 Nov'), findsOneWidget);
       expect(find.text('Day 9 of 30'), findsOneWidget);
+    });
+
+    testWidgets('Make Personal active says what changed, with Undo', (
+      tester,
+    ) async {
+      await pumpDemo(tester);
+      await tester.tap(find.text('Make Personal active'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(demoBudgets.activeId, 'personal');
+      expect(
+        find.text('Personal is now your active budget. Today follows it.'),
+        findsOneWidget,
+      );
+      expect(find.text('Make December active'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('reportsActiveUndo')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(demoBudgets.activeId, 'december');
+      expect(find.text('Make Personal active'), findsOneWidget);
+    });
+
+    testWidgets('Last 30 days starts before December: Day by day is the '
+        "stretch's own columns, on screen and in the PDF", (tester) async {
+      final reports = await pumpDemo(tester);
+      reports.add(const ReportsPeriodChanged(ReportPeriod.last30Days));
+      await tester.pumpAndSettle();
+      expect(reports.state.data!.range.start, DateTime(2026, 11, 10));
+      expect(find.byType(DailyColumnsChart), findsOneWidget);
+      expect(find.byType(DayByDay), findsNothing);
+
+      final pdf = ReportPdf.content(
+        reports.state,
+        reports.state.data!,
+        (v) => '$v',
+      );
+      final tables = pdf.blocks.whereType<ReportPdfTable>().toList();
+      // The plain daily table, not the budget's days against their targets.
+      expect(tables.first.headers, [ReportCopy.tableDay, 'Spent']);
+    });
+
+    testWidgets('a stretch that starts inside December keeps its days', (
+      tester,
+    ) async {
+      final reports = await pumpDemo(tester);
+      reports.add(
+        ReportsPeriodChanged(
+          ReportPeriod.custom,
+          customStart: DateTime(2026, 12, 3),
+          customEnd: DateTime(2026, 12, 9),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DayByDay), findsOneWidget);
+      expect(find.byType(DailyColumnsChart), findsNothing);
+    });
+
+    testWidgets('a file of other dates names no budget', (tester) async {
+      final reports = await pumpDemo(tester);
+      expect(ReportPdf.budgetName(reports.state), 'December');
+      reports.add(const ReportsPeriodChanged(ReportPeriod.last30Days));
+      await tester.pumpAndSettle();
+      expect(reports.state.activeBudget?.name, 'December');
+      expect(ReportPdf.budgetName(reports.state), isNull);
+      expect(ReportPdf.pageAverage(reports.state), isNull);
     });
 
     testWidgets('the money so far, then the forecast and what changed', (
@@ -740,6 +814,15 @@ void main() {
       expect(find.text('December is running'), findsOneWidget);
     });
 
+    testWidgets("the file's average is the page's, without the bills", (
+      tester,
+    ) async {
+      final reports = await pumpEnded(tester);
+      final average = ReportPdf.pageAverage(reports.state)!;
+      expect(average.daily, closeTo(24690 / 30, 0.001));
+      expect(average.billsSetAside, closeTo(2070, 0.001));
+    });
+
     testWidgets('"See all" opens every day; "See December" moves on', (
       tester,
     ) async {
@@ -752,6 +835,146 @@ void main() {
       await tester.pumpAndSettle();
       expect(reports.state.budget?.id, 'december');
       expect(reports.state.pageKind, ReportPageKind.running);
+    });
+  });
+
+  group('the active budget hasn\'t started yet', () {
+    late ListBudgetRepository laterBudgets;
+    final now = DateTime(2026, 12, 9, 10);
+
+    BudgetEntity december() => BudgetEntity(
+      id: 'december',
+      name: 'December',
+      monthlyAmount: 31000,
+      remainingAmount: 31000,
+      currency: 'INR',
+      startDate: DateTime(2026, 12, 15),
+      endDate: DateTime(2027, 1, 14),
+      createdAt: DateTime(2026, 12, 1),
+      updatedAt: DateTime(2026, 12, 1),
+    );
+
+    ReportBudgetDays decemberDays() {
+      final e = SafeToSpendCalculator(BudgetCalculationService()).calculate(
+        SafeToSpendInput(
+          budgetId: 'december',
+          budgetName: 'December',
+          currency: 'INR',
+          startDate: DateTime(2026, 12, 15),
+          endDate: DateTime(2027, 1, 14),
+          today: DateTime(2026, 12, 9),
+          budgetAmount: 31000,
+          periodSpent: 0,
+          todaySpent: 0,
+          commitments: const [],
+        ),
+      );
+      return ReportBudgetDays(
+        days: const [],
+        today: e.today,
+        endDate: e.endDate,
+        safeToSpend: e,
+      );
+    }
+
+    Future<ReportsBloc> pumpLater(
+      WidgetTester tester,
+      List<BudgetEntity> all,
+    ) async {
+      await getIt.reset();
+      final store = MemoryExpenseRepository();
+      for (final e in ReportsDemo.endedExpenses()) {
+        store.store[e.id] = e;
+      }
+      laterBudgets = ListBudgetRepository(all, 'december');
+      getIt.registerSingleton<ManageBudgetUseCase>(
+        ManageBudgetUseCase(
+          repository: laterBudgets,
+          reconcileTabs: FakeReconcileTabUseCase(),
+        ),
+      );
+      tester.view.physicalSize = const Size(360, 12000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final reports = ReportsBloc(
+        getReportDataUseCase: GetReportDataUseCase(
+          repository: ReportsRepositoryImpl(
+            getExpensesUseCase: GetExpensesUseCase(repository: store),
+            getCategoriesUseCase: GetCategoriesUseCase(repository: store),
+            filterExpensesUseCase: const FilterExpensesUseCase(),
+            budgetRepository: laterBudgets,
+          ),
+          analyticsService: const AnalyticsService(),
+        ),
+        insightGenerator: const ReportInsightGenerator(),
+        budgetRepository: laterBudgets,
+        budgetDays: (id, _) async => id == 'november'
+            ? ReportsDemo.novemberBudgetDays()
+            : decemberDays(),
+        clock: () => now,
+      );
+      addTearDown(reports.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: BlocProvider<ReportsBloc>.value(
+            value: reports,
+            child: const ReportsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return reports;
+    }
+
+    testWidgets('opens on the budget that just ended, and says what is '
+        'coming', (tester) async {
+      final reports = await pumpLater(tester, [
+        december(),
+        ReportsDemo.november(),
+      ]);
+      expect(reports.state.budget?.id, 'november');
+      expect(reports.state.pageKind, ReportPageKind.ended);
+      expect(find.text('December starts Tue 15 Dec'), findsOneWidget);
+      expect(
+        find.text(
+          '₹31,000 to Thu 14 Jan 2027, ₹1,000 a day from then. '
+          'November’s ₹1,240 isn’t added.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Starts 15 Dec'), findsOneWidget);
+    });
+
+    testWidgets('its own page says when it starts, with no Add expense', (
+      tester,
+    ) async {
+      final reports = await pumpLater(tester, [
+        december(),
+        ReportsDemo.november(),
+      ]);
+      await tester.tap(find.byKey(const ValueKey('reportCycle_december')));
+      await tester.pumpAndSettle();
+      expect(reports.state.budget?.id, 'december');
+      expect(find.byKey(const ValueKey('reportsNotStarted')), findsOneWidget);
+      expect(find.text('December starts Tue 15 Dec'), findsOneWidget);
+      expect(
+        find.text(
+          '₹31,000 to Thu 14 Jan 2027, ₹1,000 a day. Day by day and Where '
+          'it went fill in from then.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Add expense'), findsNothing);
+    });
+
+    testWidgets('with no budget before it, Reports opens on that page', (
+      tester,
+    ) async {
+      final reports = await pumpLater(tester, [december()]);
+      expect(reports.state.budget?.id, 'december');
+      expect(find.byKey(const ValueKey('reportsNotStarted')), findsOneWidget);
+      expect(find.text('Add expense'), findsNothing);
     });
   });
 }

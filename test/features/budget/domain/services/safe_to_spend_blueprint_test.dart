@@ -52,6 +52,107 @@ final _history = {
 void main() {
   final calculator = SafeToSpendCalculator(BudgetCalculationService());
 
+  group('withExpensesAdded (what an import would do)', () {
+    test('rows dated before today lower today\'s amount at once', () {
+      final before = calculator.calculate(_input());
+      final after = calculator.withExpensesAdded(_input(), [
+        (amount: 140, date: DateTime(2026, 10, 3)),
+        (amount: 100, date: DateTime(2026, 10, 5)),
+      ]);
+      expect(after.dailySafeToSpend, lessThan(before.dailySafeToSpend));
+      expect(after.todaySpent, before.todaySpent);
+      expect(after, calculator.calculate(_input(periodSpent: 34897 + 240.0)));
+    });
+
+    test('a row dated today counts in today\'s spending too', () {
+      final after = calculator.withExpensesAdded(_input(), [
+        (amount: 30, date: _today),
+      ]);
+      expect(
+        after,
+        calculator.calculate(
+          _input(periodSpent: 34897 + 30.0, todaySpent: 570 + 30.0),
+        ),
+      );
+    });
+
+    test('rows outside the period move nothing', () {
+      expect(
+        calculator.withExpensesAdded(_input(), [
+          (amount: 500, date: DateTime(2026, 9, 30)),
+        ]),
+        calculator.calculate(_input()),
+      );
+    });
+  });
+
+  group('withoutExpense (what a delete would leave)', () {
+    test('a delete of today\'s ₹120 keeps today\'s amount, adds to left', () {
+      final before = calculator.calculate(_input());
+      final after = calculator.withoutExpense(
+        _input(),
+        amount: 120,
+        date: _today,
+      );
+      expect(after.dailySafeToSpend, before.dailySafeToSpend);
+      expect(after.remainingToday, closeTo(before.remainingToday + 120, 1e-9));
+      expect(after.todaySpent, 450);
+    });
+
+    test('a delete from an earlier day of the period raises today\'s '
+        'amount', () {
+      final before = calculator.calculate(_input());
+      final after = calculator.withoutExpense(
+        _input(),
+        amount: 240,
+        date: DateTime(2026, 10, 3),
+      );
+      // (20,823 + 240) ÷ 24
+      expect(after.dailySafeToSpend, closeTo(877.625, 1e-9));
+      expect(after.dailySafeToSpend, greaterThan(before.dailySafeToSpend));
+      expect(after.todaySpent, 570);
+      expect(after, calculator.calculate(_input(periodSpent: 34897 - 240.0)));
+    });
+
+    test('a bill payment today moves today\'s amount, not today\'s '
+        'spending against it', () {
+      final input = SafeToSpendInput(
+        budgetId: 'b1',
+        budgetName: 'October',
+        currency: 'INR',
+        startDate: DateTime(2026, 10, 1),
+        endDate: DateTime(2026, 10, 31),
+        today: _today,
+        budgetAmount: 60000,
+        periodSpent: 34897,
+        todaySpent: 570,
+        committedSpentInPeriod: 950,
+        committedSpentToday: 470,
+        commitments: const [],
+      );
+      final before = calculator.calculate(input);
+      final after = calculator.withoutExpense(
+        input,
+        amount: 470,
+        date: _today,
+        committed: true,
+      );
+      expect(after.todayDiscretionary, before.todayDiscretionary);
+      expect(after.dailySafeToSpend, greaterThan(before.dailySafeToSpend));
+    });
+
+    test('an expense outside the period moves nothing', () {
+      expect(
+        calculator.withoutExpense(
+          _input(),
+          amount: 500,
+          date: DateTime(2026, 9, 30),
+        ),
+        calculator.calculate(_input()),
+      );
+    });
+  });
+
   group('preview (a draft expense today, before it is saved)', () {
     test('a zero draft gives the same result as calculate', () {
       expect(

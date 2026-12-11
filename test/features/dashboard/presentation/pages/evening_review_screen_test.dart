@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/dashboard/domain/entities/recent_expense_entity.dart';
 import 'package:monivo/features/dashboard/presentation/pages/evening_review_screen.dart';
@@ -135,6 +136,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, 2);
     expect(find.text('Today, reviewed'), findsOneWidget);
+  });
+
+  testWidgets('an expense added elsewhere updates the review in place, '
+      'with no loading screen', (tester) async {
+    var spent = 570.0;
+    var calls = 0;
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: EveningReviewScreen(
+          load: () async {
+            calls++;
+            return (
+              safeToSpend(periodSpent: spent, todaySpent: spent),
+              [dinner(spent)],
+            );
+          },
+          onAddForgotten: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('₹430 left', findRichText: true), findsOneWidget);
+
+    spent = 1400;
+    RefreshBuses.expenses.notifyChanged();
+    await tester.pump();
+    // The old figures stay on screen while it reads again.
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Today, reviewed'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text('₹400 over', findRichText: true), findsOneWidget);
+    expect(find.text('−₹19.05'), findsOneWidget);
   });
 
   testWidgets('each bar is one image with its words', (tester) async {

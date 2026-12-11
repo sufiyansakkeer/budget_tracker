@@ -69,12 +69,15 @@ void main() {
         ExpenseValidator.validateAmount('7.1255', currency: 'OMR'),
         ValidationCopy.tooManyDecimals(3),
       );
-      // Rupees still stop at paise; yen keep the two places they had.
+      // Rupees still stop at paise; yen take none, as the pads.
       expect(
         ExpenseValidator.validateAmount('7.125', currency: 'INR'),
         ValidationCopy.tooManyDecimals(2),
       );
-      expect(ExpenseValidator.validateAmount('120.5', currency: 'JPY'), isNull);
+      expect(
+        ExpenseValidator.validateAmount('120.5', currency: 'JPY'),
+        'Yen has no decimals.',
+      );
     });
 
     test('returns null for whole number', () {

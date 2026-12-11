@@ -6,7 +6,11 @@ import 'package:monivo/features/app_update/presentation/bloc/app_update_bloc.dar
 import 'package:monivo/features/app_update/presentation/bloc/app_update_event.dart';
 import 'package:monivo/features/app_update/presentation/bloc/app_update_state.dart';
 import 'package:monivo/features/settings/domain/entities/app_settings.dart';
+import 'package:monivo/features/settings/domain/entities/csv_import_preview.dart';
 import 'package:monivo/features/settings/domain/entities/notification_settings.dart';
+import 'package:monivo/features/settings/domain/entities/settings_failure.dart';
+import 'package:monivo/features/settings/domain/services/import_today_figures.dart';
+import 'package:monivo/features/settings/domain/usecases/import_data_usecase.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_event.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_state.dart';
@@ -24,9 +28,23 @@ class StaticSettingsBloc extends Bloc<SettingsEvent, SettingsState>
   @override
   final DatabaseIntegrityService? integrityService;
 
-  StaticSettingsBloc(super.initialState, {this.integrityService}) {
+  @override
+  final ImportDataUseCase importDataUseCase;
+
+  @override
+  final ImportTodayFigures? todayFigures;
+
+  StaticSettingsBloc(
+    super.initialState, {
+    this.integrityService,
+    ImportDataUseCase? importDataUseCase,
+    this.todayFigures,
+  }) : importDataUseCase = importDataUseCase ?? FakeImportDataUseCase() {
     on<SettingsEvent>((event, _) => received.add(event));
   }
+
+  /// Moves to [state], as the real bloc does when an import ends.
+  void push(SettingsState state) => emit(state);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -52,6 +70,25 @@ class StaticAppUpdateBloc extends Bloc<AppUpdateEvent, AppUpdateState>
   StaticAppUpdateBloc([super.initialState = const AppUpdateInitial()]) {
     on<AppUpdateEvent>((_, _) {});
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Reads a spreadsheet into [preview], or refuses it with [failure].
+class FakeImportDataUseCase implements ImportDataUseCase {
+  CsvImportPreview? preview;
+  SettingsFailure? failure;
+
+  FakeImportDataUseCase({this.preview, this.failure});
+
+  @override
+  Future<SettingsResult<CsvImportPreview>> previewCsv(String path) async =>
+      failure != null
+      ? SettingsError(failure!)
+      : SettingsSuccess(
+          preview ?? CsvImportPreview(path: path, rows: const []),
+        );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

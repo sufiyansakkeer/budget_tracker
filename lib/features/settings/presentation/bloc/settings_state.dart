@@ -1,9 +1,39 @@
 import 'package:equatable/equatable.dart';
 
 import '../../domain/entities/app_settings.dart';
+import '../../domain/entities/import_report.dart';
+import '../../domain/services/import_today_figures.dart';
 import '../../../../core/domain/services/database_integrity_service.dart';
 
 enum SettingsStatus { initial, loading, loaded, error }
+
+/// What an import did, for the screen to say once: a data file's result
+/// sheet, or a spreadsheet's notice with Undo.
+class ImportOutcome extends Equatable {
+  final ImportReport report;
+
+  /// A data file (JSON); else a previewed spreadsheet.
+  final bool json;
+
+  /// The file's name, as the result sheet says where it came from.
+  final String fileName;
+
+  /// The active budget's figures before and after a data file's import,
+  /// when it runs today.
+  final TodayFigure? todayBefore;
+  final TodayFigure? todayAfter;
+
+  const ImportOutcome({
+    required this.report,
+    required this.json,
+    required this.fileName,
+    this.todayBefore,
+    this.todayAfter,
+  });
+
+  @override
+  List<Object?> get props => [report, json, fileName, todayBefore, todayAfter];
+}
 
 /// Holds the current settings and status.
 class SettingsState extends Equatable {
@@ -29,6 +59,9 @@ class SettingsState extends Equatable {
   /// When a backup last reached the user; null if never.
   final DateTime? lastBackupAt;
 
+  /// The latest import's result, shown once then cleared.
+  final ImportOutcome? importOutcome;
+
   const SettingsState({
     this.status = SettingsStatus.initial,
     this.settings = const AppSettings(),
@@ -39,6 +72,7 @@ class SettingsState extends Equatable {
     this.biometricMessage,
     this.integrityResult,
     this.lastBackupAt,
+    this.importOutcome,
   });
 
   SettingsState copyWith({
@@ -55,6 +89,8 @@ class SettingsState extends Equatable {
     IntegrityCheckResult? integrityResult,
     bool clearIntegrityResult = false,
     DateTime? lastBackupAt,
+    ImportOutcome? importOutcome,
+    bool clearImportOutcome = false,
   }) {
     return SettingsState(
       status: status ?? this.status,
@@ -70,6 +106,9 @@ class SettingsState extends Equatable {
           ? null
           : (integrityResult ?? this.integrityResult),
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
+      importOutcome: clearImportOutcome
+          ? null
+          : (importOutcome ?? this.importOutcome),
     );
   }
 
@@ -84,5 +123,6 @@ class SettingsState extends Equatable {
     biometricMessage,
     integrityResult,
     lastBackupAt,
+    importOutcome,
   ];
 }

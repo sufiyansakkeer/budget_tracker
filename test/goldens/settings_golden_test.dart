@@ -44,7 +44,6 @@ void main() {
   }, skip: goldenSkip);
 
   for (final (name, title, options) in const [
-    ('settings_sheet_out', 'Back up or export', DataChoiceSheet.outOptions),
     ('settings_sheet_in', 'Import or restore', DataChoiceSheet.inOptions),
   ]) {
     testWidgets(name, (tester) async {

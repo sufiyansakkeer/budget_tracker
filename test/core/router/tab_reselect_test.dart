@@ -62,7 +62,7 @@ void main() {
                 ),
               ],
             ),
-            for (final path in [AppRouter.reportsPath, AppRouter.planPath])
+            for (final path in [AppRouter.planPath, AppRouter.settingsPath])
               StatefulShellBranch(
                 routes: [GoRoute(path: path, builder: (_, _) => Text(path))],
               ),
@@ -99,8 +99,8 @@ void main() {
     expect(offset(tester), greaterThan(0));
   }
 
-  Future<void> tapActivity(WidgetTester tester) =>
-      tester.tap(find.text('Activity').last);
+  Future<void> tapSpending(WidgetTester tester) =>
+      tester.tap(find.text('Spending').last);
 
   testWidgets('at the root, the page scrolls to the top over 250 ms', (
     tester,
@@ -110,7 +110,7 @@ void main() {
     await scrollDown(tester);
     final start = offset(tester);
 
-    await tapActivity(tester);
+    await tapSpending(tester);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(offset(tester), allOf(greaterThan(0), lessThan(start)));
@@ -123,7 +123,7 @@ void main() {
     await tester.pumpAndSettle();
     await scrollDown(tester);
 
-    await tapActivity(tester);
+    await tapSpending(tester);
     await tester.pump();
     expect(offset(tester), 0);
   });
@@ -139,13 +139,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('detail page'), findsOneWidget);
 
-    await tapActivity(tester);
+    await tapSpending(tester);
     await tester.pumpAndSettle();
     expect(find.text('detail page'), findsNothing);
     expect(offset(tester), start);
 
     // Now at the root: a second tap scrolls to the top.
-    await tapActivity(tester);
+    await tapSpending(tester);
     await tester.pumpAndSettle();
     expect(offset(tester), 0);
   });

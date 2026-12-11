@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/app_router.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
@@ -222,7 +223,7 @@ class _DashboardContent extends StatelessWidget {
             delta: change?.delta,
             currency: e.currency,
             showRows: expenses.isEmpty && e.todaySpent <= 0,
-            onOpenDays: () => context.go('/app/reports?budget=${e.budgetId}'),
+            onOpenDays: () => context.go(AppRouter.reportLocation(e.budgetId)),
             onAddForgotten: (day) => context.pushUnique(
               '/app/expenses/add?budget=${e.budgetId}'
               '&date=${day.toIso8601String().substring(0, 10)}',
@@ -361,8 +362,7 @@ class _DashboardContent extends StatelessWidget {
               onOpenTab: item.id == null
                   ? null
                   : () => context.pushUnique('/app/pay-later/${item.id}'),
-              onLinkBills: () =>
-                  LinkBillsSheet.open(context, budgetId: e.budgetId),
+              onLinkBills: _linkFrom(context, e, item),
               pay: ComingUpPay.instance,
             ),
           ),
@@ -388,6 +388,26 @@ class _DashboardContent extends StatelessWidget {
         // so there's no separate section to repeat it.
         const NotificationPrimingCard(),
       ],
+    );
+  }
+
+  /// A Coming up row's link: its own bill alone, in one tap with Undo
+  /// ("Link Netflix to December"); the Link bills sheet when the row has
+  /// no bill id.
+  static VoidCallback _linkFrom(
+    BuildContext context,
+    SafeToSpendEntity e,
+    ComingUpItem item,
+  ) {
+    final id = item.id;
+    if (id == null) {
+      return () => LinkBillsSheet.open(context, budgetId: e.budgetId);
+    }
+    return () => LinkBillsSheet.linkOne(
+      context,
+      budgetId: e.budgetId,
+      budgetName: e.budgetName,
+      billId: id,
     );
   }
 
@@ -631,8 +651,7 @@ class _NotRunningContent extends StatelessWidget {
                 onOpenTab: item.id == null
                     ? null
                     : () => context.pushUnique('/app/pay-later/${item.id}'),
-                onLinkBills: () =>
-                    LinkBillsSheet.open(context, budgetId: e.budgetId),
+                onLinkBills: _DashboardContent._linkFrom(context, e, item),
               ),
             ),
           ),

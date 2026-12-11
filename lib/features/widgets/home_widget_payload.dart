@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/currency/currency_formatter.dart';
+import '../../core/dates/date_range_format.dart';
 import '../../core/theme/app_colors_extension.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tone.dart';
 import '../../core/theme/line_tokens.dart';
 import '../../core/widgets/app_money.dart';
 import '../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../dashboard/presentation/line/line_copy.dart';
+import '../dashboard/presentation/line/not_running_copy.dart';
 import '../dashboard/presentation/widgets/safe_to_spend_copy.dart';
 import '../dashboard/presentation/widgets/spending_status.dart';
 import '../settings/domain/entities/color_palette_entity.dart';
@@ -25,9 +28,10 @@ import '../settings/domain/entities/color_palette_entity.dart';
 /// It is stored as one JSON string, so a widget redraw never reads half of
 /// an update.
 ///
-/// Shape (version 2):
+/// Shape (version 3):
 /// ```
-/// v, state ("ready" | "noBudget" | "error"), asOf (yyyy-MM-dd), updatedAt,
+/// v, state ("ready" | "notStarted" | "ended" | "noBudget" | "error"),
+/// asOf (yyyy-MM-dd), updatedAt,
 /// colors {light, dark}: surface, ink, muted, track, accent, onAccent,
 ///   divider, positive, caution, critical, neutral (#AARRGGBB),
 /// stale {title, body, short}: shown once the day has turned since [asOf],
@@ -37,13 +41,14 @@ import '../settings/domain/entities/color_palette_entity.dart';
 ///   bills couldn't be read), today {progress, spentLabel, spent,
 ///   restLabel, rest, restTone?}, budget {name, daysLeft, left, progress,
 ///   tone}, summary
-/// noBudget / error only: message {title, body, short}
-/// (`short` is the title for the smallest widget sizes)
+/// every other state: message {title, body, short, action?}
+/// (`short` is the title for the smallest widget sizes; `action {label}`
+/// takes the button's place and opens Home, where that action lives)
 /// ```
 abstract final class HomeWidgetPayload {
   /// Bumped when the shape changes incompatibly; the native widgets show
   /// their "open the app" state for a version they don't know.
-  static const int version = 2;
+  static const int version = 3;
 
   static final DateFormat _day = DateFormat('yyyy-MM-dd');
 
@@ -127,6 +132,66 @@ abstract final class HomeWidgetPayload {
       'short': 'No budget',
     },
   };
+
+  /// The active budget starts later: Home's words for it ("December starts
+  /// Tue 15 Dec", "₹1,000 a day from then, if nothing changes. Not for
+  /// today."), then the budget that runs today, if one does.
+  ///
+  /// [firstDay] is its first day's figure, formatted as Home shows it, or
+  /// null when it couldn't be worked out.
+  static Map<String, Object?> notStarted({
+    required String name,
+    required DateTime start,
+    required String? firstDay,
+    RunningToday? running,
+    required DateTime now,
+    required ColorPalette palette,
+  }) {
+    final body = [
+      firstDay == null
+          ? NotRunningCopy.noneRunsToday
+          : NotRunningCopy.aDayFromThen(firstDay),
+      if (running != null) running.sentence,
+    ].join(' ');
+    return {
+      ..._common('notStarted', now, palette),
+      'message': {
+        'title': NotRunningCopy.startsOn(name, start),
+        'body': body,
+        'short': [
+          'Starts ${AppDates.dayMonth(start)}',
+          if (running != null) running.short,
+        ].join('\n'),
+      },
+    };
+  }
+
+  /// The active budget has ended: Home's "November ended Mon 30 Nov" and
+  /// "December is ready to start.", then the budget that runs today, if
+  /// one does. Its button is "Start December", which opens Home, where the
+  /// one-tap start and its Undo are.
+  static Map<String, Object?> ended({
+    required String name,
+    required DateTime end,
+    required String next,
+    RunningToday? running,
+    required DateTime now,
+    required ColorPalette palette,
+  }) {
+    final start = 'Start $next';
+    return {
+      ..._common('ended', now, palette),
+      'message': {
+        'title': NotRunningCopy.endedOn(name, end),
+        'body': [
+          '${NotRunningCopy.readyToStart(next)}.',
+          if (running != null) running.sentence,
+        ].join(' '),
+        'short': start,
+        'action': {'label': start},
+      },
+    };
+  }
 
   /// Today's figures could not be worked out.
   static Map<String, Object?> error({
@@ -216,4 +281,32 @@ abstract final class HomeWidgetPayload {
 
   static String _hex(Color c) =>
       '#${c.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
+}
+
+/// A budget that runs today while the active one doesn't, as Home's
+/// "Running today" row names it.
+class RunningToday {
+  final String name;
+  final double daily;
+  final String currency;
+
+  const RunningToday({
+    required this.name,
+    required this.daily,
+    required this.currency,
+  });
+
+  /// "Personal runs today: ₹170.90 safe today."
+  String get sentence =>
+      NotRunningCopy.runsToday(name, LineCopy.safeFull(daily, currency));
+
+  /// "Personal ₹170": whole units, floored, for the smallest sizes.
+  String get short {
+    final parts = AppMoney.describe(
+      daily,
+      currency: currency,
+      floored: true,
+    ).parts;
+    return '$name ${parts.sign}${parts.prefix}${parts.whole}${parts.suffix}';
+  }
 }

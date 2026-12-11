@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/widgets/app_amount_pad.dart';
 import 'package:monivo/features/expenses/domain/validators/expense_validator.dart';
 import 'package:monivo/features/expenses/presentation/quick_add/amount_entry.dart';
 
@@ -102,5 +103,37 @@ void main() {
     final jpy = type(AmountEntry.empty('JPY'), '500');
     expect(jpy.forCurrency('INR').text, '500');
     expect(jpy.forCurrency('INR').decimal().text, '500.');
+  });
+
+  group('refusal says why a key does nothing', () {
+    test('a third decimal in rupees, a fourth in rials', () {
+      final inr = type(AmountEntry.empty('INR'), '250.75');
+      expect(inr.refusal(const DigitKey(3)), '2 decimals at most');
+      final omr = type(AmountEntry.empty('OMR'), '7.125');
+      expect(omr.refusal(const DigitKey(1)), '3 decimals at most');
+    });
+
+    test('a second point; "." in yen', () {
+      final inr = type(AmountEntry.empty('INR'), '12.5');
+      expect(inr.refusal(const DecimalKey()), 'One decimal point only');
+      expect(
+        AmountEntry.empty('JPY').refusal(const DecimalKey()),
+        'Digits only',
+      );
+    });
+
+    test('a 13th whole digit: one limit, MoneyMath\'s largest amount', () {
+      final full = type(AmountEntry.empty('INR'), '999999999999');
+      expect(full.refusal(const DigitKey(9)), '12 digits at most');
+      expect(AmountEntry.maxWholeDigits, 12);
+    });
+
+    test('keys that land say nothing', () {
+      final inr = type(AmountEntry.empty('INR'), '12');
+      expect(inr.refusal(const DigitKey(3)), isNull);
+      expect(inr.refusal(const DecimalKey()), isNull);
+      expect(inr.refusal(const BackspaceKey()), isNull);
+      expect(AmountEntry.empty('INR').refusal(const DigitKey(0)), isNull);
+    });
   });
 }

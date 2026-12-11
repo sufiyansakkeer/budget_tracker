@@ -10,6 +10,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/router/app_router.dart';
@@ -27,6 +28,8 @@ import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
+import '../../domain/entities/pay_later_failure.dart';
+import '../../domain/entities/pay_later_tab.dart';
 import '../../domain/entities/tab_ledger.dart';
 import '../bloc/tab_detail_bloc.dart';
 import '../bloc/tab_detail_event.dart';
@@ -83,6 +86,38 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     AppSnack.show(context, message);
   }
 
+  /// "Book club archived" with Undo and its countdown, as a budget archive.
+  /// Undo outlives the screen: once it has gone, the tab is unarchived
+  /// through the use case and the outcome shown on the same messenger.
+  void _showArchived(String message, PayLaterTab tab) {
+    final bloc = _bloc;
+    final manageTab = bloc.manageTab;
+    final messenger = ScaffoldMessenger.of(context);
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('tabArchivedUndo'),
+      actionKey: const Key('tabArchivedUndoAction'),
+      message: TextSpan(text: message),
+      onUndo: () async {
+        if (!bloc.isClosed) {
+          bloc.add(const TabDetailUnarchiveRequested());
+          return;
+        }
+        final result = await manageTab.unarchive(tab.id);
+        if (result case PayLaterSuccess()) {
+          RefreshBuses.payLater.notifyChanged();
+        }
+        if (!messenger.mounted) return;
+        AppSnack.showOn(
+          messenger,
+          result is PayLaterSuccess
+              ? '${tab.name} unarchived'
+              : "Couldn't unarchive the tab. Try again.",
+        );
+      },
+    );
+  }
+
   void _close() {
     if (context.canPop()) {
       context.pop();
@@ -110,7 +145,11 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
         if (state.messageId == _lastMessageId) return;
         _lastMessageId = state.messageId;
         final message = state.message;
-        if (message != null) _show(message);
+        if (message != null && state.archived && ledger != null) {
+          _showArchived(message, ledger.tab);
+        } else if (message != null) {
+          _show(message);
+        }
         if (state.deleted) _close();
       },
       builder: (context, state) {
@@ -250,8 +289,15 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
                         'your totals until settled.'
                   : ledger.credit > 0
                   ? 'This tab is archived but holds credit.'
-                  : "Archived tabs can't take new purchases. Unarchive it to "
-                        'add to it.',
+                  : "Archived tabs can't take new purchases.",
+              // The way back stays in view after the Undo notice has gone.
+              action: TextButton(
+                key: const Key('tabNoticeUnarchive'),
+                onPressed: busy
+                    ? null
+                    : () => _bloc.add(const TabDetailUnarchiveRequested()),
+                child: const Text('Unarchive'),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
           ],
@@ -345,11 +391,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
   /// "Settle up ₹1,240": the whole amount, today, in one tap ([SettleUp]).
   Future<void> _settleAll(TabLedger ledger) async {
     if (_settling) return;
-    final rows = TabBranchLine.rows(
-      ledger,
-      today: _today,
-      wholeHistory: true,
-    );
+    final rows = TabBranchLine.rows(ledger, today: _today, wholeHistory: true);
     setState(() => _settling = true);
     final settled = await SettleUp.settle(
       messenger: ScaffoldMessenger.of(context),
@@ -466,7 +508,6 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
           "${tab.name}'s credit goes down by ${format(creditLost)}.",
       ].join(' '),
       confirmLabel: 'Delete',
-      icon: Icons.delete_rounded,
       isDestructive: true,
     );
     if (confirmed && mounted) {
@@ -520,7 +561,6 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
           '"${ledger.tab.name}" has no purchases or payments, so nothing '
           'else changes.',
       confirmLabel: 'Delete',
-      icon: Icons.delete_rounded,
       isDestructive: true,
     );
     if (confirmed && mounted) _bloc.add(const TabDetailDeleteRequested());

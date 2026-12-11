@@ -69,33 +69,84 @@ class PeriodLine extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 12,
-              runSpacing: 2,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: 'Today', style: bold),
-                      if (ahead > 0) ...[
-                        const TextSpan(text: '   '),
-                        TextSpan(
-                          text: AppDates.weekdayMonth(start),
-                          style: bold,
-                        ),
-                        TextSpan(text: ', ${NotRunningCopy.whenIn(ahead)}'),
-                      ],
-                    ],
-                  ),
-                  style: meta,
-                ),
-                Text(AppDates.dayMonth(end), style: meta),
-              ],
+            _Labels(
+              lead: TextSpan(
+                children: [
+                  TextSpan(text: 'Today', style: bold),
+                  if (ahead > 0) ...[
+                    const TextSpan(text: '   '),
+                    // "Tue 1 Dec, in 3 days" stays together.
+                    TextSpan(
+                      text: AppDates.keepTogether(AppDates.weekdayMonth(start)),
+                      style: bold,
+                    ),
+                    TextSpan(
+                      text: AppDates.keepTogether(
+                        ', ${NotRunningCopy.whenIn(ahead)}',
+                      ).replaceFirst(', ', ',\u00A0'),
+                    ),
+                  ],
+                ],
+              ),
+              end: AppDates.dayMonth(end),
+              style: meta,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The line's labels in its order: today and the start first, then the
+/// end at the end edge, under the stop it names. They share one line when
+/// there is room; otherwise the end date takes its own line, still at the
+/// end, so it never reads as the start.
+class _Labels extends StatelessWidget {
+  final InlineSpan lead;
+  final String end;
+  final TextStyle style;
+
+  const _Labels({required this.lead, required this.end, required this.style});
+
+  static const double _gap = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    // Measured in the font the labels are drawn in (the style leaves the
+    // family to the theme).
+    final measured = DefaultTextStyle.of(context).style.merge(style);
+    final endText = Text(AppDates.keepTogether(end), style: style);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        double width(InlineSpan span) => TextPainter.computeWidth(
+          text: TextSpan(style: measured, children: [span]),
+          textDirection: direction,
+          textScaler: scaler,
+        );
+        final fits =
+            width(lead) + _gap + width(TextSpan(text: end)) <=
+            constraints.maxWidth;
+        if (fits) {
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text.rich(lead, style: style),
+              endText,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text.rich(lead, style: style),
+            const SizedBox(height: 2),
+            Align(alignment: AlignmentDirectional.centerEnd, child: endText),
+          ],
+        );
+      },
     );
   }
 }

@@ -149,6 +149,32 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 1));
     });
 
+    testWidgets('a double tap records once, and the count shows on the tap', (
+      tester,
+    ) async {
+      await pumpHome(
+        tester,
+        homeState(HomeScenario.home, repeatPurchases: const [_chai, _auto]),
+      );
+      await tester.tap(button('Chai'));
+      await tester.pump();
+      // Counted on the tap, before the save is back.
+      expect(
+        find.descendant(of: button('Chai'), matching: find.text('✓ 1 today')),
+        findsOneWidget,
+      );
+      await tester.tap(button('Chai'), warnIfMissed: false);
+      await settle(tester);
+      expect(expenses.store, hasLength(1));
+
+      // Once the lock is over, another tap records again.
+      await tester.pump(RecordAgain.lockFor);
+      await tester.tap(button('Chai'));
+      await settle(tester);
+      expect(expenses.store, hasLength(2));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
     testWidgets('a failed save says so, with nothing recorded', (tester) async {
       expenses.failWrites = 'Couldn’t save the expense.';
       await pumpHome(
@@ -160,6 +186,10 @@ void main() {
       expect(expenses.store, isEmpty);
       expect(find.byKey(const Key('undoAddSnackBar')), findsNothing);
       expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Couldn’t record Chai. Try again.'), findsOneWidget);
+      // The count it showed on the tap goes back.
+      await tester.pump(RecordAgain.lockFor);
+      expect(find.textContaining('1 today'), findsNothing);
       await tester.pumpAndSettle(const Duration(seconds: 1));
     });
   });

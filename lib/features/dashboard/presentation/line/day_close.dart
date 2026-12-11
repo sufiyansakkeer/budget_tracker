@@ -41,7 +41,9 @@ abstract final class DayCloseStore {
   static SharedPreferences? Function() prefs = _registered;
 
   static SharedPreferences? _registered() =>
-      getIt.isRegistered<SharedPreferences>() ? getIt<SharedPreferences>() : null;
+      getIt.isRegistered<SharedPreferences>()
+      ? getIt<SharedPreferences>()
+      : null;
 
   static bool get available => prefs() != null;
 
@@ -156,10 +158,18 @@ class ClosedDay {
     if (e == null || since == null) return const [];
     final today = e.today.dateOnly;
     final out = <ClosedDay>[];
-    for (var d = today.addDays(-1); !d.isBefore(since.dateOnly); d = d.addDays(-1)) {
+    for (
+      var d = today.addDays(-1);
+      !d.isBefore(since.dateOnly);
+      d = d.addDays(-1)
+    ) {
       final t = state.dayTargets[d];
       if (t == null) break;
-      final r = DayResult.of(target: t.target, spent: t.spent, currency: e.currency);
+      final r = DayResult.of(
+        target: t.target,
+        spent: t.spent,
+        currency: e.currency,
+      );
       out.add(
         ClosedDay(
           day: d,
@@ -271,8 +281,7 @@ class DayLookView {
   /// Only yesterday closed since the last look: its platform is held, then
   /// shrinks into the Yesterday row.
   bool get onlyYesterday =>
-      days.length == 1 &&
-      calendarDaysBetween(days.single.day, look.day) == 1;
+      days.length == 1 && calendarDaysBetween(days.single.day, look.day) == 1;
 
   /// The close plays: the first look, with yesterday to close.
   bool get playsClose => look.play && onlyYesterday;
@@ -446,8 +455,7 @@ class _DayCloseLookState extends State<DayCloseLook>
             : rows
             ? 1 - ((raw - 0.6) / 0.4).clamp(0.0, 1.0)
             : 1 - AppMotion.lineIn.transform(raw);
-        final wordsOpacity =
-            1 - AppMotion.lineIn.transform(_part(0, _wordsMs));
+        final wordsOpacity = 1 - AppMotion.lineIn.transform(_part(0, _wordsMs));
         final todayOpacity = AppMotion.lineOut.transform(_part(0, _todayMs));
         final rowOpacity = AppMotion.lineOut.transform(
           _part(_rowDelayMs, _rowMs),
@@ -589,7 +597,10 @@ class _ClosedDayMapState extends State<ClosedDayMap>
     );
     // Moved in so the words end before the row's end, as Home's map does.
     final painter = TextPainter(
-      text: TextSpan(style: DefaultTextStyle.of(context).style, children: [span]),
+      text: TextSpan(
+        style: DefaultTextStyle.of(context).style,
+        children: [span],
+      ),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout(maxWidth: math.max(0.0, widget.width - 22));
@@ -821,10 +832,11 @@ class _YesterdayRow extends StatelessWidget {
       padding: const EdgeInsets.only(top: 10),
       child: LineListRow(
         key: const Key('yesterdayRow'),
-        semantics: CurrencyFormatter.forSpeech(
-          [title, ?sub].join('. '),
+        semantics: CurrencyFormatter.forSpeech([title, ?sub].join('. ')),
+        leading: KeyedSubtree(
+          key: miniKey,
+          child: MiniDayPlatform(day: d),
         ),
-        leading: KeyedSubtree(key: miniKey, child: MiniDayPlatform(day: d)),
         leadingWidth: MiniDayPlatform.width,
         title: title,
         sub: sub,

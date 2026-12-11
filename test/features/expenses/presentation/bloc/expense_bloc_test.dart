@@ -438,7 +438,7 @@ void main() {
     expect(bloc.state.status, ExpenseBlocStatus.success);
     expect(bloc.state.lastAction, ExpenseAction.restored);
     expect(bloc.state.lastDeleted, isNull);
-    expect(bloc.state.message, 'Expense restored');
+    expect(bloc.state.message, 'Expense is back');
     expect(repository.store['exp-1'], entity);
     await bloc.close();
   });

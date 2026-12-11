@@ -4,6 +4,7 @@ import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/report_data.dart';
 import '../../domain/entities/report_pdf_content.dart';
+import '../../domain/usecases/export_csv_usecase.dart';
 import '../../domain/usecases/export_pdf_usecase.dart';
 import '../bloc/reports_state.dart';
 import 'day_figures.dart';
@@ -19,12 +20,30 @@ abstract final class ReportPdf {
   static ReportPdfBuilder builder(ReportsState state, ReportData data) =>
       (money) => content(state, data, money);
 
+  /// The budget a file of this page is about: only when the page follows
+  /// one. Other dates belong to no budget, so their files name none.
+  static String? budgetName(ReportsState state) =>
+      state.followsBudget ? state.budget?.name : null;
+
+  /// The daily average an ended budget's page shows, without the bills it
+  /// set aside, and those bills; null on any other page, whose files keep
+  /// the report's own average.
+  static ReportPageAverage? pageAverage(ReportsState state) {
+    if (state.pageKind != ReportPageKind.ended) return null;
+    final days = state.budgetDays!;
+    final discretionary = days.days.fold<double>(0, (s, d) => s + d.spent);
+    return (
+      daily: days.days.isEmpty ? 0.0 : discretionary / days.days.length,
+      billsSetAside: days.safeToSpend!.periodSpent - discretionary,
+    );
+  }
+
   static ReportPdfContent content(
     ReportsState state,
     ReportData data,
     PdfMoney money,
   ) {
-    final name = state.followsBudget ? state.budget?.name : null;
+    final name = budgetName(state);
     final dates = AppDates.span(
       data.range.start,
       data.range.end,
@@ -172,14 +191,10 @@ abstract final class ReportPdf {
             ),
           );
         if (change != null) blocks.add(ReportPdfLine(changeLine(change)));
-        final inRange = days == null || days.ended
-            ? const <DayTarget>[]
-            : [
-                for (final d in days.days)
-                  if (!d.date.isBefore(range.start.dateOnly) &&
-                      !d.date.isAfter(range.end.dateOnly))
-                    d,
-              ];
+        // As on screen: the budget's days only when the stretch starts
+        // inside the running budget.
+        final inRange =
+            days?.daysFor(range.start, range.end) ?? const <DayTarget>[];
         if (inRange.isNotEmpty) {
           blocks.addAll(_dayTable(_figures(inRange, data, days!.today), money));
         } else {

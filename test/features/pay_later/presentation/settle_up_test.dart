@@ -152,10 +152,7 @@ void main() {
     expect(ravi(find.text('Nothing owed')), findsOneWidget);
     expect(ravi(find.text('₹0')), findsOneWidget);
     expect(ravi(find.text('−₹1,240')), findsOneWidget);
-    expect(
-      raviDots(tester).map((d) => d.mark),
-      contains(BranchMark.settled),
-    );
+    expect(raviDots(tester).map((d) => d.mark), contains(BranchMark.settled));
     expect(find.byKey(const Key('payLaterSettleUp_ravi')), findsNothing);
     expect(rich('₹1,360 owed on 2 tabs'), findsOneWidget);
     expect(rich('paid ₹1,840'), findsOneWidget);

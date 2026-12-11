@@ -1,5 +1,23 @@
+import 'package:equatable/equatable.dart';
+
 import '../entities/expense_category.dart';
 import '../entities/expense_entity.dart';
+
+/// Every category that can be picked, split by use: [used] most used
+/// first, then [notUsed] in catalogue order. What "Choose a category"
+/// lists.
+class CategoryRanking extends Equatable {
+  final List<ExpenseCategory> used;
+  final List<ExpenseCategory> notUsed;
+
+  const CategoryRanking({this.used = const [], this.notUsed = const []});
+
+  /// [used], then [notUsed].
+  List<ExpenseCategory> get all => [...used, ...notUsed];
+
+  @override
+  List<Object?> get props => [used, notUsed];
+}
 
 /// Orders categories by how often they were chosen, for the quick-add
 /// shortcuts.
@@ -18,11 +36,24 @@ class RankCategoriesByUseUseCase {
     required List<ExpenseEntity> expenses,
     int limit = 5,
   }) {
+    if (limit <= 0) return const [];
+    return rank(
+      categories: categories,
+      expenses: expenses,
+    ).all.take(limit).toList();
+  }
+
+  /// Every category that isn't archived, the used ones first (in the order
+  /// above) and then the rest in catalogue order.
+  CategoryRanking rank({
+    required List<ExpenseCategory> categories,
+    required List<ExpenseEntity> expenses,
+  }) {
     final available = [
       for (final c in categories)
         if (!c.isArchived) c,
     ];
-    if (limit <= 0 || available.isEmpty) return const [];
+    if (available.isEmpty) return const CategoryRanking();
 
     final catalogueIndex = {
       for (var i = 0; i < available.length; i++) available[i].id: i,
@@ -52,10 +83,12 @@ class RankCategoriesByUseUseCase {
           return catalogueIndex[a.id]!.compareTo(catalogueIndex[b.id]!);
         });
 
-    return [
-      ...used,
-      for (final c in available)
-        if (!counts.containsKey(c.id)) c,
-    ].take(limit).toList();
+    return CategoryRanking(
+      used: List.unmodifiable(used),
+      notUsed: List.unmodifiable([
+        for (final c in available)
+          if (!counts.containsKey(c.id)) c,
+      ]),
+    );
   }
 }

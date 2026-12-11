@@ -1,15 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/events/refresh_bus.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
+import '../../../bills/domain/entities/bill_snapshot.dart';
 import '../../../bills/domain/usecases/link_bills_to_budget_usecase.dart';
+import '../../../bills/domain/usecases/restore_bill_snapshot_usecase.dart';
 import '../../../budget/domain/entities/budget_error.dart';
 import '../../domain/usecases/get_linkable_bills_usecase.dart';
+import '../line/home_copy.dart';
+import '../line/not_running_copy.dart';
 import 'safe_to_spend_copy.dart';
 import '../../../../core/errors/user_facing_error.dart';
 import '../../../bills/presentation/bill_failure_copy.dart';
@@ -80,6 +87,70 @@ abstract final class LinkBillsSheet {
         );
       case BillError(:final failure):
         _snack(context, failure.shown("Couldn't link the bills. Try again."));
+    }
+  }
+
+  /// Links the one bill [billId] to [budgetId] in one tap (a Coming up
+  /// row's "Link Netflix to December"), then says so with Undo
+  /// ("Netflix ₹649 linked to December"), which puts the bill back as it
+  /// was.
+  static Future<void> linkOne(
+    BuildContext context, {
+    required String budgetId,
+    required String budgetName,
+    required String billId,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final restore = getIt<RestoreBillSnapshotUseCase>();
+    final BillSnapshot before;
+    try {
+      switch (await restore.capture(billId)) {
+        case BillSuccess(:final data):
+          before = data;
+        case BillError():
+          AppSnack.showOn(messenger, HomeCopy.linkFailed);
+          return;
+      }
+    } catch (e) {
+      debugPrint('[error] Reading a bill to link: $e');
+      AppSnack.showOn(messenger, HomeCopy.linkFailed);
+      return;
+    }
+    final result = await getIt<LinkBillsToBudgetUseCase>()(
+      budgetId: budgetId,
+      billIds: [billId],
+    );
+    if (!messenger.mounted) return;
+    switch (result) {
+      case BillError(:final failure):
+        AppSnack.showOn(messenger, failure.shown(HomeCopy.linkFailed));
+      case BillSuccess(:final data):
+        RefreshBuses.bills.notifyChanged();
+        unawaited(AppHaptics.confirm());
+        final bill = data.single;
+        AppSnack.presentUndo(
+          messenger,
+          key: const Key('billLinkedSnack'),
+          actionKey: const Key('undoLinkBill'),
+          message: TextSpan(
+            text: HomeCopy.billLinked(
+              bill.title,
+              SafeToSpendCopy.amount(bill.amount, bill.currency),
+              budgetName,
+            ),
+          ),
+          onUndo: () async {
+            final back = await restore(before);
+            RefreshBuses.bills.notifyChanged();
+            if (!messenger.mounted) return;
+            AppSnack.showOn(
+              messenger,
+              back is BillSuccess
+                  ? HomeCopy.billUnlinked(bill.title)
+                  : NotRunningCopy.undoFailed,
+            );
+          },
+        );
     }
   }
 

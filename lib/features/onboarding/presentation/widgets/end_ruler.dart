@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../bloc/onboarding_state.dart';
 
@@ -66,6 +67,8 @@ abstract final class DateWords {
 ///   ends and at whole weeks (when a week is at least 14 px), and a rubber
 ///   band past the ends ([onPastEnd] once per drag at the end of a shorter
 ///   view). Every whole day crossed calls [onChanged]; a release settles.
+/// * Haptics while dragging: a tick a day, a click at a catch, one edge
+///   feel entering the rubber band; [nudge] is felt as a refusal.
 /// * Keys on the knob: arrows ±1 day, Page Up/Down ±7 ([onStep]), Home the
 ///   shortest and End the longest ([onJump]).
 /// * The knob is a slider for screen readers ("End date", "Mon 4 Jan,
@@ -217,6 +220,9 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
   double _dragOff = 0;
   int? _dragSnap;
   bool _hinted = false;
+
+  /// The drag is in the rubber band past a limit (felt once on the way in).
+  bool _banded = false;
 
   // Implicit effects.
   double _dayAlpha = 1;
@@ -546,6 +552,7 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
   /// The limit shake: ±8 px out and back ([dir] 1 past the end, −1 before
   /// the start). None under reduced motion.
   void nudge(int dir) {
+    AppHaptics.reject();
     if (AppMotion.isReduced(context)) return;
     final x0 = _restX;
     _run(
@@ -652,6 +659,7 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
     _dragX = x;
     _dragSnap = _isCatch(_n) ? _n : null;
     _hinted = false;
+    _banded = false;
     _gripHeld = true;
     // Focus follows the finger for the keys (no ring in touch mode).
     if (onKnob) _focus.requestFocus();
@@ -707,9 +715,20 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
     }
     final caught = _isCatch(n) && (kx - n * p).abs() < 0.5 ? n : null;
     if (caught != null && caught != _dragSnap) _catchT = 0;
+    final banded = x < xmin || x > xmax;
+    final changed = n != _n;
+    // Felt under the finger: a catch clicks, any other day ticks, and the
+    // rubber band at a limit is felt once on the way in.
+    if (banded && !_banded) {
+      AppHaptics.edge();
+    } else if (caught != null && caught != _dragSnap) {
+      AppHaptics.selection();
+    } else if (changed) {
+      AppHaptics.tick();
+    }
+    _banded = banded;
     _dragSnap = caught;
     _knobX = kx;
-    final changed = n != _n;
     _dragN = n;
     if (changed) widget.onChanged(n);
   }

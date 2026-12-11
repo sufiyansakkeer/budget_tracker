@@ -111,10 +111,18 @@ void main() {
     await tester.tap(find.byKey(const Key('expenseAction_move')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('moveTarget_home')));
-    await tester.pumpAndSettle();
+    // The notice counts down 4 s and then closes: don't settle past it.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(expenses.store['a']!.budgetId, 'home');
-    expect(find.text('Moved to Home'), findsOneWidget);
+    // The add notice's shape: what moved, where to, with its countdown.
+    expect(
+      find.text('Lunch ₹120 moved to Home', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('undoCountdown')), findsOneWidget);
     expect(find.text('Expense updated'), findsNothing);
 
     await tester.tap(find.text('Undo'));

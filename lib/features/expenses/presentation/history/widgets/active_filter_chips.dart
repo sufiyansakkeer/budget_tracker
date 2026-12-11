@@ -5,6 +5,7 @@ import '../../../../../core/currency/money_input.dart';
 import '../../../../../core/widgets/app_money.dart';
 import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_history_filter.dart';
+import '../../../domain/entities/expense_tag.dart';
 import '../activity_copy.dart';
 import 'activity_chip.dart';
 import 'quick_filter_chips.dart';
@@ -117,8 +118,8 @@ class ActiveFilterChips extends StatelessWidget {
     }
     for (final tag in filter.tags) {
       list.add((
-        key: '#$tag',
-        label: '#$tag',
+        key: ExpenseTag.label(tag),
+        label: ExpenseTag.label(tag),
         without: filter.copyWithoutTag(tag),
       ));
     }

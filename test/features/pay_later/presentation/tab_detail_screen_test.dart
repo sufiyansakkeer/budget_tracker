@@ -173,6 +173,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Archive from the menu, stopping while its Undo notice is still up
+  /// (settling would run its countdown out).
+  Future<void> archiveFromMenu(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('tabMoreMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Archive').last);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+  }
+
   Finder branch() => find.byType(TabBranch);
   Finder balance() => find.byKey(const Key('tabBalance'));
   Finder purchaseRow(String id) => find.byKey(Key('tabPurchase_$id'));
@@ -472,13 +483,46 @@ void main() {
 
     await pump(tester);
     expect(find.byKey(const Key('tabAddButton')), findsOneWidget);
-    await openMenu(tester, 'Archive');
+    await archiveFromMenu(tester);
 
     expect(repo.tabs['t1']!.isArchived, isTrue);
-    expect(find.text('Tab archived'), findsOneWidget);
+    expect(
+      find.text('${repo.tabs['t1']!.name} archived', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('tabAddButton')), findsNothing);
 
     await openMenu(tester, 'Unarchive');
+    expect(repo.tabs['t1']!.isArchived, isFalse);
+    // The notice names what came back.
+    expect(find.text('${repo.tabs['t1']!.name} unarchived'), findsOneWidget);
+    expect(find.byKey(const Key('tabAddButton')), findsOneWidget);
+  });
+
+  testWidgets('the archived notice offers Undo, and Undo brings the tab '
+      'back', (tester) async {
+    repo.addTab(payLaterTab('t1'));
+
+    await pump(tester);
+    await archiveFromMenu(tester);
+    expect(repo.tabs['t1']!.isArchived, isTrue);
+
+    await tester.tap(find.byKey(const Key('tabArchivedUndoAction')));
+    await tester.pumpAndSettle();
+    expect(repo.tabs['t1']!.isArchived, isFalse);
+    expect(find.byKey(const Key('tabAddButton')), findsOneWidget);
+  });
+
+  testWidgets('an archived tab says it takes no new purchases, with '
+      'Unarchive on the notice', (tester) async {
+    repo.addTab(payLaterTab('t1').copyWith(isArchived: true));
+
+    await pump(tester);
+    expect(
+      find.text("Archived tabs can't take new purchases."),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.byKey(const Key('tabNoticeUnarchive')));
     expect(repo.tabs['t1']!.isArchived, isFalse);
     expect(find.byKey(const Key('tabAddButton')), findsOneWidget);
   });

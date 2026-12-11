@@ -194,6 +194,40 @@ class MockGetSafeToSpendUseCase implements GetSafeToSpendUseCase {
     required String budgetId,
     DateTime? referenceDate,
   }) async => null;
+
+  @override
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  withoutExpense({
+    required String budgetId,
+    required double amount,
+    required DateTime date,
+    bool committed = false,
+    DateTime? referenceDate,
+  }) async => null;
+
+  @override
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  withExpensesAdded({
+    required String budgetId,
+    required List<({double amount, DateTime date})> added,
+    DateTime? referenceDate,
+  }) async => null;
+
+  @override
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  withBillLinked({
+    required String budgetId,
+    required String billId,
+    DateTime? referenceDate,
+  }) async => null;
+
+  @override
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?>
+  withBillPaidOutside({
+    required String budgetId,
+    required String billId,
+    DateTime? referenceDate,
+  }) async => null;
 }
 
 class MockGetRecentExpensesUseCase implements GetRecentExpensesUseCase {

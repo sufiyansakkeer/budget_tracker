@@ -37,13 +37,17 @@ void main() {
   testWidgets('tab detail', (tester) async {
     final now = DateTime(2026, 12, 9, 10);
     DateTime clock() => now;
-    ExpenseEntity purchase(String id, double amount, DateTime day, String note) =>
-        payLaterExpense(id, amount: amount).copyWith(
-          date: day,
-          time: DateTime(day.year, day.month, day.day, 12),
-          note: note,
-          categoryId: 'food',
-        );
+    ExpenseEntity purchase(
+      String id,
+      double amount,
+      DateTime day,
+      String note,
+    ) => payLaterExpense(id, amount: amount).copyWith(
+      date: day,
+      time: DateTime(day.year, day.month, day.day, 12),
+      note: note,
+      categoryId: 'food',
+    );
     final repo = MemoryPayLaterRepository()
       ..addTab(
         payLaterTab(
@@ -66,7 +70,10 @@ void main() {
         purchase('r2', 390, DateTime(2026, 12, 2), 'Lunch with the team'),
       )
       ..addPurchase('ravi', purchase('r3', 160, DateTime(2026, 12, 4), 'Lunch'))
-      ..addPurchase('ravi', purchase('r4', 120, DateTime(2026, 12, 9), 'Lunch'));
+      ..addPurchase(
+        'ravi',
+        purchase('r4', 120, DateTime(2026, 12, 9), 'Lunch'),
+      );
     final paid = DateTime(2026, 12, 1);
     repo.payments['p1'] = TabPayment(
       id: 'p1',

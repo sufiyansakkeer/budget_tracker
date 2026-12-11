@@ -10,12 +10,15 @@ import '../../../../core/files/file_delivery_service.dart';
 import 'data_codec.dart';
 import 'json_off_main.dart';
 
-/// Represents a generated export file.
+/// Represents a generated export file and what the share sheet did with it.
 class ExportResult {
   final String filePath;
-  final String message;
 
-  const ExportResult({required this.filePath, required this.message});
+  /// Whether the file reached an app the user chose, as far as the platform
+  /// can tell: a closed share sheet is [FileDeliveryOutcome.cancelled].
+  final FileDeliveryOutcome outcome;
+
+  const ExportResult({required this.filePath, required this.outcome});
 }
 
 /// Exports application data to CSV or JSON files for sharing.
@@ -160,14 +163,7 @@ class ExportService {
     final file = File('${directory.path}/$fileName');
     await file.writeAsString(csv);
 
-    return _share(
-      file,
-      fileName,
-      'text/csv',
-      'csv',
-      done: 'CSV exported.',
-      shareOrigin: shareOrigin,
-    );
+    return _share(file, fileName, 'text/csv', 'csv', shareOrigin: shareOrigin);
   }
 
   /// Exports all app data (budgets, categories, expenses, bills, Pay later
@@ -191,18 +187,17 @@ class ExportService {
       fileName,
       'application/json',
       'json',
-      done: 'Data file exported.',
       shareOrigin: shareOrigin,
     );
   }
 
-  /// Opens the share sheet for [file]. A closed sheet is not an export.
+  /// Opens the share sheet for [file] and reports what it did: a closed
+  /// sheet is not an export.
   Future<ExportResult> _share(
     File file,
     String fileName,
     String mimeType,
     String extension, {
-    required String done,
     Rect? shareOrigin,
   }) async {
     final outcome = await _delivery.deliver(
@@ -214,13 +209,6 @@ class ExportService {
       shareText: 'Monivo export',
       shareOrigin: shareOrigin,
     );
-    return ExportResult(
-      filePath: file.path,
-      message: switch (outcome) {
-        FileDeliveryOutcome.shared || FileDeliveryOutcome.saved => done,
-        FileDeliveryOutcome.handedOff => 'Export sent to the share sheet.',
-        FileDeliveryOutcome.cancelled => 'Export cancelled.',
-      },
-    );
+    return ExportResult(filePath: file.path, outcome: outcome);
   }
 }

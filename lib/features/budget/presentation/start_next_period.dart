@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../../core/dates/calendar_dates.dart';
 import '../../../core/domain/entities/budget_entity.dart';
 import '../../../core/navigation/push_unique.dart';
+import '../domain/services/budget_names.dart';
 import '../domain/services/next_period_dates.dart';
 
 /// "Start new budget period": a new budget that carries on from one that ended,
@@ -36,4 +38,49 @@ abstract final class StartNextPeriod {
     BudgetEntity budget,
     DateTime today,
   ) => NextPeriodDates.from(budget, today);
+
+  /// The dates the form opens on for [budget]'s next period: [datesAfter],
+  /// unless that period is already over on [today], when it starts today
+  /// on the same length ([datesFrom]) so it never opens on past dates. A
+  /// next period under way keeps its dates, so spending since its first day
+  /// still counts. [passed] is the period that was skipped, if any.
+  static ({
+    DateTime start,
+    DateTime end,
+    ({DateTime start, DateTime end})? passed,
+  })
+  datesFor(BudgetEntity budget, DateTime today) {
+    final after = datesAfter(budget);
+    if (!after.end.isBefore(today.dateOnly)) {
+      return (start: after.start, end: after.end, passed: null);
+    }
+    final from = datesFrom(budget, today);
+    return (start: from.start, end: from.end, passed: after);
+  }
+
+  /// The budget that already carries on from [ended], if any, so Start
+  /// isn't offered twice. Nothing records where a budget came from, so a
+  /// budget carries on when it isn't archived, has the same currency,
+  /// starts after [ended] ends, and has the name Start would give it for
+  /// its own dates ([BudgetNames.next]: November is followed by December,
+  /// "Household" stays "Household"), whether it took the next dates or
+  /// started later from that day. A budget with its own name ("Personal")
+  /// over the same days never counts. The earliest one wins.
+  static BudgetEntity? carriedOnBy(
+    BudgetEntity ended,
+    Iterable<BudgetEntity> budgets,
+  ) {
+    final end = ended.endDate.dateOnly;
+    BudgetEntity? found;
+    for (final b in budgets) {
+      if (b.id == ended.id || b.isArchived) continue;
+      if (b.currency != ended.currency) continue;
+      final start = b.startDate.dateOnly;
+      if (!start.isAfter(end)) continue;
+      final name = BudgetNames.next(ended, b.startDate, b.endDate).trim();
+      if (b.name.trim() != name) continue;
+      if (found == null || start.isBefore(found.startDate.dateOnly)) found = b;
+    }
+    return found;
+  }
 }

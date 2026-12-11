@@ -479,8 +479,8 @@ void main() {
 
     test('moves the user version to the current schema', () async {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(row.data['user_version'], 11);
-      expect(db.schemaVersion, 11);
+      expect(row.data['user_version'], 12);
+      expect(db.schemaVersion, 12);
     });
 
     test('creates the exchange-rate and currency cache tables', () async {
@@ -580,10 +580,10 @@ void main() {
 
     tearDown(() => db.close());
 
-    test('moves the user version to the current schema (11)', () async {
+    test('moves the user version to the current schema (12)', () async {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(row.data['user_version'], 11);
-      expect(db.schemaVersion, 11);
+      expect(row.data['user_version'], 12);
+      expect(db.schemaVersion, 12);
     });
 
     test('adds the new columns, all null on existing rows', () async {
@@ -789,7 +789,7 @@ void main() {
         );
       }
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 11);
+      expect(version.data['user_version'], 12);
       for (final t in payLaterTables) {
         final c = await db
             .customSelect('SELECT COUNT(*) AS c FROM $t')
@@ -967,7 +967,7 @@ void main() {
         expect(colours[c.id], c.colorHex, reason: c.id);
       }
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 11);
+      expect(version.data['user_version'], 12);
     });
 
     test('a built-in category the user recoloured keeps its colour', () async {
@@ -1067,7 +1067,7 @@ void main() {
       final row = await db.select(db.expenses).getSingle();
       expect(row.hasTime, isTrue);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 11);
+      expect(version.data['user_version'], 12);
     });
 
     test('built-in Shopping gets the bag; a picked icon stays', () async {
@@ -1103,6 +1103,132 @@ void main() {
       addTearDown(fresh.close);
       await fresh.customSelect('SELECT 1').get();
       final db = await openV10((_) {});
+      addTearDown(db.close);
+      expect(await schemaOf(db), await schemaOf(fresh));
+    });
+  });
+
+  group('schema v11 → v12 migration (yen to whole yen)', () {
+    // v11 is v9's shape plus `expenses.has_time`.
+    Future<AppDatabase> openV11(void Function(sqlite.Database raw) seed) =>
+        openUpgradedFrom('schema_v9.sql', 11, (raw) {
+          raw.execute(
+            'ALTER TABLE expenses ADD COLUMN has_time INTEGER NOT NULL '
+            'DEFAULT 1 CHECK ("has_time" IN (0, 1))',
+          );
+          seed(raw);
+        });
+
+    // 1–31 Dec 2026 as local midnights, in unix seconds.
+    final start = DateTime(2026, 12, 1).millisecondsSinceEpoch ~/ 1000;
+    final end = DateTime(2026, 12, 31).millisecondsSinceEpoch ~/ 1000;
+    final day = DateTime(2026, 12, 5).millisecondsSinceEpoch ~/ 1000;
+
+    void seedRows(sqlite.Database raw) {
+      raw.execute('''
+        INSERT INTO categories (id, name, icon, color_hex, is_system,
+          is_archived)
+        VALUES ('food', 'Food', 'restaurant', '#FF6B6B', 1, 0);
+        INSERT INTO budgets (id, name, monthly_amount, remaining_amount,
+          currency, start_date, end_date, reserved_amount, savings_target)
+        VALUES ('tokyo', 'Tokyo trip', 120000.5, 0, 'JPY', $start, $end,
+                300.2, 0.4),
+               ('home', 'Home', 1000.5, 0, 'INR', $start, $end, 10.25, NULL);
+        INSERT INTO expenses (id, budget_id, amount, category_id, date, time,
+          created_at, updated_at, has_time)
+        VALUES ('wifi', 'tokyo', 1500.75, 'food', $day, $day, 1, 1, 1),
+               ('gum', 'tokyo', 0.3, 'food', $day, $day, 1, 1, 1),
+               ('ramen', 'tokyo', 980, 'food', $day, $day, 1, 1, 1),
+               ('tea', 'home', 12.5, 'food', $day, $day, 1, 1, 1);
+        INSERT INTO bills (id, title, amount, currency, category, due_date,
+          budget_id)
+        VALUES ('pocket', 'Pocket Wi-Fi', 1500.75, 'JPY', 'other', $day,
+                'tokyo'),
+               ('rent', 'Rent', 999.99, 'INR', 'rent', $day, 'home');
+        INSERT INTO bill_payments (id, bill_id, amount, currency, paid_date)
+        VALUES ('bp', 'pocket', 1500.25, 'JPY', $day);
+        INSERT INTO pay_later_accounts (id, name, category, currency, rhythm)
+        VALUES ('ravi', 'Ravi', 'person', 'JPY', 'none');
+        INSERT INTO pay_later_entries (expense_id, account_id)
+        VALUES ('wifi', 'ravi'), ('ramen', 'ravi');
+        INSERT INTO pay_later_payments (id, account_id, amount, paid_date)
+        VALUES ('p1', 'ravi', 1000.5, $day);
+        INSERT INTO pay_later_allocations (id, payment_id, expense_id, amount,
+          is_manual, created_at)
+        VALUES ('a1', 'p1', 'wifi', 600.25, 0, 1),
+               ('a2', 'p1', 'ramen', 400.25, 0, 2);
+      ''');
+    }
+
+    Future<Map<String, double>> amounts(
+      AppDatabase db,
+      String table, [
+      String column = 'amount',
+    ]) async => {
+      for (final r
+          in await db.customSelect('SELECT id, $column AS v FROM $table').get())
+        r.read<String>('id'): r.read<double>('v'),
+    };
+
+    test('the spending side rounds up; under ¥1 becomes ¥1', () async {
+      final db = await openV11(seedRows);
+      addTearDown(db.close);
+      expect(await amounts(db, 'expenses'), {
+        'wifi': 1501,
+        'gum': 1,
+        'ramen': 980,
+        'tea': 12.5,
+      });
+      expect(await amounts(db, 'bills'), {'pocket': 1501, 'rent': 999.99});
+      expect(await amounts(db, 'bill_payments'), {'bp': 1501});
+      expect(await amounts(db, 'pay_later_payments'), {'p1': 1001});
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.data['user_version'], 12);
+    });
+
+    test('the budget amount rounds down, Kept aside and the goal up, and '
+        'remaining is worked out again', () async {
+      final db = await openV11(seedRows);
+      addTearDown(db.close);
+      final tokyo = await db
+          .customSelect("SELECT * FROM budgets WHERE id = 'tokyo'")
+          .getSingle();
+      expect(tokyo.read<double>('monthly_amount'), 120000);
+      expect(tokyo.read<double>('reserved_amount'), 301);
+      expect(tokyo.read<double>('savings_target'), 1);
+      expect(tokyo.read<double>('remaining_amount'), 120000 - 1501 - 1 - 980);
+      // Rupees keep their paise.
+      final home = await db
+          .customSelect("SELECT * FROM budgets WHERE id = 'home'")
+          .getSingle();
+      expect(home.read<double>('monthly_amount'), 1000.5);
+      expect(home.read<double>('reserved_amount'), 10.25);
+    });
+
+    test('allocations round up, the last trimmed to the payment', () async {
+      final db = await openV11(seedRows);
+      addTearDown(db.close);
+      // 601 + 401 is 1,002, over the ¥1,001 payment: the last gives ¥1.
+      expect(await amounts(db, 'pay_later_allocations'), {
+        'a1': 601,
+        'a2': 400,
+      });
+    });
+
+    test('running it again changes nothing', () async {
+      final db = await openV11(seedRows);
+      addTearDown(db.close);
+      final before = await amounts(db, 'pay_later_allocations');
+      await db.moveToWholeUnits();
+      expect(await amounts(db, 'pay_later_allocations'), before);
+      expect(await amounts(db, 'expenses'), containsPair('wifi', 1501));
+    });
+
+    test('upgrading from v11 yields the fresh-install schema', () async {
+      final fresh = AppDatabase(executor: NativeDatabase.memory());
+      addTearDown(fresh.close);
+      await fresh.customSelect('SELECT 1').get();
+      final db = await openV11((_) {});
       addTearDown(db.close);
       expect(await schemaOf(db), await schemaOf(fresh));
     });

@@ -12,6 +12,8 @@ import 'package:monivo/core/biometric/lock_auth_result.dart' as _i18;
 import 'package:monivo/core/files/file_delivery_service.dart' as _i7;
 import 'package:monivo/features/settings/domain/entities/app_settings.dart'
     as _i12;
+import 'package:monivo/features/settings/domain/entities/csv_import_preview.dart'
+    as _i23;
 import 'package:monivo/features/settings/domain/entities/import_report.dart'
     as _i22;
 import 'package:monivo/features/settings/domain/entities/notification_settings.dart'
@@ -31,7 +33,7 @@ import 'package:monivo/features/settings/domain/services/import_service.dart'
 import 'package:monivo/features/settings/domain/services/notification_service.dart'
     as _i8;
 import 'package:monivo/features/settings/domain/usecases/backup_data_usecase.dart'
-    as _i23;
+    as _i24;
 import 'package:monivo/features/settings/domain/usecases/export_data_usecase.dart'
     as _i19;
 import 'package:monivo/features/settings/domain/usecases/import_data_usecase.dart'
@@ -39,11 +41,11 @@ import 'package:monivo/features/settings/domain/usecases/import_data_usecase.dar
 import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.dart'
     as _i9;
 import 'package:monivo/features/settings/domain/usecases/reset_budget_usecase.dart'
-    as _i25;
-import 'package:monivo/features/settings/domain/usecases/restore_data_usecase.dart'
-    as _i24;
-import 'package:monivo/features/settings/domain/usecases/schedule_notifications_usecase.dart'
     as _i26;
+import 'package:monivo/features/settings/domain/usecases/restore_data_usecase.dart'
+    as _i25;
+import 'package:monivo/features/settings/domain/usecases/schedule_notifications_usecase.dart'
+    as _i27;
 import 'package:monivo/features/settings/domain/usecases/update_biometric_usecase.dart'
     as _i17;
 import 'package:monivo/features/settings/domain/usecases/update_currency_usecase.dart'
@@ -311,7 +313,7 @@ class MockExportDataUseCase extends _i1.Mock implements _i19.ExportDataUseCase {
           as _i4.ExportService);
 
   @override
-  _i10.Future<_i11.SettingsResult<String>> call({
+  _i10.Future<_i11.SettingsResult<_i7.FileDeliveryOutcome>> call({
     bool? csv = true,
     _i20.Rect? shareOrigin,
   }) =>
@@ -320,17 +322,18 @@ class MockExportDataUseCase extends _i1.Mock implements _i19.ExportDataUseCase {
               #csv: csv,
               #shareOrigin: shareOrigin,
             }),
-            returnValue: _i10.Future<_i11.SettingsResult<String>>.value(
-              _i13.dummyValue<_i11.SettingsResult<String>>(
-                this,
-                Invocation.method(#call, [], {
-                  #csv: csv,
-                  #shareOrigin: shareOrigin,
-                }),
-              ),
-            ),
+            returnValue:
+                _i10.Future<_i11.SettingsResult<_i7.FileDeliveryOutcome>>.value(
+                  _i13.dummyValue<_i11.SettingsResult<_i7.FileDeliveryOutcome>>(
+                    this,
+                    Invocation.method(#call, [], {
+                      #csv: csv,
+                      #shareOrigin: shareOrigin,
+                    }),
+                  ),
+                ),
           )
-          as _i10.Future<_i11.SettingsResult<String>>);
+          as _i10.Future<_i11.SettingsResult<_i7.FileDeliveryOutcome>>);
 }
 
 /// A class which mocks [ImportDataUseCase].
@@ -368,12 +371,66 @@ class MockImportDataUseCase extends _i1.Mock implements _i21.ImportDataUseCase {
                 ),
           )
           as _i10.Future<_i11.SettingsResult<_i22.ImportReport>>);
+
+  @override
+  _i10.Future<_i11.SettingsResult<_i23.CsvImportPreview>> previewCsv(
+    String? path,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#previewCsv, [path]),
+            returnValue:
+                _i10.Future<_i11.SettingsResult<_i23.CsvImportPreview>>.value(
+                  _i13.dummyValue<_i11.SettingsResult<_i23.CsvImportPreview>>(
+                    this,
+                    Invocation.method(#previewCsv, [path]),
+                  ),
+                ),
+          )
+          as _i10.Future<_i11.SettingsResult<_i23.CsvImportPreview>>);
+
+  @override
+  _i10.Future<_i11.SettingsResult<_i22.ImportReport>> importPreview(
+    _i23.CsvImportPreview? preview, {
+    String? targetBudgetId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(
+              #importPreview,
+              [preview],
+              {#targetBudgetId: targetBudgetId},
+            ),
+            returnValue:
+                _i10.Future<_i11.SettingsResult<_i22.ImportReport>>.value(
+                  _i13.dummyValue<_i11.SettingsResult<_i22.ImportReport>>(
+                    this,
+                    Invocation.method(
+                      #importPreview,
+                      [preview],
+                      {#targetBudgetId: targetBudgetId},
+                    ),
+                  ),
+                ),
+          )
+          as _i10.Future<_i11.SettingsResult<_i22.ImportReport>>);
+
+  @override
+  _i10.Future<_i11.SettingsResult<void>> undo(List<String>? expenseIds) =>
+      (super.noSuchMethod(
+            Invocation.method(#undo, [expenseIds]),
+            returnValue: _i10.Future<_i11.SettingsResult<void>>.value(
+              _i13.dummyValue<_i11.SettingsResult<void>>(
+                this,
+                Invocation.method(#undo, [expenseIds]),
+              ),
+            ),
+          )
+          as _i10.Future<_i11.SettingsResult<void>>);
 }
 
 /// A class which mocks [BackupDataUseCase].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockBackupDataUseCase extends _i1.Mock implements _i23.BackupDataUseCase {
+class MockBackupDataUseCase extends _i1.Mock implements _i24.BackupDataUseCase {
   MockBackupDataUseCase() {
     _i1.throwOnMissingStub(this);
   }
@@ -428,7 +485,7 @@ class MockBackupDataUseCase extends _i1.Mock implements _i23.BackupDataUseCase {
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockRestoreDataUseCase extends _i1.Mock
-    implements _i24.RestoreDataUseCase {
+    implements _i25.RestoreDataUseCase {
   MockRestoreDataUseCase() {
     _i1.throwOnMissingStub(this);
   }
@@ -458,25 +515,25 @@ class MockRestoreDataUseCase extends _i1.Mock
           as _i10.Future<_i11.SettingsResult<String>>);
 
   @override
-  _i10.Future<_i11.SettingsResult<_i6.BackupSummary>> preview(String? path) =>
+  _i10.Future<_i11.SettingsResult<_i6.RestorePreview>> preview(String? path) =>
       (super.noSuchMethod(
             Invocation.method(#preview, [path]),
             returnValue:
-                _i10.Future<_i11.SettingsResult<_i6.BackupSummary>>.value(
-                  _i13.dummyValue<_i11.SettingsResult<_i6.BackupSummary>>(
+                _i10.Future<_i11.SettingsResult<_i6.RestorePreview>>.value(
+                  _i13.dummyValue<_i11.SettingsResult<_i6.RestorePreview>>(
                     this,
                     Invocation.method(#preview, [path]),
                   ),
                 ),
           )
-          as _i10.Future<_i11.SettingsResult<_i6.BackupSummary>>);
+          as _i10.Future<_i11.SettingsResult<_i6.RestorePreview>>);
 }
 
 /// A class which mocks [ResetBudgetUseCase].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockResetBudgetUseCase extends _i1.Mock
-    implements _i25.ResetBudgetUseCase {
+    implements _i26.ResetBudgetUseCase {
   MockResetBudgetUseCase() {
     _i1.throwOnMissingStub(this);
   }
@@ -514,7 +571,7 @@ class MockResetBudgetUseCase extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockScheduleNotificationsUseCase extends _i1.Mock
-    implements _i26.ScheduleNotificationsUseCase {
+    implements _i27.ScheduleNotificationsUseCase {
   MockScheduleNotificationsUseCase() {
     _i1.throwOnMissingStub(this);
   }

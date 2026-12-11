@@ -14,7 +14,6 @@ class ResetConfirmationDialog {
     required String title,
     required String message,
     String confirmLabel = 'Confirm',
-    IconData icon = Icons.warning_amber_rounded,
     bool isDestructive = true,
   }) {
     return ConfirmationDialog.show(
@@ -22,7 +21,6 @@ class ResetConfirmationDialog {
       title: title,
       message: message,
       confirmLabel: confirmLabel,
-      icon: icon,
       isDestructive: isDestructive,
     );
   }

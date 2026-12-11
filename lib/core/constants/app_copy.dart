@@ -34,6 +34,35 @@ abstract final class ValidationCopy {
   static String tooManyDecimals(int allowed) =>
       'Use up to $allowed decimal ${allowed == 1 ? 'place' : 'places'}.';
 
+  /// "Yen has no decimals." for a currency without minor units.
+  static String noDecimals(String currency) => '$currency has no decimals.';
+
+  /// "Yen has no decimals, so it’s ¥1,501." after a pasted amount with
+  /// sen was rounded.
+  static String pastedWhole(String currency, String figure) =>
+      '$currency has no decimals, so it’s $figure.';
+
+  /// A paste with no amount in it.
+  static const String pastedNothing = 'No amount in that text.';
+
+  /// A paste with more than three amounts in it.
+  static const String pastedTooMany = 'Copy just the amount.';
+
+  /// "That’s in dollars. Type it in ₹." for an amount in another currency.
+  static String pastedOtherCurrency(String name, String own) =>
+      'That’s in $name. Type it in $own.';
+
+  /// "That’s in dollars. Type it in ₹, or" before the "convert it" link.
+  static String pastedOtherCurrencyOr(String name, String own) =>
+      'That’s in $name. Type it in $own, or';
+
+  /// The link that converts a pasted amount in another currency.
+  static const String convertIt = 'convert it';
+
+  /// "Convert 12.50 dollars", what a screen reader says for [convertIt].
+  static String convertItLabel(String digits, String name) =>
+      'Convert $digits $name';
+
   static const String budgetNameEmpty = 'Give your budget a name.';
   static const String billNameEmpty = 'Give the bill a name.';
 

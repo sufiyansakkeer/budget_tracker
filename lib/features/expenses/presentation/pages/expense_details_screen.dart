@@ -29,16 +29,19 @@ import '../../../pay_later/domain/entities/purchase_change_impact.dart';
 import '../../../pay_later/presentation/widgets/purchase_impact_dialog.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
+import '../../domain/entities/expense_tag.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../dashboard/domain/usecases/get_day_targets_usecase.dart';
 import '../../../dashboard/presentation/line/the_sum.dart';
 import '../bloc/expense_bloc.dart';
 import '../bloc/expense_event.dart';
 import '../bloc/expense_state.dart';
+import '../widgets/delete_expense_dialog.dart';
 import '../widgets/expense_undo.dart';
 import '../widgets/move_expense_sheet.dart';
 import '../widgets/paid_bill.dart';
 import '../widgets/receipt_photo.dart';
+import '../widgets/receipt_picker.dart' show MissingReceiptNotice;
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/dates/date_range_format.dart';
 
@@ -46,10 +49,10 @@ import '../../../../core/dates/date_range_format.dart';
 /// then its facts (date, time, tags, receipt, bill, tab) as rows, and
 /// duplicate, move and delete as rows below.
 ///
-/// Delete asks nothing: the screen closes and "Undo" is offered for a few
-/// seconds, the same as swiping a row away in the list. A purchase on a Pay
-/// later tab with payment money on it is the exception: the delete says
-/// where that money goes and asks first, with no Undo after.
+/// Delete asks first, as a swipe in the list does ("Delete Lunch?", what it
+/// does to today); the screen then closes and "Undo" is offered for a few
+/// seconds. A purchase on a Pay later tab with payment money on it keeps
+/// its own question (where that money goes), with no Undo after.
 ///
 /// On a wide window the same details fill Activity's details pane
 /// ([pane]): no Scaffold of its own, a header row instead of the app bar,
@@ -102,6 +105,27 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
   /// read, for "Paid bill".
   String? _billId;
   String? _billTitle;
+
+  /// The expense as it was before its missing receipt was removed, for
+  /// "Receipt removed · Undo".
+  ExpenseEntity? _removingReceipt;
+
+  /// Clears a receipt whose file is gone; the notice offers Undo.
+  void _removeMissingReceipt(ExpenseEntity expense) {
+    _removingReceipt = expense;
+    context.read<ExpenseBloc>().add(
+      ExpenseUpdate(
+        expense.copyWith(
+          clearReceiptImagePath: true,
+          updatedAt: DateTime.now(),
+        ),
+      ),
+    );
+  }
+
+  /// What deleting or moving the bill payment does to today ("Today’s
+  /// amount becomes ", "₹911.36"); null when nothing (or not known).
+  ({String lead, String figure})? _billToday;
 
   /// The Pay later tab the expense is on and how much is paid on it; null
   /// when on no tab (or not known).
@@ -202,10 +226,11 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     return null;
   }
 
-  /// Deletes at once with Undo, unless the expense is a tab purchase with
-  /// payment money on it: then it says where that money goes, asks, and
-  /// offers no Undo. A failed check deletes nothing.
-  Future<void> _delete(ExpenseEntity expense) async {
+  /// Asks "Delete Lunch?" and deletes with Undo; a tab purchase with
+  /// payment money on it is asked where that money goes instead, and
+  /// offers no Undo. A failed check deletes nothing. [origin]: where the
+  /// question grows from.
+  Future<void> _delete(ExpenseEntity expense, {Offset? origin}) async {
     // Busy at once, so a second tap while payments are checked does nothing.
     setState(() => _deleting = true);
     final bloc = context.read<ExpenseBloc>();
@@ -233,6 +258,25 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         return;
       }
       undoable = false;
+    } else {
+      final today = await bloc.todayWithout(expense);
+      if (!mounted) return;
+      final note = expense.note?.trim() ?? '';
+      final category = _categoryFor(bloc.state.categories, expense.categoryId);
+      final delete = await DeleteExpenseDialog.show(
+        context,
+        expense: expense,
+        name: note.isNotEmpty ? note : category?.name ?? '',
+        categoryName: category?.name,
+        currency: _budgetFor(expense)?.currency,
+        today: today,
+        origin: origin,
+      );
+      if (!mounted) return;
+      if (!delete) {
+        setState(() => _deleting = false);
+        return;
+      }
     }
     AppHaptics.threshold();
     bloc.add(ExpenseDelete(expense.id, undoable: undoable));
@@ -244,9 +288,18 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     if (id == _billId) return;
     _billId = id;
     _billTitle = null;
+    _billToday = null;
     if (expense == null || id == null) return;
+    final bloc = context.read<ExpenseBloc>();
     PaidBill.titleOf(expense).then((title) {
       if (mounted && _billId == id) setState(() => _billTitle = title);
+    });
+    bloc.todayWithout(expense).then((today) {
+      if (!mounted || _billId != id || today == null) return;
+      setState(
+        () =>
+            _billToday = DeleteExpenseDialog.effect(today.before, today.after),
+      );
     });
   }
 
@@ -262,6 +315,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     context.read<ExpenseBloc>().add(
       ExpenseUpdate(
         expense.copyWith(budgetId: selected.id, updatedAt: DateTime.now()),
+        movedFrom: expense.budgetId,
       ),
     );
   }
@@ -301,6 +355,25 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         }
         return;
       }
+      if (state.lastAction == ExpenseAction.updated &&
+          _removingReceipt != null) {
+        final original = _removingReceipt!;
+        _removingReceipt = null;
+        final bloc = context.read<ExpenseBloc>();
+        AppSnack.presentUndo(
+          messenger,
+          key: const Key('receiptRemovedSnackBar'),
+          actionKey: const Key('undoReceiptRemoved'),
+          message: const TextSpan(text: MissingReceiptNotice.removed),
+          onUndo: () async {
+            await ExpenseUndo.run(
+              ExpenseUpdate(original.copyWith(updatedAt: DateTime.now())),
+            );
+            if (mounted) bloc.add(ExpenseLoadById(original.id));
+          },
+        );
+        return;
+      }
       if (state.lastAction == ExpenseAction.updated && _moving != null) {
         final (:name, :original) = _moving!;
         _moving = null;
@@ -308,10 +381,16 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         final bloc = context.read<ExpenseBloc>();
         // The stored row: a move unlinks a bill payment from its bill.
         bloc.add(ExpenseLoadById(original.id));
+        final note = original.note?.trim() ?? '';
         ExpenseUndo.offerMoved(
           messenger,
           original,
+          title: note.isNotEmpty
+              ? note
+              : _categoryFor(state.categories, original.categoryId)?.name ?? '',
+          currency: _budgetFor(original)?.currency,
           to: name,
+          after: state.afterAdd,
           onUndone: () {
             if (mounted) bloc.add(ExpenseLoadById(original.id));
           },
@@ -394,7 +473,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
                   IconButton(
                     key: const Key('expensePaneBack'),
                     icon: const BackButtonIcon(),
-                    tooltip: 'Back to Activity',
+                    tooltip: 'Back to Spending',
                     onPressed: onBack,
                   ),
                 Expanded(
@@ -489,6 +568,13 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         category: _categoryFor(state.categories, expense.categoryId),
         budget: _budgetFor(expense),
         billTitle: expense.billId == null || !ownExtras ? null : _billTitle,
+        billToday: ownExtras ? _billToday : null,
+        onOpenBill: (billId) async {
+          final bloc = context.read<ExpenseBloc>();
+          await context.pushUnique('${AppRouter.billsPath}/$billId');
+          // Marked unpaid there: the payment may have changed.
+          if (mounted) bloc.add(ExpenseLoadById(expense.id));
+        },
         tabInfo: ownExtras ? _tabInfo : null,
         dayTarget: ownExtras && _dayTargetFor == expense.id ? _dayTarget : null,
         padding: padding,
@@ -502,7 +588,8 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         onDuplicate: () =>
             context.pushUnique('/app/expenses/add?copy=${expense.id}'),
         onMove: () => _moveToAnotherBudget(expense),
-        onDelete: () => _delete(expense),
+        onRemoveReceipt: () => _removeMissingReceipt(expense),
+        onDelete: (origin) => _delete(expense, origin: origin),
       );
     }
     if (widget.pane != null) return _PaneSwap(child: child);
@@ -522,6 +609,12 @@ class _Details extends StatelessWidget {
 
   /// The bill the expense paid; null when none (or not known).
   final String? billTitle;
+
+  /// What deleting or moving it does to today, for the bill's hint.
+  final ({String lead, String figure})? billToday;
+
+  /// Opens the bill it paid, where Mark unpaid lives.
+  final ValueChanged<String> onOpenBill;
   final ({PayLaterTab tab, double paid})? tabInfo;
   final DayTarget? dayTarget;
   final ValueChanged<String> onOpenTab;
@@ -529,7 +622,12 @@ class _Details extends StatelessWidget {
   final bool busy;
   final VoidCallback onDuplicate;
   final VoidCallback onMove;
-  final VoidCallback onDelete;
+
+  /// Removes a receipt whose photo isn't on this phone.
+  final VoidCallback onRemoveReceipt;
+
+  /// Delete, with the centre of its row (where the question grows from).
+  final ValueChanged<Offset?> onDelete;
 
   /// A pane's padding; null on its own screen, where the page body centres
   /// the content.
@@ -542,6 +640,8 @@ class _Details extends StatelessWidget {
     required this.category,
     required this.budget,
     required this.billTitle,
+    this.billToday,
+    required this.onOpenBill,
     required this.tabInfo,
     this.dayTarget,
     required this.onOpenTab,
@@ -549,6 +649,7 @@ class _Details extends StatelessWidget {
     required this.busy,
     required this.onDuplicate,
     required this.onMove,
+    required this.onRemoveReceipt,
     required this.onDelete,
   });
 
@@ -632,7 +733,23 @@ class _Details extends StatelessWidget {
                 child: _Receipt(path: receiptPath),
               ),
             if (billTitle != null)
-              FactRow(label: 'Paid bill', value: billTitle),
+              FactRow(
+                key: const Key('expensePaidBillRow'),
+                label: 'Paid bill',
+                value: billTitle,
+                // Said once, next to the bill it is about.
+                sub: PaidBill.effectHint(
+                  billTitle!,
+                  amount: AppMoney.format(expense.amount, currency: currency),
+                  today: billToday,
+                ),
+                onTap: () => onOpenBill(expense.billId!),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: muted,
+                ),
+              ),
             if (tabInfo case final info?)
               FactRow(
                 key: const Key('expenseTabRow'),
@@ -650,6 +767,8 @@ class _Details extends StatelessWidget {
               ),
           ],
         ),
+        if (receiptPath != null)
+          _MissingReceipt(path: receiptPath, onRemove: onRemoveReceipt),
         const SizedBox(height: AppSpacing.md),
         _ActionRow(
           key: const Key('duplicateExpenseButton'),
@@ -662,15 +781,27 @@ class _Details extends StatelessWidget {
             key: const Key('moveExpenseBudgetButton'),
             icon: Icons.arrow_forward_rounded,
             label: 'Move to another budget',
+            sub: billTitle == null ? null : PaidBill.moveRowHint,
             onTap: busy ? null : onMove,
           ),
-        _ActionRow(
-          key: const Key('deleteExpenseButton'),
-          icon: Icons.delete_outline_rounded,
-          label: 'Delete expense',
-          // Ink with its trash icon: crimson is kept for over (spec §1.1).
-          destructive: true,
-          onTap: busy ? null : onDelete,
+        Builder(
+          builder: (rowContext) => _ActionRow(
+            key: const Key('deleteExpenseButton'),
+            icon: Icons.delete_outline_rounded,
+            label: 'Delete expense',
+            // Ink with its trash icon: crimson is kept for over (spec §1.1).
+            destructive: true,
+            onTap: busy
+                ? null
+                : () {
+                    final box = rowContext.findRenderObject();
+                    onDelete(
+                      box is RenderBox && box.hasSize
+                          ? box.localToGlobal(box.size.center(Offset.zero))
+                          : null,
+                    );
+                  },
+          ),
         ),
         DecoratedBox(
           decoration: BoxDecoration(
@@ -748,7 +879,7 @@ class _Tag extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         child: Text(
-          '#$tag',
+          ExpenseTag.label(tag),
           style: const TextStyle(
             fontSize: 13,
             height: 1.35,
@@ -767,6 +898,9 @@ class _ActionRow extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
 
+  /// A line under the label (muted), such as what the action can't undo.
+  final String? sub;
+
   /// A destructive action: drawn in ink like the others (crimson is kept
   /// for over), but it has no chevron, as it opens nothing.
   final bool destructive;
@@ -776,6 +910,7 @@ class _ActionRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.sub,
     this.destructive = false,
   });
 
@@ -807,14 +942,28 @@ class _ActionRow extends StatelessWidget {
                   Icon(icon, size: 20, color: ink),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 15,
-                        height: 1.45,
-                        fontWeight: FontWeight.w600,
-                        color: ink,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.45,
+                            fontWeight: FontWeight.w600,
+                            color: ink,
+                          ),
+                        ),
+                        if (sub case final sub?)
+                          Text(
+                            sub,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   if (!destructive)
@@ -885,7 +1034,6 @@ class _ReceiptState extends State<_Receipt> {
 
   @override
   Widget build(BuildContext context) {
-    final over = context.line.over;
     // The link's 48 dp row is kept while the file is checked, and for
     // every answer, so nothing under the receipt moves when it arrives.
     return ConstrainedBox(
@@ -894,35 +1042,74 @@ class _ReceiptState extends State<_Receipt> {
         alignment: AlignmentDirectional.centerEnd,
         widthFactor: 1,
         heightFactor: 1,
-        child: _answer(over),
+        child: _answer(),
       ),
     );
   }
 
-  Widget _answer(Color over) {
+  Widget _answer() {
     return switch (_exists) {
       null => const SizedBox.shrink(),
       true => LineTextLink(label: 'Open photo', onTap: _open, offset: 3),
-      false => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.error_outline_rounded, size: AppSizes.iconSm, color: over),
-          const SizedBox(width: AppSpacing.xs),
-          Flexible(
-            child: Text(
-              'Receipt file is missing',
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: 15,
-                height: 1.45,
-                fontWeight: FontWeight.w600,
-                color: over,
-              ),
-            ),
-          ),
-        ],
+      // Said in ink: the notice under the facts says why and offers Remove.
+      false => const Text(
+        'Not on this phone',
+        textAlign: TextAlign.end,
+        style: TextStyle(
+          fontSize: 15,
+          height: 1.45,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     };
+  }
+}
+
+/// Under the facts, when the receipt's photo isn't on this phone: the
+/// plain notice with Remove receipt. Nothing while it is checked or found.
+class _MissingReceipt extends StatefulWidget {
+  final String path;
+  final VoidCallback onRemove;
+
+  const _MissingReceipt({required this.path, required this.onRemove});
+
+  @override
+  State<_MissingReceipt> createState() => _MissingReceiptState();
+}
+
+class _MissingReceiptState extends State<_MissingReceipt> {
+  bool _missing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MissingReceipt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) _check();
+  }
+
+  Future<void> _check() async {
+    final path = widget.path;
+    bool exists;
+    try {
+      exists = await File(path).exists();
+    } catch (_) {
+      exists = false;
+    }
+    if (mounted && path == widget.path) setState(() => _missing = !exists);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_missing) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: MissingReceiptNotice(onRemove: widget.onRemove),
+    );
   }
 }
 

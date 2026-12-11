@@ -136,6 +136,9 @@ class StubBudgetRepository implements BudgetRepository {
   }
 
   @override
+  Future<void> setActiveBudgetId(String id) async => activeId = id;
+
+  @override
   Future<List<BudgetEntity>> getAllBudgets({
     BudgetQueryOptions? options,
   }) async {

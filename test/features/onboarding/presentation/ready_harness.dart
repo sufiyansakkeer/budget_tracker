@@ -115,7 +115,7 @@ class ReadyHost extends StatelessWidget {
                 ),
                 Expanded(
                   child: ReadyStepWidget(
-                    onEdit: edits.add,
+                    onEdit: (step, _) => edits.add(step),
                     onCreate: () => bloc.add(const OnboardingSubmittedEvent()),
                   ),
                 ),

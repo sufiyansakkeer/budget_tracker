@@ -17,6 +17,7 @@ import 'package:monivo/features/bills/domain/usecases/pay_bill_usecase.dart';
 import 'package:monivo/features/bills/presentation/bloc/bill_bloc.dart';
 import 'package:monivo/features/bills/presentation/pages/bill_details_screen.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
+import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 
 import '../../../../helpers/bill_payment_fakes.dart';
@@ -103,18 +104,40 @@ void main() {
     await getIt.reset();
   });
 
-  Future<void> pumpDetails(WidgetTester tester, BillEntity bill) async {
+  Future<void> pumpDetails(
+    WidgetTester tester,
+    BillEntity bill, {
+    bool fromReminder = false,
+    bool payOnArrival = false,
+    bool reducedMotion = false,
+  }) async {
     bills.store[bill.id] = bill;
     bloc = buildTestBillBloc(bills, payBill: payBill, expenses: expenses);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: reducedMotion),
+          child: child!,
+        ),
         home: BlocProvider.value(
           value: bloc,
-          child: BillDetailsScreen(billId: bill.id),
+          child: BillDetailsScreen(
+            billId: bill.id,
+            fromReminder: fromReminder,
+            payOnArrival: payOnArrival,
+          ),
         ),
       ),
     );
+    if (fromReminder && !reducedMotion) {
+      // The bill is read, then its stop is marked as the page arrives.
+      await tester.pump();
+      await tester.pump();
+      return;
+    }
     await tester.pumpAndSettle();
   }
 
@@ -203,6 +226,101 @@ void main() {
     });
   });
 
+  group('opened from its reminder', () {
+    final arrival = find.byKey(
+      const Key('billStopArrival'),
+      skipOffstage: false,
+    );
+
+    testWidgets('Mark paid is the page\'s one filled action and the bill\'s '
+        'stop is marked as it arrives', (tester) async {
+      await pumpDetails(
+        tester,
+        rent(budgetId: 'household'),
+        fromReminder: true,
+      );
+
+      expect(arrival, findsOneWidget);
+      Color edge() =>
+          ((tester
+                              .widget<DecoratedBox>(
+                                find.descendant(
+                                  of: arrival,
+                                  matching: find.byType(DecoratedBox),
+                                ),
+                              )
+                              .decoration
+                          as BoxDecoration)
+                      .border!
+                  as Border)
+              .top
+              .color;
+      expect(edge().a, greaterThan(0.9));
+      await tester.pumpAndSettle();
+      expect(edge().a, 0);
+
+      expect(button<FilledButton>('Mark paid'), findsOneWidget);
+      expect(button<LineOutlineButton>('Mark paid'), findsNothing);
+      expect(
+        find.byWidgetPredicate((w) => w is FilledButton, skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(button<FilledButton>('Mark paid')).height,
+        greaterThanOrEqualTo(AppSizes.touchTarget),
+      );
+      expect(button<LineTextLink>('Paid outside this budget'), findsOneWidget);
+    });
+
+    testWidgets('no mark with reduced motion', (tester) async {
+      await pumpDetails(
+        tester,
+        rent(budgetId: 'household'),
+        fromReminder: true,
+        reducedMotion: true,
+      );
+      expect(arrival, findsNothing);
+      expect(button<FilledButton>('Mark paid'), findsOneWidget);
+    });
+
+    testWidgets('its Mark paid opens the pay sheet, ready to confirm', (
+      tester,
+    ) async {
+      payBill.budgets = [household];
+      await pumpDetails(
+        tester,
+        rent(budgetId: 'household'),
+        fromReminder: true,
+        payOnArrival: true,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pay Rent'), findsOneWidget);
+      expect(find.text('Mark paid ₹100'), findsOneWidget);
+
+      // Closed, so the next test can open one.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Pay Rent'), findsNothing);
+    });
+
+    testWidgets('a bill paid since opens without the pay sheet', (
+      tester,
+    ) async {
+      payBill.budgets = [household];
+      await pumpDetails(
+        tester,
+        rent(budgetId: 'household', isPaid: true),
+        fromReminder: true,
+        payOnArrival: true,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pay Rent'), findsNothing);
+      expect(find.text('Mark unpaid', skipOffstage: false), findsOneWidget);
+    });
+  });
+
   group('linked bill', () {
     testWidgets('shows where it is paid from, with Mark paid as the one '
         'action and paying outside as a link', (tester) async {
@@ -241,19 +359,88 @@ void main() {
       await pumpDetails(tester, rent(budgetId: 'household'));
 
       await tapButton(tester, 'Paid outside this budget');
+      expect(find.text('Paid outside Household?'), findsOneWidget);
       expect(
         find.text(
-          '"Rent" won\'t be recorded as an expense, so ₹100 will stop being '
-          "set aside and Household's safe-to-spend will go up by that amount. "
-          'Use this only if you paid it from money outside this budget.',
+          "Rent won't be recorded as an expense. Use this only if the ₹100 "
+          "didn't come from Household.",
         ),
         findsOneWidget,
+      );
+      // Without the engine's figures, the change in words.
+      expect(
+        find.text(
+          "Free to spend goes up by ₹100 and today's amount rises with it.",
+        ),
+        findsOneWidget,
+      );
+      // Cancel holds the focus.
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const Key('paidOutsideCancel')))
+            .autofocus,
+        isTrue,
       );
       await tester.tap(find.text('Mark paid').last);
       await tester.pumpAndSettle();
 
       expect(bills.store['rent']!.isPaid, isTrue);
       expect(payBill.paidBillIds, isEmpty);
+      expect(expenses.store, isEmpty);
+    });
+
+    testWidgets('paid outside shows Free to spend and today\'s amount '
+        'from the engine, each from → to, read as "from … to …"', (
+      tester,
+    ) async {
+      // A month that runs today, so today's amount moves visibly too.
+      final now = DateTime.now();
+      final month = household.copyWith(
+        startDate: DateTime(now.year, now.month, now.day - 10),
+        endDate: DateTime(now.year, now.month, now.day + 19),
+      );
+      final budgets = ListBudgetRepository([month]);
+      await getIt.unregister<ManageBudgetUseCase>();
+      getIt
+        ..registerSingleton<ManageBudgetUseCase>(
+          ManageBudgetUseCase(
+            repository: budgets,
+            reconcileTabs: FakeReconcileTabUseCase(),
+          ),
+        )
+        ..registerSingleton<GetSafeToSpendUseCase>(
+          fakeSafeToSpendUseCase(budgets, billRepository: bills),
+        );
+      final semantics = tester.ensureSemantics();
+      await pumpDetails(tester, rent(budgetId: 'household'));
+
+      await tapButton(tester, 'Paid outside this budget');
+      final dialog = find.byKey(const Key('paidOutsideDialog'));
+      expect(
+        find.descendant(of: dialog, matching: find.text('Free to spend')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text('Today\u2019s amount')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining('\u00A0→\u00A0'),
+        ),
+        findsNWidgets(2),
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('^Free to spend: from .+ to .+')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('rises with it'), findsNothing);
+      semantics.dispose();
+
+      await tester.tap(find.byKey(const Key('paidOutsideConfirm')));
+      await tester.pumpAndSettle();
+      expect(bills.store['rent']!.isPaid, isTrue);
       expect(expenses.store, isEmpty);
     });
 
@@ -341,7 +528,7 @@ void main() {
       );
       await pumpDetails(tester, rent(budgetId: 'household', isPaid: true));
 
-      await tapButton(tester, 'Mark as unpaid');
+      await tapButton(tester, 'Mark unpaid');
       expect(
         find.text(
           '"Rent" will go back to unpaid and the expense "Bill: Rent" '
@@ -349,7 +536,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Mark unpaid'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Mark unpaid'));
       await tester.pumpAndSettle();
 
       expect(bills.store['rent']!.isPaid, isFalse);
@@ -377,7 +564,7 @@ void main() {
       );
       await pumpDetails(tester, rent(budgetId: 'household', isPaid: true));
 
-      await tapButton(tester, 'Mark as unpaid');
+      await tapButton(tester, 'Mark unpaid');
       expect(find.textContaining('are kept'), findsNothing);
       expect(
         find.text(
@@ -386,7 +573,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Mark unpaid'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Mark unpaid'));
       await tester.pumpAndSettle();
 
       expect(bills.store['rent']!.isPaid, isFalse);
@@ -446,7 +633,7 @@ void main() {
     ) async {
       await pumpDetails(tester, rent(isPaid: true));
 
-      await tapButton(tester, 'Mark as unpaid');
+      await tapButton(tester, 'Mark unpaid');
       expect(
         find.text(
           '"Rent" will go back to unpaid. Expenses already recorded for it '

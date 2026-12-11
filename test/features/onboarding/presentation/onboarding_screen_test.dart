@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/di/injection.dart';
+import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_event.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
 import 'package:monivo/features/onboarding/presentation/pages/onboarding_screen.dart';
+import 'package:monivo/features/onboarding/presentation/widgets/amount_step_widget.dart';
+import 'package:monivo/features/onboarding/presentation/widgets/dates_step_widget.dart';
 import 'package:monivo/features/onboarding/presentation/widgets/onboarding_chrome.dart';
 
 import 'onboarding_fakes.dart';
@@ -30,11 +33,11 @@ void main() {
 
   // Made inside each test, so the bloc's async work runs in the test's
   // fake-async zone and under pump.
-  void makeBloc() {
+  void makeBloc({DateTime Function()? clock}) {
     onboardingRepository = _SlowOnboardingRepository();
     bloc = buildOnboardingBloc(
       onboardingRepository: onboardingRepository,
-      clock: () => DateTime(2026, 12, 5, 10),
+      clock: clock ?? () => DateTime(2026, 12, 5, 10),
     );
     if (getIt.isRegistered<OnboardingBloc>()) {
       getIt.unregister<OnboardingBloc>();
@@ -49,8 +52,9 @@ void main() {
   Future<void> pumpScreen(
     WidgetTester tester, {
     bool reducedMotion = false,
+    DateTime Function()? clock,
   }) async {
-    makeBloc();
+    makeBloc(clock: clock);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
@@ -229,17 +233,118 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Back from an edited screen ends the return to Ready', (
-    tester,
-  ) async {
+  testWidgets('Back from a step opened on Ready returns to Ready, keeping '
+      'what was typed; the step says Done', (tester) async {
     await pumpScreen(tester);
     await goToReady(tester);
 
-    await tapKey(tester, 'readyRowDays');
-    await tapVisible(tester, find.byKey(OnboardingChrome.backKey));
+    await tapKey(tester, 'readyRowAmount');
     expect(bloc.state.currentPageIndex, OnboardingStep.amount);
-    await tapKey(tester, 'amountContinueButton');
+    expect(find.text(AmountCopy.done), findsOneWidget);
+    expect(find.textContaining(AmountCopy.chooseNext), findsNothing);
+    bloc.add(const OnboardingBudgetInputChangedEvent('32000'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(OnboardingChrome.backKey));
+    expect(bloc.state.currentPageIndex, OnboardingStep.ready);
+    expect(bloc.state.parsedBudget, 32000);
+
+    // The system gesture does the same, from Days.
+    await tapKey(tester, 'readyRowDays');
     expect(bloc.state.currentPageIndex, OnboardingStep.dates);
+    expect(find.text(AmountCopy.done), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(bloc.state.currentPageIndex, OnboardingStep.ready);
+
+    // Once back on Ready, Back walks the flow as before.
+    await tapVisible(tester, find.byKey(OnboardingChrome.backKey));
+    expect(bloc.state.currentPageIndex, OnboardingStep.dates);
+    expect(find.text('Continue'), findsOneWidget);
+  });
+
+  group('the row a detour came from is tinted on Ready', () {
+    double tint(WidgetTester tester, String term) => tester
+        .widget<FadeTransition>(find.byKey(ValueKey('$term tint')))
+        .opacity
+        .value;
+
+    testWidgets('it fades once Ready is back', (tester) async {
+      await pumpScreen(tester);
+      await goToReady(tester);
+      expect(tint(tester, 'Currency'), 0);
+
+      await tapKey(tester, 'readyRowCurrency');
+      await tester.tap(find.byKey(OnboardingChrome.backKey));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tint(tester, 'Currency'), 1);
+      expect(tint(tester, 'Amount'), 0);
+      await tester.pumpAndSettle();
+      expect(tint(tester, 'Currency'), 0);
+    });
+
+    testWidgets('with reduced motion it stays, without fading', (tester) async {
+      await pumpScreen(tester, reducedMotion: true);
+      await goToReady(tester);
+      await tapKey(tester, 'readyRowDays');
+      await tapVisible(tester, find.byKey(OnboardingChrome.backKey));
+      expect(bloc.state.currentPageIndex, OnboardingStep.ready);
+      expect(tint(tester, 'Days'), 1);
+    });
+  });
+
+  group('the currency from the phone, under a real MaterialApp', () {
+    Future<void> onPhoneIn(WidgetTester tester, String country) async {
+      tester.platformDispatcher.localeTestValue = Locale('en', country);
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      await pumpScreen(tester);
+    }
+
+    testWidgets('a phone set to India starts in rupees', (tester) async {
+      await onPhoneIn(tester, 'IN');
+      expect(bloc.state.selectedCurrency.code, 'INR');
+      expect(find.textContaining('₹30,000'), findsWidgets);
+      await tapKey(tester, 'welcomeSetUpButton');
+      expect(
+        find.textContaining(AmountCopy.fallbackCurrency('₹')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a phone in the eurozone starts in euros', (tester) async {
+      await onPhoneIn(tester, 'DE');
+      expect(bloc.state.selectedCurrency.code, 'EUR');
+    });
+
+    testWidgets('a region with none of the currencies shows rupees and '
+        'says so on Amount', (tester) async {
+      await onPhoneIn(tester, 'BR');
+      expect(bloc.state.selectedCurrency.code, 'INR');
+      await tapKey(tester, 'welcomeSetUpButton');
+      expect(find.text(AmountCopy.fallbackCurrency('₹')), findsOneWidget);
+    });
+  });
+
+  testWidgets('Dates left open past midnight says the new day and what moved', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 12, 5, 23, 50);
+    DatesStepWidget.clock = () => now;
+    addTearDown(() => DatesStepWidget.clock = DateTime.now);
+    await pumpScreen(tester, clock: () => now);
+    await tapKey(tester, 'welcomeSetUpButton');
+    bloc.add(const OnboardingBudgetInputChangedEvent('31000'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'amountContinueButton');
+    expect(find.text(DatesStepWidget.movedBoth), findsNothing);
+
+    now = DateTime(2026, 12, 6, 0, 20);
+    RefreshBuses.day.notifyChanged();
+    await tester.pumpAndSettle();
+    expect(bloc.state.startDate, DateTime(2026, 12, 6));
+    expect(find.text(DatesStepWidget.movedBoth), findsOneWidget);
+    expect(find.textContaining('Starts today,'), findsOneWidget);
+    expect(find.textContaining('Sun'), findsWidgets);
   });
 
   testWidgets('UX-094: Back is locked while the budget is created', (

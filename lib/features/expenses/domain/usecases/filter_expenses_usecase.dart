@@ -1,5 +1,6 @@
 import '../entities/expense_entity.dart';
 import '../entities/expense_history_filter.dart';
+import '../entities/expense_tag.dart';
 import '../../../../core/dates/calendar_dates.dart';
 
 /// Applies the active [ExpenseHistoryFilter] to a list of expenses.
@@ -28,8 +29,9 @@ class FilterExpensesUseCase {
     final end = filter.dateTo?.dateOnly;
     final minAmount = filter.minAmount;
     final maxAmount = filter.maxAmount;
-    // Lower-cased once, not once per expense.
-    final tags = filter.tags.map((t) => t.toLowerCase()).toList();
+    // Compared by [ExpenseTag.key] (no "#", case ignored), worked out
+    // once, not once per expense.
+    final tags = filter.tags.map(ExpenseTag.key).toList();
     final receiptOnly = filter.receiptOnly;
     final kind = filter.kind;
 
@@ -50,7 +52,7 @@ class FilterExpensesUseCase {
       if (minAmount != null && e.amount < minAmount) return false;
       if (maxAmount != null && e.amount > maxAmount) return false;
       if (tags.isNotEmpty) {
-        final expenseTags = e.tags.map((t) => t.toLowerCase()).toSet();
+        final expenseTags = e.tags.map(ExpenseTag.key).toSet();
         if (!tags.every(expenseTags.contains)) return false;
       }
       if (receiptOnly &&

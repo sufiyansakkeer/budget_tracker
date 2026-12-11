@@ -19,6 +19,7 @@ import '../../domain/usecases/get_categories_usecase.dart';
 import '../../domain/usecases/get_expense_by_id_usecase.dart';
 import '../../domain/usecases/get_expenses_usecase.dart';
 import '../../domain/usecases/rank_categories_by_use_usecase.dart';
+import '../../domain/usecases/rank_descriptions_by_use_usecase.dart';
 import '../../domain/usecases/update_expense_usecase.dart';
 import '../../../../core/events/refresh_bus.dart';
 import 'expense_event.dart';
@@ -36,6 +37,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   final GetCategoriesUseCase getCategoriesUseCase;
   final BudgetRepository budgetRepository;
   final RankCategoriesByUseUseCase rankCategoriesByUse;
+  final RankDescriptionsByUseUseCase rankDescriptionsByUse;
 
   /// Purchases on Pay later tabs. Only an event that names a tab (or an
   /// edit or delete of an expense already on one) goes through it; "Now"
@@ -57,6 +59,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     required this.tabPurchases,
     this.safeToSpend,
     this.rankCategoriesByUse = const RankCategoriesByUseUseCase(),
+    this.rankDescriptionsByUse = const RankDescriptionsByUseUseCase(),
   }) : super(const ExpenseState()) {
     on<ExpenseLoadCategories>(_onLoadCategories);
     on<ExpenseLoadQuickAdd>(_onLoadQuickAdd);
@@ -147,6 +150,10 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       ExpenseError() => const <ExpenseEntity>[],
     };
 
+    final ranking = rankCategoriesByUse.rank(
+      categories: categories,
+      expenses: expenses,
+    );
     emit(
       state.copyWith(
         categories: categories,
@@ -155,14 +162,16 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         clearQuickAddBudget: budget == null,
         quickAddInput: input,
         clearQuickAddInput: input == null,
-        frequentCategories: rankCategoriesByUse(
-          categories: categories,
-          expenses: expenses,
-        ),
+        frequentCategories: ranking.all.take(5).toList(),
+        categoryRanking: ranking,
         quickAddToday: budget == null
             ? const []
             : _todaysIn(expenses, budgetId: budget.id, now: now),
         quickAddRunning: List.unmodifiable(running),
+        pastDescriptions: rankDescriptionsByUse(
+          categories: categories,
+          expenses: expenses,
+        ),
       ),
     );
   }
@@ -257,6 +266,27 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       debugPrint('[error] Reading Safe Spending after an add: $e');
     }
     return null;
+  }
+
+  /// Today's Safe Spending of [expense]'s budget now and once [expense] is
+  /// deleted, for the delete question ("Left today becomes ₹688.18."); null
+  /// when there is nothing to say (no running budget) or it can't be read.
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?> todayWithout(
+    ExpenseEntity expense,
+  ) async {
+    final useCase = safeToSpend;
+    if (useCase == null) return null;
+    try {
+      return await useCase.withoutExpense(
+        budgetId: expense.budgetId,
+        amount: expense.amount,
+        date: expense.date,
+        committed: expense.billId != null,
+      );
+    } catch (e) {
+      debugPrint('[error] Reading Safe Spending before a delete: $e');
+      return null;
+    }
   }
 
   /// What a note calls [expense]: its note, else its category's name.
@@ -368,6 +398,10 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       case ExpenseSuccess():
         RefreshBuses.expenses.notifyChanged();
         if (onTab) RefreshBuses.payLater.notifyChanged();
+        final from = event.movedFrom;
+        final after = from == null
+            ? null
+            : await _todayAfterAdd(event.expense.copyWith(budgetId: from));
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.success,
@@ -375,6 +409,8 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
             message: 'Expense updated',
             lastAction: ExpenseAction.updated,
             clearLastDeleted: true,
+            afterAdd: after,
+            clearAfterAdd: after == null,
           ),
         );
       case ExpenseError(:final failure):
@@ -468,7 +504,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.success,
-            message: 'Expense restored',
+            message: 'Expense is back',
             lastAction: ExpenseAction.restored,
             clearLastDeleted: true,
           ),

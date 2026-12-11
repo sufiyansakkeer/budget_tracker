@@ -1,9 +1,11 @@
 import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/features/settings/data/datasource/backup_record.dart';
 import 'package:monivo/features/settings/domain/entities/app_settings.dart';
+import 'package:monivo/features/settings/domain/entities/csv_import_preview.dart';
 import 'package:monivo/features/settings/domain/entities/import_report.dart';
 import 'package:monivo/features/settings/domain/entities/settings_failure.dart';
 import 'package:monivo/features/settings/domain/services/biometric_service.dart';
+import 'package:monivo/features/settings/domain/services/import_today_figures.dart';
 import 'package:monivo/core/files/file_delivery_service.dart';
 import 'package:monivo/features/settings/domain/usecases/backup_data_usecase.dart';
 import 'package:monivo/features/settings/domain/usecases/export_data_usecase.dart';
@@ -537,14 +539,19 @@ void main() {
       provideDummy<SettingsResult<FileDeliveryOutcome>>(
         const SettingsSuccess(FileDeliveryOutcome.cancelled),
       );
+      provideDummy<SettingsResult<void>>(const SettingsSuccess(null));
       importDataUseCase = MockImportDataUseCase();
       resetBudgetUseCase = MockResetBudgetUseCase();
       backupDataUseCase = MockBackupDataUseCase();
       restoreDataUseCase = MockRestoreDataUseCase();
     });
 
-    SettingsBloc buildBloc({BackupRecord? backupRecord}) {
+    SettingsBloc buildBloc({
+      BackupRecord? backupRecord,
+      ImportTodayFigures? todayFigures,
+    }) {
       return SettingsBloc(
+        todayFigures: todayFigures,
         loadSettingsUseCase: MockLoadSettingsUseCase(),
         updateCurrencyUseCase: MockUpdateCurrencyUseCase(),
         updateNotificationSettingsUseCase:
@@ -626,82 +633,145 @@ void main() {
 
       final bloc = buildBloc();
       bloc.add(const SettingsImportEvent(path: '/data.json', json: true));
-      await bloc.stream.firstWhere((s) => s.infoMessage != null);
+      await bloc.stream.firstWhere((s) => s.importOutcome != null);
 
-      // A JSON import now counts what it added, like a CSV one.
-      expect(bloc.state.infoMessage, 'Imported 12 expenses.');
+      // A JSON import ends on its result, read by the result sheet.
+      expect(bloc.state.importOutcome?.report.imported, 12);
+      expect(bloc.state.importOutcome?.json, isTrue);
+      expect(bloc.state.importOutcome?.fileName, 'data.json');
       expect(counts, {'budgets': 1, 'expenses': 1, 'bills': 1});
       expect(payLaterChanges, 1);
       await bloc.close();
     });
 
-    test('a CSV import says how many expenses it added', () async {
-      when(importDataUseCase.call('/data.csv', json: false)).thenAnswer(
-        (_) async => const SettingsSuccess(ImportReport(imported: 12)),
+    test('a previewed spreadsheet writes into the chosen budget', () async {
+      final preview = CsvImportPreview(
+        path: '/data.csv',
+        rows: const [],
+        skipped: const {},
+        budgets: const [],
+      );
+      when(
+        importDataUseCase.importPreview(preview, targetBudgetId: 'b2'),
+      ).thenAnswer(
+        (_) async => const SettingsSuccess(
+          ImportReport(imported: 12, addedExpenseIds: ['e1'], undoable: true),
+        ),
       );
 
       final bloc = buildBloc();
-      bloc.add(const SettingsImportEvent(path: '/data.csv'));
-      await Future<void>.delayed(Duration.zero);
+      bloc.add(
+        SettingsImportEvent(
+          path: '/data.csv',
+          preview: preview,
+          targetBudgetId: 'b2',
+        ),
+      );
+      await bloc.stream.firstWhere((s) => s.importOutcome != null);
 
-      expect(bloc.state.infoMessage, 'Imported 12 expenses.');
+      verify(
+        importDataUseCase.importPreview(preview, targetBudgetId: 'b2'),
+      ).called(1);
+      verifyNever(importDataUseCase.call(any, json: anyNamed('json')));
+      expect(bloc.state.importOutcome?.json, isFalse);
+      expect(bloc.state.importOutcome?.report.addedExpenseIds, ['e1']);
+      expect(bloc.state.infoMessage, isNull);
       await bloc.close();
     });
 
-    group('UX-008: the import message counts what was skipped', () {
-      test('a re-import that adds nothing says so, not success', () {
-        expect(
-          SettingsBloc.importMessage(const ImportReport(duplicates: 22)),
-          'Nothing new to import. Skipped 22 rows: 22 already on this '
-          'device.',
-        );
+    test('a data file reads today before and after it is written', () async {
+      const before = TodayFigure(
+        budgetId: 'b1',
+        budgetName: 'December',
+        currency: 'INR',
+        daily: 868.18,
+        leftToday: 568.18,
+      );
+      const after = TodayFigure(
+        budgetId: 'b1',
+        budgetName: 'December',
+        currency: 'INR',
+        daily: 770.90,
+        leftToday: 470.90,
+      );
+      var written = false;
+      when(importDataUseCase.call('/data.json', json: true)).thenAnswer((
+        _,
+      ) async {
+        written = true;
+        return const SettingsSuccess(ImportReport(imported: 12));
       });
 
-      test('added and skipped rows, each reason named', () {
-        expect(
-          SettingsBloc.importMessage(
-            const ImportReport(
-              imported: 3,
-              duplicates: 2,
-              unreadable: 1,
-              otherCurrency: 1,
-            ),
-          ),
-          "Imported 3 expenses. Skipped 4 rows: 2 already on this device, 1 "
-          "couldn't be read and 1 in a currency none of your budgets use.",
-        );
-      });
+      final bloc = buildBloc(
+        todayFigures: ImportTodayFigures(
+          active: () async => written ? after : before,
+          withExpenses: (_, _) async => null,
+        ),
+      );
+      bloc.add(const SettingsImportEvent(path: '/data.json', json: true));
+      await bloc.stream.firstWhere((s) => s.importOutcome != null);
 
-      // SEC-08: rows kept outside every budget's dates are said, not hidden.
-      test('rows dated outside every budget are named', () {
-        expect(
-          SettingsBloc.importMessage(
-            const ImportReport(imported: 3, outsidePeriod: 2),
-          ),
-          'Imported 3 expenses. 2 are dated outside your budgets, so no '
-          'budget counts them.',
-        );
-        expect(
-          SettingsBloc.importMessage(
-            const ImportReport(imported: 2, outsidePeriod: 1, unreadable: 1),
-          ),
-          'Imported 2 expenses. 1 is dated outside your budgets, so no '
-          "budget counts it. Skipped 1 row: 1 couldn't be read.",
-        );
-      });
+      expect(bloc.state.importOutcome?.todayBefore, before);
+      expect(bloc.state.importOutcome?.todayAfter, after);
+      await bloc.close();
+    });
 
-      test('a data file that updated records says so', () {
-        expect(
-          SettingsBloc.importMessage(
-            const ImportReport(imported: 1, updated: 4),
-          ),
-          'Imported 1 new expense and updated 4.',
-        );
-        expect(
-          SettingsBloc.importMessage(const ImportReport(updated: 4)),
-          'Updated 4 expenses. Nothing new to add.',
-        );
-      });
+    test('Undo takes the imported expenses back out', () async {
+      when(
+        importDataUseCase.undo(['e1', 'e2']),
+      ).thenAnswer((_) async => const SettingsSuccess(null));
+      final counts = listenToBuses();
+
+      final bloc = buildBloc();
+      bloc.add(const SettingsUndoImportEvent(['e1', 'e2']));
+      await bloc.stream.firstWhere((s) => s.infoMessage != null);
+
+      verify(importDataUseCase.undo(['e1', 'e2'])).called(1);
+      expect(
+        bloc.state.infoMessage,
+        'Import undone. 2 expenses taken back out.',
+      );
+      expect(counts, {'budgets': 1, 'expenses': 1, 'bills': 1});
+      await bloc.close();
+    });
+
+    test('an import that fails says so, and ends on no outcome', () async {
+      when(importDataUseCase.call('/data.json', json: true)).thenAnswer(
+        (_) async => const SettingsError(
+          SettingsFailure(type: SettingsErrorType.invalidData, message: 'x'),
+        ),
+      );
+
+      final bloc = buildBloc();
+      bloc.add(const SettingsImportEvent(path: '/data.json', json: true));
+      await bloc.stream.firstWhere((s) => s.errorMessage != null);
+
+      expect(bloc.state.errorMessage, startsWith("This file couldn't be"));
+      expect(bloc.state.importOutcome, isNull);
+      await bloc.close();
+    });
+
+    group('an export is reported from what happened to the file', () {
+      for (final (outcome, csv, message) in [
+        (FileDeliveryOutcome.saved, true, 'Spreadsheet saved.'),
+        (FileDeliveryOutcome.shared, true, 'Spreadsheet shared.'),
+        (
+          FileDeliveryOutcome.cancelled,
+          true,
+          'Spreadsheet not sent. Nothing was kept on this phone.',
+        ),
+        (
+          FileDeliveryOutcome.handedOff,
+          true,
+          'Spreadsheet sent to the share sheet. Check it arrived where you '
+              'sent it.',
+        ),
+        (FileDeliveryOutcome.saved, false, 'Data file saved.'),
+      ]) {
+        test('$outcome ${csv ? 'spreadsheet' : 'data file'}', () {
+          expect(SettingsBloc.exportMessage(outcome, csv: csv), message);
+        });
+      }
     });
 
     group('UX-002: a backup is reported only once it reached the user', () {
@@ -713,7 +783,7 @@ void main() {
         (FileDeliveryOutcome.shared, 'Backup shared.'),
         (
           FileDeliveryOutcome.cancelled,
-          'Backup not saved. Nothing was kept on this device.',
+          'Backup not saved. Nothing was kept on this phone.',
         ),
       ]) {
         test('$outcome', () async {

@@ -8,7 +8,6 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/pressable.dart';
 import '../../domain/entities/expense_category.dart';
-import '../../domain/validators/expense_validator.dart';
 import '../widgets/category_visuals.dart';
 import 'add_copy.dart';
 
@@ -28,6 +27,9 @@ class AddChip extends StatefulWidget {
   /// After the label: the × of a removable chip ("#work ×").
   final IconData? trailingIcon;
 
+  /// Draws a 2 dp ink outline: the tag a duplicate was caught as.
+  final bool outlined;
+
   /// Null: an action, not a choice.
   final bool? selected;
   final bool compact;
@@ -40,6 +42,7 @@ class AddChip extends StatefulWidget {
     this.semanticsLabel,
     this.icon,
     this.trailingIcon,
+    this.outlined = false,
     this.selected,
     this.compact = false,
     this.tooltip,
@@ -63,8 +66,11 @@ class _AddChipState extends State<AddChip> {
         : theme.colorScheme.onSurface;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(LineShapes.round),
-      side: on
-          ? BorderSide(color: theme.colorScheme.onSurface, width: 1.5)
+      side: on || widget.outlined
+          ? BorderSide(
+              color: theme.colorScheme.onSurface,
+              width: widget.outlined ? 2 : 1.5,
+            )
           : BorderSide(color: line.track, width: 1.5),
     );
     final reduced = AppMotion.isReduced(context);
@@ -105,17 +111,23 @@ class _AddChipState extends State<AddChip> {
                           Icon(widget.icon, size: 18, color: ink),
                           const SizedBox(width: 6),
                         ],
-                        Text(
-                          widget.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          style:
-                              (theme.textTheme.titleSmall ?? const TextStyle())
-                                  .copyWith(
-                                    fontSize: widget.compact ? 14 : 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: ink,
-                                  ),
+                        // Shrinks with an ellipsis in a bounded row, so
+                        // the × always shows.
+                        Flexible(
+                          child: Text(
+                            widget.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                (theme.textTheme.titleSmall ??
+                                        const TextStyle())
+                                    .copyWith(
+                                      fontSize: widget.compact ? 14 : 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: ink,
+                                    ),
+                          ),
                         ),
                         if (widget.trailingIcon != null) ...[
                           const SizedBox(width: 6),
@@ -443,59 +455,6 @@ class _AddSegment extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "What was it?" (spec §3.2.3): centred, 48 dp, a 1.5 dp `track`
-/// underline (2 dp `fg` focused).
-class AddNoteField extends StatelessWidget {
-  final TextEditingController controller;
-
-  /// The field's key, for tests.
-  final Key fieldKey;
-
-  const AddNoteField({
-    super.key,
-    required this.controller,
-    this.fieldKey = const Key('quickAddNote'),
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final line = context.line;
-    final ink = theme.colorScheme.onSurface;
-    return TextField(
-      key: fieldKey,
-      controller: controller,
-      textAlign: TextAlign.center,
-      textCapitalization: TextCapitalization.sentences,
-      textInputAction: TextInputAction.done,
-      maxLength: ExpenseValidator.maxNoteLength,
-      buildCounter:
-          (_, {required currentLength, required isFocused, maxLength}) => null,
-      style: (theme.textTheme.bodyLarge ?? const TextStyle()).copyWith(
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        color: ink,
-      ),
-      decoration: InputDecoration(
-        hintText: AddCopy.noteLabel,
-        filled: false,
-        isDense: true,
-        constraints: const BoxConstraints(minHeight: 48),
-        contentPadding: const EdgeInsets.symmetric(vertical: 13),
-        border: UnderlineInputBorder(
-          borderSide: BorderSide(color: line.track, width: 1.5),
-        ),
-        enabledBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: line.track, width: 1.5),
-        ),
-        focusedBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: ink, width: 2),
         ),
       ),
     );

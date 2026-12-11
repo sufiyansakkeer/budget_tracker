@@ -40,7 +40,9 @@ void main() {
     WidgetTester tester, {
     bool over = false,
     Size size = const Size(360, 3000),
+    double textScale = 1,
     Future<void> Function(ExpenseHistoryBloc bloc)? prepare,
+    String? pinnedBudgetId,
   }) async {
     for (final e in ActivityFixture.expenses(over: over)) {
       expenses.store[e.id] = e;
@@ -66,7 +68,7 @@ void main() {
       budgetRepository: budgets,
     );
     addTearDown(history.close);
-    history.add(const ExpenseHistoryLoad());
+    history.add(ExpenseHistoryLoad(budgetId: pinnedBudgetId));
     await history.stream.firstWhere(
       (s) => s.status == ExpenseHistoryStatus.loaded,
     );
@@ -74,9 +76,15 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: BlocProvider<ExpenseHistoryBloc>.value(
           value: history,
-          child: const ExpenseHistoryScreen(),
+          child: ExpenseHistoryScreen(budgetId: pinnedBudgetId),
         ),
       ),
     );
@@ -84,22 +92,74 @@ void main() {
     return history;
   }
 
+  testWidgets("another budget's spent page is titled by it, says what was "
+      'spent, and that Today follows the active budget', (tester) async {
+    budgets = StubBudgetRepository([
+      testBudget(start: DateTime(2026, 12, 1), end: DateTime(2026, 12, 31)),
+      ActivityFixture.budget,
+    ]);
+    await pump(tester, pinnedBudgetId: ActivityFixture.budget.id);
+
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text(ActivityFixture.budget.name),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('activityLead')), findsOneWidget);
+    expect(
+      find.text('Not the active budget. Today follows Personal.'),
+      findsOneWidget,
+    );
+    // Its expenses, not the active budget's.
+    expect(find.byType(ExpenseHistoryItem), findsWidgets);
+  });
+
   testWidgets('lead_line', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(tester);
-    // "December" is the link to the budget menu.
+    // "December ⌄" is a 48 dp button to the budget menu; the sentence is
+    // its own, never starting with ", ".
+    final button = find.byKey(const Key('activityBudgetLink'));
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
     expect(
-      find.textContaining(', ₹6,000 spent in 9 days', findRichText: true),
+      find.descendant(
+        of: button,
+        matching: find.byIcon(Icons.expand_more_rounded),
+      ),
       findsOneWidget,
     );
     expect(
-      tester.getSemantics(find.byKey(const Key('activityBudgetLink'))),
+      find.text('₹6,000 spent in 9 days', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().startsWith(','),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getSemantics(button),
       containsSemantics(
         label: 'Budget shown: December. Change budget',
         isButton: true,
       ),
     );
     handle.dispose();
+  });
+
+  testWidgets('at 200 % text the budget button and its sentence each take '
+      'a line', (tester) async {
+    await pump(tester, textScale: 2, size: const Size(412, 3000));
+    final button = find.byKey(const Key('activityBudgetLink'));
+    final sentence = find.text('₹6,000 spent in 9 days', findRichText: true);
+    expect(sentence, findsOneWidget);
+    expect(
+      tester.getTopLeft(sentence).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(button).dy - 1),
+    );
   });
 
   testWidgets('app bar: Search expenses and Sort and filter (spec §3.3)', (
@@ -125,39 +185,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sort and filter'), findsWidgets);
     expect(find.text('Newest first'), findsWidgets);
-    expect(find.text('Switch budget'), findsNothing);
+    expect(find.text('Active budget'), findsNothing);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('activityBudgetLink')));
     await tester.pumpAndSettle();
-    expect(find.text('Switch budget'), findsOneWidget);
-    expect(find.text('View budgets together'), findsOneWidget);
-    expect(find.text('About this list'), findsOneWidget);
+    expect(find.text('Active budget'), findsOneWidget);
+    expect(find.text('Manage budgets'), findsOneWidget);
+    expect(find.byTooltip('About budgets and this list'), findsOneWidget);
   });
 
-  testWidgets('filter chips: All, then the top five categories by spend', (
-    tester,
-  ) async {
+  testWidgets('Spending has no category shortcuts: a category set from By '
+      'category shows as a chip that clears it', (tester) async {
     final handle = tester.ensureSemantics();
-    await pump(tester);
-    expect(find.bySemanticsLabel('Filter by category'), findsOneWidget);
-    final xs = [
-      for (final label in [
-        'All',
-        'Grocery',
-        'Food',
-        'Fuel',
-        'Travel',
-        'Shopping',
-      ])
-        tester.getTopLeft(find.byKey(Key(_chipKey(label)))).dx,
-    ];
-    for (var i = 1; i < xs.length; i++) {
-      expect(xs[i], greaterThan(xs[i - 1]), reason: 'chip $i in order');
-    }
-    // Health (₹340) is sixth by spend: not a shortcut.
-    expect(find.byKey(const Key('quickFilter_Health')), findsNothing);
+    final history = await pump(
+      tester,
+      prepare: (bloc) async {
+        bloc.add(
+          ExpenseHistoryFilterChanged(
+            const ExpenseHistoryFilter().copyWithCategory('fuel'),
+          ),
+        );
+        await bloc.stream.firstWhere((s) => s.filter.categoryId == 'fuel');
+      },
+    );
+    expect(find.bySemanticsLabel('Filter by category'), findsNothing);
+    expect(find.byKey(const Key('quickFilter_Fuel')), findsNothing);
+    final chip = find.bySemanticsLabel('Remove filter: Fuel');
+    expect(chip, findsOneWidget);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(history.state.filter.categoryId, isNull);
     handle.dispose();
   });
 
@@ -315,11 +375,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Clear filters'), findsOneWidget);
-    // The category chips stay; the sheet's filters are removable chips
-    // under the status line, never a repeat of a category chip.
-    expect(find.bySemanticsLabel('Filter by category'), findsOneWidget);
+    // Every filter, the category too, is a removable chip under the
+    // status line: Spending has no category shortcuts.
+    expect(find.bySemanticsLabel('Filter by category'), findsNothing);
     expect(find.text('0 of 21 expenses'), findsOneWidget);
-    expect(find.bySemanticsLabel('Remove filter: Fuel'), findsNothing);
+    expect(find.bySemanticsLabel('Remove filter: Fuel'), findsOneWidget);
     expect(find.bySemanticsLabel('Remove filter: Pay later'), findsOneWidget);
     expect(find.bySemanticsLabel('Remove filter: This week'), findsOneWidget);
     expect(
@@ -356,7 +416,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(history.state.filter.isActive, isFalse);
   });
-}
 
-String _chipKey(String label) =>
-    label == 'All' ? 'kindFilter_All' : 'quickFilter_$label';
+  testWidgets('a number search names the amount; the day keeps the truth', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('Search expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text('Name, category, #tag or amount'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('expenseSearchBar')), '₹120');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 expenses of ₹120, ₹240 in all'), findsOneWidget);
+    expect(
+      find.text('₹240 shown of ₹300 spent', findRichText: true),
+      findsOneWidget,
+    );
+  });
+}

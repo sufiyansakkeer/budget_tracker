@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/app_copy.dart';
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_input.dart';
@@ -46,9 +48,17 @@ abstract final class AmountCopy {
   static const String chooseNext = 'You choose the days next.';
   static const String changeNext = 'You can change the days next.';
 
+  /// The button while the step was opened from Ready.
+  static const String done = 'Done';
+
+  /// The phone's region has none of the app's currencies: said in place
+  /// of the quiet line until a currency is picked.
+  static String fallbackCurrency(String symbol) =>
+      'Showing Indian rupees. Tap $symbol to pick yours.';
+
   /// Refused keys (shown for [noteFor]).
   static const String onePoint = 'One decimal point only';
-  static const String nineDigits = '9 digits at most';
+  static const String twelveDigits = '12 digits at most';
   static const String digitsOnly = 'Digits only';
   static String decimalsAtMost(int n) => '$n decimals at most';
 
@@ -80,15 +90,25 @@ abstract final class AmountCopy {
 ///   the reason under the bar and nudges it.
 /// * [focusNode] sits on the screen's own key-handling `Focus`; the parent
 ///   focuses it once the page move settles.
+/// * [detour]: opened from a Ready row. The button reads "Done" and the
+///   quiet line doesn't say the days come next (they are chosen).
 /// * The parent draws the chrome above and the page move; this screen pads
 ///   its own content and pins its dock.
 class AmountStepWidget extends StatefulWidget {
   final VoidCallback onContinue;
 
+  /// Opened from Ready: Done goes back there.
+  final bool detour;
+
   /// Attach to the screen's key-handling `Focus`.
   final FocusNode? focusNode;
 
-  const AmountStepWidget({super.key, required this.onContinue, this.focusNode});
+  const AmountStepWidget({
+    super.key,
+    required this.onContinue,
+    this.detour = false,
+    this.focusNode,
+  });
 
   /// "Now", for the preview's day; tests replace it.
   @visibleForTesting
@@ -115,8 +135,9 @@ const Duration _flagFor = Duration(milliseconds: 1800);
 /// The live region speaks once typing pauses this long.
 const Duration _speakAfter = Duration(milliseconds: 900);
 
-/// The most whole digits the figure takes.
-const int _maxWholeDigits = 9;
+/// The most whole digits the figure takes: every pad's one limit, the
+/// most below MoneyMath's largest amount.
+const int _maxWholeDigits = 12;
 
 /// The figure: 52 sp, never above 72 dp; the sign 24 sp, never above 34.
 const double _figureSize = 52;
@@ -199,7 +220,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
   static String? _refusal(String next, String code) {
     final dot = next.indexOf('.');
     final whole = dot < 0 ? next : next.substring(0, dot);
-    if (whole.length > _maxWholeDigits) return AmountCopy.nineDigits;
+    if (whole.length > _maxWholeDigits) return AmountCopy.twelveDigits;
     final allowed = MoneyInput.padDecimals(code);
     if (dot >= 0 && next.length - dot - 1 > allowed) {
       return AmountCopy.decimalsAtMost(allowed);
@@ -265,6 +286,13 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
       if (mounted) setState(() => _note = null);
     });
     if (!hint && !_reduced) _figureNudge.forward(from: 0);
+    // Polite, as every pad's reason: said once, as the key is refused.
+    if (!hint) {
+      SemanticsService.announce(
+        message,
+        Directionality.maybeOf(context) ?? TextDirection.ltr,
+      );
+    }
     _reveal(_subKey);
   }
 
@@ -355,6 +383,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
 
   void _setMode(bool byDay) {
     if (byDay == _bloc.state.amountByDay) return;
+    AppHaptics.selection();
     _bloc.add(OnboardingAmountModeChangedEvent(byDay));
     if (_text.isEmpty) return;
     // The same digits now mean something else: flag the line that changed.
@@ -485,7 +514,10 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
         ? AmountCopy.hintDay
         : AmountCopy.hintTotal;
 
-    // The quiet line under it.
+    // The quiet line under it. On a detour from Ready the days are
+    // already chosen.
+    final choose = widget.detour ? '' : ' ${AmountCopy.chooseNext}';
+    final change = widget.detour ? '' : ' ${AmountCopy.changeNext}';
     String sub;
     if (full) {
       final total = AppMoney.format(state.budgetAmount!, currency: code);
@@ -499,15 +531,17 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
       } else if (pastStart) {
         sub =
             '$total over the $left days left, to '
-            '${_nb(AppDates.day(end, now: now))}. ${AmountCopy.changeNext}';
+            '${_nb(AppDates.day(end, now: now))}.$change';
       } else {
         sub =
             '$total${byDay ? ' in total' : ''} for $days days, '
-            '${range.replaceFirst(RegExp('^Today'), 'today')}. '
-            '${AmountCopy.chooseNext}';
+            '${range.replaceFirst(RegExp('^Today'), 'today')}.$choose';
       }
     } else {
-      sub = '$range. ${AmountCopy.chooseNext}';
+      sub = '$range.$choose';
+    }
+    if (state.currencyIsFallback) {
+      sub = AmountCopy.fallbackCurrency(state.selectedCurrency.symbol);
     }
     final note = showError ? null : _note;
 
@@ -774,6 +808,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
         children: [
           OnboardingContinueButton(
             buttonKey: AmountStepWidget.continueKey,
+            label: widget.detour ? AmountCopy.done : 'Continue',
             blocked: !check.ok,
             blockedReason: check.error,
             onPressed: _continue,

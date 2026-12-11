@@ -280,6 +280,8 @@ void main() {
 
     await tester.tap(find.byKey(const Key('deleteExpenseButton')));
     await settle(tester);
+    await tester.tap(find.byKey(const Key('deleteExpenseConfirm')));
+    await settle(tester);
 
     expect(expenses.store.containsKey('a'), isFalse);
     expect(inDetails('Tea'), findsOneWidget);

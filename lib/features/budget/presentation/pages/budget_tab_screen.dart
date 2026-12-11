@@ -13,7 +13,9 @@ import 'budget_details_screen.dart';
 
 /// The Budget tab: the active budget's whole period
 /// ([BudgetDetailsScreen.asTab]), following the active budget as it
-/// changes. With no budget, an invitation to create one.
+/// changes. With no budget, an invitation to create one; when the read
+/// fails, the error state with Try again (never the invitation, which
+/// would make a second budget).
 class BudgetTabScreen extends StatefulWidget {
   /// Inside Plan, whose app bar heads it: no app bar of its own.
   final bool embedded;
@@ -29,6 +31,9 @@ class _BudgetTabScreenState extends State<BudgetTabScreen> {
   StreamSubscription<void>? _budgetSubscription;
   String? _activeId;
   bool _loading = true;
+
+  /// The last read failed.
+  bool _failed = false;
 
   @override
   void initState() {
@@ -47,16 +52,25 @@ class _BudgetTabScreenState extends State<BudgetTabScreen> {
 
   Future<void> _load() async {
     String? id;
+    var failed = false;
     try {
       id = await _manageBudget.activeBudgetId();
     } catch (e) {
       debugPrint('[error] Reading the active budget: $e');
+      failed = true;
     }
     if (!mounted) return;
     setState(() {
-      _activeId = id;
+      // A failed refresh keeps the budget on screen.
+      if (!failed) _activeId = id;
+      _failed = failed && _activeId == null;
       _loading = false;
     });
+  }
+
+  void _retry() {
+    setState(() => _loading = true);
+    _load();
   }
 
   @override
@@ -65,6 +79,19 @@ class _BudgetTabScreenState extends State<BudgetTabScreen> {
     if (_loading) {
       return const Scaffold(
         body: FormSkeleton(key: ValueKey('loading'), rows: 4),
+      );
+    }
+    if (id == null && _failed) {
+      return Scaffold(
+        appBar: widget.embedded ? null : AppBar(title: const Text('Budget')),
+        body: ErrorState(
+          key: const ValueKey('budgetTabError'),
+          title: "Couldn't load your budget",
+          message:
+              'Your budgets and expenses are still on this device. Try '
+              'again in a moment.',
+          onRetry: _retry,
+        ),
       );
     }
     if (id == null) {

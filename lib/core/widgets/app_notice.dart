@@ -4,7 +4,8 @@ import '../constants/app_spacing.dart';
 import '../theme/app_tone.dart';
 
 /// Something the user should know or act on, as one quiet row: a tone
-/// icon, a title, a sentence and at most one action.
+/// icon, a title, a sentence (left out when the title and the action say
+/// it all) and at most one action.
 ///
 /// Notices sit on a sunken surface rather than a tinted card, so several of
 /// them never turn a screen into a wall of colour. The action goes under the
@@ -14,7 +15,7 @@ class AppNotice extends StatelessWidget {
   final AppTone tone;
   final IconData icon;
   final String title;
-  final String message;
+  final String? message;
 
   /// Usually a `TextButton`.
   final Widget? action;
@@ -24,7 +25,7 @@ class AppNotice extends StatelessWidget {
     required this.tone,
     required this.icon,
     required this.title,
-    required this.message,
+    this.message,
     this.action,
   });
 
@@ -60,13 +61,15 @@ class AppNotice extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: theme.textTheme.titleSmall),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    message,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  if (message case final message?) ...[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      message,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
+                  ],
                   if (action == null)
                     const SizedBox(height: AppSpacing.sm)
                   else

@@ -100,7 +100,7 @@ void main() {
 
     expect(state.isBusy, isFalse);
     expect(state.integrityResult, isNull);
-    expect(state.errorMessage, "Couldn't check the database. Try again.");
+    expect(state.errorMessage, "Couldn't check your records. Try again.");
   });
 
   test('without a service the check reports that it is unavailable', () async {
@@ -110,6 +110,6 @@ void main() {
     bloc.add(const SettingsCheckIntegrityEvent());
     final state = await bloc.stream.firstWhere((s) => s.errorMessage != null);
 
-    expect(state.errorMessage, 'Database check is unavailable.');
+    expect(state.errorMessage, 'The records check is unavailable.');
   });
 }

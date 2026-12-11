@@ -13,6 +13,7 @@ import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/presentation/widgets/budget_track.dart';
+import '../../../dashboard/presentation/line/home_not_started.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import 'day_by_day_table.dart';
@@ -686,6 +687,49 @@ class ReportHandOver extends StatelessWidget {
           child: Text(ReportCopy.see(runningName)),
         ),
       ),
+    );
+  }
+}
+
+/// After an ended budget, the active one that hasn't started yet: "December
+/// starts Tue 15 Dec", then "₹31,000 to Thu 14 Jan 2027, ₹1,000 a day from
+/// then. November’s ₹600 isn’t added."
+class ReportStartsHandOver extends StatelessWidget {
+  final String endedName;
+  final double endedBalance;
+
+  /// The engine's result for the budget that hasn't started.
+  final SafeToSpendEntity next;
+  final String nextName;
+  final DateTime today;
+
+  const ReportStartsHandOver({
+    super.key,
+    required this.endedName,
+    required this.endedBalance,
+    required this.next,
+    required this.nextName,
+    required this.today,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = next.currency;
+    String money(double v) => AppMoney.format(v, currency: c);
+    return ReportSection(
+      title: ReportCopy.startsOn(nextName, next.startDate),
+      subtitle: ReportCopy.handOverToStart(
+        startsWith: ReportCopy.startsWith(
+          amount: money(next.budgetAmount),
+          end: next.endDate,
+          daily: LineCopy.safeShort(NotStartedFigures.firstDay(next), c),
+          today: today,
+        ),
+        ended: endedName,
+        result: money(endedBalance.abs()),
+        over: endedBalance < 0,
+      ),
+      child: const SizedBox.shrink(),
     );
   }
 }

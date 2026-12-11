@@ -391,4 +391,94 @@ void main() {
       expect(failing.state.dayTargets, isEmpty);
     });
   });
+
+  group('opened for a budget that is not the active one', () {
+    BudgetEntity budget(String id, String name) => BudgetEntity(
+      id: id,
+      name: name,
+      monthlyAmount: 30000,
+      remainingAmount: 30000,
+      currency: 'INR',
+      startDate: DateTime(2026, 8, 1),
+      endDate: DateTime(2026, 8, 31),
+      createdAt: DateTime(2026, 8, 1),
+      updatedAt: DateTime(2026, 8, 1),
+    );
+
+    ExpenseHistoryBloc twoBudgets() {
+      final expenses = _ByBudgetRepository()
+        ..expenses.add(
+          expense(id: 'trip-1', amount: 900).copyWith(budgetId: 'trip'),
+        );
+      return ExpenseHistoryBloc(
+        getExpensesUseCase: GetExpensesUseCase(repository: expenses),
+        getExpensesForBudgetsUseCase: GetExpensesForBudgetsUseCase(
+          repository: expenses,
+        ),
+        getCategoriesUseCase: GetCategoriesUseCase(repository: expenses),
+        searchExpensesUseCase: const SearchExpensesUseCase(),
+        filterExpensesUseCase: const FilterExpensesUseCase(),
+        sortExpensesUseCase: const SortExpensesUseCase(),
+        calculateExpenseSummaryUseCase: const CalculateExpenseSummaryUseCase(),
+        pageExpensesUseCase: const PageExpensesUseCase(pageSize: 20),
+        budgetRepository: _TwoBudgetRepository({
+          'budget-1': budget('budget-1', 'Personal'),
+          'trip': budget('trip', 'Goa trip'),
+        }, activeId: 'budget-1'),
+      );
+    }
+
+    test('lists that budget and names the one Today follows', () async {
+      final pinned = twoBudgets();
+      addTearDown(pinned.close);
+      pinned.add(const ExpenseHistoryLoad(budgetId: 'trip'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(pinned.state.status, ExpenseHistoryStatus.loaded);
+      expect(pinned.state.allExpenses.map((e) => e.id), ['trip-1']);
+      expect(pinned.state.activeBudgetName, 'Personal');
+
+      // A reload keeps it.
+      pinned.add(const ExpenseHistoryLoad());
+      await Future<void>.delayed(Duration.zero);
+      expect(pinned.state.allExpenses.map((e) => e.id), ['trip-1']);
+    });
+
+    test('Activity itself follows the active budget, naming none', () async {
+      final activity = twoBudgets();
+      addTearDown(activity.close);
+      activity.add(const ExpenseHistoryLoad());
+      await Future<void>.delayed(Duration.zero);
+
+      expect(activity.state.allExpenses.map((e) => e.id), ['1', '2', '3']);
+      expect(activity.state.activeBudgetName, isNull);
+    });
+  });
+}
+
+/// Expenses read per budget, as the real repository does.
+class _ByBudgetRepository extends FakeHistoryRepository {
+  @override
+  Future<List<ExpenseEntity>> getExpenses({
+    String? budgetId,
+    DateTime? from,
+    DateTime? to,
+  }) async => expenses.where((e) => e.budgetId == budgetId).toList();
+}
+
+/// Several budgets, one of them active.
+class _TwoBudgetRepository extends FakeBudgetRepository {
+  final Map<String, BudgetEntity> budgets;
+  final String activeId;
+  _TwoBudgetRepository(this.budgets, {required this.activeId})
+    : super(budget: budgets[activeId]);
+
+  @override
+  Future<String?> getActiveBudgetId() async => activeId;
+  @override
+  Future<BudgetEntity?> getBudgetById(String id) async => budgets[id];
+  @override
+  Future<List<BudgetEntity>> getAllBudgets({
+    BudgetQueryOptions? options,
+  }) async => budgets.values.toList();
 }

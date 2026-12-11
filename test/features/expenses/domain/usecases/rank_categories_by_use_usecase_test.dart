@@ -78,4 +78,14 @@ void main() {
     ]);
     expect(rank(categories: const [], expenses: [spent('a')]), isEmpty);
   });
+
+  test('rank lists every category: the used ones, then the rest', () {
+    final result = rank.rank(
+      categories: [category('a', archived: true), ...catalogue.skip(1)],
+      expenses: [spent('f'), spent('f'), spent('c'), spent('a')],
+    );
+    expect(ids(result.used), ['f', 'c']);
+    expect(ids(result.notUsed), ['b', 'd', 'e', 'g']);
+    expect(ids(result.all), ['f', 'c', 'b', 'd', 'e', 'g']);
+  });
 }

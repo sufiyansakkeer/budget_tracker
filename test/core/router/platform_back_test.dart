@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:monivo/core/constants/app_motion.dart';
+import 'package:monivo/core/navigation/tab_back_gesture.dart';
 import 'package:monivo/core/router/app_page_transitions.dart';
 import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/router/app_shell.dart';
@@ -258,6 +259,108 @@ void main() {
       expect(find.text('detail page'), findsNothing);
       expect(find.text('home page'), findsOneWidget);
       expect(exited(), isFalse);
+    });
+
+    group('Android: Back previews the way home from a tab root', () {
+      final gesture = TabBackGesture.instance;
+      tearDown(() {
+        gesture
+          ..end()
+          ..consumeCommit();
+      });
+
+      Future<void> start(WidgetTester tester, {int edge = 0}) async {
+        await backGesture('startBackGesture', {
+          'touchOffset': <double>[edge == 0 ? 5 : 395, 300],
+          'progress': 0.0,
+          'swipeEdge': edge,
+        });
+        await tester.pump();
+      }
+
+      Future<void> move(WidgetTester tester, double progress) async {
+        await backGesture('updateBackGestureProgress', {
+          'touchOffset': <double>[100, 300],
+          'progress': progress,
+          'swipeEdge': 0,
+        });
+        await tester.pump();
+      }
+
+      testWidgets('Today shows behind the tab; letting go goes there once', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+        router.go(AppRouter.reportsPath);
+        await tester.pumpAndSettle();
+
+        await start(tester);
+        await move(tester, 0.5);
+        expect(gesture.phase, TabBackPhase.dragging);
+        expect(gesture.progress, 0.5);
+        expect(find.text('home page'), findsOneWidget, reason: 'behind');
+        expect(find.text('reports page'), findsOneWidget);
+
+        await backGesture('commitBackGesture');
+        await tester.pumpAndSettle();
+        expect(find.text('home page'), findsOneWidget);
+        expect(find.text('reports page'), findsNothing);
+        // The shell went home itself; Back was not run again on Today.
+        expect(exited(), isFalse);
+        expect(gesture.previewing, isFalse);
+        expect(gesture.committed, isFalse, reason: 'picked up and cleared');
+      });
+
+      testWidgets('sliding back eases the preview away and stays', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+        router.go(AppRouter.planPath);
+        await tester.pumpAndSettle();
+
+        await start(tester, edge: 1);
+        expect(gesture.fromLeft, isFalse);
+        await move(tester, 0.6);
+        await backGesture('cancelBackGesture');
+        await tester.pump();
+        expect(gesture.phase, TabBackPhase.settling);
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(gesture.progress, inExclusiveRange(0, 0.6));
+        await tester.pumpAndSettle();
+        expect(gesture.phase, TabBackPhase.idle);
+        expect(find.text('plan page'), findsOneWidget);
+        expect(find.text('home page'), findsNothing);
+      });
+
+      testWidgets('reduced motion: no preview; Back still goes home', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildApp(reduceMotion: true));
+        await tester.pumpAndSettle();
+        router.go(AppRouter.expensesPath);
+        await tester.pumpAndSettle();
+
+        await start(tester);
+        await move(tester, 0.5);
+        expect(gesture.previewing, isFalse);
+        expect(find.text('home page'), findsNothing);
+
+        await backGesture('commitBackGesture');
+        await tester.pumpAndSettle();
+        expect(find.text('home page'), findsOneWidget);
+        expect(exited(), isFalse);
+      });
+
+      testWidgets('on Today the system keeps Back (it leaves the app)', (
+        tester,
+      ) async {
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+        await start(tester);
+        expect(gesture.previewing, isFalse);
+      });
     });
 
     testWidgets('iOS: a swipe from the left edge goes back', (tester) async {

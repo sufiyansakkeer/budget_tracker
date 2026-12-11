@@ -132,6 +132,10 @@ class ExpenseHistoryBloc
   /// a load only publishes its result if it is still the latest.
   int _loadToken = 0;
 
+  /// The budget shown instead of the active one ([ExpenseHistoryLoad]'s
+  /// budgetId); null follows the active budget.
+  String? _pinnedBudgetId;
+
   @override
   Future<void> close() {
     _searchTimer?.cancel();
@@ -147,6 +151,7 @@ class ExpenseHistoryBloc
     ExpenseHistoryLoad event,
     Emitter<ExpenseHistoryState> emit,
   ) async {
+    _pinnedBudgetId = event.budgetId ?? _pinnedBudgetId;
     emit(state.copyWith(status: ExpenseHistoryStatus.loading));
     await _load(emit, showLoading: false);
   }
@@ -461,13 +466,30 @@ class ExpenseHistoryBloc
         for (final id in state.selectedBudgetIds) ?state.budgetMap[id],
       ]);
     } else {
-      // Single-budget mode — scope to the active budget.
+      // Single-budget mode — scope to the active budget, or to the budget
+      // this list was opened for.
       BudgetEntity? activeBudget;
       try {
         final activeBudgetId = await budgetRepository.getActiveBudgetId();
-        activeBudget = activeBudgetId == null
+        final shownId = _pinnedBudgetId ?? activeBudgetId;
+        activeBudget = shownId == null
             ? null
-            : await budgetRepository.getBudgetById(activeBudgetId);
+            : await budgetRepository.getBudgetById(shownId);
+        // The pinned budget's page says which budget Today follows.
+        String? elsewhere;
+        if (_pinnedBudgetId != null &&
+            activeBudgetId != null &&
+            activeBudgetId != _pinnedBudgetId) {
+          elsewhere = (await budgetRepository.getBudgetById(
+            activeBudgetId,
+          ))?.name;
+        }
+        emit(
+          state.copyWith(
+            activeBudgetName: elsewhere,
+            clearActiveBudgetName: elsewhere == null,
+          ),
+        );
       } catch (e) {
         debugPrint('[error] Reading the active budget for expenses: $e');
         errorMessage ??= loadFailedMessage;

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/biometric/biometric_gate_screen.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/platform/phone_settings.dart';
+import '../../../../core/widgets/line_outline_button.dart';
 import 'settings_tile.dart';
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/feedback/app_haptics.dart';
 
 /// The App lock switch: the device's fingerprint, face or screen lock.
 ///
@@ -16,12 +19,17 @@ class BiometricTile extends StatelessWidget {
   final String? message;
   final ValueChanged<bool> onChanged;
 
+  /// The phone has no screen lock: the description says so, the switch
+  /// rests, and this opens the phone's settings to set one up.
+  final VoidCallback? onSetUpLock;
+
   const BiometricTile({
     super.key,
     required this.enabled,
     this.isBusy = false,
     this.message,
     required this.onChanged,
+    this.onSetUpLock,
   });
 
   @override
@@ -29,7 +37,12 @@ class BiometricTile extends StatelessWidget {
     final theme = Theme.of(context);
     // The description stays; a status or failure is a line of its own,
     // announced when it appears.
-    final note = isBusy ? 'Authenticating...' : message;
+    final noLock = onSetUpLock != null && !enabled;
+    final note = isBusy
+        ? 'Authenticating...'
+        : noLock
+        ? PhoneSettings.screenLockHint
+        : message;
 
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
@@ -40,8 +53,12 @@ class BiometricTile extends StatelessWidget {
           // Said as it works: a quick trip away inside the grace period
           // doesn't lock.
           Text(
-            'Fingerprint, face or screen lock. Locks after '
-            '${BiometricGateScreen.lockGracePeriod.inSeconds} seconds away.',
+            noLock
+                ? 'Fingerprint, face or screen lock. This phone has none set '
+                      'up yet.'
+                : 'Fingerprint, face or screen lock. Locks after '
+                      '${BiometricGateScreen.lockGracePeriod.inSeconds} '
+                      'seconds away.',
           ),
           if (note != null)
             Padding(
@@ -52,6 +69,15 @@ class BiometricTile extends StatelessWidget {
                   note,
                   style: TextStyle(color: theme.colorScheme.onSurface),
                 ),
+              ),
+            ),
+          if (noLock)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: LineOutlineButton(
+                key: const Key('setUpScreenLock'),
+                label: PhoneSettings.screenLockLabel,
+                onPressed: onSetUpLock,
               ),
             ),
         ],
@@ -78,7 +104,12 @@ class BiometricTile extends StatelessWidget {
             : const SettingsIcon(Icons.fingerprint, key: ValueKey('idle')),
       ),
       value: enabled,
-      onChanged: isBusy ? null : onChanged,
+      onChanged: isBusy || noLock
+          ? null
+          : (v) {
+              AppHaptics.toggle(v);
+              onChanged(v);
+            },
     );
   }
 }

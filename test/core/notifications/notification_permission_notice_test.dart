@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/notifications/notification_permission_notice.dart';
+import 'package:monivo/core/platform/phone_settings.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 
 /// UX-013: reminders read "on" while the system blocked Monivo's
@@ -89,7 +90,40 @@ void main() {
     expect(permission.requests, 1);
     expect(find.text(title), findsOneWidget);
     expect(find.text('Allow notifications'), findsNothing);
-    expect(find.textContaining("your phone's Settings"), findsOneWidget);
+    expect(
+      find.text("Reminders won't arrive until notifications are on."),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('openNotificationSettings')), findsOneWidget);
+  });
+
+  testWidgets('the refused notice opens the notification settings, and '
+      'says so once they are on', (tester) async {
+    final permission = _Permission();
+    final opened = <PhoneSettingsPage>[];
+    final previous = PhoneSettings.opener;
+    PhoneSettings.opener = (page) async {
+      opened.add(page);
+      // Turned on while away in Settings.
+      permission.allowed = true;
+      return false;
+    };
+    addTearDown(() => PhoneSettings.opener = previous);
+    await pump(tester, permission, remindersOn: true);
+    await tester.tap(find.text('Allow notifications'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('openNotificationSettings')));
+    await tester.pumpAndSettle();
+    expect(opened, [PhoneSettingsPage.notifications]);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text(title), findsNothing);
+    expect(find.text(NotificationPermissionNotice.allowedNow), findsOneWidget);
   });
 
   testWidgets('allowed in system settings: gone on return to the app', (

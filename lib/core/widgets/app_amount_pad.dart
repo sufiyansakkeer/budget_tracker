@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../constants/app_motion.dart';
+import '../feedback/app_haptics.dart';
 import '../theme/app_colors_extension.dart';
 import '../theme/app_typography.dart';
 import '../theme/line_tokens.dart';
@@ -211,6 +212,8 @@ class _PadButton extends StatelessWidget {
         type: MaterialType.transparency,
         shape: shape,
         child: InkWell(
+          // A key's tap is felt as it goes down, as on a keyboard.
+          onTapDown: (_) => AppHaptics.key(),
           onTap: onTap,
           onLongPress: onLongPress,
           customBorder: shape,
@@ -269,7 +272,17 @@ class _FilledPadButtonState extends State<_FilledPadButton> {
     if (_pressed != pressed) setState(() => _pressed = pressed);
   }
 
-  void _down(TapDownDetails _) => _press(true);
+  void _down(TapDownDetails _) {
+    AppHaptics.key();
+    _press(true);
+  }
+
+  /// Hold to clear crossed its point of no return.
+  void _hold() {
+    AppHaptics.threshold();
+    widget.onHold?.call();
+  }
+
   void _up(TapUpDetails _) => _press(false);
   void _cancel() => _press(false);
   void _holdEnd(LongPressEndDetails _) => _press(false);
@@ -313,7 +326,7 @@ class _FilledPadButtonState extends State<_FilledPadButton> {
               GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
                 () => LongPressGestureRecognizer(duration: _holdToClear),
                 (l) => l
-                  ..onLongPress = onHold
+                  ..onLongPress = _hold
                   ..onLongPressEnd = _holdEnd,
               ),
       },

@@ -37,11 +37,9 @@ void main() {
   );
 
   test('the morning after the last day: the ended notice', () {
-    final ended = NotificationService.endedBefore(
-      payday,
-      [limitFor(november())],
-      const [],
-    );
+    final ended = NotificationService.endedBefore(payday, [
+      limitFor(november()),
+    ], const []);
     expect(ended, hasLength(1));
     expect(
       NotificationService.endedTitle(ended),
@@ -70,20 +68,16 @@ void main() {
       'November ended ₹640 over',
     );
     expect(
-      NotificationService.endedTitle([
-        limitFor(november(savings: null)),
-      ]),
+      NotificationService.endedTitle([limitFor(november(savings: null))]),
       'November ended ₹3,240 under',
     );
   });
 
   test('not the morning after, or the next period already runs: none', () {
     expect(
-      NotificationService.endedBefore(
-        DateTime(2026, 11, 30),
-        [limitFor(november())],
-        const [],
-      ),
+      NotificationService.endedBefore(DateTime(2026, 11, 30), [
+        limitFor(november()),
+      ], const []),
       isEmpty,
     );
     final december = limitFor(

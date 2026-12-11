@@ -17,6 +17,8 @@ import '../../../../core/widgets/app_form_action_bar.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
+import '../../../../core/widgets/confirmation_dialog.dart';
+import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
@@ -56,6 +58,9 @@ class TabFormScreen extends StatefulWidget {
 class _TabFormScreenState extends State<TabFormScreen> {
   bool get _isEditing => widget.tabId != null;
 
+  /// The form, to ask before Close discards what was typed.
+  final _form = GlobalKey<_TabFormState>();
+
   @override
   void initState() {
     super.initState();
@@ -73,16 +78,37 @@ class _TabFormScreenState extends State<TabFormScreen> {
     }
   }
 
+  /// Close: asks first when the form holds something unsaved, the question
+  /// growing out of the button ([origin]).
+  void _requestClose(Offset origin) {
+    final form = _form.currentState;
+    if (form == null) return _close();
+    form.requestClose(origin: origin);
+  }
+
+  void _retry() => context.read<TabFormCubit>().load(
+    tabId: widget.tabId,
+    currencyQuery: widget.currency,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Edit tab' : 'New tab'),
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close_rounded),
-          onPressed: _close,
+        leading: Builder(
+          builder: (button) => IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () {
+              final box = button.findRenderObject() as RenderBox?;
+              _requestClose(
+                box == null || !box.hasSize
+                    ? Offset.zero
+                    : box.localToGlobal(box.size.center(Offset.zero)),
+              );
+            },
+          ),
         ),
       ),
       body: BlocConsumer<TabFormCubit, TabFormState>(
@@ -102,22 +128,23 @@ class _TabFormScreenState extends State<TabFormScreen> {
             case TabFormStatus.loading:
               return const FormSkeleton(rows: 6);
             case TabFormStatus.notFound:
+              return EmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: 'Tab not found',
+                message: 'It may have been deleted.',
+                actionLabel: 'Back to Pay later',
+                actionIcon: Icons.arrow_back_rounded,
+                onAction: _close,
+              );
             case TabFormStatus.loadFailed:
-              return Center(
-                child: Padding(
-                  padding: AppSpacing.pagePadding,
-                  child: Text(
-                    state.status == TabFormStatus.notFound
-                        ? 'Tab not found'
-                        : TabFormCubit.loadFailedMessage,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
+              return ErrorState(
+                title: TabFormCubit.loadFailedTitle,
+                message: TabFormCubit.loadFailedMessage,
+                onRetry: _retry,
               );
             case TabFormStatus.ready:
               return _TabForm(
+                key: _form,
                 state: state,
                 today: (widget.today ?? DateTime.now()).dateOnly,
               );
@@ -132,7 +159,7 @@ class _TabForm extends StatefulWidget {
   final TabFormState state;
   final DateTime today;
 
-  const _TabForm({required this.state, required this.today});
+  const _TabForm({super.key, required this.state, required this.today});
 
   @override
   State<_TabForm> createState() => _TabFormState();
@@ -171,6 +198,61 @@ class _TabFormState extends State<_TabForm> {
   PayLaterTab? get _original => widget.state.original;
   DateTime get _today => widget.today;
 
+  /// What the form held when it opened, to tell whether closing loses
+  /// anything.
+  late final String _baseline;
+
+  String _signature() => [
+    _name.text.trim(),
+    _contact.text.trim(),
+    _note.text.trim(),
+    _category.name,
+    _currency,
+    _rhythm,
+    _defaultCategoryId,
+    _reminderEnabled,
+    _reminderOffset,
+  ].join('|');
+
+  /// Whether leaving now would lose something the person entered. A saved
+  /// tab has nothing to lose.
+  bool get _isDirty => widget.state.saved == null && _signature() != _baseline;
+
+  /// Asks before discarding (the bill form's question); closes at once when
+  /// nothing changed. The dialog grows out of [origin].
+  Future<void> requestClose({required Offset origin}) async {
+    if (!_isDirty) return _leave();
+    FocusManager.instance.primaryFocus?.unfocus();
+    final editing = _original != null;
+    final discard = await ConfirmationDialog.show(
+      context: context,
+      title: editing ? 'Discard changes?' : 'Discard this tab?',
+      message: editing
+          ? "Your changes haven't been saved."
+          : "What you entered hasn't been saved.",
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      isDestructive: true,
+      origin: origin,
+    );
+    if (discard && mounted) _leave();
+  }
+
+  void _leave() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(AppRouter.payLaterPath);
+    }
+  }
+
+  /// The back gesture comes from the screen's start edge.
+  Offset _edge() {
+    final size = MediaQuery.sizeOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Offset(rtl ? size.width : 0, size.height / 2);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -178,7 +260,22 @@ class _TabFormState extends State<_TabForm> {
     _currency = widget.state.defaultCurrency;
     _anchor = TabFormRhythms.anchorFor(original?.rhythm, _today);
     _monthDay = TabFormRhythms.monthDayFor(original?.rhythm, _today);
-    if (original == null) return;
+    if (original != null) _fill(original);
+    _baseline = _signature();
+    // Typing rebuilds only when it changes whether back has to ask.
+    for (final c in [_name, _contact, _note]) {
+      c.addListener(_onTextChanged);
+    }
+  }
+
+  bool _askOnBack = false;
+
+  void _onTextChanged() {
+    final dirty = _isDirty;
+    if (dirty != _askOnBack) setState(() => _askOnBack = dirty);
+  }
+
+  void _fill(PayLaterTab original) {
     _name.text = original.name;
     _contact.text = original.contact ?? '';
     _note.text = original.note ?? '';
@@ -462,216 +559,224 @@ class _TabFormState extends State<_TabForm> {
     final options = _options;
     final name = _name.text.trim();
 
-    return Column(
-      children: [
-        Expanded(
-          child: AppPageBody(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.mlg,
-              AppSpacing.sm,
-              AppSpacing.mlg,
-              AppSpacing.md,
-            ),
-            builder: (context, padding) {
-              // The Type chips run edge to edge; everything else keeps the
-              // page's sides.
-              Widget side(Widget child) => Padding(
-                padding: EdgeInsets.only(
-                  left: padding.left,
-                  right: padding.right,
-                ),
-                child: child,
-              );
-              return ListView(
-                // The save bar below clears the home indicator.
-                padding: EdgeInsets.only(
-                  top: padding.top,
-                  bottom: AppSpacing.md,
-                ),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                children: [
-                  side(
-                    TextFormField(
-                      key: const Key('tabNameField'),
-                      controller: _name,
-                      textCapitalization: TextCapitalization.words,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        labelText: 'Tab name',
-                        hintText: 'Office canteen, corner shop, a friend…',
-                        errorText: _nameError,
-                      ),
-                      onChanged: (_) => setState(() => _nameError = null),
-                    ),
+    return PopScope(
+      canPop: !_isDirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) requestClose(origin: _edge());
+      },
+      child: Column(
+        children: [
+          Expanded(
+            child: AppPageBody(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.mlg,
+                AppSpacing.sm,
+                AppSpacing.mlg,
+                AppSpacing.md,
+              ),
+              builder: (context, padding) {
+                // The Type chips run edge to edge; everything else keeps the
+                // page's sides.
+                Widget side(Widget child) => Padding(
+                  padding: EdgeInsets.only(
+                    left: padding.left,
+                    right: padding.right,
                   ),
-                  const SizedBox(height: 14),
-                  side(
-                    Text(
-                      'Type',
-                      style: LineType.meta.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: muted,
+                  child: child,
+                );
+                return ListView(
+                  // The save bar below clears the home indicator.
+                  padding: EdgeInsets.only(
+                    top: padding.top,
+                    bottom: AppSpacing.md,
+                  ),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  children: [
+                    side(
+                      TextFormField(
+                        key: const Key('tabNameField'),
+                        controller: _name,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          labelText: 'Tab name',
+                          hintText: 'Office canteen, corner shop, a friend…',
+                          errorText: _nameError,
+                        ),
+                        onChanged: (_) => setState(() => _nameError = null),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Semantics(
-                    label: 'Type',
-                    container: true,
-                    explicitChildNodes: true,
-                    child: TabTypeChips(
-                      selected: _category,
-                      labelOf: PlanCopy.categoryLabel,
-                      startPadding:
-                          Directionality.of(context) == TextDirection.rtl
-                          ? padding.right
-                          : padding.left,
-                      endPadding: 40,
-                      onSelected: (c) => setState(() => _category = c),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.mlg),
-                  side(
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Settle up',
-                        style: LineType.word.copyWith(
-                          fontWeight: FontWeight.w700,
-                          height: 1.3,
-                          color: ink,
+                    const SizedBox(height: 14),
+                    side(
+                      Text(
+                        'Type',
+                        style: LineType.meta.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: muted,
                         ),
                       ),
                     ),
-                  ),
-                  side(
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: ConstrainedBox(
-                          // Descriptions are capped at 34 em (spec §1.3).
-                          constraints: const BoxConstraints(maxWidth: 34 * 13),
-                          child: Text(
-                            TabFormRhythms.sectionSub,
-                            style: LineType.meta.copyWith(color: muted),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  side(
+                    const SizedBox(height: AppSpacing.sm),
                     Semantics(
-                      label: 'Settle up',
+                      label: 'Type',
                       container: true,
                       explicitChildNodes: true,
-                      child: Column(
-                        key: const Key('tabRhythmList'),
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (i, o) in options.indexed)
-                            SettleRhythmRow(
-                              key: Key('tabRhythm_${o.id}'),
-                              first: i == 0,
-                              title: TabFormRhythms.label(o.rhythm),
-                              sub: _subFor(
-                                o.rhythm,
-                                selected: o.rhythm == _rhythm,
-                              ),
-                              selected: o.rhythm == _rhythm,
-                              onTap: () {
-                                if (o.rhythm == _rhythm) return;
-                                AppHaptics.selection();
-                                setState(() => _rhythm = o.rhythm);
-                              },
-                            ),
-                          SettleRhythmRow(
-                            key: const Key('tabRhythm_more'),
-                            title: TabFormRhythms.moreTitle,
-                            sub: _original == null
-                                ? TabFormRhythms.moreSubNew
-                                : TabFormRhythms.moreSubEdit,
-                            selected: false,
-                            more: true,
-                            onTap: _openMore,
-                          ),
-                        ],
+                      child: TabTypeChips(
+                        selected: _category,
+                        labelOf: PlanCopy.categoryLabel,
+                        startPadding:
+                            Directionality.of(context) == TextDirection.rtl
+                            ? padding.right
+                            : padding.left,
+                        endPadding: 40,
+                        onSelected: (c) => setState(() => _category = c),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.mlg),
-                  side(
-                    TabBranchPreview(
-                      key: const Key('tabBranchPreview'),
-                      name: name.isEmpty ? 'New tab' : name,
-                      category: _category,
-                      kind:
-                          '${PlanCopy.categoryLabel(_category)}, settles '
-                          '${PlanCopy.rhythm(_rhythm)}',
-                      end: _branchEnd(_rhythm),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  side(
-                    TabReminderRow(
-                      value: _reminderOn,
-                      sub: _reminderSub(),
-                      onChanged: _reminderUnavailable != null
-                          ? null
-                          : (v) => setState(() => _reminderEnabled = v),
-                    ),
-                  ),
-                  if (locked)
+                    const SizedBox(height: AppSpacing.mlg),
                     side(
-                      TabFormInfoRow(
-                        key: const Key('tabCurrencyLocked'),
-                        title: 'Currency',
-                        sub: _lockedCurrency(),
-                        icon: Icons.lock_outline_rounded,
-                      ),
-                    ),
-                  side(
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(color: context.line.hair),
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: AppDisclosure(
-                          key: const Key('tabMoreFold'),
-                          title: 'Contact, note and defaults',
-                          summary: _foldSummary(locked: locked),
-                          child: _foldFields(
-                            locked: locked,
-                            categories: categories,
-                            defaultCategoryValue: defaultCategoryValue,
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'Settle up',
+                          style: LineType.word.copyWith(
+                            fontWeight: FontWeight.w700,
+                            height: 1.3,
+                            color: ink,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                    side(
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ConstrainedBox(
+                            // Descriptions are capped at 34 em (spec §1.3).
+                            constraints: const BoxConstraints(
+                              maxWidth: 34 * 13,
+                            ),
+                            child: Text(
+                              TabFormRhythms.sectionSub,
+                              style: LineType.meta.copyWith(color: muted),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    side(
+                      Semantics(
+                        label: 'Settle up',
+                        container: true,
+                        explicitChildNodes: true,
+                        child: Column(
+                          key: const Key('tabRhythmList'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (i, o) in options.indexed)
+                              SettleRhythmRow(
+                                key: Key('tabRhythm_${o.id}'),
+                                first: i == 0,
+                                title: TabFormRhythms.label(o.rhythm),
+                                sub: _subFor(
+                                  o.rhythm,
+                                  selected: o.rhythm == _rhythm,
+                                ),
+                                selected: o.rhythm == _rhythm,
+                                onTap: () {
+                                  if (o.rhythm == _rhythm) return;
+                                  AppHaptics.selection();
+                                  setState(() => _rhythm = o.rhythm);
+                                },
+                              ),
+                            SettleRhythmRow(
+                              key: const Key('tabRhythm_more'),
+                              title: TabFormRhythms.moreTitle,
+                              sub: _original == null
+                                  ? TabFormRhythms.moreSubNew
+                                  : TabFormRhythms.moreSubEdit,
+                              selected: false,
+                              more: true,
+                              onTap: _openMore,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.mlg),
+                    side(
+                      TabBranchPreview(
+                        key: const Key('tabBranchPreview'),
+                        name: name.isEmpty ? 'New tab' : name,
+                        category: _category,
+                        kind:
+                            '${PlanCopy.categoryLabel(_category)}, settles '
+                            '${PlanCopy.rhythm(_rhythm)}',
+                        end: _branchEnd(_rhythm),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    side(
+                      TabReminderRow(
+                        value: _reminderOn,
+                        sub: _reminderSub(),
+                        onChanged: _reminderUnavailable != null
+                            ? null
+                            : (v) => setState(() => _reminderEnabled = v),
+                      ),
+                    ),
+                    if (locked)
+                      side(
+                        TabFormInfoRow(
+                          key: const Key('tabCurrencyLocked'),
+                          title: 'Currency',
+                          sub: _lockedCurrency(),
+                          icon: Icons.lock_outline_rounded,
+                        ),
+                      ),
+                    side(
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: context.line.hair),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.sm,
+                          ),
+                          child: AppDisclosure(
+                            key: const Key('tabMoreFold'),
+                            title: 'Contact, note and defaults',
+                            summary: _foldSummary(locked: locked),
+                            child: _foldFields(
+                              locked: locked,
+                              categories: categories,
+                              defaultCategoryValue: defaultCategoryValue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
-        ),
-        // The body already sits above the keyboard, so the bar's keyboard
-        // padding is zero here; it keeps the safe area and the tablet width.
-        AppFormActionBar(
-          child: PrimaryButton(
-            key: const Key('tabSaveButton'),
-            onPressed: state.saving ? null : _save,
-            isLoading: state.saving,
-            label: _original == null ? 'Add tab' : 'Save changes',
+          // The body already sits above the keyboard, so the bar's keyboard
+          // padding is zero here; it keeps the safe area and the tablet width.
+          AppFormActionBar(
+            child: PrimaryButton(
+              key: const Key('tabSaveButton'),
+              onPressed: state.saving ? null : _save,
+              isLoading: state.saving,
+              label: _original == null ? 'Add tab' : 'Save changes',
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

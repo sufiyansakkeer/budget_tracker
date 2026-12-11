@@ -59,6 +59,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../dashboard/presentation/line/the_sum.dart' show LineTextLink;
 import '../quick_add/add_copy.dart';
+import '../quick_add/add_description_field.dart';
 import '../quick_add/add_parts.dart';
 import '../widgets/category_chooser_sheet.dart';
 
@@ -382,7 +383,6 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           : "What you entered hasn't been saved.",
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
-      icon: Icons.edit_off_outlined,
       isDestructive: true,
     );
     if (discard && mounted) _close();
@@ -745,7 +745,6 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           'is in ${budget.currency} before saving.',
       confirmLabel: 'Save in ${budget.currency}',
       cancelLabel: 'Go back',
-      icon: Icons.currency_exchange_rounded,
     );
   }
 
@@ -1045,9 +1044,19 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     Padding(
                       padding: side,
-                      child: AddNoteField(
+                      child: AddDescriptionField(
                         controller: _noteController,
                         fieldKey: const Key('expenseNoteField'),
+                        past: state.pastDescriptions,
+                        loading:
+                            state.quickAddLoad == QuickAddLoad.loading ||
+                            state.quickAddLoad == QuickAddLoad.idle,
+                        categories: state.categories,
+                        categoryId: _selectedCategoryId,
+                        onCategory: (id) => setState(() {
+                          _selectedCategoryId = id;
+                          if (id != null) _categoryError = null;
+                        }),
                       ),
                     ),
                     KeyedSubtree(
@@ -1324,9 +1333,18 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               });
             },
             onMore: () async {
+              // Every category, most used first; an archived one the
+              // expense is in stays offered, last.
+              final ranking = state.categoryRanking;
+              final all = ranking.all.isEmpty ? usable : ranking.all;
               final id = await CategoryChooserSheet.show(
                 context,
-                categories: ranked,
+                categories: [
+                  ...all,
+                  for (final c in usable)
+                    if (!all.any((a) => a.id == c.id)) c,
+                ],
+                used: ranking.all.isEmpty ? 0 : ranking.used.length,
                 selectedId: _selectedCategoryId,
               );
               if (id == null || !mounted) return;

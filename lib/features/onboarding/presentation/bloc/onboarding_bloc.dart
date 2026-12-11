@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
@@ -16,6 +18,7 @@ import '../../../../core/currency/money_input.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/errors/user_facing_error.dart';
 import '../../../../core/constants/app_copy.dart';
+import '../../../../core/events/refresh_bus.dart';
 
 class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
   final CreateBudgetUseCase createBudgetUseCase;
@@ -29,6 +32,15 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
   /// "Now", for today's date in the limits; replaced in tests.
   final DateTime Function() _clock;
 
+  /// The day the dates were last laid out on: a new day moves a start
+  /// the person never touched ([RefreshBuses.day]).
+  DateTime _laidOutOn;
+
+  /// Whether the person picked the start themselves (the start sheet).
+  bool _startPicked = false;
+
+  StreamSubscription<void>? _daySubscription;
+
   OnboardingBloc({
     required this.createBudgetUseCase,
     required this.budgetRepository,
@@ -36,6 +48,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     required this.currencyProvider,
     DateTime Function() clock = DateTime.now,
   }) : _clock = clock,
+       _laidOutOn = clock().dateOnly,
        super(
          OnboardingState(
            startDate: clock().dateOnly,
@@ -58,43 +71,94 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     on<OnboardingAmountModeChangedEvent>(
       (event, emit) => emit(state.copyWith(amountByDay: event.byDay)),
     );
+    on<OnboardingDayChangedEvent>(_onDayChanged);
+
+    // Left open past midnight, "today" moves on with the rest of the app.
+    _daySubscription = RefreshBuses.day.changes.listen((_) {
+      if (!isClosed) add(const OnboardingDayChangedEvent());
+    });
+  }
+
+  @override
+  Future<void> close() {
+    _daySubscription?.cancel();
+    return super.close();
   }
 
   void _onInit(OnboardingInitEvent event, Emitter<OnboardingState> emit) {
     final today = _today();
+    _laidOutOn = today;
+    _startPicked = false;
+    final region = currencyForRegion(event.localeCountryCode);
     emit(
       state.copyWith(
         startDate: today,
         endDate: today.addDays(30),
         endPick: OnboardingEnd.month,
         clearDateValidationError: true,
-        selectedCurrency: _detectCurrency(event.localeCountryCode),
+        clearStartMoved: true,
+        selectedCurrency: region ?? availableCurrencies.first,
+        currencyIsFallback: region == null,
       ),
     );
   }
 
-  CurrencyEntity _detectCurrency(String? localeCountryCode) {
-    if (localeCountryCode == null) return availableCurrencies.first;
-    final code = localeCountryCode.toUpperCase();
+  /// The currency of the phone's region ([countryCode], "IN"), or null
+  /// when the region has none of the app's currencies.
+  static CurrencyEntity? currencyForRegion(String? countryCode) {
+    if (countryCode == null) return null;
+    final region = countryCode.toUpperCase();
+    final code = _euroRegions.contains(region)
+        ? 'EUR'
+        : _regionCurrency[region];
     for (final currency in availableCurrencies) {
-      final countryToCurrency = _countryToCurrency();
-      if (countryToCurrency[code] == currency.code) return currency;
+      if (currency.code == code) return currency;
     }
-    return availableCurrencies.first;
+    return null;
   }
 
-  Map<String, String> _countryToCurrency() {
-    return {
-      'IN': 'INR',
-      'US': 'USD',
-      'AE': 'AED',
-      'OM': 'OMR',
-      'GB': 'GBP',
-      'CA': 'CAD',
-      'AU': 'AUD',
-      'JP': 'JPY',
-      'SG': 'SGD',
-    };
+  static const Map<String, String> _regionCurrency = {
+    'IN': 'INR',
+    'US': 'USD',
+    'AE': 'AED',
+    'OM': 'OMR',
+    'GB': 'GBP',
+    'CA': 'CAD',
+    'AU': 'AUD',
+    'JP': 'JPY',
+    'SG': 'SGD',
+  };
+
+  /// Regions that pay in euros: the eurozone and the places that use it.
+  static const Set<String> _euroRegions = {
+    'AT', 'BE', 'BG', 'HR', 'CY', 'EE', 'FI', 'FR', 'DE', 'GR', 'IE', //
+    'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PT', 'SK', 'SI', 'ES', //
+    'AD', 'MC', 'SM', 'VA', 'ME', 'XK',
+  };
+
+  /// A new day while onboarding is open. A start the person never touched
+  /// moves to the new today, and an end that counts from it moves with it
+  /// (a named end, such as the end of the month, stays). A start they
+  /// picked stays put.
+  void _onDayChanged(
+    OnboardingDayChangedEvent event,
+    Emitter<OnboardingState> emit,
+  ) {
+    final today = _today();
+    final before = _laidOutOn;
+    if (!today.isAfter(before)) return;
+    _laidOutOn = today;
+    if (_startPicked || state.startDate != before) {
+      // Only the limits move: the dates themselves stay.
+      return _emitDates(
+        state.startDate,
+        state.endDate,
+        today,
+        emit,
+        state.endPick,
+      );
+    }
+    _moveStart(today, today, emit, atMidnight: true);
   }
 
   void _onPageChanged(
@@ -169,7 +233,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
         name: event.code,
       ),
     );
-    emit(state.copyWith(selectedCurrency: found));
+    emit(state.copyWith(selectedCurrency: found, currencyIsFallback: false));
     if (state.monthlyBudgetInput.isNotEmpty) {
       _applyBudgetInput(state.monthlyBudgetInput, emit);
     }
@@ -179,8 +243,23 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     OnboardingStartDateChangedEvent event,
     Emitter<OnboardingState> emit,
   ) {
-    final today = _today();
-    final newStart = event.date.dateOnly;
+    _startPicked = true;
+    _moveStart(event.date.dateOnly, _today(), emit);
+  }
+
+  /// Moves the start to [newStart], keeping a named end named, else the
+  /// length. [atMidnight]: a new day moved it, which the state says.
+  void _moveStart(
+    DateTime newStart,
+    DateTime today,
+    Emitter<OnboardingState> emit, {
+    bool atMidnight = false,
+  }) {
+    OnboardingStartMoved? moved(DateTime end) => !atMidnight
+        ? null
+        : end == state.endDate
+        ? OnboardingStartMoved.start
+        : OnboardingStartMoved.startAndEnd;
     // A named end stays named: "End of December" stays the 31st, a payday
     // the day before it, when the new start allows it.
     final pick = state.endPick;
@@ -191,7 +270,9 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
         today,
         payday: state.payday,
       );
-      if (end != null) return _emitDates(newStart, end, today, emit, pick);
+      if (end != null) {
+        return _emitDates(newStart, end, today, emit, pick, moved(end));
+      }
     }
     // Keep the same number of days when the start moves, as the budget
     // form does: keeping the end shortened the period without saying so.
@@ -203,7 +284,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     final latest = newStart.addDays(OnboardingState.longestDays - 1);
     if (newEnd.isBefore(earliest)) newEnd = earliest;
     if (newEnd.isAfter(latest)) newEnd = latest;
-    _emitDates(newStart, newEnd, today, emit);
+    _emitDates(newStart, newEnd, today, emit, null, moved(newEnd));
   }
 
   void _onEndDateChanged(
@@ -273,6 +354,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
         payday: event.payday,
         endPick: OnboardingEnd.payday,
         clearDateValidationError: true,
+        clearStartMoved: true,
       ),
     );
   }
@@ -283,6 +365,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
     DateTime today,
     Emitter<OnboardingState> emit, [
     OnboardingEnd? pick,
+    OnboardingStartMoved? moved,
   ]) {
     final error = OnboardingState.dateErrorFor(start, end, today);
     emit(
@@ -293,6 +376,8 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
         clearEndPick: pick == null,
         dateValidationError: error,
         clearDateValidationError: error == null,
+        startMoved: moved,
+        clearStartMoved: moved == null,
       ),
     );
   }

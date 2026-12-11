@@ -4,10 +4,18 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../../core/dates/calendar_dates.dart';
 import '../../core/di/injection.dart';
+import '../budget/domain/entities/budget_error.dart';
+import '../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../budget/domain/repository/budget_repository.dart';
+import '../budget/domain/services/budget_names.dart';
+import '../budget/domain/services/next_period_dates.dart';
 import '../dashboard/domain/entities/budget_daily_limit_entity.dart';
+import '../dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import '../dashboard/domain/usecases/get_spending_targets_usecase.dart';
+import '../dashboard/presentation/line/home_not_started.dart';
+import '../dashboard/presentation/line/line_copy.dart';
 import '../settings/domain/entities/color_palette_entity.dart';
 import '../settings/presentation/bloc/theme/theme_bloc.dart';
 import 'home_widget_payload.dart';
@@ -70,6 +78,11 @@ String? resolveWidgetUriToRoute(Uri? uri) {
 class HomeWidgetService {
   final BudgetRepository _budgetRepository;
   final GetSpendingTargetsUseCase _getSpendingTargetsUseCase;
+
+  /// Works out a budget's figures in any phase: here, the first day of an
+  /// active budget that starts later. Without it the widget names the day
+  /// it starts but not its figure.
+  final GetSafeToSpendUseCase? _getSafeToSpendUseCase;
   final Future<ColorPalette> Function() _palette;
 
   /// Updates run one after another, so a slow older update can never
@@ -79,9 +92,11 @@ class HomeWidgetService {
   HomeWidgetService({
     required BudgetRepository budgetRepository,
     required GetSpendingTargetsUseCase getSpendingTargetsUseCase,
+    GetSafeToSpendUseCase? getSafeToSpendUseCase,
     Future<ColorPalette> Function()? palette,
   }) : _budgetRepository = budgetRepository,
        _getSpendingTargetsUseCase = getSpendingTargetsUseCase,
+       _getSafeToSpendUseCase = getSafeToSpendUseCase,
        _palette = palette ?? (() async => ColorPalette.defaultPalette);
 
   /// Creates an instance using getIt dependencies. The widget follows the
@@ -90,6 +105,7 @@ class HomeWidgetService {
     return HomeWidgetService(
       budgetRepository: getIt<BudgetRepository>(),
       getSpendingTargetsUseCase: getIt<GetSpendingTargetsUseCase>(),
+      getSafeToSpendUseCase: getIt<GetSafeToSpendUseCase>(),
       palette: () async {
         // main() stops waiting for the saved theme after a second; the
         // widget must still get the user's palette, not the default.
@@ -139,8 +155,10 @@ class HomeWidgetService {
     await _updateNativeWidgets();
   }
 
-  /// The payload for [now]: the active budget's figures when it runs today,
-  /// otherwise the no-budget or error state.
+  /// The payload for [now]: the active budget's figures when it runs today;
+  /// when it starts later or has ended, Home's words for that, with the
+  /// budget that runs today, if one does; otherwise the no-budget or error
+  /// state.
   @visibleForTesting
   Future<Map<String, Object?>> buildPayload(DateTime now) async {
     final palette = await _safePalette();
@@ -154,36 +172,88 @@ class HomeWidgetService {
     final result = await _getSpendingTargetsUseCase.callPerBudget(
       referenceDate: today,
     );
+    final List<BudgetDailyLimitEntity> running;
     switch (result) {
       case PerBudgetSpendingTargetNoBudget():
-        return HomeWidgetPayload.noBudget(now: now, palette: palette);
+        running = const [];
       case PerBudgetSpendingTargetError():
         return HomeWidgetPayload.error(now: now, palette: palette);
       case PerBudgetSpendingTargetSuccess(:final budgetLimits):
-        // The ACTIVE budget's limit only (never combined).
-        BudgetDailyLimitEntity? active;
-        for (final limit in budgetLimits) {
-          if (limit.budgetId == activeId) {
-            active = limit;
-            break;
-          }
-        }
-        // Not running today: its period does not include today.
-        if (active == null) {
-          return HomeWidgetPayload.noBudget(now: now, palette: palette);
-        }
-        final engine = active.safeToSpend;
-        // Every running budget's limit carries the engine's result; without
-        // it there is no figure to show (Home shows its unavailable state).
-        if (engine == null) {
-          return HomeWidgetPayload.error(now: now, palette: palette);
-        }
-        return HomeWidgetPayload.ready(
-          engine,
-          budgetUtilization: active.budgetUtilization,
-          now: now,
-          palette: palette,
-        );
+        running = budgetLimits;
+    }
+    // The ACTIVE budget's limit only (never combined).
+    for (final active in running) {
+      if (active.budgetId != activeId) continue;
+      final engine = active.safeToSpend;
+      // Every running budget's limit carries the engine's result; without
+      // it there is no figure to show (Home shows its unavailable state).
+      if (engine == null) {
+        return HomeWidgetPayload.error(now: now, palette: palette);
+      }
+      return HomeWidgetPayload.ready(
+        engine,
+        budgetUtilization: active.budgetUtilization,
+        now: now,
+        palette: palette,
+      );
+    }
+
+    // The active budget doesn't run today: say why, as Home does.
+    final budget = await _budgetRepository.getBudgetById(activeId);
+    if (budget == null || budget.isArchived) {
+      return HomeWidgetPayload.noBudget(now: now, palette: palette);
+    }
+    RunningToday? other;
+    for (final limit in running) {
+      final engine = limit.safeToSpend;
+      if (engine == null) continue;
+      other = RunningToday(
+        name: engine.budgetName,
+        daily: engine.dailySafeToSpend,
+        currency: engine.currency,
+      );
+      break;
+    }
+    if (budget.startDate.dateOnly.isAfter(today)) {
+      return HomeWidgetPayload.notStarted(
+        name: budget.name,
+        start: budget.startDate,
+        firstDay: await _firstDay(activeId, today),
+        running: other,
+        now: now,
+        palette: palette,
+      );
+    }
+    if (budget.endDate.dateOnly.isBefore(today)) {
+      final next = NextPeriodDates.after(budget);
+      return HomeWidgetPayload.ended(
+        name: budget.name,
+        end: budget.endDate,
+        next: BudgetNames.next(budget, next.start, next.end),
+        running: other,
+        now: now,
+        palette: palette,
+      );
+    }
+    return HomeWidgetPayload.noBudget(now: now, palette: palette);
+  }
+
+  /// A budget's first day's figure, as Home's not-started screen shows it,
+  /// or null when it can't be worked out.
+  Future<String?> _firstDay(String budgetId, DateTime today) async {
+    final useCase = _getSafeToSpendUseCase;
+    if (useCase == null) return null;
+    try {
+      final result = await useCase(budgetId: budgetId, referenceDate: today);
+      if (result is! BudgetSuccess<SafeToSpendEntity>) return null;
+      final e = result.data;
+      return LineCopy.safeFull(NotStartedFigures.firstDay(e), e.currency);
+    } catch (e) {
+      developer.log(
+        '[HomeWidgetService] Could not work out the first day: $e',
+        name: 'HomeWidgetService',
+      );
+      return null;
     }
   }
 

@@ -199,7 +199,7 @@ void main() {
     expect(find.byKey(const Key('undoDeleteAction')), findsNothing);
   });
 
-  testWidgets('an unpaid tab purchase deletes at once, and Undo puts it back '
+  testWidgets('an unpaid tab purchase asks once, and Undo puts it back '
       'on its tab', (tester) async {
     purchases.tabIds['e1'] = 't1';
     purchases.impactFor = (q) => const PurchaseChangeImpact(
@@ -211,6 +211,8 @@ void main() {
     await pumpDetails(tester);
 
     await tester.tap(find.byKey(const Key('deleteExpenseButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('deleteExpenseConfirm')));
     // The notice counts down 4 s and then closes: don't settle past it.
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));

@@ -584,7 +584,7 @@ void main() {
 
       final undone = await settled(bloc, BillUndoRequested(done.undo!));
 
-      expect(undone.message, 'Bill restored');
+      expect(undone.message, 'Test Bill is back');
       expect(repository.store['bill-1'], original);
       expect(repository.payments, [oldPayment]);
       expect(reminders.scheduledBillIds, ['bill-1']);

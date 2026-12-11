@@ -63,6 +63,13 @@ class ComingUpPaySheet extends StatefulWidget {
   final VoidCallback? onOpenTab;
   final VoidCallback? onLinkBills;
 
+  /// The link's words: "Link Netflix to December" for the row's own bill.
+  final String linkLabel;
+
+  /// What linking it does to today, said above the links; null when it
+  /// couldn't be read.
+  final ({String before, String after})? link;
+
   const ComingUpPaySheet({
     super.key,
     required this.item,
@@ -75,6 +82,8 @@ class ComingUpPaySheet extends StatefulWidget {
     this.onOpenBill,
     this.onOpenTab,
     this.onLinkBills,
+    this.linkLabel = HomeCopy.linkBills,
+    this.link,
   });
 
   /// How long the tick is held before the sheet drops.
@@ -292,7 +301,7 @@ class _ComingUpPaySheetState extends State<ComingUpPaySheet> {
       if (_item.kind == LineStopKind.notLinked && widget.onLinkBills != null)
         LineTextLink(
           key: const Key('comingUpLinkBills'),
-          label: HomeCopy.linkBills,
+          label: widget.linkLabel,
           onTap: _busy ? null : widget.onLinkBills,
         ),
       if (bill != null && widget.onOpenBill != null)
@@ -371,6 +380,13 @@ class _ComingUpPaySheetState extends State<ComingUpPaySheet> {
           doneLabel: _isTab ? HomeCopy.settled : HomeCopy.paid,
           onPressed: _go,
         ),
+        if (widget.link case final link?
+            when _item.kind == LineStopKind.notLinked &&
+                widget.onLinkBills != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: LinkEffect(before: link.before, after: link.after),
+          ),
         if (links.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -475,6 +491,28 @@ class _PayRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// What linking a bill does to today, said before the tap: "Linking sets
+/// it aside. Today’s amount ₹868.18 → ₹838.68."
+class LinkEffect extends StatelessWidget {
+  final String before;
+  final String after;
+
+  const LinkEffect({super.key, required this.before, required this.after});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = HomeCopy.linkEffect(before, after);
+    return Text(
+      text,
+      key: const Key('comingUpLinkEffect'),
+      semanticsLabel: HomeCopy.linkEffectSpoken(before, after),
+      style: LineType.meta.copyWith(
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }

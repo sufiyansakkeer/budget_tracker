@@ -225,6 +225,42 @@ class BillsUnavailableNotice extends StatelessWidget {
     final line = context.line;
     final ink = theme.colorScheme.onSurface;
     final dark = theme.brightness == Brightness.dark;
+    final large = AppSizes.isLargeText(context);
+    final sentence = Semantics(
+      container: true,
+      liveRegion: true,
+      label: HomeCopy.noticeAlert,
+      child: ExcludeSemantics(
+        child: Row(
+          crossAxisAlignment: large
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.warning_rounded,
+              size: large ? AppSizes.inlineIcon(context, 18) : 18,
+              color: ink,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                HomeCopy.noticeText,
+                style: LineType.rowTitle.copyWith(color: ink),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final link = LineTextLink(
+      key: const Key('homeTryAgain'),
+      label: HomeCopy.tryAgain,
+      onTap: onRetry,
+      offset: 4,
+      padding: large
+          ? const EdgeInsets.only(right: 10)
+          : const EdgeInsets.symmetric(horizontal: 10),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: DecoratedBox(
@@ -234,39 +270,20 @@ class BillsUnavailableNotice extends StatelessWidget {
           border: dark ? Border.all(color: line.hair) : null,
         ),
         child: Padding(
-          padding: const EdgeInsets.only(left: 12, right: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  container: true,
-                  liveRegion: true,
-                  label: HomeCopy.noticeAlert,
-                  child: ExcludeSemantics(
-                    child: Row(
-                      children: [
-                        Icon(Icons.warning_rounded, size: 18, color: ink),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            HomeCopy.noticeText,
-                            style: LineType.rowTitle.copyWith(color: ink),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+          padding: EdgeInsets.only(left: 12, right: 4, top: large ? 10 : 0),
+          // At large text "Try again" takes its own line under the
+          // sentence, so neither is squeezed into a narrow column.
+          child: large
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [sentence, link],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: sentence),
+                    link,
+                  ],
                 ),
-              ),
-              LineTextLink(
-                key: const Key('homeTryAgain'),
-                label: HomeCopy.tryAgain,
-                onTap: onRetry,
-                offset: 4,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
-            ],
-          ),
         ),
       ),
     );

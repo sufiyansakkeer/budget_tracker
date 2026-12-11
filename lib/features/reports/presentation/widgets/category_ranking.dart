@@ -98,7 +98,7 @@ class _CategoryRankingState extends State<CategoryRanking> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < shown.length; i++)
-          _CategoryBar(
+          CategoryRankRow(
             key: ValueKey('rank_${shown[i].categoryId}'),
             rank: i + 1,
             divided: i > 0,
@@ -131,7 +131,10 @@ class _CategoryRankingState extends State<CategoryRanking> {
   }
 }
 
-class _CategoryBar extends StatelessWidget {
+/// One ranked category: its rank, icon, name, amount and share, an 8 dp
+/// `spent` bar to scale and its change against the stretch before. The
+/// whole row is one button ([onTap]); [hint] says what it does.
+class CategoryRankRow extends StatelessWidget {
   final int rank;
 
   /// A hairline above every row but the first.
@@ -144,7 +147,10 @@ class _CategoryBar extends StatelessWidget {
   final String? previous;
   final VoidCallback onTap;
 
-  const _CategoryBar({
+  /// What a tap does, said after the row.
+  final String hint;
+
+  const CategoryRankRow({
     super.key,
     required this.rank,
     required this.divided,
@@ -155,6 +161,7 @@ class _CategoryBar extends StatelessWidget {
     required this.change,
     required this.previous,
     required this.onTap,
+    this.hint = 'Shows these expenses',
   });
 
   @override
@@ -200,7 +207,7 @@ class _CategoryBar extends StatelessWidget {
         '$count ${count == 1 ? 'expense' : 'expenses'}'
         '${changeText == null ? '' : ', $changeText'}',
       ),
-      hint: 'Shows these expenses',
+      hint: hint,
       excludeSemantics: true,
       onTap: onTap,
       child: DecoratedBox(

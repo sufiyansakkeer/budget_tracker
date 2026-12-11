@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_spacing.dart';
 
-/// The top of Activity and of Reports: the title with its actions. Since
-/// decision D3 Reports is a dock tab of its own, so there is no Stream |
-/// Insights switch under the title any more.
+/// The top of Spending: the title with its actions.
 class ActivityHeader extends StatelessWidget {
   /// The page's title.
   final String title;
@@ -23,7 +21,7 @@ class ActivityHeader extends StatelessWidget {
 
   const ActivityHeader({
     super.key,
-    this.title = 'Activity',
+    this.title = 'Spending',
     this.actions = const [],
     this.below = const [],
     this.titleStyle,

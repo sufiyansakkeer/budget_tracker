@@ -116,8 +116,16 @@ class BillEntity extends Equatable {
     // Keep in valid notification ID range (positive, < 2^31).
     // The 80000000 prefix identifies bill notifications and avoids collision
     // with budget notification IDs (1001-1999).
-    return 80000000 + (hash & 0x7FFFFFFF) % 10000000;
+    return reminderIdBase + (hash & 0x7FFFFFFF) % 10000000;
   }
+
+  /// The first [notificationId]; every bill's is below
+  /// `reminderIdBase + 10000000`.
+  static const int reminderIdBase = 80000000;
+
+  /// Whether a notification [id] is a bill's reminder ([notificationId]).
+  static bool isReminderId(int id) =>
+      id >= reminderIdBase && id < reminderIdBase + 10000000;
 
   /// Whether the bill comes round again. A stored row can say recurring with
   /// no usable type (an unknown type reads as none); that bill is paid once.

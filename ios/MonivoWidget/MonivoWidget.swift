@@ -30,7 +30,7 @@ struct WidgetPayload: Decodable {
     let message: WidgetMessage?
 
     static let key = "home_widget_payload"
-    static let version = 2
+    static let version = 3
 
     static func load() -> WidgetPayload? {
         let defaults = UserDefaults(suiteName: "group.com.sufiyan.monivo") ?? .standard
@@ -78,13 +78,21 @@ struct WidgetMessage: Decodable {
     let title: String
     let body: String
     let short: String?
+    /// The message's own action ("Start December"): it takes Add expense's
+    /// place and opens the app, where that action lives.
+    let action: Action?
 
     var shortTitle: String { short ?? title }
+
+    struct Action: Decodable {
+        let label: String
+    }
 
     static let setup = WidgetMessage(
         title: "Open Monivo",
         body: "Open the app to set up this widget.",
-        short: nil
+        short: nil,
+        action: nil
     )
 }
 
@@ -598,6 +606,26 @@ private struct AddButton: View {
     }
 }
 
+/// A message's own action ("Start December"), drawn as Add expense is: it
+/// opens the app, where the action and its Undo live.
+private struct ActionButton: View {
+    let label: String
+    let colors: PaletteColors
+
+    var body: some View {
+        Link(destination: Links.home) {
+            Text(ltr: label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(colors.color("onAccent"))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Capsule().fill(colors.color("accent")))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
+        .accessibilityLabel(label)
+    }
+}
+
 // MARK: Messages
 
 private struct Message: View {
@@ -626,7 +654,11 @@ private struct Message: View {
             .accessibilityElement(children: .combine)
             if button {
                 Spacer(minLength: 8)
-                AddButton(colors: colors, compact: false)
+                if let action = message.action {
+                    ActionButton(label: action.label, colors: colors)
+                } else {
+                    AddButton(colors: colors, compact: false)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

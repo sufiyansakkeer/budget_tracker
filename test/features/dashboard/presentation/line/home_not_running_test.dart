@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,9 +52,13 @@ class _Budgets implements ManageBudgetUseCase {
   final List<BudgetEntity> updated = [];
   final List<String> deleted = [];
 
+  /// When set, a create waits for it (a slow write).
+  Completer<void>? hold;
+
   @override
   Future<BudgetEntity> create(BudgetEntity budget) async {
     created.add(budget);
+    await hold?.future;
     return store[budget.id] = budget;
   }
 
@@ -302,6 +308,22 @@ void main() {
       await tester.enterText(field(), '500');
       await tester.pumpAndSettle();
       expect(find.text('Add the money you have first'), findsNothing);
+    });
+
+    testWidgets('Start over the limit says Monivo can’t hold it; nothing '
+        'is created', (tester) async {
+      await pump(tester, DashboardEmpty(today: today));
+      await tester.enterText(field(), '1000000000000');
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(find.text('That’s more than Monivo can hold'), findsOneWidget);
+      expect(tester.widget<EditableText>(field()).focusNode.hasFocus, isTrue);
+      expect(budgets.created, isEmpty);
+
+      await tester.enterText(field(), '500');
+      await tester.pumpAndSettle();
+      expect(find.text('That’s more than Monivo can hold'), findsNothing);
     });
 
     testWidgets('“Set up on Today” from the + focuses the amount', (
@@ -592,6 +614,38 @@ void main() {
       expect(bills.store['broadband']!.budgetId, december.id);
       expect(expenses.store['lunch']!.budgetId, december.id);
       expect(find.text(NewPeriodUndo.refused), findsOneWidget);
+    });
+
+    testWidgets('a double tap starts it once; a slow start says it is '
+        'starting', (tester) async {
+      bills = _Bills(all);
+      await pump(tester, ended());
+      budgets.hold = Completer<void>();
+      final start = find.byKey(const Key('startNextPeriod'));
+
+      await tester.tap(start);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(start, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(budgets.created, hasLength(1));
+      // Quiet for the first 150 ms, then the button says what is happening.
+      expect(find.text('Starting December…'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Starting December…'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: start,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      budgets.hold!.complete();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(budgets.created, hasLength(1));
+      expect(find.text('Starting December…'), findsNothing);
+      expect(find.text('December started.'), findsOneWidget);
     });
 
     testWidgets('after an overspend, changing the amount leads', (

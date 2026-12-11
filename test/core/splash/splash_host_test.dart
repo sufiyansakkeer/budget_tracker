@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/splash/splash_host.dart';
 import 'package:monivo/core/splash/splash_plan.dart';
 
+const _haptics = MethodChannel('monivo/haptics');
+
 void main() {
   late int haptics;
 
@@ -14,11 +16,19 @@ void main() {
           if (call.method == 'HapticFeedback.vibrate') haptics++;
           return null;
         });
+    // Android plays the app's haptics through its own channel.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_haptics, (call) async {
+          haptics++;
+          return null;
+        });
   });
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_haptics, null);
   });
 
   final overlay = find.byKey(const ValueKey('splash_overlay'));

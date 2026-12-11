@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import 'expense_tag.dart';
 import 'quick_date_preset.dart';
 
 /// What kind of money event to show (blueprint: Activity's chips). A bill
@@ -167,7 +168,7 @@ class ExpenseHistoryFilter extends Equatable {
       dateTo: dateTo,
       minAmount: minAmount,
       maxAmount: maxAmount,
-      tags: tags.where((t) => t != tag).toList(),
+      tags: tags.where((t) => !ExpenseTag.same(t, tag)).toList(),
       receiptOnly: receiptOnly,
       kind: kind,
       datePreset: datePreset,

@@ -10,6 +10,7 @@ import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/navigation/push_unique.dart';
 import '../start_next_period.dart';
 import 'budget_visuals.dart';
 import '../../../../core/dates/date_range_format.dart';
@@ -39,6 +40,17 @@ abstract final class BudgetPeriodCopy {
   static String range(BudgetEntity budget, {DateTime? now}) =>
       AppDates.span(budget.startDate, budget.endDate, now: now);
 
+  /// Where an ended budget's next period already is: "December is already
+  /// running, 1 – 30 Dec."; one still to come or over: "December carries on
+  /// from it, 1 – 31 Jan."
+  static String carriedOn(BudgetEntity next, DateTime now) =>
+      next.phaseOn(now) == BudgetPhase.running
+      ? '${next.name} is already running, ${range(next, now: now)}.'
+      : '${next.name} carries on from it, ${range(next, now: now)}.';
+
+  /// "Open December".
+  static String open(BudgetEntity budget) => 'Open ${budget.name}';
+
   /// "₹25,103 left of ₹60,000" / "₹1,200 over ₹60,000".
   static String leftLine(BudgetEntity budget) {
     final total = AppMoney.format(
@@ -59,10 +71,20 @@ class EndedBudgetNotice extends StatelessWidget {
   final BudgetEntity budget;
   final bool isActive;
 
+  /// The budget that already carries on from this one
+  /// ([StartNextPeriod.carriedOnBy]): the notice then points to it instead
+  /// of offering a second start.
+  final BudgetEntity? carriedOnBy;
+
+  /// "Today", for whether [carriedOnBy] runs.
+  final DateTime? now;
+
   const EndedBudgetNotice({
     super.key,
     required this.budget,
     required this.isActive,
+    this.carriedOnBy,
+    this.now,
   });
 
   @override
@@ -70,6 +92,19 @@ class EndedBudgetNotice extends StatelessWidget {
     const carryOn =
         'Start a new budget period to carry on with the same amount and '
         'set-asides.';
+    final next = carriedOnBy;
+    if (next != null) {
+      return AppNotice(
+        tone: isActive ? AppTone.caution : AppTone.neutral,
+        icon: Icons.event_busy_rounded,
+        title: '${budget.name} ended ${AppDates.day(budget.endDate)}',
+        message: BudgetPeriodCopy.carriedOn(next, now ?? DateTime.now()),
+        action: TextButton(
+          onPressed: () => context.pushUnique('/app/budgets/${next.id}'),
+          child: Text(BudgetPeriodCopy.open(next)),
+        ),
+      );
+    }
     return AppNotice(
       tone: isActive ? AppTone.caution : AppTone.neutral,
       icon: Icons.event_busy_rounded,
