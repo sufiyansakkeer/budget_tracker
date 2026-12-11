@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/day_target.dart';
 import 'package:monivo/core/constants/app_spacing.dart';
+import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/widgets/fade_slide_in.dart';
 import 'package:monivo/features/expenses/domain/entities/activity_extra.dart';
@@ -25,6 +27,7 @@ import 'package:monivo/features/expenses/presentation/history/widgets/activity_h
 import 'package:monivo/features/expenses/presentation/history/widgets/day_marker.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_history_item.dart';
 
+import '../../../../helpers/pay_later_fakes.dart';
 import '../expense_test_fakes.dart';
 
 ExpenseEntity _expense(
@@ -240,9 +243,14 @@ void main() {
     expect(find.byKey(const Key('activityMenu')), findsNothing);
     await tester.tap(find.byKey(const Key('activityBudgetLink')));
     await tester.pumpAndSettle();
-    expect(find.text('Switch budget'), findsOneWidget);
-    expect(find.text('View budgets together'), findsOneWidget);
-    expect(find.text('About this list'), findsOneWidget);
+    // The budgets are the menu: one row each, then the other actions.
+    expect(find.text('Active budget'), findsOneWidget);
+    expect(find.byKey(const Key('budgetMenuRow_personal')), findsOneWidget);
+    expect(find.text('Earlier periods and other dates'), findsOneWidget);
+    expect(find.text('Manage budgets'), findsOneWidget);
+    expect(find.byTooltip('About budgets and this list'), findsOneWidget);
+    // One budget: nothing to view together.
+    expect(find.text('View budgets together'), findsNothing);
     // Sort lives in "Sort and filter", not here.
     expect(find.text('Newest first'), findsOneWidget); // the status line
   });
@@ -342,43 +350,116 @@ void main() {
     expect(history.state.budgetName, isNull);
   });
 
-  Future<void> chooseViewTogether(WidgetTester tester) async {
-    // The budget actions open from the lead's budget name.
+  Future<void> openBudgetMenu(WidgetTester tester) async {
     await tester.tap(find.byKey(const Key('activityBudgetLink')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('View budgets together'));
-    // Well under the 3 s the screen used to wait before answering.
-    await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('with no budget to combine, viewing budgets together says so '
-      'at once', (tester) async {
-    budgets.budgets['personal'] = budgets.budgets['personal']!.copyWith(
-      isArchived: true,
+  /// A second budget running now, so the menu has one to switch to.
+  void addHousehold() {
+    final now = DateTime.now();
+    budgets.budgets['household'] = testBudget(
+      id: 'household',
+      name: 'Household',
+      start: now.subtract(const Duration(days: 5)),
+      end: now.add(const Duration(days: 20)),
     );
-    seed([_expense('a', 120)]);
-    await pump(tester);
+  }
 
-    await chooseViewTogether(tester);
-
-    expect(
-      find.text('You need at least one budget to combine.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('budgets that cannot be read are not reported as missing', (
-    tester,
-  ) async {
+  testWidgets('budgets that cannot be read: the menu says so and offers '
+      'Try again, and viewing together waits for them', (tester) async {
     seed([_expense('a', 120)]);
     final history = await pump(tester);
     budgets.failListing = true;
 
-    await chooseViewTogether(tester);
+    await openBudgetMenu(tester);
 
-    expect(find.text("Couldn't load your budgets. Try again."), findsOneWidget);
-    expect(find.text('You need at least one budget to combine.'), findsNothing);
+    expect(
+      find.text("Couldn't load your budgets. Nothing has changed."),
+      findsOneWidget,
+    );
+    expect(find.text('Needs your budgets loaded'), findsOneWidget);
+    await tester.tap(find.text('View budgets together'));
+    await tester.pumpAndSettle();
+    expect(find.text('View together'), findsNothing);
+
+    budgets.failListing = false;
+    await tester.tap(find.byKey(const Key('budgetMenuRetry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('budgetMenuRow_personal')), findsOneWidget);
     expect(history.state.isCombinedMode, isFalse);
+  });
+
+  testWidgets('ticking two budgets in the menu shows them together', (
+    tester,
+  ) async {
+    addHousehold();
+    seed([_expense('a', 120), _expense('b', 80, budgetId: 'household')]);
+    final history = await pump(tester);
+
+    await openBudgetMenu(tester);
+    await tester.tap(find.text('View budgets together'));
+    await tester.pumpAndSettle();
+    // The active budget starts ticked; one more is needed.
+    expect(find.text('Tick one more budget'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('budgetMenuCheck_household')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show 2 budgets together'));
+    await tester.pumpAndSettle();
+
+    expect(history.state.isCombinedMode, isTrue);
+    expect(
+      history.state.selectedBudgetIds,
+      unorderedEquals(['personal', 'household']),
+    );
+
+    // Shown together: the pair is the chosen row, the singles follow.
+    await tester.tap(find.byKey(const Key('viewModeToggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shown on Spending'), findsOneWidget);
+    expect(find.text('Personal and Household'), findsOneWidget);
+    expect(find.text('Show one only. Today follows that one.'), findsOneWidget);
+  });
+
+  testWidgets('tapping a budget makes it active at once, with Undo', (
+    tester,
+  ) async {
+    await getIt.reset();
+    addTearDown(getIt.reset);
+    getIt.registerSingleton<ManageBudgetUseCase>(
+      ManageBudgetUseCase(
+        repository: budgets,
+        reconcileTabs: FakeReconcileTabUseCase(),
+      ),
+    );
+    addHousehold();
+    seed([_expense('a', 120)]);
+    await pump(tester);
+
+    await openBudgetMenu(tester);
+    await tester.tap(find.byKey(const Key('budgetMenuRow_household')));
+    // The mark moves first; the sheet stays until it lands.
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Active budget'), findsOneWidget);
+    // Not pumpAndSettle: that would run the Undo countdown out.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('Active budget'), findsNothing);
+    expect(budgets.activeId, 'household');
+    expect(
+      find.text(
+        'Household is now active. Today follows it.',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('budgetSwitchedUndo')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(budgets.activeId, 'personal');
   });
 
   testWidgets('the header scrolls away with the list', (tester) async {

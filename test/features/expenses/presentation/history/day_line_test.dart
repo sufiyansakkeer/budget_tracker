@@ -185,15 +185,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sort and filter'), findsWidgets);
     expect(find.text('Newest first'), findsWidgets);
-    expect(find.text('Switch budget'), findsNothing);
+    expect(find.text('Active budget'), findsNothing);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('activityBudgetLink')));
     await tester.pumpAndSettle();
-    expect(find.text('Switch budget'), findsOneWidget);
-    expect(find.text('View budgets together'), findsOneWidget);
-    expect(find.text('About this list'), findsOneWidget);
+    expect(find.text('Active budget'), findsOneWidget);
+    expect(find.text('Manage budgets'), findsOneWidget);
+    expect(find.byTooltip('About budgets and this list'), findsOneWidget);
   });
 
   testWidgets('Spending has no category shortcuts: a category set from By '

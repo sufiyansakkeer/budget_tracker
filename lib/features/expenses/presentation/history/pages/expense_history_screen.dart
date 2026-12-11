@@ -35,7 +35,7 @@ import '../widgets/activity_extra_row.dart';
 import '../widgets/activity_header.dart';
 import '../widgets/active_filter_chips.dart';
 import '../widgets/budget_info_bottom_sheet.dart';
-import '../widgets/budget_selection_sheet.dart';
+import '../widgets/budget_menu_sheet.dart';
 import '../widgets/expense_group_header.dart';
 import '../widgets/expense_history_empty_state.dart';
 import '../widgets/expense_history_error_widget.dart';
@@ -68,8 +68,6 @@ import '../../quick_add/add_copy.dart';
 import '../../widgets/delete_expense_dialog.dart';
 import '../widgets/activity_status.dart';
 import '../widgets/sort_filter_sheet.dart';
-import '../../../../dashboard/presentation/line/home_sheets.dart'
-    show SheetAction, TitledSheet;
 import '../../quick_add/quick_add_sheet.dart';
 import '../../../../currency_converter/presentation/widgets/convert_sheet.dart';
 import '../../../../budget/presentation/widgets/active_budget_selector.dart';
@@ -82,6 +80,7 @@ import '../../../../../core/router/app_router.dart';
 import '../../../../../core/widgets/app_page_body.dart';
 import '../../../../../core/widgets/app_window.dart';
 import '../../../../../core/di/injection.dart';
+import '../../../../../core/events/refresh_bus.dart';
 import '../../pages/expense_details_screen.dart';
 import '../../../../pay_later/domain/entities/purchase_change_impact.dart';
 import '../../../../pay_later/presentation/widgets/purchase_impact_dialog.dart';
@@ -822,13 +821,11 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     }
   }
 
-  /// Enters combined mode: makes sure budgets are loaded, lets the user pick
-  /// which budgets to view together, then applies the selection.
-  Future<void> _chooseCombinedBudgets() async {
+  /// Shows [ids] together on Spending: reads the budgets afresh when
+  /// entering the combined view, then applies the selection.
+  Future<void> _showTogether(List<String> ids) async {
     final bloc = context.read<ExpenseHistoryBloc>();
-    final wasCombined = bloc.state.isCombinedMode;
-
-    if (!wasCombined) {
+    if (!bloc.state.isCombinedMode) {
       // Entering the combined view re-reads the budgets; wait for them.
       bloc.add(const ExpenseHistoryToggleViewMode());
       var load = BudgetsLoad.failed;
@@ -845,34 +842,13 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
         debugPrint('[error] Loading budgets to view together: $e');
       }
       if (!mounted) return;
-      if (load == BudgetsLoad.failed || bloc.state.allBudgets.isEmpty) {
+      if (load == BudgetsLoad.failed) {
         bloc.add(const ExpenseHistoryExitCombinedView());
-        AppSnack.show(
-          context,
-          load == BudgetsLoad.failed
-              ? "Couldn't load your budgets. Try again."
-              : 'You need at least one budget to combine.',
-        );
+        AppSnack.show(context, "Couldn't load your budgets. Try again.");
         return;
       }
     }
-    if (!mounted) return;
-
-    final selected = await BudgetSelectionSheet.show(
-      context: context,
-      allBudgets: bloc.state.allBudgets,
-      initiallySelected: bloc.state.selectedBudgetIds,
-    );
-    if (!mounted) return;
-
-    if (selected == null) {
-      // Cancelled without a usable selection: fall back to the active budget.
-      if (bloc.state.selectedBudgetIds.isEmpty) {
-        bloc.add(const ExpenseHistoryExitCombinedView());
-      }
-      return;
-    }
-    bloc.add(ExpenseHistorySetBudgetSelection(selected));
+    bloc.add(ExpenseHistorySetBudgetSelection(ids));
     bloc.add(const ExpenseHistoryApplyCombinedView());
   }
 
@@ -1089,13 +1065,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       // one budget is named by the lead line.
       below: [
         if (state.isCombinedMode)
-          _BudgetMenu(
-            state: state,
-            onSwitchBudget: () => ActiveBudgetSelector.open(context),
-            onCombine: _chooseCombinedBudgets,
-            onSingle: _exitCombined,
-            onInfo: () => InfoIcon.showSheet(context, _expenseListInfo(state)),
-          ),
+          _BudgetMenu(state: state, onTap: _openBudgetMenu),
         if (caption != null)
           Text(
             caption,
@@ -1137,56 +1107,79 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     );
   }
 
-  /// The budget menu, from the lead's budget name: switch budget, view
-  /// budgets together, and what this list is.
-  Future<void> _openBudgetMenu() {
-    final state = context.read<ExpenseHistoryBloc>().state;
-    return TitledSheet.show(
+  /// The budget menu, from the lead's budget name (or, viewing budgets
+  /// together, the names under the title): the budgets to switch to, then
+  /// View budgets together, Earlier periods and Manage budgets.
+  Future<void> _openBudgetMenu() async {
+    final bloc = context.read<ExpenseHistoryBloc>();
+    final repo = bloc.budgetRepository;
+    final combined = bloc.state.isCombinedMode
+        ? List<String>.of(bloc.state.selectedBudgetIds)
+        : null;
+    String? activeId;
+    final names = <String, String>{};
+    final choice = await BudgetMenuSheet.show(
       context,
-      title: state.budgetName ?? 'Budget shown',
-      builder: (sheetContext) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SheetAction(
-            key: const Key('viewModeToggle'),
-            icon: Icons.swap_horiz_rounded,
-            label: 'Switch budget',
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              ActiveBudgetSelector.open(context);
-            },
-          ),
-          SheetAction(
-            key: const Key('combineBudgets'),
-            icon: Icons.layers_outlined,
-            label: 'View budgets together',
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              _chooseCombinedBudgets();
-            },
-          ),
-          if (_spending)
-            SheetAction(
-              key: const Key('spendingFullReport'),
-              icon: Icons.history_rounded,
-              label: 'Earlier periods and other dates',
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                context.pushUnique(AppRouter.reportPath);
-              },
-            ),
-          SheetAction(
-            key: const Key('aboutThisList'),
-            icon: Icons.info_outline_rounded,
-            label: 'About this list',
-            onPressed: () {
-              Navigator.of(sheetContext).pop();
-              InfoIcon.showSheet(context, _expenseListInfo(state));
-            },
-          ),
-        ],
+      combined: combined,
+      showPeriods: _spending,
+      load: () async {
+        final budgets = await repo.getAllBudgets();
+        activeId = await repo.getActiveBudgetId();
+        for (final b in budgets) {
+          names[b.id] = b.name;
+        }
+        return (budgets: budgets, activeId: activeId);
+      },
+    );
+    if (choice == null || !mounted) return;
+    switch (choice.action) {
+      case BudgetMenuAction.pick:
+        await _pickBudget(
+          choice.budgetId!,
+          name: names[choice.budgetId] ?? '',
+          previous: activeId,
+          wasCombined: combined,
+        );
+      case BudgetMenuAction.together:
+        await _showTogether(choice.budgetIds);
+      case BudgetMenuAction.periods:
+        context.pushUnique(AppRouter.reportPath);
+      case BudgetMenuAction.manage:
+        await context.pushUnique('/app/budgets/all');
+        RefreshBuses.budgets.notifyChanged();
+      case BudgetMenuAction.about:
+        InfoIcon.showSheet(context, _expenseListInfo(bloc.state));
+    }
+  }
+
+  /// Shows [id] alone and makes it the active budget, then offers Undo,
+  /// which puts back the active budget and any budgets shown together.
+  Future<void> _pickBudget(
+    String id, {
+    required String name,
+    required String? previous,
+    required List<String>? wasCombined,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final changed = id != previous;
+    if (changed) await ActiveBudgetSelector.select(id);
+    if (!mounted) return;
+    if (wasCombined != null) _exitCombined();
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('budgetSwitchedNotice'),
+      actionKey: const Key('budgetSwitchedUndo'),
+      message: TextSpan(
+        text: changed
+            ? '$name is now active. Today follows it.'
+            : 'Showing $name only.',
       ),
+      onUndo: () async {
+        if (changed && previous != null) {
+          await ActiveBudgetSelector.select(previous);
+        }
+        if (wasCombined != null && mounted) await _showTogether(wasCombined);
+      },
     );
   }
 
@@ -2531,25 +2524,12 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
   }
 }
 
-enum _BudgetMenuAction { switchBudget, combine, single, info }
-
-/// The budget the list follows, under the title, as a menu: switch the
-/// active budget, view several budgets together, or go back to one.
-
+/// The budgets shown together, under the title: opens the budget menu.
 class _BudgetMenu extends StatelessWidget {
   final ExpenseHistoryState state;
-  final VoidCallback onSwitchBudget;
-  final VoidCallback onCombine;
-  final VoidCallback onSingle;
-  final VoidCallback onInfo;
+  final VoidCallback onTap;
 
-  const _BudgetMenu({
-    required this.state,
-    required this.onSwitchBudget,
-    required this.onCombine,
-    required this.onSingle,
-    required this.onInfo,
-  });
+  const _BudgetMenu({required this.state, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -2560,85 +2540,46 @@ class _BudgetMenu extends StatelessWidget {
               ? 'Choose budgets'
               : state.selectedBudgetsLabel)
         : (state.budgetName ?? 'No active budget');
-    return PopupMenuButton<_BudgetMenuAction>(
-      key: const Key('viewModeToggle'),
-      tooltip: combined ? 'Budgets shown' : 'Budget shown',
-      position: PopupMenuPosition.under,
-      popUpAnimationStyle: AppMotion.menuStyle(context),
-      onSelected: (action) => switch (action) {
-        _BudgetMenuAction.switchBudget => onSwitchBudget(),
-        _BudgetMenuAction.combine => onCombine(),
-        _BudgetMenuAction.single => onSingle(),
-        _BudgetMenuAction.info => onInfo(),
-      },
-      itemBuilder: (context) => [
-        if (!combined) ...[
-          const PopupMenuItem(
-            value: _BudgetMenuAction.switchBudget,
-            child: ListTile(
-              leading: Icon(Icons.swap_horiz_rounded),
-              title: Text('Switch budget'),
-            ),
-          ),
-          const PopupMenuItem(
-            value: _BudgetMenuAction.combine,
-            child: ListTile(
-              leading: Icon(Icons.layers_outlined),
-              title: Text('View budgets together'),
-            ),
-          ),
-        ] else ...[
-          const PopupMenuItem(
-            value: _BudgetMenuAction.combine,
-            child: ListTile(
-              leading: Icon(Icons.checklist_rounded),
-              title: Text('Change budgets'),
-            ),
-          ),
-          const PopupMenuItem(
-            value: _BudgetMenuAction.single,
-            child: ListTile(
-              leading: Icon(Icons.account_balance_wallet_outlined),
-              title: Text('Back to the active budget'),
-            ),
-          ),
-        ],
-        const PopupMenuItem(
-          value: _BudgetMenuAction.info,
-          child: ListTile(
-            leading: Icon(Icons.info_outline_rounded),
-            title: Text('About this list'),
-          ),
-        ),
-      ],
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (combined) ...[
-              Icon(
-                Icons.layers_rounded,
-                size: AppSizes.iconSm,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-            ],
-            Flexible(
-              child: Text(
-                label,
-                style: theme.textTheme.titleSmall?.copyWith(
+    return Semantics(
+      button: true,
+      label:
+          '${combined ? 'Budgets shown' : 'Budget shown'}: $label. '
+          'Change budgets',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
+        key: const Key('viewModeToggle'),
+        onTap: onTap,
+        borderRadius: AppSpacing.borderRadiusSm,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (combined) ...[
+                Icon(
+                  Icons.layers_rounded,
+                  size: AppSizes.iconSm,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-            Icon(
-              Icons.expand_more_rounded,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
+              Icon(
+                Icons.expand_more_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );
