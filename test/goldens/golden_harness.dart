@@ -87,8 +87,17 @@ File? _materialIconsFont() {
   return null;
 }
 
-/// A phone-sized frame: [width] logical pixels wide, [textScale] applied,
+/// A phone-sized frame: [child] as the home route, [textScale] applied,
 /// in the light or dark theme of the default palette.
+///
+/// The text scale and reduced motion are set in [MaterialApp.builder],
+/// above the Navigator, so every route gets them: a sheet or dialog pushed
+/// from [child] is drawn at the same text size as the screen, as on a
+/// phone.
+///
+/// The frame is keyed by theme and scale, so pumping another variant
+/// builds the whole app afresh instead of reusing the previous variant's
+/// state (scroll offsets, open routes, anything set up in initState).
 Widget goldenFrame({
   required Widget child,
   required Brightness brightness,
@@ -97,23 +106,26 @@ Widget goldenFrame({
   final theme = brightness == Brightness.light
       ? AppTheme.lightTheme
       : AppTheme.darkTheme;
-  return MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: theme,
-    home: Builder(
-      builder: (context) => MediaQuery(
+  return KeyedSubtree(
+    key: ValueKey('golden-${brightness.name}-$textScale'),
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      builder: (context, navigator) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
           disableAnimations: true,
         ),
-        child: child,
+        child: navigator!,
       ),
+      home: child,
     ),
   );
 }
 
 /// Pumps [child] in light and dark at 1.0 and 2.0 text scale and compares
-/// each against `goldens/<name>.<theme>.<scale>x.png`.
+/// each against `goldens/<name>.<theme>.<scale>x.png`. Each variant starts
+/// from a fresh tree (see [goldenFrame]).
 Future<void> expectGoldenMatrix(
   WidgetTester tester,
   String name,
