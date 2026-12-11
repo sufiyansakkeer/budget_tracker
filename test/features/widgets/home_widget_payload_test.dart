@@ -261,13 +261,22 @@ void main() {
       );
     });
 
-    test('the accent follows the palette; status colours do not', () {
+    test('the accent and over follow the palette; status colours do not', () {
       final a = colors(ColorPalette.defaultPalette, 'light');
       final b = colors(ColorPalette.lagoon, 'light');
       expect(a['accent'], isNot(b['accent']));
-      for (final tone in ['positive', 'caution', 'critical']) {
+      for (final tone in ['positive', 'caution']) {
         expect(a[tone], b[tone], reason: tone);
       }
+      // Critical is the palette's own colour for over.
+      final over = LineTokens.fromPalette(
+        ColorPalette.lagoon,
+        Brightness.light,
+      ).over.toARGB32();
+      expect(
+        b['critical'],
+        '#${over.toRadixString(16).padLeft(8, '0').toUpperCase()}',
+      );
     });
   });
 

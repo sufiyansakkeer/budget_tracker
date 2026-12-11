@@ -103,7 +103,7 @@ void main() {
             'After switching to Lagoon, theme primary should be $lagoonPrimary but got $allTexts',
       );
 
-      // ── Switch to Olive Grove ──
+      // ── Switch to Damson (oliveGrove) ──
       bloc.add(const ColorPaletteChanged(ColorPalette.oliveGrove));
       await tester.pump();
       await tester.pump();
@@ -120,7 +120,7 @@ void main() {
         texts2.any((t) => t.contains('$oliveGrovePrimary')),
         isTrue,
         reason:
-            'After switching to Olive Grove, theme primary should be $oliveGrovePrimary but got $texts2',
+            'After switching to Damson, theme primary should be $oliveGrovePrimary but got $texts2',
       );
 
       // Closing is fire-and-forget: awaiting a bloc close inside the fake

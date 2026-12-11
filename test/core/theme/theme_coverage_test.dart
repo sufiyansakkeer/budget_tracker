@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/theme/app_colors_extension.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/theme/contrast.dart';
+import 'package:monivo/core/theme/line_tokens.dart';
 import 'package:monivo/core/widgets/app_card.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
 
@@ -99,9 +100,9 @@ void main() {
         });
 
         test('the tint alpha is the one the status containers use', () {
-          // Default's fills are the blueprint's, authored (theme_contrast_test
-          // pins them); the derived palettes tint.
-          if (palette == ColorPalette.defaultPalette) return;
+          // Authored palettes write their fills (Default's are the
+          // blueprint's, pinned in theme_contrast_test); derived ones tint.
+          if (LineTokens.isAuthored(palette)) return;
           final tokens = theme.extension<AppColorTokens>()!;
           final alpha = AppColorTokens.tintAlpha(brightness);
           expect(

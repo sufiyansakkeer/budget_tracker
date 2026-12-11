@@ -217,7 +217,7 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(
-        find.descendant(of: row, matching: find.text('Dark, Olive Grove')),
+        find.descendant(of: row, matching: find.text('Dark, Damson')),
         findsOneWidget,
       );
     });

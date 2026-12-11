@@ -15,12 +15,11 @@ import '../../features/settings/domain/entities/color_palette_entity.dart';
 /// the contrast engine never has to rewrite a palette colour.
 /// `test/core/theme/color_palette_test.dart` holds palettes to that.
 ///
-/// Tonal rules, in HCT tone (0 black, 100 white):
-/// * Light: primary near 40, containers near 90, and each container's "on"
-///   colour is its accent's own hue near 36.
-/// * Dark: accents near 72 to 80, containers near 28 at lower chroma, and
-///   surfaces near-neutral (tone 6.5, chroma 4), so the palette shows in
-///   accents and selection rather than in every card.
+/// Every palette follows Default's recipe (docs/design/design-spec.md §1.1):
+/// primary is the line's text ink (brandInk), secondary the bills colour,
+/// tertiary the savings colour, every container the raised fill, and the
+/// surface the card. Its line, money colours and neutrals are in
+/// `LineTokens` and `AppColorTokens`.
 class PaletteColors {
   final ColorScheme lightScheme;
   final ColorScheme darkScheme;
@@ -81,22 +80,14 @@ class PaletteColors {
 
 /// Retrieves the full [PaletteColors] for a given [ColorPalette].
 PaletteColors getPaletteColors(ColorPalette palette) {
-  switch (palette) {
-    case ColorPalette.defaultPalette:
-      return _defaultPalette;
-    case ColorPalette.auroraVioletPalette:
-      return _auroraVioletPalette;
-
-    // New palettes
-    case ColorPalette.midnightIndigo:
-      return _midnightIndigo;
-    case ColorPalette.lagoon:
-      return _lagoonPalette;
-    case ColorPalette.oliveGrove:
-      return _oliveGrove;
-    case ColorPalette.graphiteCopper:
-      return _graphiteCopper;
-  }
+  return switch (palette) {
+    ColorPalette.defaultPalette => _defaultPalette,
+    ColorPalette.auroraVioletPalette => _borealisPalette,
+    ColorPalette.midnightIndigo => _orchidPalette,
+    ColorPalette.lagoon => _reefPalette,
+    ColorPalette.oliveGrove => _damsonPalette,
+    ColorPalette.graphiteCopper => _jadePalette,
+  };
 }
 
 // =============================================================================
@@ -208,331 +199,337 @@ final PaletteColors _defaultPalette = PaletteColors(
   primaryGradientEndDark: const Color(0xFFFF915F),
 );
 
-final PaletteColors _auroraVioletPalette = PaletteColors(
-  lightScheme: const ColorScheme(
-    brightness: Brightness.light,
-    primary: Color(0xFF5B3DF5), // Vivid violet brand color
-    onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFECE8FF), // Soft lavender tint
-    onPrimaryContainer: Color(0xFF3A22C4),
-    secondary: Color(
-      0xFF007C99,
-    ), // Deep cyan (darkened so white text stays readable)
-    onSecondary: Color(0xFFFFFFFF),
-    secondaryContainer: Color(0xFFDDF4FA),
-    onSecondaryContainer: Color(0xFF005A70),
-    tertiary: Color(0xFF0F9F6E), // Fresh mint accent
-    onTertiary: Color(0xFF00291B), // Dark label: white is 3.4:1 on the mint
-    tertiaryContainer: Color(0xFFDDF6EC),
-    onTertiaryContainer: Color(0xFF0A6B4A),
-    error: _errorLight,
-    onError: _onErrorLight,
-    errorContainer: _errorContainerLight,
-    onErrorContainer: _onErrorContainerLight,
-    surface: Color(0xFFFDFCFF), // Faint violet-white, softer than pure white
-    onSurface: Color(0xFF15112B),
-  ),
-  darkScheme: const ColorScheme(
-    brightness: Brightness.dark,
-    primary: Color(0xFFB3A4FF), // Light periwinkle: readable on dark
-    onPrimary: Color(0xFF1B0F5C),
-    primaryContainer: Color(0xFF2B2170),
-    onPrimaryContainer: Color(0xFFD9D2FF),
-    secondary: Color(0xFF5CD6F0),
-    onSecondary: Color(0xFF00313D),
-    secondaryContainer: Color(0xFF0B4556),
-    onSecondaryContainer: Color(0xFFB5ECFA),
-    tertiary: Color(0xFF4FDBA5),
-    onTertiary: Color(0xFF003826),
-    tertiaryContainer: Color(0xFF0D4F38),
-    onTertiaryContainer: Color(0xFFA8F0D2),
-    error: _errorDark,
-    onError: _onErrorDark,
-    errorContainer: _errorContainerDark,
-    onErrorContainer: _onErrorContainerDark,
-    surface: Color(0xFF171526), // Deep indigo-black, at the 0.3 cap
-    onSurface: Color(0xFFEDE9FF),
-  ),
-  incomeLight: _incomeLight,
-  expenseLight: _expenseLight,
-  successLight: _successLight,
-  warningLight: _warningLight,
-  infoLight: _infoLight,
-  primaryGradientStartLight: const Color(0xFF5B3DF5),
-  primaryGradientEndLight: const Color(
-    0xFF8A4DFF,
-  ), // Violet drifting toward purple
-  incomeDark: _incomeDark,
-  expenseDark: _expenseDark,
-  successDark: _successDark,
-  warningDark: _warningDark,
-  infoDark: _infoDark,
-  primaryGradientStartDark: const Color(0xFF8F7BFF),
-  primaryGradientEndDark: const Color(0xFFC0A8FF),
-);
-
 // =============================================================================
-// Midnight Indigo Palette  (indigo / steel blue-grey / saffron)
+// Borealis (violet on deep teal): ColorPalette.auroraVioletPalette
 // =============================================================================
 //
-// A deep, slightly violet-leaning indigo, kept away from Aurora Violet's
-// purple. Steel blue-grey is the quiet supporting tone, and
-// saffron is the one warm accent, held at a mid tone with dark labels.
+// A violet line over a teal-tinted ground; teal enamel in dark. Bills
+// cobalt, kept gold, savings green.
+// Authored like Default: primary is brandInk, every container is raised.
 
-final PaletteColors _midnightIndigo = PaletteColors(
+final PaletteColors _borealisPalette = PaletteColors(
   lightScheme: const ColorScheme(
     brightness: Brightness.light,
-    primary: Color(0xFF3F4AA8), // Brand indigo: buttons, FAB, active nav
+    primary: Color(0xFF793DB9),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFDADDF3), // Soft indigo tint for selected states
-    onPrimaryContainer: Color(0xFF38429C),
-    secondary: Color(0xFF5B6B8A), // Steel blue-grey: chips, toggles
+    primaryContainer: Color(0xFFCFEEF5),
+    onPrimaryContainer: Color(0xFF793DB9),
+    secondary: Color(0xFF0779B2),
     onSecondary: Color(0xFFFFFFFF),
-    secondaryContainer: Color(0xFFDCE2EF),
-    onSecondaryContainer: Color(0xFF445470),
-    tertiary: Color(0xFFBF891E), // Saffron accent: badges, highlights
-    onTertiary: Color(0xFF2A1A00), // Dark label: saffron is a mid tone
-    tertiaryContainer: Color(0xFFF0E0C0),
-    onTertiaryContainer: Color(0xFF6E4B00),
-    error: _errorLight,
-    onError: _onErrorLight,
-    errorContainer: _errorContainerLight,
-    onErrorContainer: _onErrorContainerLight,
-    surface: Color(0xFFFCFCFF), // Cool off-white
-    onSurface: Color(0xFF1A1B22),
-  ),
-  darkScheme: const ColorScheme(
-    brightness: Brightness.dark,
-    primary: Color(0xFFB2BAFF), // Light periwinkle, readable on dark
-    onPrimary: Color(0xFF1B2570),
-    primaryContainer: Color(0xFF353E73),
-    onPrimaryContainer: Color(0xFFD0D5FF),
-    secondary: Color(0xFFB9C6E4),
-    onSecondary: Color(0xFF223049),
-    secondaryContainer: Color(0xFF3A4660),
-    onSecondaryContainer: Color(0xFFCDD9F2),
-    tertiary: Color(0xFFF2C46A),
-    onTertiary: Color(0xFF3A2700),
-    tertiaryContainer: Color(0xFF54401D),
-    onTertiaryContainer: Color(0xFFF7D283),
-    error: _errorDark,
-    onError: _onErrorDark,
-    errorContainer: _errorContainerDark,
-    onErrorContainer: _onErrorContainerDark,
-    surface: Color(0xFF121317), // Near-neutral, faint blue
-    onSurface: Color(0xFFEDEDF3),
-  ),
-  incomeLight: _incomeLight,
-  expenseLight: _expenseLight,
-  successLight: _successLight,
-  warningLight: _warningLight,
-  infoLight: _infoLight,
-  primaryGradientStartLight: const Color(0xFF343F9A), // Hero cards and headers
-  primaryGradientEndLight: const Color(0xFF5560C2),
-  incomeDark: _incomeDark,
-  expenseDark: _expenseDark,
-  successDark: _successDark,
-  warningDark: _warningDark,
-  infoDark: _infoDark,
-  primaryGradientStartDark: const Color(0xFF9AA3F0),
-  primaryGradientEndDark: const Color(0xFFC3C9FF),
-);
-
-// =============================================================================
-// Lagoon Palette  (deep teal / pewter / apricot)
-// =============================================================================
-//
-// A deep green-leaning teal, cooler than the shared success green, so a status chip never reads as a button.
-// Pewter is nearly grey on purpose; apricot is the soft warm counterweight.
-
-final PaletteColors _lagoonPalette = PaletteColors(
-  lightScheme: const ColorScheme(
-    brightness: Brightness.light,
-    primary: Color(0xFF0F6B6B),
-    onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFCDE7E6),
-    onPrimaryContainer: Color(0xFF135F5F),
-    secondary: Color(0xFF5F7476), // Pewter: muted blue-grey-green
-    onSecondary: Color(0xFFFFFFFF),
-    secondaryContainer: Color(0xFFDAE5E5),
-    onSecondaryContainer: Color(0xFF465B5D),
-    tertiary: Color(0xFFCD824F), // Apricot, warm contrast to the teal
-    onTertiary: Color(0xFF3B1A05), // Dark label on the mid-tone apricot
-    tertiaryContainer: Color(0xFFF5DECF),
-    onTertiaryContainer: Color(0xFF8A4A22),
-    error: _errorLight,
-    onError: _onErrorLight,
-    errorContainer: _errorContainerLight,
-    onErrorContainer: _onErrorContainerLight,
-    surface: Color(0xFFFBFEFE),
-    onSurface: Color(0xFF151C1C),
-  ),
-  darkScheme: const ColorScheme(
-    brightness: Brightness.dark,
-    primary: Color(0xFF7FCFCB),
-    onPrimary: Color(0xFF00302E),
-    primaryContainer: Color(0xFF234B4A),
-    onPrimaryContainer: Color(0xFFA0E6E1),
-    secondary: Color(0xFFB5CBCD),
-    onSecondary: Color(0xFF1E3335),
-    secondaryContainer: Color(0xFF384A4C),
-    onSecondaryContainer: Color(0xFFCBE0E2),
-    tertiary: Color(0xFFF6B58A),
-    onTertiary: Color(0xFF4A2209),
-    tertiaryContainer: Color(0xFF5E3C28),
-    onTertiaryContainer: Color(0xFFFFCDB0),
-    error: _errorDark,
-    onError: _onErrorDark,
-    errorContainer: _errorContainerDark,
-    onErrorContainer: _onErrorContainerDark,
-    surface: Color(0xFF111514),
-    onSurface: Color(0xFFEAEEED),
-  ),
-  incomeLight: _incomeLight,
-  expenseLight: _expenseLight,
-  successLight: _successLight,
-  warningLight: _warningLight,
-  infoLight: _infoLight,
-  primaryGradientStartLight: const Color(0xFF0A5F5F),
-  primaryGradientEndLight: const Color(0xFF2A8584),
-  incomeDark: _incomeDark,
-  expenseDark: _expenseDark,
-  successDark: _successDark,
-  warningDark: _warningDark,
-  infoDark: _infoDark,
-  primaryGradientStartDark: const Color(0xFF69BCB8),
-  primaryGradientEndDark: const Color(0xFF93E0DC),
-);
-
-// =============================================================================
-// Olive Grove Palette  (olive / stone / plum)
-// =============================================================================
-//
-// A yellow-leaning olive, warmer than the shared success green, with a
-// warm stone grey and a dusty plum as the cool counterweight. The most
-// earthy and editorial of the set.
-
-final PaletteColors _oliveGrove = PaletteColors(
-  lightScheme: const ColorScheme(
-    brightness: Brightness.light,
-    primary: Color(0xFF56651D),
-    onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFE0E8C6),
-    onPrimaryContainer: Color(0xFF4E5D17),
-    secondary: Color(0xFF7A745F), // Warm stone, nearly grey
-    onSecondary: Color(0xFFFFFFFF),
-    secondaryContainer: Color(0xFFE8E4D4),
-    onSecondaryContainer: Color(0xFF5C5744),
-    tertiary: Color(0xFF7D4A6B), // Dusty plum accent
+    secondaryContainer: Color(0xFFCFEEF5),
+    onSecondaryContainer: Color(0xFF066EA3),
+    tertiary: Color(0xFF028758),
     onTertiary: Color(0xFFFFFFFF),
-    tertiaryContainer: Color(0xFFEFD8E7),
-    onTertiaryContainer: Color(0xFF65355A),
+    tertiaryContainer: Color(0xFFCFEEF5),
+    onTertiaryContainer: Color(0xFF01784E),
     error: _errorLight,
     onError: _onErrorLight,
     errorContainer: _errorContainerLight,
     onErrorContainer: _onErrorContainerLight,
-    surface: Color(0xFFFDFDF9), // Warm paper white
-    onSurface: Color(0xFF1B1C16),
+    surface: Color(0xFFF9FEFF),
+    onSurface: Color(0xFF011A1F),
   ),
   darkScheme: const ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFFC0D27A),
-    onPrimary: Color(0xFF262F00),
-    primaryContainer: Color(0xFF434F1E),
-    onPrimaryContainer: Color(0xFFD6E78F),
-    secondary: Color(0xFFCFC9B1),
-    onSecondary: Color(0xFF322F1E),
-    secondaryContainer: Color(0xFF494635),
-    onSecondaryContainer: Color(0xFFE3DDC5),
-    tertiary: Color(0xFFE3AFD0),
-    onTertiary: Color(0xFF47173C),
-    tertiaryContainer: Color(0xFF5E3452),
-    onTertiaryContainer: Color(0xFFF3C8E3),
+    primary: Color(0xFFCCABFE),
+    onPrimary: Color(0xFF011B20),
+    primaryContainer: Color(0xFF003139),
+    onPrimaryContainer: Color(0xFFCCABFE),
+    secondary: Color(0xFF5EADE2),
+    onSecondary: Color(0xFF011B20),
+    secondaryContainer: Color(0xFF003139),
+    onSecondaryContainer: Color(0xFF5EADE2),
+    tertiary: Color(0xFF5DC291),
+    onTertiary: Color(0xFF011B20),
+    tertiaryContainer: Color(0xFF003139),
+    onTertiaryContainer: Color(0xFF5DC291),
     error: _errorDark,
     onError: _onErrorDark,
     errorContainer: _errorContainerDark,
     onErrorContainer: _onErrorContainerDark,
-    surface: Color(0xFF13140F),
-    onSurface: Color(0xFFEDEDE5),
+    surface: Color(0xFF02262C),
+    onSurface: Color(0xFFEDF7FA),
   ),
   incomeLight: _incomeLight,
   expenseLight: _expenseLight,
   successLight: _successLight,
   warningLight: _warningLight,
   infoLight: _infoLight,
-  primaryGradientStartLight: const Color(0xFF4B5A15),
-  primaryGradientEndLight: const Color(0xFF6E7F32),
+  primaryGradientStartLight: const Color(0xFF793DB9),
+  primaryGradientEndLight: const Color(0xFF884DCA),
   incomeDark: _incomeDark,
   expenseDark: _expenseDark,
   successDark: _successDark,
   warningDark: _warningDark,
   infoDark: _infoDark,
-  primaryGradientStartDark: const Color(0xFFAABD64),
-  primaryGradientEndDark: const Color(0xFFD0E28A),
+  primaryGradientStartDark: const Color(0xFFBC9BED),
+  primaryGradientEndDark: const Color(0xFFCCABFE),
 );
 
 // =============================================================================
-// Graphite Copper Palette  (graphite / silver blue / copper)
+// Orchid (orchid on sea green): ColorPalette.midnightIndigo
 // =============================================================================
 //
-// The most restrained palette: a blue-leaning graphite primary and a cool
-// silver secondary, so the only real colour on screen is the copper accent.
+// An orchid line over a faint sea-green ground; forest enamel in dark.
+// Kept olive-gold, savings sea green.
+// Authored like Default: primary is brandInk, every container is raised.
 
-final PaletteColors _graphiteCopper = PaletteColors(
+final PaletteColors _orchidPalette = PaletteColors(
   lightScheme: const ColorScheme(
     brightness: Brightness.light,
-    primary: Color(0xFF3A4654),
+    primary: Color(0xFF953490),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFDCE1E8),
-    onPrimaryContainer: Color(0xFF343F4D),
-    secondary: Color(0xFF6A7685),
+    primaryContainer: Color(0xFFE2EAE6),
+    onPrimaryContainer: Color(0xFF953490),
+    secondary: Color(0xFF0779B2),
     onSecondary: Color(0xFFFFFFFF),
-    secondaryContainer: Color(0xFFE2E6EC),
-    onSecondaryContainer: Color(0xFF4F5A68),
-    tertiary: Color(0xFFA96639), // Copper: the single accent
+    secondaryContainer: Color(0xFFE2EAE6),
+    onSecondaryContainer: Color(0xFF066EA3),
+    tertiary: Color(0xFF068472),
     onTertiary: Color(0xFFFFFFFF),
-    tertiaryContainer: Color(0xFFF2DDD0),
-    onTertiaryContainer: Color(0xFF7A4220),
+    tertiaryContainer: Color(0xFFE2EAE6),
+    onTertiaryContainer: Color(0xFF047565),
     error: _errorLight,
     onError: _onErrorLight,
     errorContainer: _errorContainerLight,
     onErrorContainer: _onErrorContainerLight,
-    surface: Color(0xFFFDFDFE),
-    onSurface: Color(0xFF1A1D21),
+    surface: Color(0xFFFBFDFC),
+    onSurface: Color(0xFF001C11),
   ),
   darkScheme: const ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFFB7C4D6),
-    onPrimary: Color(0xFF1F2A38),
-    primaryContainer: Color(0xFF38424F),
-    onPrimaryContainer: Color(0xFFD3DEEE),
-    secondary: Color(0xFFC0C9D6),
-    onSecondary: Color(0xFF2A333F),
-    secondaryContainer: Color(0xFF414A56),
-    onSecondaryContainer: Color(0xFFD6DEEA),
-    tertiary: Color(0xFFEBA877),
-    onTertiary: Color(0xFF42200A),
-    tertiaryContainer: Color(0xFF5A3A26),
-    onTertiaryContainer: Color(0xFFFFC8A3),
+    primary: Color(0xFFF09BE8),
+    onPrimary: Color(0xFF001E13),
+    primaryContainer: Color(0xFF023524),
+    onPrimaryContainer: Color(0xFFF09BE8),
+    secondary: Color(0xFF5EADE2),
+    onSecondary: Color(0xFF001E13),
+    secondaryContainer: Color(0xFF023524),
+    onSecondaryContainer: Color(0xFF5EADE2),
+    tertiary: Color(0xFF3CC3AB),
+    onTertiary: Color(0xFF001E13),
+    tertiaryContainer: Color(0xFF023524),
+    onTertiaryContainer: Color(0xFF3CC3AB),
     error: _errorDark,
     onError: _onErrorDark,
     errorContainer: _errorContainerDark,
     onErrorContainer: _onErrorContainerDark,
-    surface: Color(0xFF121316),
-    onSurface: Color(0xFFECEDF0),
+    surface: Color(0xFF002A1C),
+    onSurface: Color(0xFFEEF8F3),
   ),
   incomeLight: _incomeLight,
   expenseLight: _expenseLight,
   successLight: _successLight,
   warningLight: _warningLight,
   infoLight: _infoLight,
-  primaryGradientStartLight: const Color(0xFF2F3A47),
-  primaryGradientEndLight: const Color(0xFF4F5D6E),
+  primaryGradientStartLight: const Color(0xFF953490),
+  primaryGradientEndLight: const Color(0xFFA544A0),
   incomeDark: _incomeDark,
   expenseDark: _expenseDark,
   successDark: _successDark,
   warningDark: _warningDark,
   infoDark: _infoDark,
-  primaryGradientStartDark: const Color(0xFFA3B2C6),
-  primaryGradientEndDark: const Color(0xFFC9D5E5),
+  primaryGradientStartDark: const Color(0xFFDF8BD7),
+  primaryGradientEndDark: const Color(0xFFF09BE8),
+);
+
+// =============================================================================
+// Reef (magenta on deep teal): ColorPalette.lagoon
+// =============================================================================
+//
+// A magenta line over a teal ground; deep reef teal in dark. Bills
+// cobalt-blue, kept gold, savings green.
+// Authored like Default: primary is brandInk, every container is raised.
+
+final PaletteColors _reefPalette = PaletteColors(
+  lightScheme: const ColorScheme(
+    brightness: Brightness.light,
+    primary: Color(0xFF883E9D),
+    onPrimary: Color(0xFFFFFFFF),
+    primaryContainer: Color(0xFFDFEBE7),
+    onPrimaryContainer: Color(0xFF883E9D),
+    secondary: Color(0xFF0177BC),
+    onSecondary: Color(0xFFFFFFFF),
+    secondaryContainer: Color(0xFFDFEBE7),
+    onSecondaryContainer: Color(0xFF046DAB),
+    tertiary: Color(0xFF298646),
+    onTertiary: Color(0xFFFFFFFF),
+    tertiaryContainer: Color(0xFFDFEBE7),
+    onTertiaryContainer: Color(0xFF167839),
+    error: _errorLight,
+    onError: _onErrorLight,
+    errorContainer: _errorContainerLight,
+    onErrorContainer: _onErrorContainerLight,
+    surface: Color(0xFFFBFDFD),
+    onSurface: Color(0xFF011B15),
+  ),
+  darkScheme: const ColorScheme(
+    brightness: Brightness.dark,
+    primary: Color(0xFFE1A2F5),
+    onPrimary: Color(0xFF001D16),
+    primaryContainer: Color(0xFF003329),
+    onPrimaryContainer: Color(0xFFE1A2F5),
+    secondary: Color(0xFF4DACF6),
+    onSecondary: Color(0xFF001D16),
+    secondaryContainer: Color(0xFF003329),
+    onSecondaryContainer: Color(0xFF4DACF6),
+    tertiary: Color(0xFF6FC082),
+    onTertiary: Color(0xFF001D16),
+    tertiaryContainer: Color(0xFF003329),
+    onTertiaryContainer: Color(0xFF6FC082),
+    error: _errorDark,
+    onError: _onErrorDark,
+    errorContainer: _errorContainerDark,
+    onErrorContainer: _onErrorContainerDark,
+    surface: Color(0xFF022820),
+    onSurface: Color(0xFFEDF8F5),
+  ),
+  incomeLight: _incomeLight,
+  expenseLight: _expenseLight,
+  successLight: _successLight,
+  warningLight: _warningLight,
+  infoLight: _infoLight,
+  primaryGradientStartLight: const Color(0xFF883E9D),
+  primaryGradientEndLight: const Color(0xFF984DAD),
+  incomeDark: _incomeDark,
+  expenseDark: _expenseDark,
+  successDark: _successDark,
+  warningDark: _warningDark,
+  infoDark: _infoDark,
+  primaryGradientStartDark: const Color(0xFFD192E4),
+  primaryGradientEndDark: const Color(0xFFE1A2F5),
+);
+
+// =============================================================================
+// Damson (plum on olive): ColorPalette.oliveGrove
+// =============================================================================
+//
+// A soft plum line over an olive-tinted ground. Bills slate blue, kept
+// ochre, savings green.
+// Authored like Default: primary is brandInk, every container is raised.
+
+final PaletteColors _damsonPalette = PaletteColors(
+  lightScheme: const ColorScheme(
+    brightness: Brightness.light,
+    primary: Color(0xFF7D4D8C),
+    onPrimary: Color(0xFFFFFFFF),
+    primaryContainer: Color(0xFFEFE8CF),
+    onPrimaryContainer: Color(0xFF7D4D8C),
+    secondary: Color(0xFF197D99),
+    onSecondary: Color(0xFFFFFFFF),
+    secondaryContainer: Color(0xFFEFE8CF),
+    onSecondaryContainer: Color(0xFF05718C),
+    tertiary: Color(0xFF028758),
+    onTertiary: Color(0xFFFFFFFF),
+    tertiaryContainer: Color(0xFFEFE8CF),
+    onTertiaryContainer: Color(0xFF01784E),
+    error: _errorLight,
+    onError: _onErrorLight,
+    errorContainer: _errorContainerLight,
+    onErrorContainer: _onErrorContainerLight,
+    surface: Color(0xFFFEFDF8),
+    onSurface: Color(0xFF1C1600),
+  ),
+  darkScheme: const ColorScheme(
+    brightness: Brightness.dark,
+    primary: Color(0xFFD7ACE4),
+    onPrimary: Color(0xFF1A1608),
+    primaryContainer: Color(0xFF2E2918),
+    onPrimaryContainer: Color(0xFFD7ACE4),
+    secondary: Color(0xFF59B2CF),
+    onSecondary: Color(0xFF1A1608),
+    secondaryContainer: Color(0xFF2E2918),
+    onSecondaryContainer: Color(0xFF59B2CF),
+    tertiary: Color(0xFF5DC291),
+    onTertiary: Color(0xFF1A1608),
+    tertiaryContainer: Color(0xFF2E2918),
+    onTertiaryContainer: Color(0xFF5DC291),
+    error: _errorDark,
+    onError: _onErrorDark,
+    errorContainer: _errorContainerDark,
+    onErrorContainer: _onErrorContainerDark,
+    surface: Color(0xFF242010),
+    onSurface: Color(0xFFF7F5EC),
+  ),
+  incomeLight: _incomeLight,
+  expenseLight: _expenseLight,
+  successLight: _successLight,
+  warningLight: _warningLight,
+  infoLight: _infoLight,
+  primaryGradientStartLight: const Color(0xFF7D4D8C),
+  primaryGradientEndLight: const Color(0xFF8C5B9B),
+  incomeDark: _incomeDark,
+  expenseDark: _expenseDark,
+  successDark: _successDark,
+  warningDark: _warningDark,
+  infoDark: _infoDark,
+  primaryGradientStartDark: const Color(0xFFC79CD4),
+  primaryGradientEndDark: const Color(0xFFD7ACE4),
+);
+
+// =============================================================================
+// Jade (jade on graphite): ColorPalette.graphiteCopper
+// =============================================================================
+//
+// A jade line over cool graphite. Bills blue, kept ochre, savings violet
+// (green is the line here).
+// Authored like Default: primary is brandInk, every container is raised.
+
+final PaletteColors _jadePalette = PaletteColors(
+  lightScheme: const ColorScheme(
+    brightness: Brightness.light,
+    primary: Color(0xFF027369),
+    onPrimary: Color(0xFFFFFFFF),
+    primaryContainer: Color(0xFFE1EAE9),
+    onPrimaryContainer: Color(0xFF027369),
+    secondary: Color(0xFF4371B7),
+    onSecondary: Color(0xFFFFFFFF),
+    secondaryContainer: Color(0xFFE1EAE9),
+    onSecondaryContainer: Color(0xFF3A68AD),
+    tertiary: Color(0xFF9256A0),
+    onTertiary: Color(0xFFFFFFFF),
+    tertiaryContainer: Color(0xFFE1EAE9),
+    onTertiaryContainer: Color(0xFF8C509A),
+    error: _errorLight,
+    onError: _onErrorLight,
+    errorContainer: _errorContainerLight,
+    onErrorContainer: _onErrorContainerLight,
+    surface: Color(0xFFFBFDFD),
+    onSurface: Color(0xFF101817),
+  ),
+  darkScheme: const ColorScheme(
+    brightness: Brightness.dark,
+    primary: Color(0xFF79D1BB),
+    onPrimary: Color(0xFF111817),
+    primaryContainer: Color(0xFF232B2A),
+    onPrimaryContainer: Color(0xFF79D1BB),
+    secondary: Color(0xFF74A6EF),
+    onSecondary: Color(0xFF111817),
+    secondaryContainer: Color(0xFF232B2A),
+    onSecondaryContainer: Color(0xFF74A6EF),
+    tertiary: Color(0xFFCC91DA),
+    onTertiary: Color(0xFF111817),
+    tertiaryContainer: Color(0xFF232B2A),
+    onTertiaryContainer: Color(0xFFCC91DA),
+    error: _errorDark,
+    onError: _onErrorDark,
+    errorContainer: _errorContainerDark,
+    onErrorContainer: _onErrorContainerDark,
+    surface: Color(0xFF1A2120),
+    onSurface: Color(0xFFEDF8F6),
+  ),
+  incomeLight: _incomeLight,
+  expenseLight: _expenseLight,
+  successLight: _successLight,
+  warningLight: _warningLight,
+  infoLight: _infoLight,
+  primaryGradientStartLight: const Color(0xFF027369),
+  primaryGradientEndLight: const Color(0xFF218277),
+  incomeDark: _incomeDark,
+  expenseDark: _expenseDark,
+  successDark: _successDark,
+  warningDark: _warningDark,
+  infoDark: _infoDark,
+  primaryGradientStartDark: const Color(0xFF69C1AB),
+  primaryGradientEndDark: const Color(0xFF79D1BB),
 );

@@ -9,7 +9,7 @@ import 'contrast.dart';
 /// current [Brightness].
 ///
 /// These tokens are the single source every theme is built from. A palette
-/// supplies *identity* (hues chosen to look like "Lagoon" or "Olive Grove"); the
+/// supplies *identity* (hues chosen to look like "Reef" or "Damson"); the
 /// tokens turn that identity into colours that are guaranteed to be legible
 /// on the surfaces they are drawn on, in both light and dark:
 ///
@@ -126,13 +126,18 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
         ? colors.lightScheme
         : colors.darkScheme;
     final isDark = brightness == Brightness.dark;
-    final authored = palette == ColorPalette.defaultPalette;
+    final written = _authored[palette];
+    final authored = written != null;
+    final neutrals = written == null
+        ? null
+        : (isDark ? written.dark : written.light);
     // Dark surfaces keep the palette's hue but not its full saturation: a
     // saturated dark surface turns vivid as the container levels lighten
     // (the retired Violet palette reached 60% saturation at 36% lightness),
     // and colour should come from the accents, not from every card.
-    // Default's midnight enamel is authored saturated, so it is left as
-    // written.
+    // Authored palettes ([_authored]) ship their grounds as written:
+    // Default's midnight enamel and the others' tinted enamels are
+    // saturated on purpose.
     final surface = isDark && !authored
         ? _capSaturation(scheme.surface, _darkSurfaceMaxSaturation)
         : scheme.surface;
@@ -169,10 +174,10 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     final bg = isDark ? _darken(surface, 0.04) : step(away(0.035), 1.07);
     final cardColor = isDark ? step(away(0.045), 1.15) : surface;
     final container = isDark ? step(away(0.08), 1.3) : step(away(0.06), 1.12);
-    // Default's levels are authored; its accents are held to its own
-    // deepest text container.
-    final containerHigh = authored
-        ? (isDark ? _defaultDark : _defaultLight).insetHigh
+    // Authored palettes' levels are written; their accents are held to
+    // their own deepest text container.
+    final containerHigh = neutrals != null
+        ? neutrals.insetHigh
         : isDark
         ? step(away(0.13), 1.55)
         : step(away(0.10), 1.22);
@@ -246,11 +251,12 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     Color onFill(Color accent, Color fill) =>
         Contrast.ensureContrast(accent, fill);
 
-    // Default is authored, not derived: the neutrals
+    // Authored palettes are written, not derived: Default's neutrals
     // (docs/design/design-spec.md §1.1) and the blueprint's status fills
-    // (docs/design/monivo-blueprint.html, :root), exactly.
-    if (authored) {
-      final n = isDark ? _defaultDark : _defaultLight;
+    // (docs/design/monivo-blueprint.html, :root), and the other palettes'
+    // own, exactly.
+    if (neutrals != null) {
+      final n = neutrals;
       return AppColorTokens(
         primary: primary,
         secondary: secondary,
@@ -501,6 +507,173 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     errorFill: Color(0xFF6E2B2E),
     infoFill: Color(0xFF1F3546),
   );
+  static const _borealisLight = _Neutrals(
+    page: Color(0xFFE5F8FC),
+    card: Color(0xFFF9FEFF),
+    inset: Color(0xFFCFEEF5),
+    insetHigh: Color(0xFFC8E7F0),
+    track: Color(0xFFB9E1EA),
+    border: Color(0xFF548A95),
+    hairline: Color(0xFFB9E1EA),
+    ink2: Color(0xFF325D65),
+    ink3: Color(0xFF325D65),
+    okFill: Color(0xFFD1ECE1),
+    cautionFill: Color(0xFFEFE5D3),
+    errorFill: Color(0xFFF2DCDE),
+    infoFill: Color(0xFFD2E5F1),
+  );
+  static const _borealisDark = _Neutrals(
+    page: Color(0xFF011B20),
+    card: Color(0xFF02262C),
+    inset: Color(0xFF003139),
+    insetHigh: Color(0xFF0C3B44),
+    track: Color(0xFF104650),
+    border: Color(0xFF487C87),
+    hairline: Color(0xFF104650),
+    ink2: Color(0xFFA6C4CA),
+    ink3: Color(0xFFA6C4CA),
+    okFill: Color(0xFF0B4102),
+    cautionFill: Color(0xFF413A02),
+    errorFill: Color(0xFF5B2D02),
+    infoFill: Color(0xFF143E2E),
+  );
+  static const _orchidLight = _Neutrals(
+    page: Color(0xFFF0F5F3),
+    card: Color(0xFFFBFDFC),
+    inset: Color(0xFFE2EAE6),
+    insetHigh: Color(0xFFDBE3E1),
+    track: Color(0xFFD2DCD7),
+    border: Color(0xFF72867C),
+    hairline: Color(0xFFD2DCD7),
+    ink2: Color(0xFF3A5E4E),
+    ink3: Color(0xFF3A5E4E),
+    okFill: Color(0xFFD3EBDE),
+    cautionFill: Color(0xFFF1E4D0),
+    errorFill: Color(0xFFF6DCDC),
+    infoFill: Color(0xFFD4E4EE),
+  );
+  static const _orchidDark = _Neutrals(
+    page: Color(0xFF001E13),
+    card: Color(0xFF002A1C),
+    inset: Color(0xFF023524),
+    insetHigh: Color(0xFF0F3F2F),
+    track: Color(0xFF194A37),
+    border: Color(0xFF4E816B),
+    hairline: Color(0xFF194A37),
+    ink2: Color(0xFFA8C6B8),
+    ink3: Color(0xFFA8C6B8),
+    okFill: Color(0xFF204001),
+    cautionFill: Color(0xFF403D01),
+    errorFill: Color(0xFF523302),
+    infoFill: Color(0xFF144118),
+  );
+  static const _reefLight = _Neutrals(
+    page: Color(0xFFEFF6F3),
+    card: Color(0xFFFBFDFD),
+    inset: Color(0xFFDFEBE7),
+    insetHigh: Color(0xFFD8E4E2),
+    track: Color(0xFFCEDDD8),
+    border: Color(0xFF6A887F),
+    hairline: Color(0xFFCEDDD8),
+    ink2: Color(0xFF355F54),
+    ink3: Color(0xFF355F54),
+    okFill: Color(0xFFD3EBDF),
+    cautionFill: Color(0xFFF1E4D1),
+    errorFill: Color(0xFFF6DCDD),
+    infoFill: Color(0xFFD4E4EF),
+  );
+  static const _reefDark = _Neutrals(
+    page: Color(0xFF001D16),
+    card: Color(0xFF022820),
+    inset: Color(0xFF003329),
+    insetHigh: Color(0xFF0C3D34),
+    track: Color(0xFF0E493C),
+    border: Color(0xFF478071),
+    hairline: Color(0xFF0E493C),
+    ink2: Color(0xFFA6C6BC),
+    ink3: Color(0xFFA6C6BC),
+    okFill: Color(0xFF1D3F01),
+    cautionFill: Color(0xFF403B03),
+    errorFill: Color(0xFF563200),
+    infoFill: Color(0xFF163F1F),
+  );
+  static const _damsonLight = _Neutrals(
+    page: Color(0xFFF8F4E5),
+    card: Color(0xFFFEFDF8),
+    inset: Color(0xFFEFE8CF),
+    insetHigh: Color(0xFFE9E2CA),
+    track: Color(0xFFE2D9B9),
+    border: Color(0xFF8B8057),
+    hairline: Color(0xFFE2D9B9),
+    ink2: Color(0xFF5E5534),
+    ink3: Color(0xFF5E5534),
+    okFill: Color(0xFFD6EBDA),
+    cautionFill: Color(0xFFF4E4CC),
+    errorFill: Color(0xFFF7DBD7),
+    infoFill: Color(0xFFD7E4EA),
+  );
+  static const _damsonDark = _Neutrals(
+    page: Color(0xFF1A1608),
+    card: Color(0xFF242010),
+    inset: Color(0xFF2E2918),
+    insetHigh: Color(0xFF383323),
+    track: Color(0xFF423D2A),
+    border: Color(0xFF77725C),
+    hairline: Color(0xFF423D2A),
+    ink2: Color(0xFFC1BEB1),
+    ink3: Color(0xFFC1BEB1),
+    okFill: Color(0xFF343701),
+    cautionFill: Color(0xFF483502),
+    errorFill: Color(0xFF5E2D00),
+    infoFill: Color(0xFF373605),
+  );
+  static const _jadeLight = _Neutrals(
+    page: Color(0xFFF0F5F4),
+    card: Color(0xFFFBFDFD),
+    inset: Color(0xFFE1EAE9),
+    insetHigh: Color(0xFFDDE6E6),
+    track: Color(0xFFD0DCDA),
+    border: Color(0xFF6F8682),
+    hairline: Color(0xFFD0DCDA),
+    ink2: Color(0xFF4E5856),
+    ink3: Color(0xFF4E5856),
+    okFill: Color(0xFFD3EBDF),
+    cautionFill: Color(0xFFF1E4D1),
+    errorFill: Color(0xFFF6DCDD),
+    infoFill: Color(0xFFD4E4EF),
+  );
+  static const _jadeDark = _Neutrals(
+    page: Color(0xFF111817),
+    card: Color(0xFF1A2120),
+    inset: Color(0xFF232B2A),
+    insetHigh: Color(0xFF2C3535),
+    track: Color(0xFF363F3E),
+    border: Color(0xFF6A7472),
+    hairline: Color(0xFF363F3E),
+    ink2: Color(0xFFB9BFBE),
+    ink3: Color(0xFFB9BFBE),
+    okFill: Color(0xFF2B3902),
+    cautionFill: Color(0xFF473500),
+    errorFill: Color(0xFF5E2B02),
+    infoFill: Color(0xFF2C381F),
+  );
+
+  /// The written neutrals of every authored palette, by palette. Each sits
+  /// in the same places as Default's ([_defaultLight]): `insetHigh` and the
+  /// status fills take Default's step from its own card, and each fill keeps
+  /// its shared status colour at 4.5:1.
+  static const Map<ColorPalette, ({_Neutrals light, _Neutrals dark})>
+  _authored = {
+    ColorPalette.defaultPalette: (light: _defaultLight, dark: _defaultDark),
+    ColorPalette.auroraVioletPalette: (
+      light: _borealisLight,
+      dark: _borealisDark,
+    ),
+    ColorPalette.midnightIndigo: (light: _orchidLight, dark: _orchidDark),
+    ColorPalette.lagoon: (light: _reefLight, dark: _reefDark),
+    ColorPalette.oliveGrove: (light: _damsonLight, dark: _damsonDark),
+    ColorPalette.graphiteCopper: (light: _jadeLight, dark: _jadeDark),
+  };
 
   /// The most saturation the light page and container levels keep: enough
   /// for a warm or cool cast, not enough to read as a colour.

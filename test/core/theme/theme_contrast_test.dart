@@ -140,7 +140,9 @@ void main() {
   });
 
   for (final palette in ColorPalette.values) {
-    final blueprint = palette == ColorPalette.defaultPalette;
+    // Authored palettes write their hairline and trough as quiet as
+    // Default's blueprint (spec `hair`), under the derived 1.5:1 and 1.3:1.
+    final authored = LineTokens.isAuthored(palette);
     for (final brightness in Brightness.values) {
       final where = '$palette/${brightness.name}';
       final theme = brightness == Brightness.light
@@ -280,7 +282,7 @@ void main() {
       group('$where surfaces and outlines', () {
         test('outlines and hairlines are visible', () {
           expectRatio(c.outline, c.surface, 3.0, 'outline', where);
-          if (blueprint) return;
+          if (authored) return;
           expectRatio(c.outlineVariant, c.surface, 1.5, 'hairline', where);
           expectRatio(c.outlineVariant, card, 1.5, 'hairline/card', where);
           expectRatio(
@@ -350,7 +352,7 @@ void main() {
 
         test('the surface hierarchy is visible', () {
           expectRatio(card, bg, 1.05, 'card/background', where);
-          if (blueprint) return;
+          if (authored) return;
           expectRatio(
             theme.progressIndicatorTheme.linearTrackColor!,
             card,
