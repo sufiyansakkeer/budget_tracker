@@ -241,10 +241,10 @@ void main() {
   test('each palette keeps its picked line', () {
     const picked = {
       ColorPalette.defaultPalette: ('#F5501A', '#C94716'),
-      ColorPalette.auroraVioletPalette: ('#A760F8', '#B381F5'),
-      ColorPalette.midnightIndigo: ('#C74FC0', '#E06ED8'),
-      ColorPalette.lagoon: ('#BA5FD5', '#D074EC'),
-      ColorPalette.oliveGrove: ('#A469B6', '#B97DCC'),
+      ColorPalette.auroraVioletPalette: ('#926DF9', '#A286FD'),
+      ColorPalette.midnightIndigo: ('#457CE5', '#6496F4'),
+      ColorPalette.lagoon: ('#029AA1', '#42E5ED'),
+      ColorPalette.oliveGrove: ('#AC8501', '#FBCB4C'),
       ColorPalette.graphiteCopper: ('#049E74', '#00AE80'),
     };
     expect(picked.keys.toSet(), ColorPalette.values.toSet());

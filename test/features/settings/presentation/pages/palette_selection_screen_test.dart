@@ -103,7 +103,7 @@ void main() {
     );
     expect(
       tester.getSemantics(find.byKey(const Key('palettePreview'))).label,
-      contains('Orchid'),
+      contains('Delft'),
     );
   });
 

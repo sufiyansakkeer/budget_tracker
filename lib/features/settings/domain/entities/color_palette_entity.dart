@@ -47,23 +47,23 @@ const List<PaletteOption> paletteOptions = [
   ),
   PaletteOption(
     palette: ColorPalette.auroraVioletPalette,
-    label: 'Borealis',
-    description: 'Violet over deep teal',
+    label: 'Iris',
+    description: 'Violet on slate',
   ),
   PaletteOption(
     palette: ColorPalette.midnightIndigo,
-    label: 'Orchid',
-    description: 'Orchid & sea green',
+    label: 'Delft',
+    description: 'Blue on porcelain',
   ),
   PaletteOption(
     palette: ColorPalette.lagoon,
-    label: 'Reef',
-    description: 'Magenta on deep teal',
+    label: 'Lagoon',
+    description: 'Aqua on deep teal',
   ),
   PaletteOption(
     palette: ColorPalette.oliveGrove,
-    label: 'Damson',
-    description: 'Plum on olive',
+    label: 'Gilt',
+    description: 'Gold on bottle green',
   ),
   PaletteOption(
     palette: ColorPalette.graphiteCopper,
