@@ -128,9 +128,6 @@ void main() {
   testWidgets('at 200 % text the budget button and its sentence each take '
       'a line', (tester) async {
     await pump(tester, textScale: 2, size: const Size(412, 3000));
-    // A day header's result overflows at 200 % in this fixture: another
-    // widget's, not the lead's.
-    tester.takeException();
     final button = find.byKey(const Key('activityBudgetLink'));
     final sentence = find.text('₹6,000 spent in 9 days', findRichText: true);
     expect(sentence, findsOneWidget);

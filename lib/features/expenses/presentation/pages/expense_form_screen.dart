@@ -1322,9 +1322,18 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               });
             },
             onMore: () async {
+              // Every category, most used first; an archived one the
+              // expense is in stays offered, last.
+              final ranking = state.categoryRanking;
+              final all = ranking.all.isEmpty ? usable : ranking.all;
               final id = await CategoryChooserSheet.show(
                 context,
-                categories: ranked,
+                categories: [
+                  ...all,
+                  for (final c in usable)
+                    if (!all.any((a) => a.id == c.id)) c,
+                ],
+                used: ranking.all.isEmpty ? 0 : ranking.used.length,
                 selectedId: _selectedCategoryId,
               );
               if (id == null || !mounted) return;

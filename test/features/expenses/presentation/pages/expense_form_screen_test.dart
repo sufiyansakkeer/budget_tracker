@@ -384,6 +384,59 @@ void main() {
     expect(find.text('Discard changes?'), findsOneWidget);
   });
 
+  testWidgets('More lists every category, the expense\'s own ticked, and '
+      'moves it to one never used', (tester) async {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    ExpenseEntity spent(String id, String category) => ExpenseEntity(
+      id: id,
+      budgetId: 'personal',
+      amount: 100,
+      categoryId: category,
+      note: id,
+      date: day,
+      time: day.add(const Duration(hours: 9)),
+      createdAt: day,
+      updatedAt: day,
+    );
+    // Five categories used twice each, Health once: Health is sixth, so
+    // not one of the chips.
+    for (final c in ['food', 'grocery', 'fuel', 'shopping', 'travel']) {
+      expenses.store['${c}1'] = spent('${c}1', c);
+      expenses.store['${c}2'] = spent('${c}2', c);
+    }
+    expenses.store['e1'] = spent('e1', 'health');
+    await pumpForm(tester, expenseId: 'e1');
+
+    final more = find.byKey(const Key('formCategory_all'));
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+
+    expect(find.text('13 categories, most used first'), findsOneWidget);
+    expect(find.text('Not used yet'), findsOneWidget);
+    // Health, its own category, is there and ticked.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('allCategory_health')),
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsOneWidget,
+    );
+    // A category nobody used can be found and chosen.
+    await tester.enterText(find.byKey(const Key('categoryFind')), 'ent');
+    await tester.pump();
+    expect(find.byKey(const Key('allCategory_food')), findsNothing);
+    await tester.tap(find.byKey(const Key('allCategory_rent')));
+    await tester.pumpAndSettle();
+
+    final chip = tester.widget<AddChip>(
+      find.byKey(const Key('formCategory_rent')),
+    );
+    expect(chip.selected, isTrue);
+  });
+
   group('UX-005: changing an expense to a budget in another currency', () {
     setUp(() {
       final today = DateTime.now();

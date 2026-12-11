@@ -147,6 +147,10 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       ExpenseError() => const <ExpenseEntity>[],
     };
 
+    final ranking = rankCategoriesByUse.rank(
+      categories: categories,
+      expenses: expenses,
+    );
     emit(
       state.copyWith(
         categories: categories,
@@ -155,10 +159,8 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         clearQuickAddBudget: budget == null,
         quickAddInput: input,
         clearQuickAddInput: input == null,
-        frequentCategories: rankCategoriesByUse(
-          categories: categories,
-          expenses: expenses,
-        ),
+        frequentCategories: ranking.all.take(5).toList(),
+        categoryRanking: ranking,
         quickAddToday: budget == null
             ? const []
             : _todaysIn(expenses, budgetId: budget.id, now: now),

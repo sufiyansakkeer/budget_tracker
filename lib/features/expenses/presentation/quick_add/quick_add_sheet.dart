@@ -14,6 +14,7 @@ import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
+import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/router/app_router.dart';
@@ -32,13 +33,16 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../../../budget/domain/services/budget_calculation_service.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
 import '../../../budget/presentation/start_next_period.dart';
+import '../../../dashboard/presentation/line/home_budget_actions.dart';
+import '../../../dashboard/presentation/line/home_not_started.dart';
 import '../../../dashboard/presentation/line/home_set_up_focus.dart';
+import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../pay_later/domain/entities/pay_later_tab.dart';
 import '../../../pay_later/domain/entities/pay_later_failure.dart';
 import '../../../pay_later/domain/usecases/get_tabs_usecase.dart';
 import '../../../pay_later/presentation/widgets/tab_selector.dart';
-import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
+import '../../domain/usecases/rank_categories_by_use_usecase.dart';
 import '../../domain/validators/expense_validator.dart';
 import '../bloc/expense_bloc.dart';
 import '../bloc/expense_event.dart';
@@ -211,16 +215,28 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   /// [QuickAddSheet.amountAnnounceDelay].
   Timer? _announceTimer;
 
+  /// A budget started (or changed) elsewhere while the sheet is open, as
+  /// "Start December today" does: read the one shown again.
+  StreamSubscription<void>? _budgetsChanged;
+
   @override
   void initState() {
     super.initState();
     context.read<ExpenseBloc>().add(ExpenseLoadQuickAdd(now: _now));
     _hadNote = _note.text.trim().isNotEmpty;
     _note.addListener(_onNoteChanged);
+    _budgetsChanged = RefreshBuses.budgets.changes.listen((_) {
+      if (!mounted) return;
+      final bloc = context.read<ExpenseBloc>();
+      bloc.add(
+        ExpenseLoadQuickAdd(now: _now, budgetId: bloc.state.quickAddBudget?.id),
+      );
+    });
   }
 
   @override
   void dispose() {
+    _budgetsChanged?.cancel();
     _announceTimer?.cancel();
     _note.dispose();
     _refused.dispose();
@@ -323,7 +339,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   }
 
   Future<void> _pickDate(BudgetEntity? budget) async {
-    final firstDate = budget == null
+    // A budget that starts later has no day yet: the year to today, as
+    // without one, so the picker never offers a future day.
+    final firstDate = budget == null || _startsLater(budget)
         ? DateTime(_today.year - 1, _today.month, _today.day)
         : DateTime(
             budget.startDate.year,
@@ -357,10 +375,11 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     });
   }
 
-  Future<void> _pickFromAll(List<ExpenseCategory> categories) async {
+  Future<void> _pickFromAll(CategoryRanking ranking) async {
     final id = await CategoryChooserSheet.show(
       context,
-      categories: categories,
+      categories: ranking.all,
+      used: ranking.used.length,
       selectedId: _categoryId,
     );
     if (id != null && mounted) _pickCategory(id);
@@ -378,10 +397,86 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       ),
     );
     if (picked == null || !mounted || picked.id == current?.id) return;
+    _useBudget(picked);
+  }
+
+  /// Saves to [budget] instead: the sheet reads its figures; what was
+  /// entered stays.
+  void _useBudget(BudgetEntity budget) {
     AppHaptics.selection();
     context.read<ExpenseBloc>().add(
-      ExpenseLoadQuickAdd(now: _now, budgetId: picked.id),
+      ExpenseLoadQuickAdd(now: _now, budgetId: budget.id),
     );
+  }
+
+  /// Home's "Start it today instead?": the sheet that sets both ways side
+  /// by side, then starts it (the budgets bus then reloads this sheet).
+  /// Without the engine's figures it starts it at once, with Undo.
+  void _startToday(ExpenseState state) {
+    final budget = state.quickAddBudget;
+    if (budget == null) return;
+    final input = state.quickAddInput;
+    final e = input == null ? null : _calculator.calculate(input);
+    if (e != null && e.daysUntilStart > 0) {
+      unawaited(StartTodaySheet.show(context, e));
+    } else {
+      unawaited(HomeBudgetActions.startToday(context, budget.id));
+    }
+  }
+
+  /// The budgets running today other than [budget].
+  static List<BudgetEntity> _others(ExpenseState state, BudgetEntity budget) =>
+      [
+        for (final b in state.quickAddRunning)
+          if (b.id != budget.id) b,
+      ];
+
+  /// Add with the budget not started: where should it go? Start it today,
+  /// or another running budget (Add then saves there).
+  Future<void> _askWhere(ExpenseState state) async {
+    final budget = state.quickAddBudget!;
+    final input = state.quickAddInput;
+    final e = input == null ? null : _calculator.calculate(input);
+    final picked = await AppBottomSheet.show<Object>(
+      context: context,
+      builder: (_) => _WhereSheet(
+        budget: budget,
+        others: _others(state, budget),
+        title: AddCopy.whereShouldGo(_entry.value, budget.currency),
+        startSub: e == null || e.daysUntilStart <= 0
+            ? null
+            : AddCopy.aboutADay(
+                LineCopy.safeFull(
+                  NotStartedFigures.fromToday(e),
+                  budget.currency,
+                ),
+                budget.endDate,
+              ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    if (picked is BudgetEntity) {
+      _useBudget(picked);
+    } else {
+      _startToday(state);
+    }
+  }
+
+  /// The New tab form over this sheet; "Add tab" comes back with the new
+  /// tab chosen, and closing it leaves everything as it was.
+  Future<void> _createTab(BudgetEntity? budget) async {
+    final currency = budget?.currency;
+    final query = currency == null ? '' : '?currency=$currency';
+    final id = await context.pushUnique<String>(
+      '${AppRouter.payLaterPath}/new$query',
+    );
+    if (id == null || !mounted) return;
+    setState(() {
+      _payLater = true;
+      _tabId = id;
+      _tabError = null;
+    });
+    await _loadTabs();
   }
 
   void _save(ExpenseState state) {
@@ -396,7 +491,12 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     final categoryError = _categoryId == null
         ? ValidationCopy.categoryMissing
         : null;
-    final dateError = ExpenseDateRules.outsideBudget(_date, budget);
+    final notStarted = _startsLater(budget);
+    // A budget that starts later: no day of it can be picked yet, so Add
+    // asks where it should go rather than naming its period.
+    final dateError = notStarted
+        ? null
+        : ExpenseDateRules.outsideBudget(_date, budget);
     final tabError = _payLater && _tabId == null
         ? 'Choose a tab for this purchase.'
         : null;
@@ -411,6 +511,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         categoryError != null ||
         dateError != null ||
         tabError != null) {
+      return;
+    }
+    if (notStarted) {
+      unawaited(_askWhere(state));
       return;
     }
 
@@ -519,36 +623,54 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   /// Up front when the budget isn't running today: an ended one (until a
   /// day in its period is picked) and one not started yet.
-  Widget? _periodNotice(BudgetEntity budget) {
+  Widget? _periodNotice(BudgetEntity budget, ExpenseState state) {
     if (_startsLater(budget)) {
+      // Home's two ways on, the one that keeps the budget whole first.
+      final others = _others(state, budget);
       return AppNotice(
         tone: AppTone.caution,
         icon: Icons.event_outlined,
-        title:
-            'Your ${budget.name} budget starts on '
-            '${AppDates.day(budget.startDate)}',
-        message: 'You can add expenses to it from that day.',
+        title: AddCopy.startsOn(budget.name, budget.startDate),
+        action: Wrap(
+          spacing: AppSpacing.md,
+          children: [
+            TextButton(
+              key: const Key('quickAddStartToday'),
+              onPressed: () => _startToday(state),
+              child: Text(AddCopy.startToday(budget.name)),
+            ),
+            if (others.length == 1)
+              TextButton(
+                key: const Key('quickAddUseOther'),
+                onPressed: () => _useBudget(others.single),
+                child: Text(AddCopy.addInstead(others.single.name)),
+              )
+            else if (others.length > 1)
+              TextButton(
+                key: const Key('quickAddUseOther'),
+                onPressed: () => _chooseBudget(state),
+                child: const Text(AddCopy.addElsewhere),
+              ),
+          ],
+        ),
       );
     }
     if (budget.isActiveOn(_today) || budget.isActiveOn(_date)) return null;
     return AppNotice(
       tone: AppTone.caution,
       icon: Icons.event_busy_outlined,
-      title:
-          'Your ${budget.name} budget ended on '
-          '${AppDates.day(budget.endDate)}',
-      message: 'Start the next one, or add this to a day before it ended.',
+      title: AddCopy.endedOn(budget.name, budget.endDate),
       action: Wrap(
-        spacing: AppSpacing.sm,
+        spacing: AppSpacing.md,
         children: [
           TextButton(
             onPressed: () =>
                 Navigator.of(context).pop(StartNextPeriod.location(budget.id)),
-            child: const Text('Start next budget'),
+            child: const Text(AddCopy.startNewPeriod),
           ),
           TextButton(
             onPressed: () => _pickDate(budget),
-            child: Text('Add to ${budget.name}'),
+            child: Text(AddCopy.addToDayIn(budget.name)),
           ),
         ],
       ),
@@ -590,8 +712,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     final failed = state.quickAddLoad == QuickAddLoad.failed;
     final noBudget = loaded && budget == null;
     final currency = budget?.currency;
-    final notice = loaded && budget != null ? _periodNotice(budget) : null;
-    final notStarted = budget != null && _startsLater(budget);
+    final notice = loaded && budget != null
+        ? _periodNotice(budget, state)
+        : null;
     final preview = _preview(state);
     final busy = state.isBusy;
 
@@ -664,7 +787,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             all: state.categories,
             selectedId: _categoryId,
             onSelected: _pickCategory,
-            onMore: () => _pickFromAll(state.categories),
+            onMore: () => _pickFromAll(state.categoryRanking),
           ),
           if (_categoryError != null)
             Padding(
@@ -695,11 +818,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   _tabId = id;
                   _tabError = null;
                 }),
-                // A new tab is made from the full form, which keeps what
-                // was entered here and comes back with the tab chosen.
-                onCreateTab: () => Navigator.of(
-                  context,
-                ).pop(_moreDetailsRoute(budget, payLater: true)),
+                onCreateTab: () => _createTab(budget),
               ),
             ),
         ],
@@ -708,7 +827,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
             child: _BudgetLine(
               budget: budget,
-              onChange: state.quickAddRunning.length > 1
+              // Whenever another budget runs today, even if this one
+              // doesn't.
+              onChange: _others(state, budget).isNotEmpty
                   ? () => _chooseBudget(state)
                   : null,
             ),
@@ -771,7 +892,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           // No amount in a stand-in currency before the budget is known.
           saveLabel: AddCopy.save(_entry.value, currency),
           busy: busy,
-          onSave: budget != null && !notStarted ? () => _save(state) : null,
+          onSave: budget != null ? () => _save(state) : null,
         ),
       ],
     );
@@ -1298,6 +1419,117 @@ class _BudgetChooser extends StatelessWidget {
             ),
           ),
         const SizedBox(height: AppSpacing.md),
+      ],
+    );
+  }
+}
+
+/// Add with the budget not started yet: "Where should ₹250 go?", each way
+/// with what it does, in the notice's order: start [budget] today, then
+/// each budget running today. Closes with `true` for starting today, or
+/// the budget picked; Keep editing closes with nothing.
+class _WhereSheet extends StatelessWidget {
+  final BudgetEntity budget;
+  final List<BudgetEntity> others;
+  final String title;
+
+  /// "About ₹837.83 a day, to 14 Jan"; null when it can't be worked out.
+  final String? startSub;
+
+  const _WhereSheet({
+    required this.budget,
+    required this.others,
+    required this.title,
+    required this.startSub,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+
+    Widget way({
+      required Key key,
+      required String name,
+      required String? sub,
+      required Object result,
+      required bool first,
+    }) => Semantics(
+      button: true,
+      label: sub == null ? name : '$name, $sub',
+      excludeSemantics: true,
+      onTap: () => Navigator.of(context).pop(result),
+      child: InkWell(
+        key: key,
+        onTap: () => Navigator.of(context).pop(result),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: context.line.raised,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 60),
+          margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          decoration: BoxDecoration(
+            border: first
+                ? null
+                : Border(top: BorderSide(color: context.line.hair)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(name, style: LineType.rowTitle.copyWith(color: ink)),
+                    if (sub != null)
+                      Text(sub, style: LineType.meta.copyWith(color: muted)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: muted),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSheetHeader(
+          title: title,
+          subtitle: '${AddCopy.startsOn(budget.name, budget.startDate)}.',
+        ),
+        way(
+          key: const Key('quickAddWhere_start'),
+          name: AddCopy.startToday(budget.name),
+          sub: startSub,
+          result: true,
+          first: true,
+        ),
+        for (final b in others)
+          way(
+            key: Key('quickAddWhere_${b.id}'),
+            name: b.name,
+            sub: AppDates.span(b.startDate, b.endDate),
+            result: b,
+            first: false,
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: TextButton(
+            key: const Key('quickAddWhereKeep'),
+            style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text(AddCopy.keepEditing),
+          ),
+        ),
       ],
     );
   }

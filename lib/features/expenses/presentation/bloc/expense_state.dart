@@ -6,6 +6,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../../pay_later/domain/entities/purchase_change_impact.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
+import '../../domain/usecases/rank_categories_by_use_usecase.dart';
 
 enum ExpenseBlocStatus {
   initial,
@@ -73,6 +74,10 @@ class ExpenseState extends Equatable {
   /// Quick add: the category shortcuts, most used first.
   final List<ExpenseCategory> frequentCategories;
 
+  /// Every category that can be picked, most used first, then the ones not
+  /// used yet: what "Choose a category" lists in both ways of adding.
+  final CategoryRanking categoryRanking;
+
   /// Quick add: today's expenses in [quickAddBudget], oldest first, bill
   /// payments left out: the preview platform's pieces (spec §2.11).
   final List<ExpenseEntity> quickAddToday;
@@ -97,6 +102,7 @@ class ExpenseState extends Equatable {
     this.quickAddBudget,
     this.quickAddInput,
     this.frequentCategories = const [],
+    this.categoryRanking = const CategoryRanking(),
     this.quickAddToday = const [],
     this.quickAddRunning = const [],
   });
@@ -131,6 +137,7 @@ class ExpenseState extends Equatable {
     SafeToSpendInput? quickAddInput,
     bool clearQuickAddInput = false,
     List<ExpenseCategory>? frequentCategories,
+    CategoryRanking? categoryRanking,
     List<ExpenseEntity>? quickAddToday,
     List<BudgetEntity>? quickAddRunning,
   }) {
@@ -156,6 +163,7 @@ class ExpenseState extends Equatable {
           ? null
           : (quickAddInput ?? this.quickAddInput),
       frequentCategories: frequentCategories ?? this.frequentCategories,
+      categoryRanking: categoryRanking ?? this.categoryRanking,
       quickAddToday: quickAddToday ?? this.quickAddToday,
       quickAddRunning: quickAddRunning ?? this.quickAddRunning,
     );
@@ -178,6 +186,7 @@ class ExpenseState extends Equatable {
     quickAddBudget,
     quickAddInput,
     frequentCategories,
+    categoryRanking,
     quickAddToday,
     quickAddRunning,
   ];

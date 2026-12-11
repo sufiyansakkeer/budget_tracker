@@ -85,4 +85,39 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets('at 200 % text in a 360 dp frame the result wraps and holds', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 800),
+            textScaler: TextScaler.linear(2),
+          ),
+          child: Scaffold(
+            body: ExpenseGroupHeader(
+              group: group,
+              currency: 'INR',
+              dayTarget: DayTarget(
+                date: day,
+                target: 4862.2199,
+                spent: 4577,
+                result: 285.2199,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final result = find.text('₹285.21 under', findRichText: true);
+    expect(result, findsOneWidget);
+    expect(tester.getTopRight(result).dx, lessThanOrEqualTo(360));
+  });
 }

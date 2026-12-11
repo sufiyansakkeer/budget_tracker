@@ -165,6 +165,8 @@ class ExpenseGroupHeader extends StatelessWidget {
           : isToday
           ? null
           : Icons.check_rounded;
+      // Flexible, so at large text on a narrow phone the result wraps
+      // (the word under its amount) instead of running off the row.
       result = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -172,23 +174,23 @@ class ExpenseGroupHeader extends StatelessWidget {
             Icon(icon, size: 15, color: tone),
             const SizedBox(width: 4),
           ],
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: amount,
-                  style: AppTypography.figureAt(
-                    type.moneyCaption,
-                    size: 13,
-                    weight: FontWeight.w700,
-                  ).copyWith(color: tone, height: 1.35),
-                ),
-                TextSpan(text: ' $word'),
-              ],
+          Flexible(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: amount,
+                    style: AppTypography.figureAt(
+                      type.moneyCaption,
+                      size: 13,
+                      weight: FontWeight.w700,
+                    ).copyWith(color: tone, height: 1.35),
+                  ),
+                  TextSpan(text: ' $word'),
+                ],
+              ),
+              style: resultStyle,
             ),
-            style: resultStyle,
-            maxLines: 1,
-            softWrap: false,
           ),
         ],
       );

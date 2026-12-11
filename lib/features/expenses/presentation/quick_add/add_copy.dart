@@ -260,6 +260,28 @@ abstract final class AddCopy {
   static const budgetSheetSub =
       'Each budget is worked out on its own. These run today.';
 
+  // A budget that has ended: the product's name for what comes next, and
+  // a day in it (the date picker opens on its last day).
+  static String endedOn(String budget, DateTime end) =>
+      'Your $budget budget ended on ${AppDates.day(end)}';
+  static const startNewPeriod = 'Start new budget period';
+  static String addToDayIn(String budget) => 'Add to a $budget day';
+
+  // A budget that starts later: Home's two ways on, in the notice and in
+  // the question Add asks.
+  static String startsOn(String budget, DateTime start) =>
+      '$budget starts on ${AppDates.day(start)}';
+  static String startToday(String budget) => 'Start $budget today';
+  static String addInstead(String budget) => 'Add to $budget instead';
+  static const addElsewhere = 'Add to another budget instead';
+  static String whereShouldGo(double value, String? currency) =>
+      'Where should ${AppMoney.format(value, currency: currency)} go?';
+
+  /// "About ₹837.83 a day, to 14 Jan": what starting today gives each day.
+  static String aboutADay(String daily, DateTime end) =>
+      'About $daily a day, to ${AppDates.day(end)}';
+  static const keepEditing = 'Keep editing';
+
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 }
