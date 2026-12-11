@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/calendar_dates.dart';
@@ -61,6 +62,9 @@ import 'start_date_sheet.dart';
 class DatesStepWidget extends StatefulWidget {
   final VoidCallback onContinue;
 
+  /// Opened from a Ready row: the button reads "Done" and goes back there.
+  final bool detour;
+
   /// Run the line's entrance (reached going forward).
   final bool playEntrance;
 
@@ -70,9 +74,16 @@ class DatesStepWidget extends StatefulWidget {
   const DatesStepWidget({
     super.key,
     required this.onContinue,
+    this.detour = false,
     this.playEntrance = true,
     this.focusNode,
   });
+
+  /// Said under the start when midnight moved the start and its end.
+  static const String movedBoth = 'Start and end moved a day at midnight.';
+
+  /// Said when midnight moved the start alone (a named end stayed).
+  static const String movedStart = 'Start moved a day at midnight.';
 
   /// "Now", for today's date; tests replace it.
   @visibleForTesting
@@ -136,7 +147,11 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     with TickerProviderStateMixin {
   /// A new key after the start sheet, so the ruler starts again at rest.
   GlobalKey<EndRulerState> _ruler = GlobalKey();
-  late final DateTime _today = DatesStepWidget.clock().dateOnly;
+
+  /// Today, read when it is needed, so a screen left open past midnight
+  /// says the new day ([RefreshBuses.day] redraws it).
+  DateTime get _today => DatesStepWidget.clock().dateOnly;
+  StreamSubscription<void>? _daySubscription;
 
   /// The view: an index into [EndRuler.scales], picked to fit the length.
   late int _scale;
@@ -171,10 +186,14 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
       value: 1,
     );
     _shake = AnimationController(vsync: this, duration: AppMotion.standard);
+    _daySubscription = RefreshBuses.day.changes.listen((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _daySubscription?.cancel();
     _speech?.cancel();
     _rulerFade.dispose();
     _shake.dispose();
@@ -296,6 +315,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     if (k == 0) return (lead: 'Starts today', date: date);
     if (k == 1) return (lead: 'Starts tomorrow', date: date);
     if (k > 1) return (lead: 'Starts', date: date);
+    if (k == -1) return (lead: 'Started yesterday', date: date);
     return (lead: 'Started', date: date);
   }
 
@@ -619,6 +639,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
                       onBlockedTap: () => _explainBlocked(
                         result.error ?? OnboardingDateCopy.endTooSoon,
                       ),
+                      label: widget.detour ? 'Done' : 'Continue',
                       onPressed: widget.onContinue,
                     ),
                   ),
@@ -637,11 +658,18 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     final muted = theme.colorScheme.onSurfaceVariant;
     final words = _startWords(state);
     final comma =
-        words.lead.endsWith('today') || words.lead.endsWith('tomorrow')
+        words.lead.endsWith('today') ||
+            words.lead.endsWith('tomorrow') ||
+            words.lead.endsWith('yesterday')
         ? ','
         : '';
     final spokenDate = DateWords.day(state.startDate, _today, nb: false);
-    return Wrap(
+    final moved = switch (state.startMoved) {
+      OnboardingStartMoved.startAndEnd => DatesStepWidget.movedBoth,
+      OnboardingStartMoved.start => DatesStepWidget.movedStart,
+      null => null,
+    };
+    final line = Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: AppSpacing.smd,
@@ -663,6 +691,23 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
               'Change the start date, ${words.lead.toLowerCase()} '
               '$spokenDate',
           onTap: _openStart,
+        ),
+      ],
+    );
+    if (moved == null) return line;
+    // What midnight moved, said once, under the start it is about.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        line,
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            moved,
+            key: const Key('datesStartMoved'),
+            style: LineType.body.copyWith(color: muted),
+          ),
         ),
       ],
     );

@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/services/database_integrity_service.dart';
+import '../widgets/app_amount_field.dart';
 import '../../features/settings/domain/services/import_today_figures.dart';
 import '../../features/settings/data/datasource/backup_record.dart';
 import '../../features/settings/data/datasource/settings_local_datasource.dart';
@@ -155,6 +156,7 @@ import '../../features/currency_converter/domain/usecases/converter_preferences_
 import '../../features/currency_converter/domain/usecases/get_exchange_rate_usecase.dart';
 import '../../features/currency_converter/domain/usecases/get_supported_currencies_usecase.dart';
 import '../../features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
+import '../../features/currency_converter/presentation/widgets/convert_sheet.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -961,6 +963,8 @@ Future<void> initDependencyInjection({
       savePreferences: getIt<SaveConverterPreferencesUseCase>(),
     ),
   );
+  // A money field's "convert it" after a paste in another currency.
+  AppAmountField.convertPasted = ConvertSheet.fillField;
 }
 
 /// An engine result as an import's preview and result say it.

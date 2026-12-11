@@ -59,6 +59,17 @@ void main() {
     expect(read('Rs. 1,200', 'OMR'), isA<PastedOtherCurrency>());
   });
 
+  test('another currency keeps its number and code, to be converted', () {
+    final dollars = read(r'$1,212.50')! as PastedOtherCurrency;
+    expect((dollars.digits, dollars.code), ('1,212.50', 'USD'));
+    final euros = read('€9')! as PastedOtherCurrency;
+    expect((euros.digits, euros.code), ('9', 'EUR'));
+    expect((read('12.50 SGD')! as PastedOtherCurrency).code, 'SGD');
+    expect((read('Rs. 1,200', 'OMR')! as PastedOtherCurrency).code, 'INR');
+    // A sign it can't name has no code.
+    expect((read('#500')! as PastedOtherCurrency).code, isNull);
+  });
+
   test('no amount, or too many', () {
     expect(read('Paid to SWIGGY via UPI'), isA<PastedNothing>());
     expect(read('₹1 ₹2 ₹3 ₹4'), isA<PastedTooMany>());

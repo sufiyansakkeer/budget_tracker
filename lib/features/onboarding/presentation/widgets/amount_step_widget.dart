@@ -48,6 +48,14 @@ abstract final class AmountCopy {
   static const String chooseNext = 'You choose the days next.';
   static const String changeNext = 'You can change the days next.';
 
+  /// The button while the step was opened from Ready.
+  static const String done = 'Done';
+
+  /// The phone's region has none of the app's currencies: said in place
+  /// of the quiet line until a currency is picked.
+  static String fallbackCurrency(String symbol) =>
+      'Showing Indian rupees. Tap $symbol to pick yours.';
+
   /// Refused keys (shown for [noteFor]).
   static const String onePoint = 'One decimal point only';
   static const String twelveDigits = '12 digits at most';
@@ -82,15 +90,25 @@ abstract final class AmountCopy {
 ///   the reason under the bar and nudges it.
 /// * [focusNode] sits on the screen's own key-handling `Focus`; the parent
 ///   focuses it once the page move settles.
+/// * [detour]: opened from a Ready row. The button reads "Done" and the
+///   quiet line doesn't say the days come next (they are chosen).
 /// * The parent draws the chrome above and the page move; this screen pads
 ///   its own content and pins its dock.
 class AmountStepWidget extends StatefulWidget {
   final VoidCallback onContinue;
 
+  /// Opened from Ready: Done goes back there.
+  final bool detour;
+
   /// Attach to the screen's key-handling `Focus`.
   final FocusNode? focusNode;
 
-  const AmountStepWidget({super.key, required this.onContinue, this.focusNode});
+  const AmountStepWidget({
+    super.key,
+    required this.onContinue,
+    this.detour = false,
+    this.focusNode,
+  });
 
   /// "Now", for the preview's day; tests replace it.
   @visibleForTesting
@@ -496,7 +514,10 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
         ? AmountCopy.hintDay
         : AmountCopy.hintTotal;
 
-    // The quiet line under it.
+    // The quiet line under it. On a detour from Ready the days are
+    // already chosen.
+    final choose = widget.detour ? '' : ' ${AmountCopy.chooseNext}';
+    final change = widget.detour ? '' : ' ${AmountCopy.changeNext}';
     String sub;
     if (full) {
       final total = AppMoney.format(state.budgetAmount!, currency: code);
@@ -510,15 +531,17 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
       } else if (pastStart) {
         sub =
             '$total over the $left days left, to '
-            '${_nb(AppDates.day(end, now: now))}. ${AmountCopy.changeNext}';
+            '${_nb(AppDates.day(end, now: now))}.$change';
       } else {
         sub =
             '$total${byDay ? ' in total' : ''} for $days days, '
-            '${range.replaceFirst(RegExp('^Today'), 'today')}. '
-            '${AmountCopy.chooseNext}';
+            '${range.replaceFirst(RegExp('^Today'), 'today')}.$choose';
       }
     } else {
-      sub = '$range. ${AmountCopy.chooseNext}';
+      sub = '$range.$choose';
+    }
+    if (state.currencyIsFallback) {
+      sub = AmountCopy.fallbackCurrency(state.selectedCurrency.symbol);
     }
     final note = showError ? null : _note;
 
@@ -785,6 +808,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
         children: [
           OnboardingContinueButton(
             buttonKey: AmountStepWidget.continueKey,
+            label: widget.detour ? AmountCopy.done : 'Continue',
             blocked: !check.ok,
             blockedReason: check.error,
             onPressed: _continue,

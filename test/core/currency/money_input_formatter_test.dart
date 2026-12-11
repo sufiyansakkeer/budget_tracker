@@ -247,6 +247,47 @@ void main() {
       expect(find.text('That’s in USD. Type it in ₹.'), findsOneWidget);
     });
 
+    testWidgets('another currency offers "convert it" when the app can '
+        'convert; Use puts the answer in this field', (tester) async {
+      final asked = <String>[];
+      AppAmountField.convertPasted =
+          (context, {required from, required amount, required into}) async {
+            asked.add('$from $amount $into');
+            return 1105.25;
+          };
+      addTearDown(() => AppAmountField.convertPasted = null);
+      final changes = <String>[];
+      final controller = await rupeeField(tester, onChanged: changes.add);
+      expect(
+        await edit(tester, controller, before: '', after: r'$1,212.50'),
+        '',
+      );
+      expect(find.text('That’s in dollars. Type it in ₹, or'), findsOneWidget);
+      final link = find.byKey(const Key('pastedConvert'));
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      expect(find.bySemanticsLabel('Convert 1,212.50 dollars'), findsOneWidget);
+
+      await tester.tap(link);
+      await tester.pump();
+      expect(asked, ['USD 1212.50 INR']);
+      expect(controller.text, '1105.25');
+      expect(changes.last, '1105.25');
+      expect(line, findsNothing);
+    });
+
+    testWidgets('a sign it can\'t name, or its own code, offers no link', (
+      tester,
+    ) async {
+      AppAmountField.convertPasted =
+          (context, {required from, required amount, required into}) async => 1;
+      addTearDown(() => AppAmountField.convertPasted = null);
+      final controller = await rupeeField(tester, currency: 'OMR');
+      await edit(tester, controller, before: '', after: '₹500');
+      expect(find.byKey(const Key('pastedConvert')), findsOneWidget);
+      await edit(tester, controller, before: '', after: '#500');
+      expect(find.byKey(const Key('pastedConvert')), findsNothing);
+    });
+
     testWidgets('no amount, or too many, says so; the next key clears it', (
       tester,
     ) async {

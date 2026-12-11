@@ -10,6 +10,10 @@ import '../services/report_filter_text.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/files/file_delivery_service.dart';
 
+/// The daily average a budget's page shows, without the bills it set
+/// aside ([billsSetAside]).
+typedef ReportPageAverage = ({double daily, double billsSetAside});
+
 /// Exports the filtered expenses and summary statistics to a CSV file and
 /// opens the share sheet.
 class ExportCsvUseCase {
@@ -19,14 +23,16 @@ class ExportCsvUseCase {
 
   /// What happened to the file: a closed share sheet is not an export.
   /// [shareOrigin] anchors the share sheet on iPad; [budgetName] is the
-  /// budget the report covers, named in the file.
+  /// budget the report covers, named in the file; [pageAverage] is the
+  /// page's own daily average, written in place of the report's.
   Future<ReportResult<FileDeliveryOutcome>> call(
     ReportData data, {
     Rect? shareOrigin,
     String? budgetName,
+    ReportPageAverage? pageAverage,
   }) async {
     try {
-      final csv = _buildCsv(data, budgetName);
+      final csv = buildCsv(data, budgetName, pageAverage: pageAverage);
       final directory = await getTemporaryDirectory();
       final fileName = ReportFileName.of(data.range, 'csv');
       final file = File('${directory.path}/$fileName');
@@ -53,7 +59,12 @@ class ExportCsvUseCase {
     }
   }
 
-  String _buildCsv(ReportData data, String? budgetName) {
+  /// The file's text.
+  String buildCsv(
+    ReportData data,
+    String? budgetName, {
+    ReportPageAverage? pageAverage,
+  }) {
     // At the currency's precision: sums and averages of doubles end in
     // ...0000000004 otherwise. Plain numbers, so a spreadsheet can add them;
     // the currency is named once, in its own row and the Amount header.
@@ -71,7 +82,18 @@ class ExportCsvUseCase {
       [],
       ['Total Spending', money(data.overview.totalSpending)],
       ['Total Transactions', data.overview.totalTransactions],
-      ['Average Daily Spending', money(data.overview.averageDailySpending)],
+      // The page's own average, in its words, with what it leaves out on
+      // the next row: average × days + bills is the total.
+      if (pageAverage == null)
+        ['Average Daily Spending', money(data.overview.averageDailySpending)]
+      else if (pageAverage.billsSetAside > 0) ...[
+        [
+          'Average Daily Spending (bills set aside not counted)',
+          money(pageAverage.daily),
+        ],
+        ['Bills set aside', money(pageAverage.billsSetAside)],
+      ] else
+        ['Average Daily Spending', money(pageAverage.daily)],
       ['Average Transaction', money(data.overview.averageTransactionAmount)],
       ['Highest Expense', money(data.overview.highestExpense)],
       ['Lowest Expense', money(data.overview.lowestExpense)],

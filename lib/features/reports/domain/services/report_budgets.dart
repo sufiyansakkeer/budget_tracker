@@ -57,12 +57,16 @@ abstract final class ReportBudgets {
       budget.endDate.dateOnly.isBefore(today.dateOnly);
 
   /// The budget Reports opens on: the one that ended before [active] in
-  /// [active]'s first [reviewDays] days, else null (the active budget).
+  /// [active]'s first [reviewDays] days, or until [active] starts (it has
+  /// nothing to show before then), else null (the active budget).
   static BudgetEntity? openOn(
     BudgetEntity active,
     Iterable<BudgetEntity> all,
     DateTime today,
   ) {
+    if (active.startDate.dateOnly.isAfter(today.dateOnly)) {
+      return previous(active, all);
+    }
     if (!runsOn(active, today)) return null;
     if (calendarDaysBetween(active.startDate.dateOnly, today.dateOnly) >=
         reviewDays) {

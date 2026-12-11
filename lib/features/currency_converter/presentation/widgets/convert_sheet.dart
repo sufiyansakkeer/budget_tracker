@@ -53,11 +53,23 @@ class ConvertSheet extends StatefulWidget {
   /// "Now", for the rate's "checked today 12:00 PM".
   final DateTime Function() clock;
 
+  /// The filled button's words for the answer ("₹442.10"). Defaults to
+  /// "Use ₹442.10 in a new expense".
+  final String Function(String answer) useLabel;
+
   const ConvertSheet({
     super.key,
     required this.readBudgetCurrency,
     this.clock = DateTime.now,
+    this.useLabel = newExpenseLabel,
   });
+
+  /// "Use ₹442.10 in a new expense".
+  static String newExpenseLabel(String answer) =>
+      'Use $answer in a new expense';
+
+  /// "Use ₹1,105.25", for a field the answer goes back into.
+  static String fieldLabel(String answer) => 'Use $answer';
 
   static const String title = 'Convert a price';
 
@@ -94,6 +106,40 @@ class ConvertSheet extends StatefulWidget {
       initialNote: used.note,
       currency: used.currency,
     );
+  }
+
+  /// Opens the sheet over a form for an amount pasted in another currency:
+  /// [amount] in [from], answered in [into] (the field's currency). Its
+  /// Use, "Use ₹1,105.25", closes it and completes with that amount for
+  /// the field; nothing is saved and no expense opens. Null when closed.
+  static Future<double?> fillField(
+    BuildContext context, {
+    required String from,
+    required String amount,
+    required String into,
+    DateTime Function() clock = DateTime.now,
+  }) async {
+    final converter = getIt<CurrencyConverterBloc>()
+      ..add(
+        CurrencyConverterStarted(
+          sourceCode: from,
+          targetCode: into,
+          amountText: amount,
+        ),
+      );
+    final used = await AppBottomSheet.show<ConvertedExpense>(
+      context: context,
+      builder: (_) => BlocProvider.value(
+        value: converter,
+        child: ConvertSheet(
+          readBudgetCurrency: () async => into,
+          clock: clock,
+          useLabel: fieldLabel,
+        ),
+      ),
+    );
+    converter.close();
+    return used?.amount;
   }
 
   /// The active budget's currency from the app's repository.
@@ -201,11 +247,17 @@ class _ConvertSheetState extends State<ConvertSheet> {
   }
 
   /// Sets To to the budget's currency, once, after the saved pair is back.
+  /// A saved From already in the budget's currency keeps the pair: there
+  /// is nothing to bring back into it.
   void _startAtBudget(CurrencyConverterState state) {
     final code = _budgetCurrency;
     if (_targetSet || !_budgetRead || !state.isRestored) return;
     _targetSet = true;
-    if (code == null || state.target.code == code) return;
+    if (code == null ||
+        state.target.code == code ||
+        state.source.code == code) {
+      return;
+    }
     context.read<CurrencyConverterBloc>().add(
       CurrencyConverterTargetSelected(code),
     );
@@ -301,10 +353,15 @@ class _ConvertSheetState extends State<ConvertSheet> {
             _startAtBudget(state);
           },
         ),
-        // A new From currency keeps the digits under its own decimals.
+        // A new From currency keeps the digits under its own decimals,
+        // unless the converter carried the answer over as the amount.
         BlocListener<CurrencyConverterBloc, CurrencyConverterState>(
           listenWhen: (a, b) => a.source.code != b.source.code,
           listener: (_, state) {
+            if (state.amountText != _entry.normalized) {
+              setState(() => _entry = _entryFrom(state));
+              return;
+            }
             final adapted = _entry.forCurrency(state.source.code);
             if (adapted == _entry) return;
             setState(() => _entry = adapted);
@@ -354,9 +411,7 @@ class _ConvertSheetState extends State<ConvertSheet> {
                   showDecimal: _entry.allowsDecimal,
                   onKey: _onKey,
                   onClear: _onClear,
-                  useLabel: saved == null
-                      ? null
-                      : 'Use $saved in a new expense',
+                  useLabel: saved == null ? null : widget.useLabel(saved),
                   onUse: expense == null
                       ? null
                       : () => Navigator.of(context).pop(expense),
@@ -587,8 +642,13 @@ class _ConvertSheetState extends State<ConvertSheet> {
       ),
     );
     final budget = _budgetCurrency;
+    // From already in the budget's currency: the amount can be recorded
+    // as it is, so there is nothing to bring back.
     final otherCurrency =
-        hasFigure && budget != null && state.target.code != budget;
+        hasFigure &&
+        budget != null &&
+        state.target.code != budget &&
+        state.source.code != budget;
     final budgetEntity = budget == null ? null : _entity(state, budget);
 
     return [

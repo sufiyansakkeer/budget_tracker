@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/currency/exact_decimal.dart';
+import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/currency_converter/domain/entities/exchange_rate_failure.dart';
 import 'package:monivo/features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
@@ -100,29 +101,72 @@ void main() {
     expect(bloc.state.amountText, '25');
   });
 
-  testWidgets('after a swap the answer is in dollars: one line says why '
-      'it can\'t be an expense, and "Show in rupees" sets To back', (
-    tester,
-  ) async {
+  testWidgets('after a swap From is rupees: the answer in dollars, with no '
+      'line asking to show it in rupees and no Use', (tester) async {
     final bloc = await converter();
     await pump(tester, bloc);
     await tester.tap(find.byKey(const Key('convertSwap')));
     await tester.pumpAndSettle();
+    expect(bloc.state.source.code, 'INR');
     expect(bloc.state.target.code, 'USD');
-    // Swapped: the answer is in dollars, so it can't be an expense.
+    expect(bloc.state.result, isNotNull);
     expect(find.byKey(const Key('convertUse')), findsNothing);
+    expect(find.byKey(const Key('convertWhy')), findsNothing);
+    expect(find.byKey(const Key('convertShowInBudget')), findsNothing);
+  });
+
+  testWidgets('picking rupees for To while From is rupees carries the '
+      'answer over, never the digits', (tester) async {
+    final bloc = await converter(amount: '500');
+    await pump(tester, bloc);
+    await tester.tap(find.byKey(const Key('convertSwap')));
+    await tester.pumpAndSettle();
+    // ₹500 is about $5.66.
+    final shown = bloc.state.result!.toString();
+
+    bloc.add(const CurrencyConverterTargetSelected('INR'));
+    await tester.pumpAndSettle();
+    expect(bloc.state.source.code, 'USD');
+    expect(bloc.state.target.code, 'INR');
+    expect(bloc.state.amountText, shown);
     expect(
-      find.text(
-        'Your budget is in rupees, so a dollar answer can’t be added as an '
-        'expense.',
+      find.descendant(
+        of: find.byKey(const Key('convertAmount')),
+        matching: find.text(shown),
       ),
       findsOneWidget,
     );
+    // About the ₹500 it came from, not ₹44,210.
+    expect(bloc.state.result!.toDouble(), closeTo(500, 1));
+  });
 
-    await tester.tap(find.text('Show in rupees'));
+  testWidgets('opened again with From in rupees, the pair is kept', (
+    tester,
+  ) async {
+    final bloc = await converter(amount: '500');
+    await pump(tester, bloc);
+    await tester.tap(find.byKey(const Key('convertSwap')));
     await tester.pumpAndSettle();
-    expect(bloc.state.target.code, 'INR');
-    expect(find.byKey(const Key('convertUse')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: ConvertSheet(
+              readBudgetCurrency: () async => 'INR',
+              clock: () => toolsNoon,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(bloc.state.source.code, 'INR');
+    expect(bloc.state.target.code, 'USD');
+    expect(bloc.state.amountText, '500');
   });
 
   testWidgets('a budget in another currency: To starts there', (tester) async {
@@ -219,6 +263,53 @@ void main() {
     expect(used?.amount, 265.29);
     expect(used?.note, r'$3 at ₹88.427');
     expect(used?.currency, 'INR');
+  });
+
+  testWidgets('opened from a pasted price, it starts at that price in the '
+      'field\'s currency; Use hands the answer back and opens nothing', (
+    tester,
+  ) async {
+    // The saved pair (rupees to dollars, 5) is not what the paste asks for.
+    getIt.registerFactory<CurrencyConverterBloc>(
+      () => toolsConverterBloc(
+        sourceCode: 'INR',
+        targetCode: 'USD',
+        amount: '5',
+        start: false,
+      ),
+    );
+    addTearDown(() => getIt.unregister<CurrencyConverterBloc>());
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    double? used;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => used = await ConvertSheet.fillField(
+                context,
+                from: 'USD',
+                amount: '12.50',
+                into: 'INR',
+                clock: () => toolsNoon,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('₹1,105.25'), findsOneWidget);
+    expect(find.text('Use ₹1,105.25 in a new expense'), findsNothing);
+    await tester.tap(find.text('Use ₹1,105.25'));
+    await tester.pumpAndSettle();
+    expect(used, 1105.25);
+    expect(find.byType(ConvertSheet), findsNothing);
   });
 
   test('the expense amount is rounded up, never down', () {

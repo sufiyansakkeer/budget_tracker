@@ -8,9 +8,22 @@ abstract class CurrencyConverterEvent extends Equatable {
 }
 
 /// Restores the last pair and amount, loads the currency list and the rate.
-/// Dispatched once, when the converter route creates its BLoC.
+/// Dispatched once, when the converter route creates its BLoC. A pasted
+/// amount opens it on its own currency and digits instead ([sourceCode],
+/// [targetCode], [amountText]), each in place of the saved one.
 class CurrencyConverterStarted extends CurrencyConverterEvent {
-  const CurrencyConverterStarted();
+  final String? sourceCode;
+  final String? targetCode;
+  final String? amountText;
+
+  const CurrencyConverterStarted({
+    this.sourceCode,
+    this.targetCode,
+    this.amountText,
+  });
+
+  @override
+  List<Object?> get props => [sourceCode, targetCode, amountText];
 }
 
 class CurrencyConverterSourceSelected extends CurrencyConverterEvent {

@@ -52,6 +52,17 @@ abstract final class ValidationCopy {
   static String pastedOtherCurrency(String name, String own) =>
       'That’s in $name. Type it in $own.';
 
+  /// "That’s in dollars. Type it in ₹, or" before the "convert it" link.
+  static String pastedOtherCurrencyOr(String name, String own) =>
+      'That’s in $name. Type it in $own, or';
+
+  /// The link that converts a pasted amount in another currency.
+  static const String convertIt = 'convert it';
+
+  /// "Convert 12.50 dollars", what a screen reader says for [convertIt].
+  static String convertItLabel(String digits, String name) =>
+      'Convert $digits $name';
+
   static const String budgetNameEmpty = 'Give your budget a name.';
   static const String billNameEmpty = 'Give the bill a name.';
 

@@ -13,11 +13,15 @@ import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_notice.dart';
+import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../../budget/presentation/widgets/active_budget_selector.dart';
+import '../../../dashboard/presentation/line/home_not_started.dart';
+import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../expenses/presentation/history/widgets/activity_header.dart';
 import '../../../expenses/presentation/quick_add/quick_add_sheet.dart';
 import '../../domain/entities/report_budget_days.dart';
@@ -182,7 +186,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
       data,
       csv: csv,
       shareOrigin: shareOrigin,
-      budgetName: (state.budget ?? state.activeBudget)?.name,
+      budgetName: ReportPdf.budgetName(state),
+      pageAverage: ReportPdf.pageAverage(state),
       pdf: ReportPdf.builder(state, data),
     );
     if (mounted) setState(() => _exporting = null);
@@ -446,6 +451,25 @@ class _ReportContent extends StatelessWidget {
     };
   }
 
+  /// Makes [budget] the active budget for the whole app, then says so,
+  /// with Undo, which makes [was] active again.
+  static Future<void> _makeActive(
+    BuildContext context,
+    BudgetEntity budget, {
+    required BudgetEntity was,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await ActiveBudgetSelector.select(budget.id);
+    final message = ReportCopy.nowActive(budget.name);
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('reportsActiveNotice'),
+      actionKey: const Key('reportsActiveUndo'),
+      message: TextSpan(text: message),
+      onUndo: () => ActiveBudgetSelector.select(was.id),
+    );
+  }
+
   /// Opens [day]'s expenses, then the one picked.
   Future<void> _openDay(
     BuildContext context,
@@ -514,10 +538,29 @@ class _ReportContent extends StatelessWidget {
       ),
     );
 
-    final empty = EmptyReportsState(
-      span: ReportCopy.span(data.range.start, data.range.end),
-      onAddExpense: () => QuickAddSheet.show(context),
-    );
+    // A budget that hasn't started has nothing to add to yet: when it
+    // starts and what it will run with, and no Add expense.
+    final notStarted = followed != null && state.budgetDays?.notStarted == true
+        ? state.budgetDays!.safeToSpend
+        : null;
+    final Widget empty = notStarted != null
+        ? EmptyState(
+            key: const ValueKey('reportsNotStarted'),
+            icon: Icons.calendar_today_rounded,
+            title: ReportCopy.startsOn(followed!.name, notStarted.startDate),
+            message:
+                '${ReportCopy.startsWith(
+                  amount: AppMoney.format(notStarted.budgetAmount, currency: notStarted.currency),
+                  end: notStarted.endDate,
+                  daily: LineCopy.safeShort(NotStartedFigures.firstDay(notStarted), notStarted.currency),
+                  today: now,
+                )}. '
+                '${ReportCopy.fillsInFromThen}',
+          )
+        : EmptyReportsState(
+            span: ReportCopy.span(data.range.start, data.range.end),
+            onAddExpense: () => QuickAddSheet.show(context),
+          );
 
     final List<Widget> body;
     switch (mode) {
@@ -535,6 +578,18 @@ class _ReportContent extends StatelessWidget {
                 _openDay(context, day, days.days, currency, null),
           ),
           if (!data.isEmpty) _section(whereItWent()),
+          if (running != null &&
+              active != null &&
+              running.status == SafeToSpendStatus.notStarted)
+            _section(
+              ReportStartsHandOver(
+                endedName: followed.name,
+                endedBalance: days.safeToSpend!.availableBalance,
+                next: running,
+                nextName: active.name,
+                today: now,
+              ),
+            ),
           if (running != null && active != null && running.isRunning)
             _section(
               ReportHandOver(
@@ -584,18 +639,12 @@ class _ReportContent extends StatelessWidget {
           ],
         ];
       case ReportPageKind.dates:
-        // The engine's days in this range, when it falls in the running
-        // budget.
+        // The engine's days in this range, when it starts inside the
+        // running budget; otherwise the stretch's own daily columns.
         final budgetDays = state.budgetDays;
         final range = data.range;
-        final List<DayTarget> days = budgetDays == null || budgetDays.ended
-            ? const []
-            : [
-                for (final d in budgetDays.days)
-                  if (!d.date.isBefore(range.start.dateOnly) &&
-                      !d.date.isAfter(range.end.dateOnly))
-                    d,
-              ];
+        final List<DayTarget> days =
+            budgetDays?.daysFor(range.start, range.end) ?? const [];
         body = [
           if (data.isEmpty)
             _section(empty)
@@ -659,7 +708,7 @@ class _ReportContent extends StatelessWidget {
             onSwitch: others.isEmpty
                 ? null
                 : () => others.length == 1
-                      ? ActiveBudgetSelector.select(others.single.id)
+                      ? _makeActive(context, others.single, was: active)
                       : ActiveBudgetSelector.open(context),
           ),
         if (periods.isNotEmpty)

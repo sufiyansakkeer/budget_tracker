@@ -12,7 +12,8 @@ import '../entities/report_budget_days.dart';
 /// An ended budget is replayed by the same engine on its last day: the
 /// engine runs it as it stood then, so its days carry the targets it
 /// showed (with the set-asides known on that day), and its result now
-/// gives the final balance. Null when the budget hasn't started, or its
+/// gives the final balance. A budget that hasn't started has no days yet:
+/// only the engine's result, for what it will start with. Null when its
 /// figures can't be read.
 class GetReportBudgetDaysUseCase {
   final Future<BudgetResult<SafeToSpendEntity>> Function(
@@ -43,6 +44,14 @@ class GetReportBudgetDaysUseCase {
         today: entity.today,
         endDate: entity.endDate,
         forecast: entity.forecast,
+        safeToSpend: entity,
+      );
+    }
+    if (entity.status == SafeToSpendStatus.notStarted) {
+      return ReportBudgetDays(
+        days: const [],
+        today: entity.today,
+        endDate: entity.endDate,
         safeToSpend: entity,
       );
     }

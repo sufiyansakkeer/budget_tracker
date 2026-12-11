@@ -10,6 +10,8 @@ import '../currency/currency_formatter.dart';
 import '../currency/money_input.dart';
 import '../currency/money_input_formatter.dart';
 import '../currency/pasted_amount.dart';
+import '../theme/line_tokens.dart';
+import '../theme/line_type.dart';
 import 'app_money.dart';
 
 /// The app's one money input (UX-110): every amount the user types goes
@@ -111,6 +113,19 @@ class AppAmountField extends StatefulWidget {
     this.roundsDown = false,
     this.bare,
   });
+
+  /// Opens the converter over the form for an amount pasted in another
+  /// currency: [amount] (plain digits) in [from], answered in [into].
+  /// Completes with the amount its Use chose, or null when closed. The app
+  /// sets it at start (core never imports a feature); while it is null a
+  /// paste in another currency offers no "convert it".
+  static Future<double?> Function(
+    BuildContext context, {
+    required String from,
+    required String amount,
+    required String into,
+  })?
+  convertPasted;
 
   /// The most the hero figure grows with the text size (54 dp from 36).
   static const double heroMaxScale = 1.5;
@@ -273,6 +288,36 @@ class _AppAmountFieldState extends State<AppAmountField> {
     widget.onChanged?.call(value.text);
   }
 
+  /// Whether a paste in [code] can be converted into the field's own
+  /// currency.
+  bool _canConvert(String code) {
+    final own = widget.currency;
+    return AppAmountField.convertPasted != null &&
+        own != null &&
+        own.isNotEmpty &&
+        own.toUpperCase() != code;
+  }
+
+  /// Opens the converter for a pasted [digits] in [code]; its Use puts the
+  /// answer in this field.
+  Future<void> _convert(String code, String digits, int decimals) async {
+    final open = AppAmountField.convertPasted;
+    if (open == null) return;
+    // "1,200.50" as plain digits at the pasted currency's own decimals.
+    final plain = MoneyInputFormatter(
+      MoneyInput.maxDecimals(code),
+      currency: code,
+    ).formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: digits));
+    final used = await open(
+      context,
+      from: code,
+      amount: plain.text,
+      into: widget.currency!,
+    );
+    if (used == null || !mounted) return;
+    _choose(used.toStringAsFixed(decimals), decimals);
+  }
+
   /// The line under the field after a paste it couldn't put in as is.
   Widget _pasteLine(String? symbol, int decimals, ThemeData theme) {
     final paste = _paste;
@@ -314,6 +359,43 @@ class _AppAmountFieldState extends State<AppAmountField> {
             ),
         ],
       ),
+      PastedOtherCurrency(:final name, :final digits, :final code?)
+          when _canConvert(code) =>
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              ValidationCopy.pastedOtherCurrencyOr(
+                name,
+                symbol == null || symbol.isEmpty ? currency! : symbol,
+              ),
+              style: style,
+            ),
+            TextButton(
+              key: const Key('pastedConvert'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.touchTarget,
+                  AppSizes.touchTarget,
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                foregroundColor: scheme.onSurface,
+                splashFactory: NoSplash.splashFactory,
+              ),
+              onPressed: () => _convert(code, digits, decimals),
+              child: Text(
+                ValidationCopy.convertIt,
+                semanticsLabel: ValidationCopy.convertItLabel(digits, name),
+                style: LineType.action.copyWith(
+                  color: scheme.onSurface,
+                  decoration: TextDecoration.underline,
+                  decorationColor: context.line.brand,
+                  decorationThickness: 2,
+                ),
+              ),
+            ),
+          ],
+        ),
       _ => Text(switch (paste) {
         PastedRounded(:final digits) => ValidationCopy.pastedWhole(
           MoneyInput.wholeName(currency),

@@ -75,13 +75,14 @@ class CurrencyConverterBloc
     );
 
     final preferences = await loadPreferences();
-    final validation = amountValidator.validate(preferences.amountText);
-    if (validation.isValid) _lastValidAmountText = preferences.amountText;
+    final amountText = event.amountText ?? preferences.amountText;
+    final validation = amountValidator.validate(amountText);
+    if (validation.isValid) _lastValidAmountText = amountText;
     emit(
       state.copyWith(
-        source: _entityFor(preferences.sourceCode),
-        target: _entityFor(preferences.targetCode),
-        amountText: preferences.amountText,
+        source: _entityFor(event.sourceCode ?? preferences.sourceCode),
+        target: _entityFor(event.targetCode ?? preferences.targetCode),
+        amountText: amountText,
         amount: validation.value,
         amountError: validation.error,
         isRestored: true,
@@ -98,7 +99,7 @@ class CurrencyConverterBloc
   ) async {
     final code = event.code.toUpperCase();
     if (code == state.source.code) return;
-    if (code == state.target.code) return _swap(emit);
+    if (code == state.target.code) return _swap(emit, carryAnswer: true);
     emit(state.copyWith(source: _entityFor(code)));
     _persist();
     await _loadRate(emit);
@@ -110,7 +111,7 @@ class CurrencyConverterBloc
   ) async {
     final code = event.code.toUpperCase();
     if (code == state.target.code) return;
-    if (code == state.source.code) return _swap(emit);
+    if (code == state.source.code) return _swap(emit, carryAnswer: true);
     emit(state.copyWith(target: _entityFor(code)));
     _persist();
     await _loadRate(emit);
@@ -141,14 +142,36 @@ class CurrencyConverterBloc
     Emitter<CurrencyConverterState> emit,
   ) => _swap(emit);
 
-  Future<void> _swap(Emitter<CurrencyConverterState> emit) async {
-    emit(
-      state.copyWith(
-        source: state.target,
-        target: state.source,
-        swapCount: state.swapCount + 1,
-      ),
-    );
+  /// Swaps From and To. A swap the user asked for by picking a currency
+  /// already on the other side ([carryAnswer]) carries the answer shown
+  /// over as the amount: ₹500 → $5.65 becomes "$5.65 is about ₹500",
+  /// never $500. The Swap button keeps the digits.
+  Future<void> _swap(
+    Emitter<CurrencyConverterState> emit, {
+    bool carryAnswer = false,
+  }) async {
+    final answer = carryAnswer ? state.result : null;
+    if (answer != null) {
+      _lastValidAmountText = answer.toString();
+      emit(
+        state.copyWith(
+          source: state.target,
+          target: state.source,
+          swapCount: state.swapCount + 1,
+          amountText: answer.toString(),
+          amount: answer,
+          amountError: null,
+        ),
+      );
+    } else {
+      emit(
+        state.copyWith(
+          source: state.target,
+          target: state.source,
+          swapCount: state.swapCount + 1,
+        ),
+      );
+    }
     _persist();
     await _loadRate(emit);
   }

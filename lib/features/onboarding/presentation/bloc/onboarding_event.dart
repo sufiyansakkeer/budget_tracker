@@ -18,6 +18,11 @@ class OnboardingInitEvent extends OnboardingEvent {
   List<Object?> get props => [localeCountryCode];
 }
 
+/// The calendar day changed while onboarding was open.
+class OnboardingDayChangedEvent extends OnboardingEvent {
+  const OnboardingDayChangedEvent();
+}
+
 /// The screen moved to step [pageIndex] (0 Welcome … 3 Ready).
 class OnboardingPageChangedEvent extends OnboardingEvent {
   final int pageIndex;

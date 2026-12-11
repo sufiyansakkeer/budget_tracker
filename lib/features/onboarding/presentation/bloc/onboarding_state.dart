@@ -17,6 +17,10 @@ export 'onboarding_ends.dart';
 
 enum OnboardingStatus { initial, loading, success, failure }
 
+/// What a new day moved while onboarding was open: the start alone (a
+/// named end stayed), or the start and its end.
+enum OnboardingStartMoved { start, startAndEnd }
+
 /// The four steps, as [OnboardingState.currentPageIndex] counts them.
 abstract final class OnboardingStep {
   static const int welcome = 0;
@@ -83,6 +87,14 @@ class OnboardingState extends Equatable {
   /// only; nothing stores it).
   final OnboardingPayday? payday;
 
+  /// The phone's region has none of the app's currencies, so
+  /// [selectedCurrency] is the default (rupees) until one is picked.
+  final bool currencyIsFallback;
+
+  /// Set when midnight moved the dates the person hadn't touched; cleared
+  /// by the next change to the dates.
+  final OnboardingStartMoved? startMoved;
+
   /// The longest name Ready takes (the spec's cap).
   static const int nameMaxLength = 40;
 
@@ -113,6 +125,8 @@ class OnboardingState extends Equatable {
     this.amountByDay = false,
     this.endPick,
     this.payday,
+    this.currencyIsFallback = false,
+    this.startMoved,
   });
 
   /// Days in the period, both ends counted.
@@ -224,6 +238,9 @@ class OnboardingState extends Equatable {
     OnboardingEnd? endPick,
     bool clearEndPick = false,
     OnboardingPayday? payday,
+    bool? currencyIsFallback,
+    OnboardingStartMoved? startMoved,
+    bool clearStartMoved = false,
   }) {
     return OnboardingState(
       currentPageIndex: currentPageIndex ?? this.currentPageIndex,
@@ -245,6 +262,8 @@ class OnboardingState extends Equatable {
       amountByDay: amountByDay ?? this.amountByDay,
       endPick: clearEndPick ? null : (endPick ?? this.endPick),
       payday: payday ?? this.payday,
+      currencyIsFallback: currencyIsFallback ?? this.currencyIsFallback,
+      startMoved: clearStartMoved ? null : (startMoved ?? this.startMoved),
       errorMessage: clearErrorMessage
           ? null
           : (errorMessage ?? this.errorMessage),
@@ -267,5 +286,7 @@ class OnboardingState extends Equatable {
     amountByDay,
     endPick,
     payday,
+    currencyIsFallback,
+    startMoved,
   ];
 }

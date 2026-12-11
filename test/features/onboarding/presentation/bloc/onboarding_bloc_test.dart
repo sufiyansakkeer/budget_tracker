@@ -2,6 +2,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/constants/app_copy.dart';
 import 'package:monivo/core/currency/currency_provider.dart';
+import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_bloc.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_event.dart';
 import 'package:monivo/features/onboarding/presentation/bloc/onboarding_state.dart';
@@ -745,5 +746,118 @@ void main() {
             .having((s) => s.endPick, 'pick', isNull),
       ],
     );
+  });
+
+  group('the currency comes from the phone\'s region', () {
+    Future<OnboardingState> initIn(String? country) async {
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+      bloc.add(OnboardingInitEvent(localeCountryCode: country));
+      return bloc.stream.first;
+    }
+
+    test('India is rupees, said as is', () async {
+      final state = await initIn('IN');
+      expect(state.selectedCurrency.code, 'INR');
+      expect(state.currencyIsFallback, isFalse);
+    });
+
+    test('a eurozone region is euros', () async {
+      for (final country in ['DE', 'FR', 'ie', 'BG']) {
+        final state = await initIn(country);
+        expect(state.selectedCurrency.code, 'EUR', reason: country);
+        expect(state.currencyIsFallback, isFalse);
+      }
+    });
+
+    test('a region with none of the currencies falls back to rupees and '
+        'says so until one is picked', () async {
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+      bloc.add(const OnboardingInitEvent(localeCountryCode: 'BR'));
+      final state = await bloc.stream.first;
+      expect(state.selectedCurrency.code, 'INR');
+      expect(state.currencyIsFallback, isTrue);
+
+      bloc.add(const OnboardingCurrencySelectedEvent(code: 'INR', symbol: '₹'));
+      final picked = await bloc.stream.first;
+      expect(picked.currencyIsFallback, isFalse);
+    });
+
+    test('no region at all falls back too', () async {
+      final state = await initIn(null);
+      expect(state.selectedCurrency.code, 'INR');
+      expect(state.currencyIsFallback, isTrue);
+    });
+  });
+
+  group('left open past midnight', () {
+    late DateTime now;
+    OnboardingBloc buildAt() => buildOnboardingBloc(
+      onboardingRepository: onboardingRepository,
+      budgetRepository: budgetRepository,
+      settingsRepository: settingsRepository,
+      currencyProvider: currencyProvider,
+      clock: () => now,
+    );
+
+    Future<OnboardingState> nextDay(OnboardingBloc bloc) async {
+      now = DateTime(2026, 12, 6, 0, 20);
+      RefreshBuses.day.notifyChanged();
+      return bloc.stream.firstWhere((s) => s.startDate != _today);
+    }
+
+    test('an untouched start moves to the new today and "A month" moves '
+        'with it', () async {
+      now = DateTime(2026, 12, 5, 23, 50);
+      final bloc = buildAt();
+      addTearDown(bloc.close);
+      bloc.add(const OnboardingInitEvent(localeCountryCode: 'IN'));
+      bloc.add(const OnboardingAmountModeChangedEvent(true));
+      bloc.add(const OnboardingBudgetInputChangedEvent('1000'));
+      await bloc.stream.firstWhere((s) => s.parsedBudget == 1000);
+      expect(bloc.state.budgetAmount, 31000);
+
+      final moved = await nextDay(bloc);
+      expect(moved.startDate, DateTime(2026, 12, 6));
+      expect(moved.endDate, DateTime(2027, 1, 5));
+      expect(moved.periodDays, 31);
+      expect(moved.budgetAmount, 31000);
+      expect(moved.startMoved, OnboardingStartMoved.startAndEnd);
+      // Home's first figure is the one typed.
+      expect(
+        moved.safeToSpendPreview(now)!.dailySafeToSpend,
+        closeTo(1000, 0.001),
+      );
+    });
+
+    test('a named end stays, and only the start is said to move', () async {
+      now = DateTime(2026, 12, 5, 23, 50);
+      final bloc = buildAt();
+      addTearDown(bloc.close);
+      bloc.add(const OnboardingInitEvent());
+      bloc.add(const OnboardingEndPickedEvent(OnboardingEnd.monthEnd));
+      await bloc.stream.firstWhere((s) => s.endPick == OnboardingEnd.monthEnd);
+
+      final moved = await nextDay(bloc);
+      expect(moved.startDate, DateTime(2026, 12, 6));
+      expect(moved.endDate, DateTime(2026, 12, 31));
+      expect(moved.startMoved, OnboardingStartMoved.start);
+    });
+
+    test('a start the person picked stays put', () async {
+      now = DateTime(2026, 12, 5, 23, 50);
+      final bloc = buildAt();
+      addTearDown(bloc.close);
+      bloc.add(const OnboardingInitEvent());
+      bloc.add(OnboardingStartDateChangedEvent(DateTime(2026, 12, 5)));
+      await bloc.stream.firstWhere((s) => s.endPick != null);
+
+      now = DateTime(2026, 12, 6, 0, 20);
+      RefreshBuses.day.notifyChanged();
+      await pumpEventQueue();
+      expect(bloc.state.startDate, DateTime(2026, 12, 5));
+      expect(bloc.state.startMoved, isNull);
+    });
   });
 }

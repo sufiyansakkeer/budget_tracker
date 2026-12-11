@@ -14,7 +14,7 @@ sealed class PastedAmount {
     if (!text.contains(_notNumber)) return null;
     final own = _ownMarks(currency);
     final mine = <PastedChoice>[];
-    final others = <String>[];
+    final others = <(String, String)>[];
     final plain = <String>[];
     for (final m in _number.allMatches(text)) {
       final before = text.substring(0, m.start);
@@ -31,13 +31,20 @@ sealed class PastedAmount {
       } else if (own.contains(mark.toUpperCase())) {
         mine.add(PastedChoice(digits, _wordNear(before, after)));
       } else {
-        others.add(mark);
+        others.add((mark, digits));
       }
     }
     if (mine.length == 1) return PastedOne(mine.single.digits);
     if (mine.length > 3) return const PastedTooMany();
     if (mine.length > 1) return PastedChoices(mine);
-    if (others.isNotEmpty) return PastedOtherCurrency(_nameOf(others.first));
+    if (others.isNotEmpty) {
+      final (mark, digits) = others.first;
+      return PastedOtherCurrency(
+        _nameOf(mark),
+        digits: digits,
+        code: _codeOf(mark),
+      );
+    }
     if (plain.length == 1) return PastedOne(plain.single);
     if (plain.length > 1) return const PastedTooMany();
     return const PastedNothing();
@@ -147,6 +154,17 @@ sealed class PastedAmount {
     '₹' || 'Rs' || 'Rs.' => 'rupees',
     _ => mark.toUpperCase(),
   };
+
+  /// The ISO code of [mark], or null for a sign it can't name ("#").
+  static String? _codeOf(String mark) => switch (mark) {
+    r'$' || r'US$' => 'USD',
+    '€' => 'EUR',
+    '£' => 'GBP',
+    '¥' => 'JPY',
+    '₹' || 'Rs' || 'Rs.' => 'INR',
+    _ when _codes.contains(mark.toUpperCase()) => mark.toUpperCase(),
+    _ => null,
+  };
 }
 
 /// One amount: it goes straight in.
@@ -180,10 +198,14 @@ final class PastedNothing extends PastedAmount {
 }
 
 /// An amount in another currency ([name]: "dollars", "USD"), never put in
-/// as this one.
+/// as this one. [digits] is the number as pasted ("12.50") and [code] the
+/// currency's ISO code when the sign names one ("USD"), so it can be
+/// converted.
 final class PastedOtherCurrency extends PastedAmount {
   final String name;
-  const PastedOtherCurrency(this.name);
+  final String digits;
+  final String? code;
+  const PastedOtherCurrency(this.name, {this.digits = '', this.code});
 }
 
 /// An amount with a fraction in a currency with none (yen), rounded to

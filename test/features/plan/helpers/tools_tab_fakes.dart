@@ -28,11 +28,14 @@ CurrencyConverterBloc toolsConverterBloc({
   String amount = '25',
   ExchangeRateFailure? failWith,
   ExchangeRate? cached,
+  String sourceCode = 'USD',
+  String targetCode = 'INR',
+  bool start = true,
 }) {
   final local = FakeCurrencyLocalDataSource()
     ..preferences = ConverterPreferences(
-      sourceCode: 'USD',
-      targetCode: 'INR',
+      sourceCode: sourceCode,
+      targetCode: targetCode,
       amountText: amount,
     );
   if (cached != null) local.rates[cached.id] = cached;
@@ -45,14 +48,15 @@ CurrencyConverterBloc toolsConverterBloc({
     localDataSource: local,
     clock: () => toolsNoon,
   );
-  return CurrencyConverterBloc(
+  final bloc = CurrencyConverterBloc(
     getSupportedCurrencies: GetSupportedCurrenciesUseCase(
       repository: repository,
     ),
     getExchangeRate: GetExchangeRateUseCase(repository: repository),
     loadPreferences: LoadConverterPreferencesUseCase(repository: repository),
     savePreferences: SaveConverterPreferencesUseCase(repository: repository),
-  )..add(const CurrencyConverterStarted());
+  );
+  return start ? (bloc..add(const CurrencyConverterStarted())) : bloc;
 }
 
 class MockSettingsBloc extends MockBloc<SettingsEvent, SettingsState>

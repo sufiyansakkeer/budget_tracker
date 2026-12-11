@@ -108,7 +108,7 @@ void main() {
         home: Scaffold(
           body: BlocProvider<OnboardingBloc>.value(
             value: StaticOnboardingBloc(state),
-            child: ReadyStepWidget(onEdit: (_) {}, onCreate: () {}),
+            child: ReadyStepWidget(onEdit: (_, _) {}, onCreate: () {}),
           ),
         ),
       ),
