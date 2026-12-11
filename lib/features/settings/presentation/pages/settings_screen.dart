@@ -532,7 +532,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 key: const Key('settingsHaptics'),
                 icon: Icons.vibration,
                 title: 'Vibration',
-                subtitle: 'A light tap when you choose, save or reach '
+                subtitle:
+                    'A light tap when you choose, save or reach '
                     'the end of a list',
                 value: _haptics,
                 onChanged: _setHaptics,
