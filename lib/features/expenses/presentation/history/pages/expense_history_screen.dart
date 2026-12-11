@@ -1988,7 +1988,9 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
             // a nudge of the bin, before letting go.
             onReached: () {
               AppHaptics.threshold();
-              _binNudges.putIfAbsent(expense.id, () => ValueNotifier(0)).value++;
+              _binNudges
+                  .putIfAbsent(expense.id, () => ValueNotifier(0))
+                  .value++;
             },
             confirm: () => _confirmSwipe(expense, origin()),
             onDeleted: () => _deleteWithUndo(
@@ -2041,12 +2043,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
               selected: _shownPickId == null
                   ? null
                   : expense.id == _shownPickId,
-              onLongPress: () => _showRowActions(
-                expense,
-                category,
-                budget,
-                origin: origin,
-              ),
+              onLongPress: () =>
+                  _showRowActions(expense, category, budget, origin: origin),
               onDelete: () => _deleteAsked(expense, origin()),
             ),
           ),
@@ -2349,9 +2347,7 @@ class _BackTintState extends State<_BackTint>
         return DecoratedBox(
           key: const Key('rowBackTint'),
           decoration: BoxDecoration(
-            color: t >= 1
-                ? null
-                : raised.withValues(alpha: raised.a * (1 - t)),
+            color: t >= 1 ? null : raised.withValues(alpha: raised.a * (1 - t)),
             borderRadius: AppSpacing.borderRadiusSm,
           ),
           child: child,

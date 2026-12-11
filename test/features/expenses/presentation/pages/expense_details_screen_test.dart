@@ -101,11 +101,7 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final bloc = memoryExpenseBloc(
-      expenses,
-      budgets,
-      safeToSpend: safeToSpend,
-    );
+    final bloc = memoryExpenseBloc(expenses, budgets, safeToSpend: safeToSpend);
     addTearDown(bloc.close);
     final router = GoRouter(
       initialLocation: '/app/expenses',

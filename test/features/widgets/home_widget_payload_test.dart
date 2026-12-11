@@ -418,7 +418,8 @@ void main() {
         expect(p['state'], 'notStarted');
         expect(section(p, 'message'), {
           'title': 'September starts Tue 1 Sep',
-          'body': '₹1,000.00 a day from then, if nothing changes. Not for today.',
+          'body':
+              '₹1,000.00 a day from then, if nothing changes. Not for today.',
           'short': 'Starts 1 Sep',
         });
         expect(p.containsKey('safe'), isFalse);

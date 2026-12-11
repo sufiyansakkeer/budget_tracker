@@ -77,10 +77,7 @@ void main() {
       expect(after.dailySafeToSpend, closeTo(877.625, 1e-9));
       expect(after.dailySafeToSpend, greaterThan(before.dailySafeToSpend));
       expect(after.todaySpent, 570);
-      expect(
-        after,
-        calculator.calculate(_input(periodSpent: 34897 - 240.0)),
-      );
+      expect(after, calculator.calculate(_input(periodSpent: 34897 - 240.0)));
     });
 
     test('a bill payment today moves today\'s amount, not today\'s '

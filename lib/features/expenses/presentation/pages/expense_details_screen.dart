@@ -297,10 +297,8 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     bloc.todayWithout(expense).then((today) {
       if (!mounted || _billId != id || today == null) return;
       setState(
-        () => _billToday = DeleteExpenseDialog.effect(
-          today.before,
-          today.after,
-        ),
+        () =>
+            _billToday = DeleteExpenseDialog.effect(today.before, today.after),
       );
     });
   }
@@ -1057,7 +1055,11 @@ class _ReceiptState extends State<_Receipt> {
       false => const Text(
         'Not on this phone',
         textAlign: TextAlign.end,
-        style: TextStyle(fontSize: 15, height: 1.45, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          fontSize: 15,
+          height: 1.45,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     };
   }
