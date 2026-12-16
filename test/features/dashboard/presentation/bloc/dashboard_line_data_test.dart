@@ -367,6 +367,43 @@ void main() {
     );
   });
 
+  test(
+    'an ended budget carries its last day, for the close into the '
+    'month, and the bills it set aside that were never marked paid',
+    () async {
+      await app.budgetRepository.createBudget(
+        budget('dec', 'December', 30000, savings: 2000),
+      );
+      await app.budgetRepository.setActiveBudgetId('dec');
+      await app.expenseRepository.createExpense(
+        expense('tea', 600, DateTime(2026, 12, 30)),
+      );
+      await app.billRepository.createBill(
+        bill('water', 'Water', 350, DateTime(2026, 12, 20), budgetId: 'dec'),
+      );
+      await app.billRepository.createBill(
+        bill(
+          'power',
+          'Power',
+          1850,
+          DateTime(2026, 12, 15),
+          budgetId: 'dec',
+          isPaid: true,
+        ),
+      );
+      final bloc = newBloc(at: DateTime(2027, 1, 2, 9));
+      addTearDown(bloc.close);
+
+      final next = bloc.stream.firstWhere((s) => s is DashboardNotRunning);
+      bloc.add(const DashboardLoadData());
+      final ended = await next as DashboardNotRunning;
+
+      expect(ended.lastDay?.date, DateTime(2026, 12, 30));
+      expect(ended.lastDay?.spent, 600);
+      expect([for (final o in ended.endedUnpaid) o.billId], ['water']);
+    },
+  );
+
   test('without figures, the bloc says what was spent today: the plain '
       'spending, bills left out; with them, the engine does', () async {
     await seedSpec();

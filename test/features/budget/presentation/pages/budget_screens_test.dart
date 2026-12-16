@@ -1053,6 +1053,72 @@ void main() {
       expect(repository.activeId, 'personal');
       expect(find.text('Not your active budget'), findsNothing);
     });
+
+    group('"Make active" folds the notice away', () {
+      final notice = find.text('Not your active budget');
+      Finder fold() => find
+          .ancestor(
+            of: find.byKey(const Key('budgetMakeActive')),
+            matching: find.byType(AnimatedSize),
+          )
+          .first;
+
+      testWidgets('it fades while its space folds, over 160 ms', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        await register([household, personal], 'household', bills: const []);
+        await pump(tester, const BudgetDetailsScreen(budgetId: 'personal'));
+        final makeActive = find.byKey(const Key('budgetMakeActive'));
+        await tester.ensureVisible(makeActive);
+        await tester.pumpAndSettle();
+        final full = tester.getSize(fold()).height;
+
+        await tester.tap(makeActive);
+        await tester.pump();
+        await tester.pump();
+        expect(repository.activeId, 'personal');
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(notice, findsOneWidget, reason: 'still fading');
+        // The leaving copy is neither read out nor tappable.
+        expect(find.bySemanticsLabel('Not your active budget'), findsNothing);
+        expect(
+          find.ancestor(of: notice, matching: find.byType(IgnorePointer)),
+          findsWidgets,
+        );
+        final mid = tester.getSize(fold()).height;
+        expect(mid, inExclusiveRange(0, full));
+
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(notice, findsNothing);
+        await tester.pumpAndSettle();
+        expect(notice, findsNothing);
+        semantics.dispose();
+      });
+
+      testWidgets('with reduced motion it goes at once', (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(
+              disableAnimations: true,
+              reduceMotion: true,
+            );
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        await register([household, personal], 'household', bills: const []);
+        await pump(tester, const BudgetDetailsScreen(budgetId: 'personal'));
+        final makeActive = find.byKey(const Key('budgetMakeActive'));
+        await tester.ensureVisible(makeActive);
+        await tester.pumpAndSettle();
+
+        await tester.tap(makeActive);
+        await tester.pump();
+        await tester.pump();
+        expect(repository.activeId, 'personal');
+        expect(notice, findsNothing);
+      });
+    });
   });
 
   group('UX-035 · archiving or deleting the active budget', () {
@@ -1194,6 +1260,97 @@ void main() {
         expect(showAll, findsNothing);
       });
     }
+
+    /// The fold nearest [of]: the one that opens it.
+    Finder foldOf(Finder of) =>
+        find.ancestor(of: of, matching: find.byType(AnimatedSize)).first;
+    Finder ended(int i) => find.byKey(ValueKey('budget_e$i'));
+
+    testWidgets('"Show all" unfolds the rest in place, without a cascade', (
+      tester,
+    ) async {
+      await register([household, ...pastBudgets()], 'household');
+      await pump(tester, const BudgetListScreen());
+      final showAll = find.text('Show all 7');
+      await tester.ensureVisible(showAll);
+      await tester.pumpAndSettle();
+      final closed = tester.getSize(foldOf(showAll)).height;
+
+      await tester.tap(showAll);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 60));
+      final mid = tester.getSize(foldOf(ended(7))).height;
+      // Both rows are there at once, each fully opaque: no cascade.
+      expect(ended(6), findsOneWidget);
+      expect(ended(7), findsOneWidget);
+      for (final row in [ended(6), ended(7)]) {
+        expect(
+          find.ancestor(of: row, matching: find.byType(Opacity)),
+          findsNothing,
+        );
+        for (final fade in tester.widgetList<FadeTransition>(
+          find.ancestor(of: row, matching: find.byType(FadeTransition)),
+        )) {
+          expect(fade.opacity.value, 1);
+        }
+      }
+      await tester.pumpAndSettle();
+      final open = tester.getSize(foldOf(ended(7))).height;
+
+      expect(mid, greaterThan(closed));
+      expect(mid, lessThan(open));
+    });
+
+    testWidgets('"Archived budgets (N)" unfolds the group in place', (
+      tester,
+    ) async {
+      await register([household, ...pastBudgets(archived: true)], 'household');
+      await pump(tester, const BudgetListScreen());
+      final link = find.text('Archived budgets (7)');
+      await tester.ensureVisible(link);
+      await tester.pumpAndSettle();
+      final closed = tester.getSize(foldOf(link)).height;
+
+      await tester.tap(link);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 60));
+      final title = find.text('Archived');
+      final mid = tester.getSize(foldOf(title)).height;
+      await tester.pumpAndSettle();
+      final open = tester.getSize(foldOf(title)).height;
+
+      expect(find.byKey(const ValueKey('budget_a5')), findsOneWidget);
+      expect(mid, greaterThan(closed));
+      expect(mid, lessThan(open));
+    });
+
+    testWidgets('with reduced motion "Show all" opens at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(
+            disableAnimations: true,
+            reduceMotion: true,
+          );
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await register([household, ...pastBudgets()], 'household');
+      await pump(tester, const BudgetListScreen());
+      final showAll = find.text('Show all 7');
+      await tester.ensureVisible(showAll);
+      await tester.pumpAndSettle();
+
+      await tester.tap(showAll);
+      await tester.pump();
+      expect(ended(7), findsOneWidget);
+      // No fold around the rest: it is laid out in full in this frame.
+      int folds(Finder f) => find
+          .ancestor(of: f, matching: find.byType(AnimatedSize))
+          .evaluate()
+          .length;
+      expect(folds(ended(7)), folds(ended(1)));
+    });
 
     testWidgets('five or fewer show without "Show all"', (tester) async {
       await register([household, ...pastBudgets().take(5)], 'household');

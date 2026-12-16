@@ -526,6 +526,13 @@ class ClosedDayMap extends StatefulWidget {
   /// Applied to the platform about its centre (the move into the row).
   final Matrix4? transform;
 
+  /// When set, the day closes on screen: after this long the ring's centre
+  /// fills (200 ms, as every day closes). Unset: shown closed.
+  final Duration? closeAfter;
+
+  /// When set, the words come in with it (the close's words).
+  final Animation<double>? wordsReveal;
+
   const ClosedDayMap({
     super.key,
     required this.day,
@@ -535,6 +542,8 @@ class ClosedDayMap extends StatefulWidget {
     this.platformOpacity = 1,
     this.wordsOpacity = 1,
     this.transform,
+    this.closeAfter,
+    this.wordsReveal,
   });
 
   @override
@@ -550,12 +559,26 @@ class _ClosedDayMapState extends State<ClosedDayMap>
   );
   late final AnimationController _close = AnimationController(
     vsync: this,
+    duration: AppMotion.move,
     value: 1,
   );
   late final LinePlayback _playback = LinePlayback(move: _move, close: _close);
+  Timer? _closing;
+
+  @override
+  void initState() {
+    super.initState();
+    final after = widget.closeAfter;
+    if (after == null) return;
+    _close.value = 0;
+    _closing = Timer(after, () {
+      if (mounted) _close.forward();
+    });
+  }
 
   @override
   void dispose() {
+    _closing?.cancel();
     _move.dispose();
     _close.dispose();
     super.dispose();
@@ -659,11 +682,14 @@ class _ClosedDayMapState extends State<ClosedDayMap>
         const SizedBox(height: 1),
         Opacity(
           opacity: widget.wordsOpacity,
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: startX.clamp(0.0, math.max(0.0, room)),
+          child: FadeTransition(
+            opacity: widget.wordsReveal ?? kAlwaysCompleteAnimation,
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: startX.clamp(0.0, math.max(0.0, room)),
+              ),
+              child: Align(alignment: Alignment.topLeft, child: words),
             ),
-            child: Align(alignment: Alignment.topLeft, child: words),
           ),
         ),
       ],

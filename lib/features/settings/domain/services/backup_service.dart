@@ -82,6 +82,11 @@ class RestorePreview {
       lostBudgets + lostExpenses + lostBills + lostPayLaterTabs > 0;
 }
 
+/// The stages of a restore, each said as it starts: the file is read and
+/// checked, every table is replaced (one transaction), then the budgets'
+/// figures are worked out again from the restored records.
+enum RestoreStage { reading, replacing, figures }
+
 /// The backup was made by a newer Monivo, whose data this app can't read
 /// yet. The file is fine: the app is out of date.
 class NewerBackupException implements Exception {
@@ -340,8 +345,12 @@ class BackupService {
   /// Restores the database from a backup file at [path].
   ///
   /// Validates the payload and schema before applying. Returns the metadata
-  /// that was restored.
-  Future<BackupMetadata> restore(String path) async {
+  /// that was restored. [onStage] hears each [RestoreStage] as it starts.
+  Future<BackupMetadata> restore(
+    String path, {
+    void Function(RestoreStage stage)? onStage,
+  }) async {
+    onStage?.call(RestoreStage.reading);
     final payload = await _validatedPayload(path);
     final meta = payload['metadata'] as Map<String, Object?>;
     final data = payload['data'] as Map<String, Object?>;
@@ -352,8 +361,10 @@ class BackupService {
       name: 'Database',
     );
 
+    onStage?.call(RestoreStage.replacing);
     await _replaceAll(data);
 
+    onStage?.call(RestoreStage.figures);
     // The backup's stored remaining amounts may not match its expenses (an
     // older import, or a file edited by hand). The data is committed, so a
     // failure here is logged, not thrown.
@@ -455,6 +466,28 @@ class BackupService {
       lostBills: lost(bills.map((b) => b.id), 'bills'),
       lostPayLaterTabs: lost(tabs.map((t) => t.id), 'payLaterAccounts'),
       phoneLastWrite: lastWrite,
+    );
+  }
+
+  /// What this phone holds now, counted as [preview] counts it: after a
+  /// restore, the restored tables, so the ending shows counted figures
+  /// rather than what the file said.
+  Future<BackupSummary> phoneSummary() async {
+    final budgets = await _database.select(_database.budgets).get();
+    final expenses = await _database.select(_database.expenses).get();
+    final bills = await _database.select(_database.bills).get();
+    final tabs = await _database.select(_database.payLaterAccounts).get();
+    DateTime? newest;
+    for (final e in expenses) {
+      if (newest == null || e.date.isAfter(newest)) newest = e.date;
+    }
+    return BackupSummary(
+      createdAt: null,
+      budgets: budgets.length,
+      expenses: expenses.length,
+      bills: bills.length,
+      payLaterTabs: tabs.length,
+      newestExpense: newest,
     );
   }
 

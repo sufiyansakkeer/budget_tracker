@@ -17,11 +17,14 @@ import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/money_shape.dart';
+import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
+import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/services/period_ending.dart';
 import 'home_ended.dart';
 import 'line_copy.dart';
 import 'line_list_row.dart';
+import 'month_close.dart';
 import 'not_running_copy.dart';
 import 'the_sum.dart';
 
@@ -182,6 +185,33 @@ abstract final class EndingCopy {
 
   static const String seeDays = 'See day by day';
 
+  /// Under the bracket at the close: "₹3,240 left at the close".
+  static const String leftAtClose = 'left at the close';
+
+  /// The labels under the month's end, enlarged.
+  static const String moreNotSpent = 'more not spent';
+  static const String keptAside = 'kept aside';
+  static const String savingsGoal = 'savings goal';
+  static const String spentFromGoal = 'spent';
+
+  /// Beside Spent: "of ₹28,000".
+  static String ofAmount(String amount) => 'of $amount';
+
+  /// Bills set aside that were never marked paid count as left in the
+  /// result: "Water (₹350) wasn’t marked paid, so it counts as left. It’s
+  /// still owed, so December sets it aside." [next] names the period that
+  /// sets them aside now, if one does.
+  static String unpaidNote(List<String> names, String sum, {String? next}) {
+    final one = names.length == 1;
+    final list = NotRunningCopy.andList(names);
+    final first =
+        '$list ($sum) ${one ? 'wasn’t' : 'weren’t'} marked paid, so '
+        '${one ? 'it counts' : 'they count'} as left.';
+    if (next == null) return first;
+    return '$first ${one ? 'It’s' : 'They’re'} still owed, so $next sets '
+        '${one ? 'it' : 'them'} aside.';
+  }
+
   static String billsInSpent(String bills) => '$bills of it bills set aside';
 
   static String overWhy({required bool kept, required bool savings}) =>
@@ -207,7 +237,9 @@ abstract final class EndingCopy {
             : '${amt(r.notSpent)} not spent',
       );
     }
-    if (r.kept > 0) parts.add('${amt(r.kept)} kept aside');
+    // Spending past the goal eats into what was kept aside.
+    final kept = math.min(r.kept, math.max(0.0, r.left));
+    if (kept > 0) parts.add('${amt(kept)} kept aside');
     if (r.savings > 0) {
       parts.add(
         r.savingsMet
@@ -231,7 +263,36 @@ class EndedHomeEnding extends StatefulWidget {
   final SafeToSpendEntity entity;
   final Widget child;
 
-  const EndedHomeEnding({super.key, required this.entity, required this.child});
+  /// The period's last day, for the month close ([MonthCloseBlock]).
+  final DayTarget? lastDay;
+
+  /// Bills set aside in the period and never marked paid.
+  final List<CommitmentOccurrence> unpaid;
+
+  /// The period that sets [unpaid] aside now, if one does.
+  final String? nextName;
+
+  /// The month closes after the last day: the title lets go of it.
+  final VoidCallback? onMonth;
+
+  const EndedHomeEnding({
+    super.key,
+    required this.entity,
+    required this.child,
+    this.lastDay,
+    this.unpaid = const [],
+    this.nextName,
+    this.onMonth,
+  });
+
+  /// Whether the ending of [e] plays its last day first on this look: the
+  /// first look at an ending the month close tells, with the day's
+  /// figures. Read before the ending is stored as seen.
+  static bool playsDay(SafeToSpendEntity e, DayTarget? lastDay) {
+    if (EndingStore.prefs() == null) return false;
+    if (EndingStore.read()?.id == e.budgetId) return false;
+    return MonthCloseBlock.playsDay(e, lastDay);
+  }
 
   @override
   State<EndedHomeEnding> createState() => _EndedHomeEndingState();
@@ -286,6 +347,19 @@ class _EndedHomeEndingState extends State<EndedHomeEnding> {
             EndedRecap(key: ValueKey('paused_${e.budgetId}'), entity: e),
           widget.child,
         ],
+      );
+    }
+    if (MonthCloseBlock.covers(e)) {
+      return MonthCloseBlock(
+        key: ValueKey('ending_${e.budgetId}'),
+        entity: e,
+        play: _play,
+        lastDay: widget.lastDay,
+        unpaid: widget.unpaid,
+        nextName: widget.nextName,
+        onMonth: widget.onMonth,
+        onOpenDays: _openDays,
+        child: widget.child,
       );
     }
     return PeriodEndingBlock(
@@ -572,7 +646,7 @@ class _PeriodEndingBlockState extends State<PeriodEndingBlock>
             for (final (i, (kind, title, sub, value, state)) in rows.indexed)
               fade(
                 _part(_peakMs + 160 + i * 30, 160, AppMotion.lineOut),
-                _FactRow(
+                EndingFactRow(
                   kind: kind,
                   title: title,
                   sub: sub,
@@ -606,8 +680,8 @@ class _PeriodEndingBlockState extends State<PeriodEndingBlock>
 }
 
 /// One figure of the ending: its shape, title over sub, the amount over
-/// its state ("Met").
-class _FactRow extends StatelessWidget {
+/// its state ("Met"). [first] has no rule above it.
+class EndingFactRow extends StatelessWidget {
   final MoneyShapeKind kind;
   final String title;
   final String? sub;
@@ -615,7 +689,8 @@ class _FactRow extends StatelessWidget {
   final String? state;
   final bool first;
 
-  const _FactRow({
+  const EndingFactRow({
+    super.key,
     required this.kind,
     required this.title,
     required this.sub,

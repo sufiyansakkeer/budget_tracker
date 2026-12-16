@@ -8,7 +8,10 @@ import '../../../../core/domain/services/database_integrity_service.dart';
 import '../../../../core/files/file_delivery_service.dart';
 import '../../../../core/theme/app_tone.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../core/constants/app_motion.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../domain/entities/settings_failure.dart';
@@ -337,35 +340,74 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
             style: LineType.rowTitle.copyWith(color: ink),
           ),
           const SizedBox(height: AppSpacing.xxs),
-          Text(
-            moved
-                ? 'Moved. A budget counts it now.'
-                : IntegrityResultSheet.meaning(issue),
-            style: LineType.body.copyWith(color: muted),
-          ),
-          if (fix != null && !moved)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                key: Key('integrityFix_${issue.entityId}'),
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(
-                    AppSizes.touchTarget,
-                    AppSizes.touchTarget,
-                  ),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                ),
-                onPressed: () => _apply(fix, issue),
-                child: Text(switch (fix) {
-                  _Fix.move => 'Move to a budget',
-                  _Fix.openExpense => 'Open expense',
-                  _Fix.openBudget => 'Open budget',
-                  _Fix.openBill => 'Open bill',
-                }),
-              ),
+          // Once moved, the line cross-fades to say so (160 ms) as the
+          // button fades out and the row closes up under it.
+          FadeSwap(
+            swapKey: moved,
+            child: Text(
+              moved
+                  ? 'Moved. A budget counts it now.'
+                  : IntegrityResultSheet.meaning(issue),
+              style: LineType.body.copyWith(color: muted),
             ),
+          ),
+          if (fix != null) _fixButton(fix, issue, gone: moved),
         ],
+      ),
+    );
+  }
+
+  /// The row's fix. Gone (the expense moved), it fades out (160 ms,
+  /// ease-in) while its room closes (160 ms), out of reach as it goes. At
+  /// once with reduced motion.
+  Widget _fixButton(_Fix fix, IntegrityIssue issue, {required bool gone}) {
+    const fade = AppMotion.crossFade;
+    return AppAnimatedSize(
+      duration: fade,
+      alignment: AlignmentDirectional.topStart,
+      child: AnimatedSwitcher(
+        duration: AppMotion.respectReducedMotion(context, fade),
+        switchOutCurve: AppMotion.lineIn,
+        transitionBuilder: (child, animation) =>
+            FadeTransition(opacity: animation, child: child),
+        // The leaving button is drawn over the closing room, not laid out
+        // in it, so the room closes as it fades.
+        layoutBuilder: (current, previous) => Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (final child in previous)
+              PositionedDirectional(
+                top: 0,
+                start: 0,
+                child: IgnorePointer(child: ExcludeSemantics(child: child)),
+              ),
+            ?current,
+          ],
+        ),
+        child: gone
+            ? const SizedBox(key: ValueKey('fixGone'), width: double.infinity)
+            : Align(
+                key: ValueKey('fix_${issue.entityId}'),
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: Key('integrityFix_${issue.entityId}'),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(
+                      AppSizes.touchTarget,
+                      AppSizes.touchTarget,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
+                  onPressed: () => _apply(fix, issue),
+                  child: Text(switch (fix) {
+                    _Fix.move => 'Move to a budget',
+                    _Fix.openExpense => 'Open expense',
+                    _Fix.openBudget => 'Open budget',
+                    _Fix.openBill => 'Open bill',
+                  }),
+                ),
+              ),
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import '../theme/line_tokens.dart';
+import 'change_motion.dart';
 
 /// The outline button (spec §1.4): 48 dp tall, fully round, a 1.5 dp `fg`
 /// border, 15/700 `fg` words with an 18 dp icon. Pressed it fills `raised`
@@ -21,12 +22,18 @@ class LineOutlineButton extends StatefulWidget {
   /// share one ("Settle up, Ravi’s canteen").
   final String? semanticLabel;
 
+  /// Cross-fades a changed [label] ([FadeSwap], 160 ms) instead of
+  /// swapping it in one frame: for a label that carries a figure
+  /// ("Settle up ₹1,240").
+  final bool fadeLabel;
+
   const LineOutlineButton({
     super.key,
     required this.label,
     this.icon,
     required this.onPressed,
     this.semanticLabel,
+    this.fadeLabel = false,
   });
 
   @override
@@ -73,17 +80,25 @@ class _LineOutlineButtonState extends State<LineOutlineButton> {
           ),
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         );
+    Widget label = Text(widget.label, semanticsLabel: widget.semanticLabel);
+    if (widget.fadeLabel) {
+      label = FadeSwap(
+        swapKey: widget.label,
+        alignment: AlignmentDirectional.centerStart,
+        child: label,
+      );
+    }
     final button = widget.icon == null
         ? OutlinedButton(
             onPressed: widget.onPressed,
             style: style,
-            child: Text(widget.label, semanticsLabel: widget.semanticLabel),
+            child: label,
           )
         : OutlinedButton.icon(
             onPressed: widget.onPressed,
             style: style,
             icon: Icon(widget.icon, size: 18),
-            label: Text(widget.label, semanticsLabel: widget.semanticLabel),
+            label: label,
           );
     return Listener(
       onPointerDown: (_) => _press(true),

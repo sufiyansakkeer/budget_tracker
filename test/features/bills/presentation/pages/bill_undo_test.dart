@@ -148,6 +148,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// The paid ending and its notice, in fixed steps: pumpAndSettle would
+  /// run the notice's 4 s countdown out.
+  Future<void> settleEnding(WidgetTester tester) async {
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
   Finder onDetails(Finder finder) =>
       find.descendant(of: find.byType(BillDetailsScreen), matching: finder);
 
@@ -160,7 +168,7 @@ void main() {
 
     await tapButton(tester, 'Mark paid without an expense');
     await tester.tap(find.text('Mark paid').last);
-    await tester.pumpAndSettle();
+    await settleEnding(tester);
     expect(bills.store['rent']!.dueDate, original.nextDueDate);
     expect(bills.payments, hasLength(2));
     // The bill's row on the line names its due day.
@@ -194,7 +202,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pay Rent'), findsOneWidget);
     await tester.tap(find.byKey(const Key('billPaySave')));
-    await tester.pumpAndSettle();
+    await settleEnding(tester);
     expect(find.text('Pay Rent'), findsNothing);
     expect(bills.store['rent']!.isPaid, isTrue);
     expect(expenses.store.values.single.billId, isNull);

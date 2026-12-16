@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/currency_provider.dart';
 import '../../../../core/di/injection.dart' as di;
@@ -27,6 +31,7 @@ import '../../../../core/events/refresh_bus.dart';
 import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/settings_failure.dart';
 import '../../domain/entities/theme_mode_entity.dart';
+import '../../domain/usecases/restore_data_usecase.dart';
 import '../bloc/settings_bloc.dart';
 import '../bloc/settings_event.dart';
 import '../bloc/settings_state.dart';
@@ -45,6 +50,7 @@ import '../widgets/notification_time_tile.dart';
 import '../widgets/notification_toggle.dart';
 import '../widgets/reset_confirmation_dialog.dart';
 import '../widgets/restore_backup_flow.dart';
+import '../widgets/restore_backup_sheet.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/settings_tile.dart';
 import '../widgets/settings_tools_section.dart';
@@ -173,22 +179,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// Restore runs and ends in the sheet that asked (its steps, then the
+  /// phone's counts turning over); Open Today hands over to Today once the
+  /// sheet has dropped.
   Future<void> _pickAndRestore(BuildContext context, SettingsBloc bloc) async {
-    final path = await RestoreBackupFlow.pickAndConfirm(
+    final outcome = await RestoreBackupFlow.pickAndRestore(
       context,
       preview: bloc.restoreDataUseCase.preview,
+      restore: (path, onStage) {
+        final reply = Completer<SettingsResult<RestoredData>>();
+        bloc.add(SettingsRestoreEvent(path, onStage: onStage, reply: reply));
+        return reply.future;
+      },
       backUp: (sheetContext) =>
           DataFileFlows.backUpAndReport(sheetContext, bloc),
       lastBackupAt: bloc.state.lastBackupAt,
     );
-    if (path == null || !context.mounted) return;
-    // The restore's own end: its busy state, then not busy. Subscribed
-    // before the event, so a quick restore can't finish unseen.
-    final done = bloc.stream
-        .skipWhile((s) => !s.isBusy)
-        .firstWhere((s) => !s.isBusy);
-    bloc.add(SettingsRestoreEvent(path));
-    await RestoreBackupFlow.showProgressUntil(context, done);
+    if (outcome != RestoreSheetOutcome.openToday || !context.mounted) return;
+    // The sheet drops first, then the dock's tab change.
+    if (!AppMotion.isReduced(context)) {
+      await Future<void>.delayed(AppMotion.sheetExit);
+    }
+    if (context.mounted) GoRouter.maybeOf(context)?.go(AppRouter.homePath);
   }
 
   /// Opens the phone's screen-lock settings; back in Monivo, App lock

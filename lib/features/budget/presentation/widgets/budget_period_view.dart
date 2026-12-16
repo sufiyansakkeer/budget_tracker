@@ -5,6 +5,7 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../dashboard/presentation/line/the_sum.dart';
@@ -90,6 +91,7 @@ class BudgetPeriodView extends StatelessWidget {
     final type = context.appTypography;
     final sub = TextStyle(fontSize: 14, height: 1.45, color: muted);
     final dark = theme.brightness == Brightness.dark;
+    final total = LineCopy.amount(e.budgetAmount, e.currency);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -97,23 +99,28 @@ class BudgetPeriodView extends StatelessWidget {
         ?title,
         Text(PlanCopy.activeRange(e), style: sub),
         const SizedBox(height: 14),
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: LineCopy.amount(e.budgetAmount, e.currency),
-                style: type.sheetFigure.copyWith(
-                  color: ink,
-                  letterSpacing: -0.96,
+        // A new total (Change target, an edit) cross-fades in place, as the
+        // key's figures beside it do.
+        FadeSwap(
+          key: const Key('budgetTotalSwap'),
+          swapKey: total,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: total,
+                  style: type.sheetFigure.copyWith(
+                    color: ink,
+                    letterSpacing: -0.96,
+                  ),
                 ),
-              ),
-              const TextSpan(text: PlanCopy.budgetWord),
-            ],
-          ),
-          style: TextStyle(fontSize: 15, color: muted),
-          semanticsLabel: CurrencyFormatter.forSpeech(
-            '${LineCopy.amount(e.budgetAmount, e.currency)}'
-            '${PlanCopy.budgetWord}',
+                const TextSpan(text: PlanCopy.budgetWord),
+              ],
+            ),
+            style: TextStyle(fontSize: 15, color: muted),
+            semanticsLabel: CurrencyFormatter.forSpeech(
+              '$total${PlanCopy.budgetWord}',
+            ),
           ),
         ),
         const SizedBox(height: 6),

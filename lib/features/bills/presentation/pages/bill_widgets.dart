@@ -7,6 +7,7 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
@@ -195,6 +196,15 @@ class BillListRow extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onPay;
 
+  /// A payment shown ahead of the data (the Bills list's paid ending): the
+  /// ticked ring and [BillRowPaid.words] where the row stands, with Mark
+  /// paid fading where it was. The shape and the words cross-fade when it
+  /// comes and goes.
+  final BillRowPaid? paid;
+
+  /// The row's own focus, so focus can follow the bill when it moves.
+  final FocusNode? focusNode;
+
   /// "Now"; tests pass a fixed day.
   final DateTime? now;
 
@@ -212,6 +222,8 @@ class BillListRow extends StatefulWidget {
     this.onPay,
     this.now,
     this.selected,
+    this.paid,
+    this.focusNode,
   });
 
   /// "Overdue since Sat 5 Dec", "Today", "Tomorrow", "Tue 15 Dec, in 6
@@ -223,6 +235,8 @@ class BillListRow extends StatefulWidget {
       return (
         text: paid == null
             ? 'Paid'
+            : calendarDaysBetween(today, paid) == 0
+            ? 'Paid today'
             : 'Paid ${AppDates.weekday(paid, now: today)}',
         loud: false,
       );
@@ -256,39 +270,55 @@ class _BillListRowState extends State<BillListRow> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final reduced = AppMotion.isReduced(context);
     final now = widget.now ?? DateTime.now();
-    final when = BillListRow.when(bill, now);
+    final paidNow = widget.paid;
+    final isPaid = bill.isPaid || paidNow != null;
+    final when = paidNow == null
+        ? BillListRow.when(bill, now)
+        : (text: paidNow.words, loud: false);
     final amount = AppMoney.format(bill.amount, currency: bill.currency);
-    final word = bill.isPaid ? null : widget.link.label;
+    final word = isPaid ? null : widget.link.label;
 
-    final Widget shape = bill.isPaid
-        ? Icon(Icons.check_circle_outline_rounded, size: 18, color: ink)
-        : MoneyShape(
-            key: const ValueKey('billShape'),
-            kind:
-                widget.link == BillRowLink.setAside ||
-                    widget.link == BillRowLink.linked
-                ? MoneyShapeKind.bill
-                : MoneyShapeKind.branch,
-          );
-    final meta = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: when.text,
-            style: when.loud
-                ? TextStyle(color: ink, fontWeight: FontWeight.w700)
-                : null,
-          ),
-          if (word != null) ...[
-            const TextSpan(text: ' · '),
+    final shapeKind = isPaid
+        ? null
+        : widget.link == BillRowLink.setAside ||
+              widget.link == BillRowLink.linked
+        ? MoneyShapeKind.bill
+        : MoneyShapeKind.branch;
+    final Widget shape = BillShapeSwap(
+      swapKey: shapeKind ?? 'paid',
+      pop: shapeKind == null,
+      child: shapeKind == null
+          ? Icon(
+              Icons.check_circle_outline_rounded,
+              key: const ValueKey('billPaidRing'),
+              size: 18,
+              color: ink,
+            )
+          : MoneyShape(key: const ValueKey('billShape'), kind: shapeKind),
+    );
+    final metaText = '${when.text}${word == null ? '' : ' · $word'}';
+    final meta = FadeSwap(
+      swapKey: metaText,
+      child: Text.rich(
+        TextSpan(
+          children: [
             TextSpan(
-              text: word,
-              style: TextStyle(color: ink, fontWeight: FontWeight.w600),
+              text: when.text,
+              style: when.loud
+                  ? TextStyle(color: ink, fontWeight: FontWeight.w700)
+                  : null,
             ),
+            if (word != null) ...[
+              const TextSpan(text: ' · '),
+              TextSpan(
+                text: word,
+                style: TextStyle(color: ink, fontWeight: FontWeight.w600),
+              ),
+            ],
           ],
-        ],
+        ),
+        style: LineType.meta.copyWith(color: muted),
       ),
-      style: LineType.meta.copyWith(color: muted),
     );
     final spoken = CurrencyFormatter.forSpeech(
       '${bill.title}, $amount, ${when.text}'
@@ -310,6 +340,7 @@ class _BillListRowState extends State<BillListRow> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: widget.onTap,
+          focusNode: widget.focusNode,
           excludeFromSemantics: true,
           onHighlightChanged: (v) => setState(() => _pressed = v),
           splashFactory: NoSplash.splashFactory,
@@ -366,7 +397,7 @@ class _BillListRowState extends State<BillListRow> {
                                             bill.title,
                                             style: LineType.rowTitle.copyWith(
                                               fontWeight: FontWeight.w700,
-                                              color: bill.isPaid ? muted : ink,
+                                              color: isPaid ? muted : ink,
                                             ),
                                           ),
                                         ),
@@ -389,13 +420,30 @@ class _BillListRowState extends State<BillListRow> {
                                 _metaAndPay(
                                   context,
                                   ExcludeSemantics(child: meta),
-                                  LineOutlineButton(
-                                    key: const ValueKey('markPaid'),
-                                    label: 'Mark paid',
-                                    semanticLabel: CurrencyFormatter.forSpeech(
-                                      'Mark paid: ${bill.title}, $amount',
+                                  // Paid ahead of the data: it fades where
+                                  // it stood (120 ms) and takes no taps.
+                                  IgnorePointer(
+                                    ignoring: paidNow != null,
+                                    child: ExcludeSemantics(
+                                      excluding: paidNow != null,
+                                      child: AnimatedOpacity(
+                                        opacity: paidNow == null ? 1 : 0,
+                                        duration: reduced
+                                            ? Duration.zero
+                                            : AppMotion.micro,
+                                        curve: AppMotion.lineIn,
+                                        child: LineOutlineButton(
+                                          key: const ValueKey('markPaid'),
+                                          label: 'Mark paid',
+                                          semanticLabel:
+                                              CurrencyFormatter.forSpeech(
+                                                'Mark paid: ${bill.title}, '
+                                                '$amount',
+                                              ),
+                                          onPressed: widget.onPay,
+                                        ),
+                                      ),
                                     ),
-                                    onPressed: widget.onPay,
                                   ),
                                 ),
                             ],
@@ -457,6 +505,122 @@ class _BillListRowState extends State<BillListRow> {
         Expanded(child: meta),
         const SizedBox(width: 12),
         pay,
+      ],
+    );
+  }
+}
+
+/// How a row shows a payment ahead of its data ([BillListRow.paid]):
+/// "Paid today · from December".
+@immutable
+class BillRowPaid {
+  final String words;
+
+  const BillRowPaid(this.words);
+
+  @override
+  bool operator ==(Object other) =>
+      other is BillRowPaid && other.words == words;
+
+  @override
+  int get hashCode => words.hashCode;
+}
+
+/// A row's shape changing in place: the old one fades (120 ms
+/// [AppMotion.lineIn]) as the new one fades in (160 ms [AppMotion.lineOut]);
+/// the paid ring also grows from 0.6 ([pop]). At once with reduced motion.
+class BillShapeSwap extends StatefulWidget {
+  final Object swapKey;
+  final bool pop;
+  final AlignmentGeometry alignment;
+  final Widget child;
+
+  const BillShapeSwap({
+    super.key,
+    required this.swapKey,
+    required this.pop,
+    this.alignment = Alignment.center,
+    required this.child,
+  });
+
+  @override
+  State<BillShapeSwap> createState() => _BillShapeSwapState();
+}
+
+class _BillShapeSwapState extends State<BillShapeSwap>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: AppMotion.crossFade,
+    value: 1,
+  );
+  late final CurvedAnimation _in = CurvedAnimation(
+    parent: _c,
+    curve: AppMotion.lineOut,
+  );
+  late final Animation<double> _out = Tween(begin: 1.0, end: 0.0).animate(
+    CurvedAnimation(
+      parent: _c,
+      curve: const Interval(0, 0.75, curve: AppMotion.lineIn),
+    ),
+  );
+  late final Animation<double> _scale = Tween(
+    begin: 0.6,
+    end: 1.0,
+  ).animate(_in);
+  Widget? _old;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addStatusListener((s) {
+      if (s == AnimationStatus.completed && _old != null && mounted) {
+        setState(() => _old = null);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(BillShapeSwap old) {
+    super.didUpdateWidget(old);
+    if (old.swapKey == widget.swapKey) return;
+    if (AppMotion.isReduced(context)) {
+      _old = null;
+      _c.value = 1;
+      return;
+    }
+    _old = old.child;
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _in.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final old = _old;
+    final child = widget.pop && old != null
+        ? ScaleTransition(scale: _scale, child: widget.child)
+        : widget.child;
+    return Stack(
+      alignment: widget.alignment,
+      clipBehavior: Clip.none,
+      children: [
+        if (old != null)
+          FadeTransition(
+            key: const ValueKey('shapeOld'),
+            opacity: _out,
+            child: old,
+          ),
+        FadeTransition(
+          key: const ValueKey('shapeNew'),
+          opacity: old == null ? kAlwaysCompleteAnimation : _in,
+          child: child,
+        ),
       ],
     );
   }

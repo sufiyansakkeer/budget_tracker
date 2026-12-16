@@ -34,6 +34,8 @@ import '../../../../core/widgets/primary_button.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
 import '../../../bills/domain/usecases/get_bills_usecase.dart';
+import '../../../dashboard/presentation/line/home_ending.dart';
+import '../../../dashboard/presentation/line/new_period_handover.dart';
 import '../../../dashboard/presentation/line/the_sum.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../../expenses/domain/entities/expense_failure.dart';
@@ -817,6 +819,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     try {
       Object result = true;
       var activated = false;
+      BudgetEntity? handover;
       if (_isEditing) {
         // Built in full rather than with copyWith, whose nulls mean
         // "unchanged": a cleared colour, icon or note must save as cleared.
@@ -872,12 +875,43 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         activated = created.isActiveOn(today) || !activeRunning;
         if (activated) await _manageBudget.setActive(created.id);
         result = created.id;
+        // Opened from Home's ending and starting today: Home hands the
+        // ended period over to it, and lands the confirmation and the
+        // notice as its platform settles (the spec's "one line, handed
+        // over").
+        final ended = _source;
+        if (activated &&
+            created.isActiveOn(today) &&
+            ended != null &&
+            StartNextPeriod.returnsHome(widget.nextAfterId)) {
+          handover = ended;
+          EndingStore.fold(ended.id, today);
+        }
       }
       RefreshBuses.budgets.notifyChanged();
       if (!mounted) return;
-      AppHaptics.confirm();
       setState(() => _justSaved = true);
       final messenger = ScaffoldMessenger.of(context);
+      if (handover != null) {
+        final id = result as String;
+        StartNextPeriod.handedOver(id);
+        NewPeriodHandover.request(
+          budgetId: id,
+          endedName: handover.name,
+          endedStart: handover.startDate,
+          endedEnd: handover.endDate,
+          start: _startDate,
+          today: BudgetFormScreen.clock(),
+          onConfirm: AppHaptics.confirm,
+          onNotice: () => AppSnack.present(
+            messenger,
+            AppSnack.bar('Budget created and made active'),
+          ),
+        );
+        context.pop(result);
+        return;
+      }
+      AppHaptics.confirm();
       AppSnack.present(
         messenger,
         _isEditing

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -260,14 +262,36 @@ class BillPaymentDialogs {
   /// from the pay sheet as the spec's Undo notice ("Phone paid, ₹399.
   /// **₹169.18** left today.", a 4 s countdown); anything else as
   /// [undoSnackBar].
+  ///
+  /// A payment notice names today's effect only when there is one
+  /// ([BillPaidNotice.changesToday]) and ends with [tail] when given ("Next
+  /// due Fri 15 Jan."). [onUndone] runs as Undo is tapped, once the undo
+  /// is asked for and before the bill is put back, so the screen can send
+  /// its row back. [asPayment] shows a
+  /// payment marked paid without the pay sheet (no [BillUndo.notice]) as
+  /// the same notice.
   static void presentUndo({
     required String message,
     required BillBloc bloc,
     required BillUndo undo,
     required ScaffoldMessengerState messenger,
+    String? tail,
+    VoidCallback? onUndone,
+    bool asPayment = false,
   }) {
     final notice = undo.notice;
-    if (notice == null || undo.deleted) {
+    void undoIt() {
+      // The undo first, on its own: the screen that asked for [onUndone]
+      // may have gone, and nothing it does may stop the payment going.
+      unawaited(_undo(bloc, undo, messenger));
+      try {
+        onUndone?.call();
+      } catch (e) {
+        debugPrint('[error] Sending a paid bill back on screen: $e');
+      }
+    }
+
+    if (undo.deleted || (notice == null && !asPayment)) {
       AppSnack.present(
         messenger,
         undoSnackBar(
@@ -279,21 +303,26 @@ class BillPaymentDialogs {
       );
       return;
     }
+    final effect = notice != null && notice.changesToday;
+    final head = effect ? message : message.trimRight();
     AppSnack.presentUndo(
       messenger,
       key: const Key('billPaidUndoSnackBar'),
       actionKey: const Key('billPaidUndoAction'),
       message: TextSpan(
         children: [
-          TextSpan(text: message),
-          TextSpan(
-            text: notice.figure,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          TextSpan(text: notice.words),
+          TextSpan(text: head),
+          if (effect) ...[
+            TextSpan(
+              text: notice.figure,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            TextSpan(text: notice.words),
+          ],
+          if (tail != null) TextSpan(text: ' $tail'),
         ],
       ),
-      onUndo: () => _undo(bloc, undo, messenger),
+      onUndo: undoIt,
     );
   }
 

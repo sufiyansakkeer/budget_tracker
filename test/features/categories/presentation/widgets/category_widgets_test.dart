@@ -11,6 +11,7 @@ import 'package:monivo/features/categories/domain/usecases/save_category_usecase
 import 'package:monivo/features/categories/presentation/bloc/category_bloc.dart';
 import 'package:monivo/features/categories/presentation/pages/category_management_screen.dart';
 import 'package:monivo/features/categories/presentation/widgets/category_form_sheet.dart';
+import 'package:monivo/features/categories/presentation/widgets/category_ink_row.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 
 import '../../domain/usecases/category_usecases_test.dart'
@@ -506,6 +507,120 @@ void main() {
         find.text('${repo.store['old']!.name} unarchived'),
         findsOneWidget,
       );
+    });
+
+    group('a row moving between the lists', () {
+      Finder row(String id) => find.byKey(Key('category_row_$id'));
+
+      double opacityOf(WidgetTester tester, Finder finder) => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(of: finder, matching: find.byType(FadeTransition))
+                .first,
+          )
+          .opacity
+          .value;
+
+      /// The counts at the end of [title]'s heading, old and new while they
+      /// cross-fade.
+      List<String> counts(WidgetTester tester, String title) => [
+        for (final text in tester.widgetList<Text>(
+          find.descendant(
+            of: find.ancestor(of: find.text(title), matching: find.byType(Row)),
+            matching: find.byType(Text),
+          ),
+        ))
+          if (text.data != title) text.data!,
+      ];
+
+      testWidgets('fades out, the lists close and open, it fades in', (
+        tester,
+      ) async {
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        expect(counts(tester, 'Available'), ['2']);
+
+        await tester.tap(find.byKey(const Key('restore_old')));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 60));
+
+        // Fading out where it was, out of reach; the counts cross-fade.
+        expect(repo.store['old']!.isArchived, isFalse);
+        expect(tester.widget(row('old')), isA<Row>());
+        expect(opacityOf(tester, row('old')), inExclusiveRange(0, 1));
+        expect(counts(tester, 'Available'), unorderedEquals(['2', '3']));
+
+        // Then it fades in under Available as Archived closes.
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(tester.widget(row('old')), isA<CategoryInkRow>());
+        expect(opacityOf(tester, row('old')), inExclusiveRange(0, 1));
+        expect(find.text('Archived'), findsNothing);
+        expect(find.byKey(const Key('restore_old')), findsNothing);
+
+        await tester.pumpAndSettle();
+        expect(opacityOf(tester, row('old')), 1);
+        expect(counts(tester, 'Available'), ['3']);
+      });
+
+      testWidgets('Archived fades in with its first row', (tester) async {
+        repo.store.remove('old');
+        repo.usage['custom'] = 3;
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        expect(find.text('Archived'), findsNothing);
+
+        await tester.tap(row('custom'));
+        await tester.pumpAndSettle();
+        final archive = find.text('Archive Coffee');
+        await tester.ensureVisible(archive);
+        await tester.tap(archive);
+        await tester.pump();
+        await tester.pump();
+        // The sheet drops while the row fades out where it was.
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.store['custom']!.isArchived, isTrue);
+        expect(find.text('Archived'), findsNothing);
+
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(find.text('Archived'), findsOneWidget);
+        expect(
+          opacityOf(tester, find.text('Archived')),
+          inExclusiveRange(0, 1),
+        );
+        expect(opacityOf(tester, row('custom')), inExclusiveRange(0, 1));
+
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(opacityOf(tester, find.text('Archived')), 1);
+        expect(opacityOf(tester, row('custom')), 1);
+        expect(find.byKey(const Key('restore_custom')), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      testWidgets('with reduced motion it moves at once', (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('restore_old')));
+        await tester.pump();
+        await tester.pump();
+
+        expect(tester.widget(row('old')), isA<CategoryInkRow>());
+        expect(opacityOf(tester, row('old')), 1);
+        expect(find.text('Archived'), findsNothing);
+        expect(counts(tester, 'Available'), ['3']);
+        await tester.pump(const Duration(seconds: 5));
+      });
     });
 
     testWidgets('an error uses the default snackbar', (tester) async {

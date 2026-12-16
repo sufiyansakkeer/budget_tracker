@@ -19,6 +19,7 @@ import '../../../../core/widgets/app_amount_pad.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/fact_rows.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../../core/widgets/primary_button.dart';
@@ -72,12 +73,26 @@ class BillPaySheet extends StatefulWidget {
   final List<BudgetEntity> budgets;
   final String budgetId;
 
+  /// Once recorded, the button shows its tick and "Paid" for [dwell] before
+  /// the sheet drops (the bill's page); otherwise the sheet drops at once
+  /// and the screen under it plays the ending (the Bills list).
+  final bool endsWithTick;
+
   const BillPaySheet({
     super.key,
     required this.bill,
     required this.budgets,
     required this.budgetId,
+    this.endsWithTick = false,
   });
+
+  /// How long the tick is held before the sheet drops ([endsWithTick]).
+  static const Duration dwell = Duration(milliseconds: 560);
+  static const Duration dwellReduced = Duration(milliseconds: 400);
+
+  /// The most the screen underneath waits for a payment to be written
+  /// before it moves anyway (MotionHold).
+  static const Duration saveHold = Duration(seconds: 10);
 
   /// "Now"; replaced in tests.
   @visibleForTesting
@@ -92,6 +107,7 @@ class BillPaySheet extends StatefulWidget {
     BuildContext context,
     BillEntity bill, {
     BillBloc? bloc,
+    bool endsWithTick = false,
   }) async {
     if (_open) return;
     _open = true;
@@ -147,7 +163,12 @@ class BillPaySheet extends StatefulWidget {
         exit: AppMotion.addSheetExit,
         builder: (_) => BlocProvider.value(
           value: billBloc,
-          child: BillPaySheet(bill: bill, budgets: budgets, budgetId: budgetId),
+          child: BillPaySheet(
+            bill: bill,
+            budgets: budgets,
+            budgetId: budgetId,
+            endsWithTick: endsWithTick,
+          ),
         ),
       );
     } finally {
@@ -159,8 +180,12 @@ class BillPaySheet extends StatefulWidget {
   State<BillPaySheet> createState() => _BillPaySheetState();
 }
 
-class _BillPaySheetState extends State<BillPaySheet> {
+class _BillPaySheetState extends State<BillPaySheet>
+    with SingleTickerProviderStateMixin {
   late final DateTime _now = BillPaySheet.clock();
+
+  /// Times the tick's dwell on frames, so it ends with the sheet.
+  late final AnimationController _dwell;
   late DateTime _date = _today;
   late AmountEntry _entry = AmountEntry.of(widget.bill.amount, _currency);
 
@@ -169,6 +194,7 @@ class _BillPaySheetState extends State<BillPaySheet> {
 
   @override
   void dispose() {
+    _dwell.dispose();
     _refused.dispose();
     super.dispose();
   }
@@ -192,6 +218,9 @@ class _BillPaySheetState extends State<BillPaySheet> {
   String _categoryId = PayBillUseCase.categoryId;
 
   bool _saving = false;
+
+  /// Recorded: the button shows its tick ([BillPaySheet.endsWithTick]).
+  bool _done = false;
   String? _error;
 
   BillEntity get _bill => widget.bill;
@@ -217,6 +246,7 @@ class _BillPaySheetState extends State<BillPaySheet> {
   @override
   void initState() {
     super.initState();
+    _dwell = AnimationController(vsync: this);
     unawaited(_loadInput(_budgetId));
     unawaited(_loadLinked());
     unawaited(_loadCategories());
@@ -433,43 +463,103 @@ class _BillPaySheetState extends State<BillPaySheet> {
     final preview = _preview;
     final bloc = context.read<BillBloc>();
     final navigator = Navigator.of(context);
+    final reduced = AppMotion.isReduced(context);
     setState(() {
       _saving = true;
       _error = null;
     });
-    final done = bloc.stream
-        .firstWhere(
-          (s) =>
-              s.status == BillBlocStatus.success ||
-              s.status == BillBlocStatus.error,
-        )
-        .timeout(const Duration(seconds: 10), onTimeout: () => bloc.state);
-    bloc.add(
-      BillPayWithExpense(
-        _bill.id,
-        amount: amount,
-        date: _date,
-        budgetId: _budgetId,
-        categoryId: _categoryId,
-        asExpense: _asExpense,
-        notice: preview == null
-            ? null
-            : BillPaidNotice(
-                figure: AddCopy.figure(preview.$2),
-                words: ' ${AddCopy.words(preview.$2)}.',
-              ),
-      ),
-    );
-    final outcome = await done;
-    if (!mounted) return;
+    // The screen underneath holds its ending until this sheet has dropped;
+    // every way out of here lets go of it.
+    MotionHold.hold(BillPaySheet.saveHold);
+    Future<BillState>? done;
+    final BillState outcome;
+    try {
+      // Added first: a closed bloc throws here, before anything waits on
+      // it. Its answer comes after this returns (events run later).
+      bloc.add(
+        BillPayWithExpense(
+          _bill.id,
+          amount: amount,
+          date: _date,
+          budgetId: _budgetId,
+          categoryId: _categoryId,
+          asExpense: _asExpense,
+          notice: preview == null ? null : _noticeOf(preview),
+        ),
+      );
+      done = bloc.stream
+          .firstWhere(
+            (s) =>
+                s.status == BillBlocStatus.success ||
+                s.status == BillBlocStatus.error,
+          )
+          .timeout(const Duration(seconds: 10), onTimeout: () => bloc.state);
+      outcome = await done;
+    } catch (e) {
+      // The bloc closed under the sheet (the screen it belongs to went).
+      debugPrint('[error] Waiting for a bill payment: $e');
+      done?.ignore();
+      MotionHold.hold(Duration.zero);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = "Couldn't record it. Try again.";
+        });
+      }
+      return;
+    }
+    if (!mounted) {
+      MotionHold.hold(Duration.zero);
+      return;
+    }
     if (outcome.status == BillBlocStatus.success) {
+      if (widget.endsWithTick && !_asExpense) {
+        // The paid moment in the sheet: its tick and "Paid", held so they
+        // are read, then the drop.
+        setState(() => _done = true);
+        _dwell.duration = reduced
+            ? BillPaySheet.dwellReduced
+            : BillPaySheet.dwell;
+        try {
+          await _dwell.forward(from: 0).orCancel;
+        } on TickerCanceled {
+          MotionHold.hold(Duration.zero);
+          return;
+        }
+        if (!mounted) {
+          MotionHold.hold(Duration.zero);
+          return;
+        }
+      }
+      MotionHold.hold(reduced ? Duration.zero : AppMotion.addSheetExit);
       navigator.pop();
     } else {
+      MotionHold.hold(Duration.zero);
       setState(() {
         _saving = false;
         _error = outcome.message ?? "Couldn't record it. Try again.";
       });
     }
+  }
+
+  /// What the notice says the payment did to today. Today's amount is
+  /// named only when it is the same before and after.
+  static BillPaidNotice _noticeOf(
+    (SafeToSpendEntity, SafeToSpendEntity) preview,
+  ) {
+    final (before, after) = preview;
+    final today = LineCopy.safeFull(after.dailySafeToSpend, after.currency);
+    return BillPaidNotice(
+      figure: AddCopy.figure(after),
+      words: ' ${AddCopy.words(after)}.',
+      changesToday:
+          AddCopy.figure(before) != AddCopy.figure(after) ||
+          AddCopy.words(before) != AddCopy.words(after),
+      todayAmount:
+          LineCopy.safeFull(before.dailySafeToSpend, before.currency) == today
+          ? today
+          : null,
+    );
   }
 
   // --- Build -----------------------------------------------------------
@@ -935,7 +1025,9 @@ class _BillPaySheetState extends State<BillPaySheet> {
             PrimaryButton(
               key: const Key('billPaySave'),
               label: label,
-              isLoading: _saving,
+              isLoading: _saving && !_done,
+              isDone: _done,
+              doneLabel: 'Paid',
               onPressed: _saving ? null : _save,
             ),
           ],

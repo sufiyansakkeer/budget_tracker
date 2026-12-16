@@ -233,6 +233,7 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
       context,
       widget.plan,
       endedId: widget.ended.budgetId,
+      ended: widget.ended,
     );
     _busyTimer?.cancel();
     if (!mounted) return;
@@ -256,7 +257,7 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
 
   void _change() {
     if (_starting) return;
-    StartNextPeriod.open(context, widget.ended.budgetId);
+    StartNextPeriod.open(context, widget.ended.budgetId, toHome: true);
   }
 
   @override
@@ -495,7 +496,8 @@ class NextPeriodFallback extends StatelessWidget {
       child: FilledButton(
         key: const Key('changeNextPeriod'),
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-        onPressed: () => StartNextPeriod.open(context, ended.budgetId),
+        onPressed: () =>
+            StartNextPeriod.open(context, ended.budgetId, toHome: true),
         child: const Text('Start new budget period'),
       ),
     );

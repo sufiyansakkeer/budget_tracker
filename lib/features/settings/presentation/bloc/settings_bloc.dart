@@ -562,26 +562,31 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     Emitter<SettingsState> emit,
   ) async {
     emit(state.copyWith(isBusy: true, clearError: true, clearInfo: true));
+    final reply = event.reply;
+    if (reply != null) {
+      // The restore's sheet shows its stages and its ending: no message.
+      final result = await restoreDataUseCase.restoreInStages(
+        event.path,
+        onStage: event.onStage ?? (_) {},
+      );
+      try {
+        if (result is SettingsSuccess<RestoredData>) {
+          await _afterRestore(emit);
+        }
+      } catch (e) {
+        // The data is written; the sheet must still hear how it ended.
+        debugPrint('[error] Finishing a restore: $e');
+      } finally {
+        emit(state.copyWith(isBusy: false));
+        reply.complete(result);
+      }
+      return;
+    }
     final result = await restoreDataUseCase(event.path);
     switch (result) {
       case SettingsSuccess(:final data):
-        // Every table was replaced: tabs stay mounted, so tell them to
-        // re-read (dashboard, budgets, expenses, bills, Pay later, widget).
-        // The Pay later bus also re-schedules the tab reminders.
-        RefreshBuses.budgets.notifyChanged();
-        RefreshBuses.expenses.notifyChanged();
-        RefreshBuses.bills.notifyChanged();
-        RefreshBuses.payLater.notifyChanged();
         debugPrint('[settings] $data');
-        // The settings came from the backup too. Re-read them and schedule
-        // the reminders they describe (with reminders off, scheduling
-        // cancels the old ones); the theme, currency and lock re-read theirs.
-        final reloaded = await loadSettingsUseCase();
-        if (reloaded case SettingsSuccess(data: final settings)) {
-          emit(state.copyWith(settings: settings));
-          await scheduleNotificationsUseCase(settings);
-        }
-        onSettingsRestored?.call();
+        await _afterRestore(emit);
         emit(state.copyWith(isBusy: false, infoMessage: 'Backup restored.'));
       case SettingsError(:final failure):
         // A file that fails validation is rejected before anything is
@@ -593,6 +598,25 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           ),
         );
     }
+  }
+
+  /// After every table was replaced: tabs stay mounted, so they're told to
+  /// re-read (dashboard, budgets, expenses, bills, Pay later, widget); the
+  /// Pay later bus also re-schedules the tab reminders. The settings came
+  /// from the backup too: they're re-read and the reminders they describe
+  /// scheduled (with reminders off, scheduling cancels the old ones); the
+  /// theme, currency and lock re-read theirs.
+  Future<void> _afterRestore(Emitter<SettingsState> emit) async {
+    RefreshBuses.budgets.notifyChanged();
+    RefreshBuses.expenses.notifyChanged();
+    RefreshBuses.bills.notifyChanged();
+    RefreshBuses.payLater.notifyChanged();
+    final reloaded = await loadSettingsUseCase();
+    if (reloaded case SettingsSuccess(data: final settings)) {
+      emit(state.copyWith(settings: settings));
+      await scheduleNotificationsUseCase(settings);
+    }
+    onSettingsRestored?.call();
   }
 
   /// Why a backup was refused or couldn't be restored, for people. Also

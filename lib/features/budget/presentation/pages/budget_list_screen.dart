@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../start_next_period.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/empty_state.dart';
@@ -114,14 +116,6 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
   /// Past groups the user opened in full.
   final Set<BudgetPhase> _showAll = {};
 
-  bool _capped(BudgetPhase phase, List<BudgetEntity> list) =>
-      (phase == BudgetPhase.ended || phase == BudgetPhase.archived) &&
-      !_showAll.contains(phase) &&
-      list.length > _pastRowCap;
-
-  Iterable<BudgetEntity> _visible(BudgetPhase phase, List<BudgetEntity> list) =>
-      _capped(phase, list) ? list.take(_pastRowCap) : list;
-
   Widget _buildBody() {
     if (_loading) {
       return Shimmer(
@@ -199,12 +193,10 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
       (BudgetPhase.running, 'Running today', null),
       (BudgetPhase.upcoming, 'Starting later', null),
       (BudgetPhase.ended, 'Ended', null),
-      if (_showArchived) (BudgetPhase.archived, 'Archived', null),
     ];
     final archived = groups[BudgetPhase.archived] ?? const [];
 
     var index = 0;
-    final line = context.line;
     return RefreshIndicator(
       key: const ValueKey('list'),
       onRefresh: () => _load(silent: true),
@@ -240,77 +232,129 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
               if (groups[phase] case final list? when list.isNotEmpty) ...[
                 FadeSlideIn(
                   index: index++,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            height: 1.25,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      for (final (i, budget) in _visible(phase, list).indexed)
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            border: i == 0
-                                ? null
-                                : Border(top: BorderSide(color: line.hair)),
-                          ),
-                          child: BudgetRow(
-                            budget: budget,
-                            now: now,
-                            isActive: budget.id == _activeBudgetId,
-                            onTap: () =>
-                                context.pushUnique('/app/budgets/${budget.id}'),
-                          ),
-                        ),
-                      if (_capped(phase, list))
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: LineTextLink(
-                            key: ValueKey('budgetsShowAll_${phase.name}'),
-                            label: 'Show all ${list.length}',
-                            onTap: () => setState(() => _showAll.add(phase)),
-                          ),
-                        ),
-                      if (phase == BudgetPhase.ended && lastEnded != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.xs),
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: LineOutlineButton(
-                              key: const Key('budgetsStartNext'),
-                              label: _startNextLabel(lastEnded, now),
-                              icon: Icons.add_rounded,
-                              onPressed: () =>
-                                  StartNextPeriod.open(context, lastEnded.id),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  child: _group(phase, title, list, now, lastEnded),
                 ),
                 const SizedBox(height: 28),
               ],
-            if (archived.isNotEmpty && !_showArchived)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: LineTextLink(
-                  key: const Key('budgetsShowArchived'),
-                  label: 'Archived budgets (${archived.length})',
-                  onTap: () => setState(() => _showArchived = true),
-                ),
+            // "Archived budgets (N)" opens into the group in place: the
+            // space unfolds over the rows, which don't cascade.
+            if (archived.isNotEmpty)
+              _unfold(
+                _showArchived
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _group(
+                            BudgetPhase.archived,
+                            'Archived',
+                            archived,
+                            now,
+                            lastEnded,
+                          ),
+                          const SizedBox(height: 28),
+                        ],
+                      )
+                    : Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: LineTextLink(
+                          key: const Key('budgetsShowArchived'),
+                          label: 'Archived budgets (${archived.length})',
+                          onTap: () => setState(() => _showArchived = true),
+                        ),
+                      ),
               ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Opens a part of the list in place: the space unfolds over 200 ms on
+  /// [AppMotion.lineOut] and the rows are revealed as it does, all at
+  /// once. At once with reduced motion.
+  static Widget _unfold(Widget child) => AppAnimatedSize(
+    duration: AppMotion.standard,
+    curve: AppMotion.lineOut,
+    alignment: Alignment.topCenter,
+    child: child,
+  );
+
+  /// One group: its title, its rows and, for a long past group, the first
+  /// five with "Show all N", which unfolds into the rest.
+  Widget _group(
+    BudgetPhase phase,
+    String title,
+    List<BudgetEntity> list,
+    DateTime now,
+    BudgetEntity? lastEnded,
+  ) {
+    final line = context.line;
+    final capped =
+        (phase == BudgetPhase.ended || phase == BudgetPhase.archived) &&
+        list.length > _pastRowCap;
+    Widget row(int i, BudgetEntity budget) => DecoratedBox(
+      decoration: BoxDecoration(
+        border: i == 0 ? null : Border(top: BorderSide(color: line.hair)),
+      ),
+      child: BudgetRow(
+        budget: budget,
+        now: now,
+        isActive: budget.id == _activeBudgetId,
+        onTap: () => context.pushUnique('/app/budgets/${budget.id}'),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 20,
+              height: 1.25,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        for (final (i, budget)
+            in (capped ? list.take(_pastRowCap) : list).indexed)
+          row(i, budget),
+        if (capped)
+          _unfold(
+            _showAll.contains(phase)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, budget) in list.indexed.skip(_pastRowCap))
+                        row(i, budget),
+                    ],
+                  )
+                : Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: LineTextLink(
+                      key: ValueKey('budgetsShowAll_${phase.name}'),
+                      label: 'Show all ${list.length}',
+                      onTap: () => setState(() => _showAll.add(phase)),
+                    ),
+                  ),
+          ),
+        if (phase == BudgetPhase.ended && lastEnded != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineOutlineButton(
+                key: const Key('budgetsStartNext'),
+                label: _startNextLabel(lastEnded, now),
+                icon: Icons.add_rounded,
+                onPressed: () => StartNextPeriod.open(context, lastEnded.id),
+              ),
+            ),
+          ),
+      ],
     );
   }
 

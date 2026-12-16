@@ -216,7 +216,16 @@ class BillBloc extends Bloc<BillEvent, BillState> {
           state.copyWith(
             status: BillBlocStatus.success,
             message: 'Bill marked as paid',
-            undo: before == null ? null : BillUndo(before: before),
+            undo: before == null
+                ? null
+                : BillUndo(
+                    before: before,
+                    settled: BillSettled(
+                      bill: data,
+                      paidOn: DateTime.now(),
+                      amount: before.bill.amount,
+                    ),
+                  ),
           ),
         );
       case BillError(:final failure):
@@ -294,6 +303,15 @@ class BillBloc extends Bloc<BillEvent, BillState> {
                     before: before,
                     recordedExpenseId: data.expense.id,
                     notice: notice,
+                    settled: event.asExpense
+                        ? null
+                        : BillSettled(
+                            bill: data.bill,
+                            paidOn: data.expense.date,
+                            amount: data.expense.amount,
+                            budgetId: data.budget.id,
+                            budgetName: data.budget.name,
+                          ),
                   ),
           ),
         );

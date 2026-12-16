@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/constants/app_motion.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
@@ -25,6 +29,9 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
+import '../../../dashboard/presentation/line/coming_up.dart';
+import '../widgets/bill_list_motion.dart';
 import '../../../dashboard/domain/services/bill_occurrence_enumerator.dart';
 import '../pay/bill_pay_sheet.dart';
 import '../widgets/bill_parts.dart';
@@ -107,7 +114,8 @@ class BillsListScreen extends StatefulWidget {
   State<BillsListScreen> createState() => _BillsListScreenState();
 }
 
-class _BillsListScreenState extends State<BillsListScreen> {
+class _BillsListScreenState extends State<BillsListScreen>
+    with TickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
@@ -190,6 +198,16 @@ class _BillsListScreenState extends State<BillsListScreen> {
   @override
   void initState() {
     super.initState();
+    _timeline = AnimationController(
+      vsync: this,
+      // The dwells are timing, not motion: they keep their length when
+      // animations are turned off.
+      animationBehavior: AnimationBehavior.preserve,
+    )..addListener(_onTimeline);
+    _travel = AnimationController(
+      vsync: this,
+      duration: BillTravelLayer.duration,
+    );
     context.read<BillBloc>().add(const BillLoadAll());
     _loadBudgets();
     _subscriptions
@@ -213,12 +231,22 @@ class _BillsListScreenState extends State<BillsListScreen> {
 
   @override
   void dispose() {
+    // Left before its ending finished: the notice (and its Undo) still
+    // comes, on the messenger the ending kept.
+    // (After the frame: the tree is locked while it is torn down.)
+    if (_ending case final e? when !e.noticeShown) {
+      e.noticeShown = true;
+      scheduleMicrotask(() => _presentNotice(e));
+    }
     for (final s in _subscriptions) {
       s.cancel();
     }
     _searchController.dispose();
     _searchFocus.dispose();
     _fabCollapse.dispose();
+    _timeline.dispose();
+    _travel.dispose();
+    _movedFocus.dispose();
     super.dispose();
   }
 
@@ -253,6 +281,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
   }
 
   void _openSearch() {
+    _settleAll();
     setState(() => _searching = true);
     _searchFocus.requestFocus();
   }
@@ -279,17 +308,42 @@ class _BillsListScreenState extends State<BillsListScreen> {
                 curr.status == BillBlocStatus.error) &&
             curr.message != null,
         listener: (context, state) {
+          // A change that failed (an Undo, say) shows the data as it is.
+          if (state.status == BillBlocStatus.error && _overrides.isNotEmpty) {
+            _settleAll();
+            setState(_overrides.clear);
+          }
           // Only surface messages while the list is visible (the error view
           // handles the empty-and-failed case itself).
           if (state.status == BillBlocStatus.error && state.allBills.isEmpty) {
             return;
           }
-          // A payment (or any change) from the list lands as it does in the
-          // bill's details.
-          if (state.status == BillBlocStatus.success) AppHaptics.confirm();
           final bloc = context.read<BillBloc>();
           final messenger = ScaffoldMessenger.of(context);
           final undo = state.undo;
+          // A bill paid from this list: the paid ending plays, and its
+          // notice comes at the end of it.
+          if (state.status == BillBlocStatus.success &&
+              undo != null &&
+              !undo.deleted &&
+              undo.settled != null) {
+            _startEnding(
+              _PaidEnding(
+                undo: undo,
+                settled: undo.settled!,
+                message: undo.notice == null
+                    ? _paidMessage(undo.before.bill, undo.settled!.amount)
+                    : state.message!,
+                bloc: bloc,
+                messenger: messenger,
+              ),
+            );
+            bloc.add(const BillClearMessage());
+            return;
+          }
+          // Any other change from the list lands as it does in the bill's
+          // details.
+          if (state.status == BillBlocStatus.success) AppHaptics.confirm();
           if (undo == null) {
             AppSnack.present(messenger, AppSnack.bar(state.message!));
           } else {
@@ -458,12 +512,30 @@ class _BillsListScreenState extends State<BillsListScreen> {
 
   Widget _buildContent(BuildContext context, BillState state) {
     final now = BillsListScreen.clock();
-    final shown = state.filteredBills;
+    final shown = _shownBills(state.filteredBills);
     final sections = _sections(shown, now);
     final query = state.searchQuery.trim();
     var index = 0;
+    // Lifting off: the totals and sentences already say what the list will
+    // be, while the rows stay where they are.
+    final ending = _ending;
+    final Map<String, _BillSection>? next = ending?.phase == _Phase.lifting
+        ? {
+            for (final s in _sections(
+              _shownBills(state.filteredBills, settledFor: ending),
+              now,
+            ))
+              s.id: s,
+          }
+        : null;
+    // Sections enter once, with the list; later ones come in with the
+    // pieces' own motion.
+    final entrance = !_listShown;
+    if (!_listShown) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _listShown = true);
+    }
 
-    return RefreshIndicator(
+    final list = RefreshIndicator(
       key: const ValueKey('content'),
       onRefresh: _refresh,
       child: AppPageBody(
@@ -495,10 +567,46 @@ class _BillsListScreenState extends State<BillsListScreen> {
                 FadeSlideIn(
                   key: ValueKey('section_${section.id}'),
                   index: index++,
-                  child: _section(context, section, now),
+                  animate: entrance,
+                  child: _section(
+                    context,
+                    section,
+                    now,
+                    next: next?[section.id],
+                  ),
                 ),
           ],
         ),
+      ),
+    );
+    final trip = _trip;
+    return NotificationListener<ScrollStartNotification>(
+      // A scroll of the person's own lands any ending at once.
+      onNotification: (n) {
+        if (n.dragDetails != null) _settleAll();
+        return false;
+      },
+      child: Stack(
+        children: [
+          list,
+          if (trip != null)
+            Positioned.fill(
+              child: BillTravelLayer(
+                key: const Key('billsTravel'),
+                board: _board,
+                id: 'bill_${trip.bill.id}',
+                from: trip.from,
+                animation: _travel,
+                child: BillListRow(
+                  bill: trip.bill,
+                  link: trip.link,
+                  now: now,
+                  paid: trip.paid,
+                  onPay: trip.payable ? () {} : null,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -733,78 +841,172 @@ class _BillsListScreenState extends State<BillsListScreen> {
       AppMoney.format(amount, currency: code),
   ].join(' + ');
 
-  Widget _section(BuildContext context, _BillSection section, DateTime now) {
+  Widget _section(
+    BuildContext context,
+    _BillSection section,
+    DateTime now, {
+    _BillSection? next,
+  }) {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final meta = LineType.meta.copyWith(color: muted, fontSize: 14);
     final strong = TextStyle(color: ink, fontWeight: FontWeight.w700);
-    final rows = section.paid && !_allPaid
+    // Paid lists its first [_paidShown]; the rest unfold under them.
+    final folds = section.paid && section.bills.length > _paidShown;
+    final rows = folds
         ? section.bills.take(_paidShown).toList()
         : section.bills;
-    final totals = section.summary;
+    final rest = folds && _allPaid
+        ? section.bills.skip(_paidShown).toList()
+        : const <BillEntity>[];
+    // While an ending lifts off, the totals say what the list will be.
+    final totals = next?.summary ?? section.summary;
+    final overdue = next?.summary?.overdue ?? section.summary?.overdue;
+    final plain = next?.plain ?? section.plain;
+    final leaving = _ending?.leaving ?? const <String>{};
+    Widget piece(String id, Widget child) => BillFlip(
+      board: _board,
+      id: id,
+      leaving: leaving.contains(id),
+      child: child,
+    );
+    Widget billRow(BillEntity bill) => KeyedSubtree(
+      key: ValueKey('bill_${bill.id}'),
+      child: piece(
+        'bill_${bill.id}',
+        _row(context, bill, section.linkOf(bill), now),
+      ),
+    );
+    final id = section.id;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              section.title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: ink,
+          piece(
+            'h_$id',
+            Semantics(
+              header: true,
+              child: Text(
+                section.title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: ink,
+                ),
               ),
             ),
           ),
-          if (totals != null)
-            Text.rich(
-              TextSpan(
-                children: [
-                  for (final (i, (amount, word)) in totals.parts.indexed) ...[
-                    if (i > 0) const TextSpan(text: ' · '),
-                    TextSpan(text: amount, style: strong),
-                    TextSpan(text: ' $word'),
-                  ],
-                  if (totals.overdue != null) ...[
-                    const TextSpan(text: '\n'),
-                    TextSpan(text: totals.overdue, style: strong),
+          if (totals != null && totals.parts.isNotEmpty)
+            piece('tot_$id', _totalsLine(id, totals, meta, strong)),
+          if (section.summary?.overdue != null)
+            piece(
+              'over_$id',
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: overdue, style: strong),
                     const TextSpan(text: ' of it overdue'),
                   ],
-                ],
+                ),
+                key: ValueKey('billsOverdue_$id'),
+                semanticsLabel: CurrencyFormatter.forSpeech(
+                  '$overdue of it overdue',
+                ),
+                style: meta,
               ),
-              key: ValueKey('billsTotals_${section.id}'),
-              semanticsLabel: CurrencyFormatter.forSpeech(
-                [
-                  for (final (amount, word) in totals.parts) '$amount $word',
-                  if (totals.overdue != null) '${totals.overdue} of it overdue',
-                ].join(', '),
-              ),
-              style: meta,
             ),
-          if (section.plain != null) Text(section.plain!, style: meta),
+          if (plain != null)
+            piece(
+              'plain_$id',
+              FadeSwap(
+                swapKey: plain,
+                child: Text(plain, style: meta),
+              ),
+            ),
           const SizedBox(height: AppSpacing.xs),
-          for (final bill in rows)
-            KeyedSubtree(
-              key: ValueKey('bill_${bill.id}'),
-              child: _row(context, bill, section.linkOf(bill), now),
+          for (final bill in rows) billRow(bill),
+          // "Show all N paid" unfolds the rest in place (200 ms, no
+          // cascade) and "Show fewer" folds them away. Only the rest is in
+          // the fold, so the paid ending's glides above it are untouched.
+          if (folds)
+            AppAnimatedSize(
+              duration: AppMotion.standard,
+              curve: AppMotion.lineOut,
+              alignment: Alignment.topCenter,
+              child: rest.isEmpty
+                  ? const SizedBox(width: double.infinity)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [for (final bill in rest) billRow(bill)],
+                    ),
             ),
-          if (section.paid && section.bills.length > _paidShown)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: BillTextLink(
-                key: const Key('billsShowAllPaid'),
-                label: _allPaid
-                    ? 'Show fewer'
-                    : 'Show all ${section.bills.length} paid',
-                onPressed: () => setState(() => _allPaid = !_allPaid),
+          if (folds)
+            piece(
+              'more_$id',
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: BillTextLink(
+                  key: const Key('billsShowAllPaid'),
+                  label: _allPaid
+                      ? 'Show fewer'
+                      : 'Show all ${section.bills.length} paid',
+                  onPressed: () => setState(() => _allPaid = !_allPaid),
+                ),
               ),
             ),
         ],
       ),
     );
   }
+
+  /// "**₹2,200** set aside · **₹1,048** not linked": each amount rolls in
+  /// place when it changes (a whole-figure roll when its length does).
+  Widget _totalsLine(
+    String id,
+    _Totals totals,
+    TextStyle meta,
+    TextStyle strong,
+  ) => Text.rich(
+    TextSpan(
+      children: [
+        for (final (i, (amount, word)) in totals.parts.indexed) ...[
+          if (i > 0) const TextSpan(text: ' · '),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            // The span scales the figure with the text once.
+            child: MediaQuery.withNoTextScaling(
+              child: RollingText(
+                amount,
+                key: ValueKey('billsTotal_${id}_$word'),
+                style: meta.merge(strong),
+              ),
+            ),
+          ),
+          TextSpan(text: ' $word'),
+        ],
+      ],
+    ),
+    key: ValueKey('billsTotals_$id'),
+    semanticsLabel: CurrencyFormatter.forSpeech(
+      [for (final (amount, word) in totals.parts) '$amount $word'].join(', '),
+    ),
+    style: meta,
+  );
+
+  /// The pieces [sections] draw, by id, for what leaves in a change.
+  Set<String> _pieceIds(List<_BillSection> sections) => {
+    for (final s in sections) ...[
+      'h_${s.id}',
+      if (s.summary != null && s.summary!.parts.isNotEmpty) 'tot_${s.id}',
+      if (s.summary?.overdue != null) 'over_${s.id}',
+      if (s.plain != null) 'plain_${s.id}',
+      for (final b in s.paid && !_allPaid ? s.bills.take(_paidShown) : s.bills)
+        'bill_${b.id}',
+      if (s.paid && s.bills.length > _paidShown) 'more_${s.id}',
+    ],
+  };
 
   Widget _row(
     BuildContext context,
@@ -819,17 +1021,543 @@ class _BillsListScreenState extends State<BillsListScreen> {
         calendarDaysBetween(today, bill.dueDate) < BillVisuals.dueSoonDays;
     // Beside the details, paying is the pane's: the rows only pick.
     final picking = _shownPickId != null;
+    final ending = _ending;
+    final moving = ending != null && ending.id == bill.id;
     return BillListRow(
       bill: bill,
       link: link,
       now: now,
       selected: picking ? bill.id == _shownPickId : null,
-      onTap: () => _openBill(bill.id),
+      // Ticked from the tick until it lands.
+      paid:
+          moving &&
+              ending.phase.index >= _Phase.ticked.index &&
+              ending.phase.index < _Phase.landed.index
+          ? ending.paidLook
+          : null,
+      focusNode: moving || _backId == bill.id ? _movedFocus : null,
+      onTap: () {
+        _settleAll();
+        _openBill(bill.id);
+      },
       onPay: payable && !picking
-          ? () => BillPaySheet.show(context, bill)
+          ? () {
+              // Another payment lands the last one's ending first.
+              _settleAll();
+              BillPaySheet.show(context, bill);
+            }
           : null,
     );
   }
+
+  // ── The paid ending (the spec's bill-paid moment) ────────────────────
+  //
+  // After the pay sheet drops (MotionHold), the row is ticked where it
+  // stands and held so the tick is read; the totals roll and what leaves
+  // fades; then the row travels, lifted, to where the bill now belongs (a
+  // monthly bill to its next date, a one-time bill into Paid) while the
+  // rest glides; a monthly bill then becomes its next date; the notice
+  // rises, the list scrolls only if the notice would cover the row, and
+  // focus follows the bill. Undo sends it back the same way. Another Mark
+  // paid, a scroll, a search or opening a bill lands everything at once;
+  // nothing ever blocks a tap.
+
+  /// The ending's beats, in ms after the tick (spec: 440 ms dwell, 160 ms
+  /// fade of what leaves, 260 ms travel, 160 ms for the next date's words,
+  /// focus 300 ms after the notice).
+  static const int _dwellMs = 440;
+  static const int _dwellReducedMs = 400;
+  static const int _leaveMs = 160;
+  static const int _travelMs = 260;
+  static const int _becomeNextMs = 160;
+  static const int _focusMs = 300;
+
+  /// Undo: the row back first, then focus (240 ms after it lands).
+  static const int _backFocusMs = 240;
+
+  final BillFlipBoard _board = BillFlipBoard();
+  late final AnimationController _timeline;
+  late final AnimationController _travel;
+  final FocusNode _movedFocus = FocusNode(debugLabel: 'billMoved');
+
+  /// The beats in flight: each runs once the timeline passes its time.
+  List<(int, VoidCallback)> _beats = const [];
+  int _nextBeat = 0;
+
+  _PaidEnding? _ending;
+
+  /// The row travelling over the list, while it does.
+  _Trip? _trip;
+
+  /// A bill sent back by Undo, which focus follows.
+  String? _backId;
+
+  /// What a row shows ahead of the data, until the data catches up.
+  final Map<String, _Override> _overrides = {};
+
+  /// The scroll before the ending moved it, for Undo to go back to.
+  ScrollPosition? _scrolled;
+  double? _scrolledFrom;
+
+  bool _listShown = false;
+
+  /// [bills] as drawn now: the ending's bill where it was until it moves,
+  /// rows shown ahead of the data, and with [settledFor] the list the
+  /// ending leads to.
+  List<BillEntity> _shownBills(
+    List<BillEntity> bills, {
+    _PaidEnding? settledFor,
+  }) {
+    final ending = _ending;
+    return [
+      for (final b in bills)
+        if (settledFor != null && b.id == settledFor.id)
+          settledFor.settled.bill
+        else if (ending != null &&
+            b.id == ending.id &&
+            ending.phase.index < _Phase.moving.index)
+          ending.before
+        else
+          _shownBill(b),
+    ];
+  }
+
+  BillEntity _shownBill(BillEntity b) {
+    final o = _overrides[b.id];
+    if (o == null) return b;
+    if (_sameOccurrence(b, o.stale)) return o.show;
+    // The data has caught up (or changed elsewhere): it wins from now on.
+    _overrides.remove(b.id);
+    return b;
+  }
+
+  /// The same occurrence in the same state. A paid date is compared to the
+  /// second: that is all the database keeps of it.
+  static bool _sameOccurrence(BillEntity a, BillEntity b) =>
+      a.isPaid == b.isPaid &&
+      calendarDaysBetween(a.dueDate, b.dueDate) == 0 &&
+      _toSecond(a.paidDate) == _toSecond(b.paidDate);
+
+  static int? _toSecond(DateTime? d) =>
+      d == null ? null : d.millisecondsSinceEpoch ~/ 1000;
+
+  /// "Electricity paid, ₹1,850. " for a payment made without the sheet's
+  /// preview: the amount recorded, which the sheet lets the person change.
+  static String _paidMessage(BillEntity bill, double amount) =>
+      '${bill.title} paid, '
+      '${AppMoney.format(amount, currency: bill.currency)}. ';
+
+  void _startEnding(_PaidEnding e) {
+    _settleAll();
+    _backId = null;
+    _ending = e;
+    setState(() {});
+    // Once the pay sheet has dropped.
+    MotionHold.after(() {
+      if (mounted && identical(_ending, e) && e.phase == _Phase.waiting) {
+        _tick(e);
+      }
+    });
+  }
+
+  void _tick(_PaidEnding e) {
+    final reduced = AppMotion.isReduced(context);
+    unawaited(AppHaptics.confirm());
+    setState(() => e.phase = _Phase.ticked);
+    if (reduced) {
+      // The tick at once, its dwell kept, then the list at its end.
+      _play([
+        (_dwellReducedMs, () => _land(e, reduced: true)),
+        (_dwellReducedMs + 1, () => _notice(e)),
+        (_dwellReducedMs + _focusMs, () => _focus(e)),
+      ]);
+      return;
+    }
+    final leaves = _leavingFor(e).isNotEmpty;
+    final move = _dwellMs + (leaves ? _leaveMs : 0);
+    final land = move + _travelMs;
+    final notice = land + (e.repeats ? _becomeNextMs : 0);
+    _play([
+      (_dwellMs, () => _liftOff(e)),
+      (move, () => _move(e)),
+      (land, () => _land(e, reduced: false)),
+      (notice, () => _notice(e)),
+      (notice + _focusMs, () => _focus(e)),
+    ]);
+  }
+
+  /// The pieces the ending's change takes away.
+  Set<String> _leavingFor(_PaidEnding e) {
+    final now = BillsListScreen.clock();
+    final bills = context.read<BillBloc>().state.filteredBills;
+    final before = _pieceIds(_sections(_shownBills(bills), now));
+    final after = _pieceIds(_sections(_shownBills(bills, settledFor: e), now));
+    return before.difference(after);
+  }
+
+  /// The totals roll and what leaves fades, where it is.
+  void _liftOff(_PaidEnding e) => setState(
+    () => e
+      ..phase = _Phase.lifting
+      ..leaving = _leavingFor(e),
+  );
+
+  /// The row travels to where the bill now belongs; the rest glides.
+  void _move(_PaidEnding e) {
+    final id = 'bill_${e.id}';
+    _board.capture();
+    final from = _board.capturedRectOf(id);
+    _overrides[e.id] = _Override(show: e.settled.bill, stale: e.before);
+    setState(() {
+      e
+        ..phase = _Phase.moving
+        ..leaving = const {};
+      _trip = from == null
+          ? null
+          : _Trip(
+              bill: e.settled.bill,
+              from: from,
+              link: _linkAfter(e.settled.bill),
+              paid: e.paidLook,
+            );
+    });
+    _board.arm(reduced: false);
+    if (from != null) {
+      _board.hide(id);
+      _travel.forward(from: 0);
+    }
+  }
+
+  /// The link word a bill carries where it now sits.
+  BillRowLink _linkAfter(BillEntity bill) {
+    final now = BillsListScreen.clock();
+    for (final s in _sections([bill], now)) {
+      return s.linkOf(bill);
+    }
+    return BillRowLink.notLinked;
+  }
+
+  /// Landed: the row is itself again; a monthly bill becomes its next date
+  /// (its words cross-fade).
+  void _land(_PaidEnding e, {required bool reduced}) {
+    _overrides[e.id] = _Override(show: e.settled.bill, stale: e.before);
+    _board.show('bill_${e.id}');
+    if (reduced) _board.settle();
+    setState(() {
+      e
+        ..phase = _Phase.landed
+        ..leaving = const {};
+      _trip = null;
+    });
+  }
+
+  void _notice(_PaidEnding e) {
+    if (!e.noticeShown) _showNotice(e);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(_ending, e)) _reveal(e);
+    });
+  }
+
+  void _focus(_PaidEnding e) {
+    if (!mounted || !identical(_ending, e)) return;
+    e.phase = _Phase.done;
+    if (_board.renderOf('bill_${e.id}') != null) _movedFocus.requestFocus();
+  }
+
+  void _showNotice(_PaidEnding e) {
+    e.noticeShown = true;
+    _presentNotice(e);
+  }
+
+  /// Uses nothing of this screen but [_undoEnding], which checks it is
+  /// still mounted, so it can run once the screen has gone.
+  void _presentNotice(_PaidEnding e) {
+    if (!e.messenger.mounted) return;
+    final settled = e.settled.bill;
+    final now = BillsListScreen.clock();
+    BillPaymentDialogs.presentUndo(
+      message: e.message,
+      bloc: e.bloc,
+      undo: e.undo,
+      messenger: e.messenger,
+      asPayment: true,
+      tail: settled.isPaid
+          ? null
+          : 'Next due ${_nextDay(settled.dueDate, now)}.',
+      onUndone: () => _undoEnding(e),
+    );
+  }
+
+  /// "Fri 15 Jan": a next date is weeks away, so its year goes without
+  /// saying; further off it is said.
+  static String _nextDay(DateTime day, DateTime now) =>
+      calendarDaysBetween(now, day) < 300
+      ? AppDates.weekdayMonth(day)
+      : AppDates.weekday(day, now: now);
+
+  /// Where the row landed must be seen above the notice: the list scrolls
+  /// only as far as needed, to a section's top where it can ("Due by …"
+  /// first, so the rolled totals stay in view), else a row's top.
+  void _reveal(_PaidEnding e) {
+    final row = _board.renderOf('bill_${e.id}');
+    if (row == null || !row.attached) return;
+    final viewport = RenderAbstractViewport.maybeOf(row);
+    if (viewport is! RenderViewportBase || !viewport.hasSize) return;
+    final position = viewport.offset;
+    if (position is! ScrollPosition || !position.hasContentDimensions) return;
+    final top = viewport.localToGlobal(Offset.zero).dy;
+    final bottom = top + viewport.size.height;
+    final limit = bottom - _noticeRoom(e);
+    final r = _board.layoutRectOf('bill_${e.id}');
+    if (r == null) return;
+    // Its words clear the notice; its 10 dp padding may sit under it.
+    final need = r.bottom - 10 - limit;
+    if (need <= 0) return;
+    double at(Object id) {
+      final rect = _board.layoutRectOf(id);
+      return rect == null ? -1 : rect.top - top + position.pixels;
+    }
+
+    final cap = at('bill_${e.id}');
+    bool fits(double q) => q >= position.pixels + need && q <= cap;
+    final headings = [
+      for (final id in [
+        'h_due',
+        'h_unpaid',
+        'h_after',
+        'h_paid',
+        'h_paidBefore',
+      ])
+        at(id),
+    ];
+    final firstFit = headings.where((q) => q >= 0 && fits(q));
+    final rows = [
+      for (final entry in _shownBills(
+        context.read<BillBloc>().state.filteredBills,
+      ))
+        at('bill_${entry.id}'),
+    ].where((q) => q >= 0 && fits(q)).toList()..sort();
+    final target = math.min(
+      firstFit.isNotEmpty
+          ? firstFit.first
+          : rows.isNotEmpty
+          ? rows.first
+          : math.min(cap, position.pixels + need),
+      position.maxScrollExtent,
+    );
+    if (target <= position.pixels + 0.5) return;
+    _scrolled = position;
+    _scrolledFrom ??= position.pixels;
+    if (AppMotion.isReduced(context)) {
+      position.jumpTo(target);
+    } else {
+      position.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: AppMotion.lineInOut,
+      );
+    }
+  }
+
+  /// How much of the list's foot the notice covers: its height (its words
+  /// at their size beside Undo), the 19 dp under it, and a little air.
+  double _noticeRoom(_PaidEnding e) {
+    final width = MediaQuery.sizeOf(context).width;
+    final words = TextPainter(
+      text: TextSpan(
+        text: '${e.message}₹0,000.00 left today. Next due Wed 30 Dec.',
+        style: const TextStyle(
+          fontSize: 14,
+          height: 1.35,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: math.max(80, width - 24 - 20 - 8 - 72));
+    final height = math.max(48.0, words.height) + 15;
+    words.dispose();
+    return 19 + height + 4;
+  }
+
+  /// Undo: the row goes back the same way, the list scrolls back if the
+  /// ending moved it, and focus lands on the bill.
+  void _undoEnding(_PaidEnding e) {
+    if (!mounted) return;
+    _settleAll();
+    final reduced = AppMotion.isReduced(context);
+    final position = _scrolled;
+    final from = _scrolledFrom;
+    _scrolled = null;
+    _scrolledFrom = null;
+    if (position != null && from != null && position.hasPixels) {
+      if (reduced) {
+        position.jumpTo(from);
+      } else {
+        position.animateTo(
+          from,
+          duration: const Duration(milliseconds: 220),
+          curve: AppMotion.lineInOut,
+        );
+      }
+    }
+    final id = 'bill_${e.id}';
+    _board.capture();
+    final start = _board.capturedRectOf(id);
+    _overrides[e.id] = _Override(show: e.before, stale: e.settled.bill);
+    setState(() {
+      _ending = null;
+      _backId = e.id;
+      _trip = start == null || reduced
+          ? null
+          : _Trip(
+              bill: e.before,
+              from: start,
+              link: _linkAfter(e.before),
+              payable:
+                  calendarDaysBetween(
+                    BillsListScreen.clock(),
+                    e.before.dueDate,
+                  ) <
+                  BillVisuals.dueSoonDays,
+            );
+    });
+    _board.arm(reduced: reduced);
+    if (_trip != null) {
+      _board.hide(id);
+      _travel.forward(from: 0);
+    }
+    void landBack() {
+      _board.show(id);
+      if (_trip != null) setState(() => _trip = null);
+    }
+
+    _play([
+      (reduced ? 0 : _travelMs, landBack),
+      (
+        (reduced ? 0 : _travelMs) + _backFocusMs,
+        () {
+          if (_backId == e.id && _board.renderOf(id) != null) {
+            _movedFocus.requestFocus();
+          }
+        },
+      ),
+    ]);
+  }
+
+  void _play(List<(int, VoidCallback)> beats) {
+    _beats = beats;
+    _nextBeat = 0;
+    _timeline.duration = Duration(milliseconds: math.max(1, beats.last.$1));
+    _timeline.forward(from: 0);
+    _onTimeline();
+  }
+
+  void _onTimeline() {
+    final duration = _timeline.duration;
+    if (duration == null) return;
+    final ms = _timeline.value * duration.inMilliseconds;
+    while (_nextBeat < _beats.length && _beats[_nextBeat].$1 <= ms + 0.5) {
+      final run = _beats[_nextBeat++].$2;
+      if (mounted) run();
+    }
+  }
+
+  /// Everything in flight lands at once: the list at its end, the notice
+  /// up if it wasn't yet.
+  void _settleAll() {
+    final running = _timeline.isAnimating || _trip != null;
+    _timeline.stop();
+    _beats = const [];
+    _travel.stop();
+    _board.settle();
+    final e = _ending;
+    if (e != null && e.phase != _Phase.done) {
+      final wasWaiting = e.phase == _Phase.waiting;
+      _overrides[e.id] = _Override(show: e.settled.bill, stale: e.before);
+      e
+        ..phase = _Phase.done
+        ..leaving = const {};
+      if (wasWaiting) unawaited(AppHaptics.confirm());
+      if (!e.noticeShown) _showNotice(e);
+      if (mounted) setState(() => _trip = null);
+    } else if (running && mounted) {
+      setState(() => _trip = null);
+    }
+  }
+}
+
+/// The steps of the paid ending.
+enum _Phase { waiting, ticked, lifting, moving, landed, done }
+
+/// One payment's ending on the list; see `_BillsListScreenState`.
+class _PaidEnding {
+  final BillUndo undo;
+  final BillSettled settled;
+
+  /// "Phone paid, ₹399. " (the notice's first words).
+  final String message;
+  final BillBloc bloc;
+  final ScaffoldMessengerState messenger;
+
+  _PaidEnding({
+    required this.undo,
+    required this.settled,
+    required this.message,
+    required this.bloc,
+    required this.messenger,
+  });
+
+  _Phase phase = _Phase.waiting;
+  Set<String> leaving = const {};
+  bool noticeShown = false;
+
+  BillEntity get before => undo.before.bill;
+  String get id => before.id;
+
+  /// A recurring bill moves on to its next date (and stays unpaid).
+  bool get repeats => !settled.bill.isPaid;
+
+  /// "Paid today · from December" while it is ticked; a one-time bill
+  /// keeps the words its paid row has ("Paid today").
+  BillRowPaid get paidLook {
+    final now = BillsListScreen.clock();
+    final day = settled.paidOn;
+    final when = calendarDaysBetween(now, day) == 0
+        ? 'Paid today'
+        : 'Paid ${AppDates.weekday(day, now: now)}';
+    final from = settled.budgetName;
+    return BillRowPaid(
+      repeats && before.budgetId != null && from != null
+          ? '$when · from $from'
+          : when,
+    );
+  }
+}
+
+/// A row travelling over the list.
+class _Trip {
+  final BillEntity bill;
+  final Rect from;
+  final BillRowLink link;
+  final BillRowPaid? paid;
+  final bool payable;
+
+  const _Trip({
+    required this.bill,
+    required this.from,
+    required this.link,
+    this.paid,
+    this.payable = false,
+  });
+}
+
+/// A row shown as [show] while the data still says [stale].
+class _Override {
+  final BillEntity show;
+  final BillEntity stale;
+
+  const _Override({required this.show, required this.stale});
 }
 
 /// A section's totals line: each part an amount and its word, then the

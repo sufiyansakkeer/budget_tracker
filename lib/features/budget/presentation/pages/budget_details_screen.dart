@@ -13,6 +13,7 @@ import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/app_colors_extension.dart';
 import '../../../../core/theme/app_tone.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_page_body.dart';
@@ -928,30 +929,38 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                     e: e,
                   ),
                 ),
-                if (notActive) ...[
-                  AppNotice(
-                    key: const Key('budgetNotActive'),
-                    tone: AppTone.info,
-                    icon: Icons.info_outline_rounded,
-                    title: PlanCopy.notActiveTitle,
-                    message: PlanCopy.notActive(
-                      name: budget.name,
-                      activeName: _activeName,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: LineOutlineButton(
-                      key: const Key('budgetMakeActive'),
-                      label: AppTerms.makeActive,
-                      icon: Icons.check_rounded,
-                      semanticLabel: 'Make this the active budget',
-                      onPressed: _busy ? null : _setActive,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
+                _NoticeFold(
+                  child: !notActive
+                      ? null
+                      : Column(
+                          key: const ValueKey('budgetNotActiveBlock'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppNotice(
+                              key: const Key('budgetNotActive'),
+                              tone: AppTone.info,
+                              icon: Icons.info_outline_rounded,
+                              title: PlanCopy.notActiveTitle,
+                              message: PlanCopy.notActive(
+                                name: budget.name,
+                                activeName: _activeName,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: LineOutlineButton(
+                                key: const Key('budgetMakeActive'),
+                                label: AppTerms.makeActive,
+                                icon: Icons.check_rounded,
+                                semanticLabel: 'Make this the active budget',
+                                onPressed: _busy ? null : _setActive,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                          ],
+                        ),
+                ),
               ],
             ),
             onShowWorking: () => SafeToSpendWorkingSheet.show(context, e),
@@ -1128,6 +1137,50 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
 }
 
 enum _ArchiveChoice { archive, archiveAndSwitch }
+
+/// "Not your active budget" and its Make active button. Once the budget is
+/// made active the block fades out (160 ms) while its space folds over the
+/// same 160 ms, so the page closes up instead of jumping in one frame; it
+/// unfolds the same way if it comes back. With reduced motion it goes at
+/// once.
+class _NoticeFold extends StatelessWidget {
+  /// The block; null once it has gone.
+  final Widget? child;
+
+  const _NoticeFold({required this.child});
+
+  @override
+  Widget build(BuildContext context) => AppAnimatedSize(
+    duration: AppMotion.crossFade,
+    alignment: Alignment.topCenter,
+    child: AnimatedSwitcher(
+      duration: AppMotion.respectReducedMotion(context, AppMotion.crossFade),
+      switchInCurve: AppMotion.enter,
+      switchOutCurve: AppMotion.exit,
+      // The leaving block is out of the layout, so the fold starts with
+      // its fade; the fold clips it. It takes no taps and isn't read out.
+      layoutBuilder: (current, previous) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final p in previous)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ExcludeSemantics(child: IgnorePointer(child: p)),
+            ),
+          ?current,
+        ],
+      ),
+      child:
+          child ??
+          const SizedBox(
+            key: ValueKey('budgetNotActiveGone'),
+            width: double.infinity,
+          ),
+    ),
+  );
+}
 
 /// Archiving the active budget: it stays active, so Home loses its daily
 /// figure. Offers to switch to [switchTo], a budget running today, instead.

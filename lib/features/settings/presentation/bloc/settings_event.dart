@@ -6,6 +6,8 @@ import 'package:equatable/equatable.dart';
 import '../../domain/entities/csv_import_preview.dart';
 import '../../domain/entities/notification_settings.dart';
 import '../../domain/entities/settings_failure.dart';
+import '../../domain/services/backup_service.dart';
+import '../../domain/usecases/restore_data_usecase.dart';
 import '../../../../core/files/file_delivery_service.dart';
 
 /// Base class for all settings events.
@@ -119,7 +121,14 @@ class SettingsBackupEvent extends SettingsEvent {
 class SettingsRestoreEvent extends SettingsEvent {
   final String path;
 
-  const SettingsRestoreEvent(this.path);
+  /// Hears each stage of the restore as it starts.
+  final void Function(RestoreStage stage)? onStage;
+
+  /// When given, the restore's result goes here and no message is shown:
+  /// the sheet the restore ran from says how it ended.
+  final Completer<SettingsResult<RestoredData>>? reply;
+
+  const SettingsRestoreEvent(this.path, {this.onStage, this.reply});
 
   @override
   List<Object?> get props => [path];

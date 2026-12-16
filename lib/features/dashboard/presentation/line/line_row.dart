@@ -12,6 +12,7 @@ import 'line_labels.dart';
 import 'line_motion.dart';
 import 'line_row_layout.dart';
 import 'line_stop.dart';
+import 'new_period_handover.dart';
 import 'platform_listbox.dart';
 import 'platform_painter.dart';
 import 'stop_list.dart';
@@ -399,16 +400,22 @@ extension on LineRow {
         child: sorted(
           Align(
             alignment: Alignment.topLeft,
-            child: p == null
-                ? Transform.translate(
-                    offset: Offset(wordsX(), 0),
-                    child: bracketWords,
-                  )
-                : PaintShift(
-                    animation: p.move,
-                    offset: (_) => Offset(wordsX(), 0),
-                    child: bracketWords,
-                  ),
+            // A new period's words arrive as its platform settles
+            // ([NewPeriodHandoverHost]).
+            child: FadeTransition(
+              opacity:
+                  HandoverScope.of(context)?.words ?? kAlwaysCompleteAnimation,
+              child: p == null
+                  ? Transform.translate(
+                      offset: Offset(wordsX(), 0),
+                      child: bracketWords,
+                    )
+                  : PaintShift(
+                      animation: p.move,
+                      offset: (_) => Offset(wordsX(), 0),
+                      child: bracketWords,
+                    ),
+            ),
           ),
         ),
       ),

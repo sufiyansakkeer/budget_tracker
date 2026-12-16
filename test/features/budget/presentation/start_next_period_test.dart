@@ -10,6 +10,7 @@ import 'package:monivo/core/widgets/primary_button.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_form_screen.dart';
 import 'package:monivo/features/budget/presentation/start_next_period.dart';
+import 'package:monivo/features/dashboard/presentation/line/new_period_handover.dart';
 import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.dart';
 
 import '../../../helpers/bill_ui_fakes.dart';
@@ -178,10 +179,23 @@ void main() {
 
     tearDown(() async {
       BudgetFormScreen.clock = DateTime.now;
+      NewPeriodHandover.reset();
       await getIt.reset();
     });
 
-    Future<void> pumpApp(WidgetTester tester) async {
+    Future<void> startFromForm(WidgetTester tester) async {
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PrimaryButton),
+          matching: find.text('Start Household'),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pumpApp(WidgetTester tester, {bool toHome = false}) async {
       final router = GoRouter(
         initialLocation: '/start',
         routes: [
@@ -189,7 +203,8 @@ void main() {
             path: '/start',
             builder: (context, _) => Scaffold(
               body: TextButton(
-                onPressed: () => StartNextPeriod.open(context, 'oct'),
+                onPressed: () =>
+                    StartNextPeriod.open(context, 'oct', toHome: toHome),
                 child: const Text('Go'),
               ),
             ),
@@ -216,6 +231,35 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
+
+    testWidgets('from Home, a period starting today goes back to Home, '
+        'which hands it over: the notice waits for the handover', (
+      tester,
+    ) async {
+      BudgetFormScreen.clock = () => DateTime(2026, 11, 1, 9);
+      await pumpApp(tester, toHome: true);
+      await startFromForm(tester);
+
+      final created = budgets.budgets.singleWhere((b) => b.id != 'oct');
+      expect(find.text('Details ${created.id}'), findsNothing);
+      expect(find.text('Go'), findsOneWidget);
+      expect(NewPeriodHandover.waiting, isTrue);
+      expect(find.text('Budget created and made active'), findsNothing);
+      // No Home here takes it, so it lands once the wait is over.
+      await tester.pump(NewPeriodHandover.wait);
+      await tester.pumpAndSettle();
+      expect(find.text('Budget created and made active'), findsOneWidget);
+    });
+
+    testWidgets('from Home, a period that began before today is not handed '
+        'over: back on Home, the notice at once', (tester) async {
+      await pumpApp(tester, toHome: true);
+      await startFromForm(tester);
+
+      expect(find.text('Go'), findsOneWidget);
+      expect(NewPeriodHandover.waiting, isFalse);
+      expect(find.text('Budget created and made active'), findsOneWidget);
+    });
 
     testWidgets('opens the form with the next period, the same amount, '
         'currency and set-asides, then opens the new budget', (tester) async {

@@ -45,6 +45,10 @@ class PlanScreen extends StatefulWidget {
   /// frequent motion, so 200 ms or less.
   static const Duration tabSwitch = Duration(milliseconds: 200);
 
+  /// How long the Bills explainer in the app bar takes to fade in or out
+  /// as its tab is chosen or left.
+  static const Duration infoFade = AppMotion.micro;
+
   /// Room each side of a tab's label while the tabs share the bar: tight
   /// enough that the labels fit 360 dp at 100 % text.
   static const double labelPadding = 8;
@@ -173,15 +177,35 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
         ),
         actions: [
           // The bills list's explainer lives in its app bar, which the
-          // embedded list doesn't have: it shows here while Bills is open.
+          // embedded list doesn't have: it shows here while Bills is open,
+          // fading in and out with the tab (120 ms).
           ListenableBuilder(
             listenable: _tabs!,
-            builder: (context, _) => _tabs!.index == PlanTab.bills.index
-                ? const InfoIcon(
-                    key: Key('planBillsInfo'),
-                    content: BillsListScreen.info,
-                  )
-                : const SizedBox.shrink(),
+            builder: (context, _) => AnimatedSwitcher(
+              duration: AppMotion.respectReducedMotion(
+                context,
+                PlanScreen.infoFade,
+              ),
+              switchInCurve: AppMotion.lineOut,
+              switchOutCurve: AppMotion.lineIn,
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
+              // The leaving icon is out of reach and unread as it fades.
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.center,
+                children: [
+                  for (final child in previous)
+                    IgnorePointer(child: ExcludeSemantics(child: child)),
+                  ?current,
+                ],
+              ),
+              child: _tabs!.index == PlanTab.bills.index
+                  ? const InfoIcon(
+                      key: Key('planBillsInfo'),
+                      content: BillsListScreen.info,
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ),
           const SizedBox(width: 8),
         ],

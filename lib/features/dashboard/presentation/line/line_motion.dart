@@ -308,6 +308,18 @@ abstract final class LineMotion {
   static const int rollStepMs = 20;
   static const int rollMaxMs = 300;
 
+  /// The whole-figure roll, for a figure whose length changes ("₹2,200" →
+  /// "₹350"), where no digit has a column to roll in: the old figure leaves
+  /// upward ([rollWholeOut] on [AppMotion.lineIn]) as the new one rises in
+  /// ([rollWholeIn] on [AppMotion.lineOut], [rollWholeDelay] later), both
+  /// clipped to the figure's own box.
+  static const Duration rollWholeOut = Duration(milliseconds: 90);
+  static const Duration rollWholeIn = Duration(milliseconds: 160);
+  static const Duration rollWholeDelay = Duration(milliseconds: 40);
+
+  /// How long the whole-figure roll takes: 200 ms.
+  static Duration get rollWholeLength => rollWholeDelay + rollWholeIn;
+
   /// The day-close dwell, so the closed day is seen (stays with reduced
   /// motion, shorter).
   static const Duration closeDwell = Duration(milliseconds: 700);
@@ -478,6 +490,15 @@ abstract final class LineMotion {
       for (final (k, i) in ordered.indexed)
         DigitRoll(i, from[i], to[i], k * step),
     ];
+  }
+
+  /// Whether [from] → [to] rolls as a whole figure: both are figures (they
+  /// hold a digit) and their lengths differ, so [rollPlan] has no columns.
+  /// Same-length changes are [rollPlan]'s (or an instant swap) as before.
+  static bool rollsWhole(String from, String to) {
+    if (from == to || from.length == to.length) return false;
+    bool figure(String s) => s.codeUnits.any((u) => u >= 0x30 && u <= 0x39);
+    return figure(from) && figure(to);
   }
 
   /// How long [plan] takes.

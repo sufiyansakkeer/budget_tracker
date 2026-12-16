@@ -19,6 +19,7 @@ import 'line_copy.dart';
 import 'line_geometry.dart';
 import 'line_labels.dart';
 import 'line_motion.dart';
+import 'new_period_handover.dart';
 import 'the_sum.dart';
 import 'today_rows.dart';
 import '../../../../core/theme/line_type.dart';
@@ -162,19 +163,27 @@ class _TodayBlockState extends State<TodayBlock> {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 12,
               children: [
-                _FigureLine(
-                  copy: copy,
-                  maxWidth: constraints.maxWidth,
-                  roll: _newDay,
-                  rollFrom: rollFrom,
+                // A new period's figure arrives with its platform
+                // ([NewPeriodHandoverHost]); otherwise it is just here.
+                HandoverReveal(
+                  part: HandoverPart.figure,
+                  child: _FigureLine(
+                    copy: copy,
+                    maxWidth: constraints.maxWidth,
+                    roll: _newDay,
+                    rollFrom: rollFrom,
+                  ),
                 ),
                 if (copy.status != null)
-                  // A changed status cross-fades; only the new is said.
-                  FadeSwap(
-                    swapKey: (copy.status, entity.status),
-                    child: LineStatusChip(
-                      label: copy.status!,
-                      status: entity.status,
+                  HandoverReveal(
+                    part: HandoverPart.status,
+                    // A changed status cross-fades; only the new is said.
+                    child: FadeSwap(
+                      swapKey: (copy.status, entity.status),
+                      child: LineStatusChip(
+                        label: copy.status!,
+                        status: entity.status,
+                      ),
                     ),
                   ),
               ],
@@ -234,15 +243,17 @@ class _TodayBlockState extends State<TodayBlock> {
               ),
             ?widget.notice,
             const SizedBox(height: 6),
-            if (look == null)
-              lineRow(false)
-            else
-              DayCloseLook(
-                key: ValueKey(look.look.day),
-                view: look,
-                width: constraints.maxWidth,
-                today: lineRow,
-              ),
+            HandoverLine(
+              width: constraints.maxWidth,
+              child: look == null
+                  ? lineRow(false)
+                  : DayCloseLook(
+                      key: ValueKey(look.look.day),
+                      view: look,
+                      width: constraints.maxWidth,
+                      today: lineRow,
+                    ),
+            ),
             if (copy.shareSentence case final share?)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

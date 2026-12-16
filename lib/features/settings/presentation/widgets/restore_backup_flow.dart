@@ -6,6 +6,7 @@ import '../../../../core/platform/system_ui_session.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../domain/entities/settings_failure.dart';
 import '../../domain/services/backup_service.dart';
+import '../../domain/usecases/restore_data_usecase.dart';
 import 'restore_backup_sheet.dart';
 import 'restore_refused_dialog.dart';
 
@@ -46,6 +47,50 @@ abstract final class RestoreBackupFlow {
           clock: clock,
         );
         return confirmed ? path : null;
+    }
+  }
+
+  /// The whole restore in one sheet: pick a backup, compare, and run
+  /// [restore] in the sheet that asked, which shows its steps and ends
+  /// there ([RestoreBackupSheet.run]). "Choose the file again" after a
+  /// failure picks again. A file that isn't a usable backup is refused
+  /// first, as in [pickAndConfirm].
+  static Future<RestoreSheetOutcome> pickAndRestore(
+    BuildContext context, {
+    required Future<SettingsResult<RestorePreview>> Function(String path)
+    preview,
+    required Future<SettingsResult<RestoredData>> Function(
+      String path,
+      void Function(RestoreStage stage) onStage,
+    )
+    restore,
+    RestoreBackUp? backUp,
+    DateTime? lastBackupAt,
+    @visibleForTesting Future<String?> Function()? pickFile,
+    @visibleForTesting DateTime Function() clock = DateTime.now,
+  }) async {
+    while (true) {
+      final path = await (pickFile ?? _pickBackup)();
+      if (path == null || !context.mounted) {
+        return RestoreSheetOutcome.cancelled;
+      }
+      final result = await preview(path);
+      if (!context.mounted) return RestoreSheetOutcome.cancelled;
+      switch (result) {
+        case SettingsError(:final failure):
+          await RestoreRefusedDialog.show(context, failure);
+          return RestoreSheetOutcome.cancelled;
+        case SettingsSuccess(data: final comparison):
+          final outcome = await RestoreBackupSheet.run(
+            context,
+            preview: comparison,
+            restore: (onStage) => restore(path, onStage),
+            backUp: backUp,
+            lastBackupAt: lastBackupAt,
+            clock: clock,
+          );
+          if (outcome != RestoreSheetOutcome.chooseAgain) return outcome;
+      }
     }
   }
 

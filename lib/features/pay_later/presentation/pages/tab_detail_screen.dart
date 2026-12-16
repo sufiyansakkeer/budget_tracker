@@ -31,6 +31,7 @@ import '../../../../core/widgets/loading_skeleton.dart';
 import '../../domain/entities/pay_later_failure.dart';
 import '../../domain/entities/pay_later_tab.dart';
 import '../../domain/entities/tab_ledger.dart';
+import '../../domain/usecases/tab_payment_usecase.dart';
 import '../bloc/tab_detail_bloc.dart';
 import '../bloc/tab_detail_event.dart';
 import '../bloc/tab_detail_state.dart';
@@ -69,6 +70,11 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
   /// ledger, settled or not (a purchase may have landed meanwhile, or Undo
   /// come quickly), so the rows and the button show the ledger again.
   bool _recorded = false;
+
+  /// A payment from the sheet has paid the tab off and its ending waits
+  /// for the sheet to drop: the ledger on screen is already out of date,
+  /// so Settle up and Record a part payment wait too.
+  bool _clearing = false;
 
   DateTime get _today => _bloc.clock().dateOnly;
 
@@ -244,7 +250,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     final tab = ledger.tab;
     final today = _today;
     final owes = ledger.owed > 0;
-    final busy = state.busy;
+    final busy = state.busy || _clearing;
     final contact = tab.contact?.trim();
     List<BranchRow> rowsOf({required bool settling}) => TabBranchLine.rows(
       ledger,
@@ -334,6 +340,9 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
                         PlanCopy.settleUpForAmount(tab.name, owedText),
                       ),
                       icon: Icons.payments_outlined,
+                      // A part payment changes what it settles: the figure
+                      // cross-fades.
+                      fadeLabel: true,
                       onPressed: busy ? null : () => _settleAll(ledger),
                     ),
                   )
@@ -390,7 +399,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
 
   /// "Settle up ₹1,240": the whole amount, today, in one tap ([SettleUp]).
   Future<void> _settleAll(TabLedger ledger) async {
-    if (_settling) return;
+    if (_settling || _clearing) return;
     final rows = TabBranchLine.rows(ledger, today: _today, wholeHistory: true);
     setState(() => _settling = true);
     final settled = await SettleUp.settle(
@@ -414,19 +423,68 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     TabLedger ledger, {
     PaymentLine? editing,
   }) async {
-    final message = await PaymentSheet.show(
+    final messenger = ScaffoldMessenger.of(context);
+    final payments = _bloc.payments;
+    final today = _today;
+    final reduced = AppMotion.isReduced(context);
+    final saved = await PaymentSheet.show(
       context,
       ledger: ledger,
-      payments: _bloc.payments,
+      payments: payments,
       editing: editing,
       categories: state.categories,
       clock: _bloc.clock,
     );
-    if (message != null && mounted) {
-      // A recorded payment confirms like a recorded expense.
-      AppHaptics.confirm();
-      _show(message);
+    if (saved == null) return;
+    // A recorded payment confirms like a recorded expense.
+    AppHaptics.confirm();
+    if (saved.clearedPaymentId case final paymentId?) {
+      if (mounted) setState(() => _clearing = true);
+      _endCleared(
+        ledger,
+        paymentId: paymentId,
+        messenger: messenger,
+        payments: payments,
+        today: today,
+        reduced: reduced,
+      );
+      return;
     }
+    if (mounted) _show(saved.message);
+  }
+
+  /// A payment from the sheet that paid the tab off ends as "Settle up"
+  /// does ([SettleUp.ending]): once the sheet has dropped (160 ms) the
+  /// purchases tick and the button fades, then the branch takes the
+  /// payment, the ring fills and Undo rises. The sheet left the news to
+  /// this, so it runs even if the screen has gone. Reduced motion: all at
+  /// once.
+  void _endCleared(
+    TabLedger ledger, {
+    required String paymentId,
+    required ScaffoldMessengerState messenger,
+    required TabPaymentUseCase payments,
+    required DateTime today,
+    required bool reduced,
+  }) {
+    final rows = TabBranchLine.rows(ledger, today: today, wholeHistory: true);
+    if (!reduced) MotionHold.hold(AppMotion.sheetExit);
+    MotionHold.after(() {
+      SettleUp.ending(
+        messenger: messenger,
+        payments: payments,
+        ledger: ledger,
+        paymentId: paymentId,
+        rows: rows,
+        reduced: reduced,
+      );
+      if (!mounted) return;
+      setState(() {
+        _clearing = false;
+        _settling = true;
+        _recorded = true;
+      });
+    });
   }
 
   Future<void> _paymentActions(

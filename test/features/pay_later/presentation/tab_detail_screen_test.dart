@@ -7,6 +7,8 @@ import 'package:monivo/core/router/app_router.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
 import 'package:monivo/core/widgets/app_notice.dart';
+import 'package:monivo/features/dashboard/presentation/line/the_sum.dart';
+import 'package:monivo/core/widgets/line_outline_button.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_failure.dart';
@@ -359,6 +361,169 @@ void main() {
     expect(settle, findsOneWidget);
     expect(settleOpacity(tester), 1);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  /// Opens "Record a part payment", types [amount] and saves.
+  Future<void> recordPart(WidgetTester tester, String amount) async {
+    await tapVisible(tester, find.byKey(const Key('tabRecordPaymentButton')));
+    await tester.enterText(find.byKey(const Key('paymentAmountField')), amount);
+    await tester.pump();
+    final save = find.byKey(const Key('paymentSaveButton'));
+    await tester.ensureVisible(save);
+    await tester.pump();
+    await tester.tap(save, warnIfMissed: false);
+    await tester.pump();
+    await tester.pump();
+  }
+
+  void reduceMotion(WidgetTester tester) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
+
+  group('a part payment that pays the tab off', () {
+    setUp(() {
+      repo
+        ..addTab(payLaterTab('t1'))
+        ..addPurchase('t1', purchase('e1', 1.5, DateTime(2026, 10, 30)))
+        ..addPurchase('t1', purchase('e2', 2, DateTime(2026, 11, 1)));
+    });
+
+    testWidgets('ends as Settle up does: ticks, the ring fills, then Undo', (
+      tester,
+    ) async {
+      await pump(tester);
+      final haptics = recordHaptics(tester);
+      await recordPart(tester, '3.5');
+
+      final recorded = repo.payments.values.single;
+      expect(recorded.amount, 3.5);
+      expect(haptics, [confirmHaptic]);
+      // No plain notice: the settle-up's ending says it.
+      expect(find.text('Payment recorded'), findsNothing);
+      expect(find.text('Tab settled'), findsNothing);
+
+      // While the sheet drops the screen still shows the old ledger: its
+      // actions wait, so a quick Settle up can't pay it twice.
+      final settle = find.byKey(const Key('tabSettleAllButton'));
+      expect(tester.widget<LineOutlineButton>(settle).onPressed, isNull);
+      expect(
+        tester
+            .widget<LineTextLink>(
+              find.byKey(const Key('tabRecordPaymentButton')),
+            )
+            .onTap,
+        isNull,
+      );
+      await tester.tap(settle, warnIfMissed: false);
+      await tester.pump();
+      expect(repo.payments, hasLength(1));
+      expect(find.text("Couldn't settle up. Try again."), findsNothing);
+
+      // Once the sheet has dropped, the purchases tick before the branch
+      // takes the payment.
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(dots(tester).where((d) => d.paidOff), hasLength(2));
+      expect(paymentTile(recorded.id), findsNothing);
+      expect(
+        find.descendant(of: balance(), matching: find.text(omr(3.5))),
+        findsOneWidget,
+      );
+
+      // Then the payment row, "Settled" and the filled ring.
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(paymentTile(recorded.id), findsOneWidget);
+      expect(
+        find.descendant(of: balance(), matching: find.text('Settled')),
+        findsOneWidget,
+      );
+      expect(dots(tester).map((d) => d.mark), contains(BranchMark.settled));
+      expect(find.byKey(const Key('tabSettleAllButton')), findsNothing);
+
+      // Then Undo, which deletes the payment.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        find.text('Cafeteria settled, ${omr(3.5)}.', findRichText: true),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('settleUpUndo')));
+      await tester.pumpAndSettle();
+      expect(repo.payments, isEmpty);
+      expect(find.byKey(const Key('tabSettleAllButton')), findsOneWidget);
+    });
+
+    testWidgets('with reduced motion it settles at once', (tester) async {
+      reduceMotion(tester);
+      await pump(tester);
+      await recordPart(tester, '3.5');
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        find.descendant(of: balance(), matching: find.text('Settled')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Cafeteria settled, ${omr(3.5)}.', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Payment recorded'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('a part payment that leaves some owed', () {
+    setUp(() {
+      repo
+        ..addTab(payLaterTab('t1'))
+        ..addPurchase('t1', purchase('e1', 1.5, DateTime(2026, 10, 30)))
+        ..addPurchase('t1', purchase('e2', 2, DateTime(2026, 11, 1)));
+    });
+
+    Finder settleLabel(double owed) => find.descendant(
+      of: find.byKey(const Key('tabSettleAllButton')),
+      matching: find.text('Settle up ${omr(owed)}'),
+    );
+
+    testWidgets('keeps its notice; the settle-up figure cross-fades', (
+      tester,
+    ) async {
+      await pump(tester);
+      await recordPart(tester, '1');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 60));
+
+      expect(find.text('Payment recorded'), findsOneWidget);
+      // Mid-fade: the old figure leaving over the new one.
+      expect(settleLabel(3.5), findsOneWidget);
+      expect(settleLabel(2.5), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(settleLabel(3.5), findsNothing);
+      expect(settleLabel(2.5), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('with reduced motion the figure changes at once', (
+      tester,
+    ) async {
+      reduceMotion(tester);
+      await pump(tester);
+      await recordPart(tester, '1');
+      await tester.pump();
+      await tester.pump();
+
+      expect(settleLabel(3.5), findsNothing);
+      expect(settleLabel(2.5), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
   });
 
   testWidgets('a paid-off purchase gets the filled mark with a tick', (

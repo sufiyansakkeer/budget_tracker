@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/info_content.dart';
@@ -175,7 +178,14 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
   }
 }
 
-class _CategoryList extends StatelessWidget {
+/// The two lists. Archiving or unarchiving moves a row between them in
+/// three steps rather than in one frame: the row fades out where it was
+/// (160 ms, ease-in), then its list closes up and the other opens
+/// ([AppAnimatedSize], 160 ms) as the row fades in at its new place
+/// (160 ms, ease-out). The counts cross-fade, and the Archived section
+/// fades in or out with its first or last row. A move back while the row
+/// is leaving brings it back where it was. Reduced motion: at once.
+class _CategoryList extends StatefulWidget {
   final CategoryState state;
   final VoidCallback onNew;
   final ValueChanged<ExpenseCategory> onEdit;
@@ -189,12 +199,107 @@ class _CategoryList extends StatelessWidget {
     required this.onRestore,
   });
 
+  /// One step of a move: the fade out, the close, the fade in.
+  static const Duration step = AppMotion.crossFade;
+
+  @override
+  State<_CategoryList> createState() => _CategoryListState();
+}
+
+class _CategoryListState extends State<_CategoryList> {
+  /// Rows fading out of the list they left, as they were there.
+  final Map<String, ExpenseCategory> _leaving = {};
+
+  /// Rows that join their new list once their old copy has gone.
+  final Set<String> _waiting = {};
+
+  /// Rows that fade in as they join their new list.
+  final Set<String> _arriving = {};
+
+  /// Whether the lists have been drawn: the Archived heading fades in only
+  /// when it appears later.
+  bool _drawn = false;
+
+  @override
+  void didUpdateWidget(_CategoryList old) {
+    super.didUpdateWidget(old);
+    if (AppMotion.isReduced(context)) {
+      _leaving.clear();
+      _waiting.clear();
+      _arriving.clear();
+      return;
+    }
+    final before = {for (final c in old.state.categories) c.id: c};
+    for (final c in widget.state.categories) {
+      final was = before[c.id];
+      if (was == null || was.isArchived == c.isArchived) continue;
+      final ghost = _leaving[c.id];
+      if (ghost != null && ghost.isArchived == c.isArchived) {
+        // Moved back while leaving: it stays where it is.
+        _leaving.remove(c.id);
+        _waiting.remove(c.id);
+        continue;
+      }
+      _leaving[c.id] = was;
+      _waiting.add(c.id);
+      _arriving.remove(c.id);
+    }
+    // Gone altogether (deleted): nothing is left to arrive.
+    final ids = {for (final c in widget.state.categories) c.id};
+    _waiting.retainAll(ids);
+    _leaving.removeWhere((id, _) => !ids.contains(id));
+  }
+
+  /// The old copy has faded out: the row joins its new list.
+  void _left(String id) {
+    if (!mounted || !_leaving.containsKey(id)) return;
+    setState(() {
+      _leaving.remove(id);
+      if (_waiting.remove(id)) _arriving.add(id);
+    });
+  }
+
+  /// [shown] in name order, with the rows leaving this list where they
+  /// were.
+  List<(ExpenseCategory, bool)> _rows(
+    List<ExpenseCategory> shown, {
+    required bool archived,
+  }) {
+    final rows = [
+      for (final c in shown)
+        if (!_waiting.contains(c.id)) (c, true),
+    ];
+    for (final ghost in _leaving.values) {
+      if (ghost.isArchived != archived) continue;
+      final name = ghost.name.toLowerCase();
+      final at = rows.indexWhere(
+        (r) => r.$1.name.toLowerCase().compareTo(name) > 0,
+      );
+      rows.insert(at < 0 ? rows.length : at, (ghost, false));
+    }
+    return rows;
+  }
+
+  /// A row's fade. An arriving row's fade-in is read once, when it is
+  /// built at its new place, so its id is used up here.
+  Widget _fade(ExpenseCategory c, bool shown, Widget row) => _RowFade(
+    key: ValueKey(c.id),
+    shown: shown,
+    appear: shown && _arriving.remove(c.id),
+    onHidden: () => _left(c.id),
+    child: row,
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
-    final active = state.active;
-    final archived = state.archived;
+    final state = widget.state;
+    final active = _rows(state.active, archived: false);
+    final archived = _rows(state.archived, archived: true);
+    final archivedShown = archived.any((r) => r.$2);
+    final drawn = _drawn;
+    _drawn = true;
     return AppPageBody(
       // The list ends with room for the Undo notice, so nothing sits under it.
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
@@ -216,61 +321,195 @@ class _CategoryList extends StatelessWidget {
               key: const Key('newCategoryButton'),
               label: 'New category',
               icon: Icons.add_rounded,
-              onPressed: onNew,
+              onPressed: widget.onNew,
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          _Heading(title: 'Available', count: active.length),
+          _Heading(title: 'Available', count: state.active.length),
           const SizedBox(height: AppSpacing.xs),
-          for (final (i, c) in active.indexed)
-            CategoryInkRow(
-              key: Key('category_row_${c.id}'),
-              category: c,
-              first: i == 0,
-              sub: CategoryInkRow.usedBy(state.usage[c.id]),
-              hint: 'Edit',
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => onEdit(c),
-            ),
-          if (archived.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.lg),
-            _Heading(title: 'Archived', count: archived.length),
-            Text(
-              'Hidden when adding. Past expenses keep them.',
-              style: LineType.body.copyWith(color: muted),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            for (final (i, c) in archived.indexed)
-              Row(
-                key: Key('category_row_${c.id}'),
-                children: [
-                  Expanded(
-                    child: CategoryInkRow(
+          AppAnimatedSize(
+            duration: _CategoryList.step,
+            alignment: AlignmentDirectional.topStart,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, (c, shown)) in active.indexed)
+                  _fade(
+                    c,
+                    shown,
+                    CategoryInkRow(
+                      key: Key('category_row_${c.id}'),
                       category: c,
                       first: i == 0,
-                      quiet: true,
                       sub: CategoryInkRow.usedBy(state.usage[c.id]),
+                      hint: 'Edit',
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => widget.onEdit(c),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Semantics(
-                    label: 'Unarchive ${c.name}',
-                    excludeSemantics: true,
-                    button: true,
-                    onTap: () => onRestore(c),
-                    child: LineTextLink(
-                      key: Key('restore_${c.id}'),
-                      label: 'Unarchive',
-                      onTap: () => onRestore(c),
-                    ),
+              ],
+            ),
+          ),
+          AppAnimatedSize(
+            duration: _CategoryList.step,
+            alignment: AlignmentDirectional.topStart,
+            child: archived.isEmpty
+                ? const SizedBox(width: double.infinity)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _RowFade(
+                        key: const ValueKey('archivedHeading'),
+                        shown: archivedShown,
+                        appear: drawn,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: AppSpacing.lg),
+                            _Heading(
+                              title: 'Archived',
+                              count: state.archived.length,
+                            ),
+                            Text(
+                              'Hidden when adding. Past expenses keep them.',
+                              style: LineType.body.copyWith(color: muted),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                          ],
+                        ),
+                      ),
+                      for (final (i, (c, shown)) in archived.indexed)
+                        _fade(c, shown, _archivedRow(c, first: i == 0)),
+                    ],
                   ),
-                ],
-              ),
-          ],
+          ),
         ],
       ),
     );
   }
+
+  Widget _archivedRow(ExpenseCategory c, {required bool first}) => Row(
+    key: Key('category_row_${c.id}'),
+    children: [
+      Expanded(
+        child: CategoryInkRow(
+          category: c,
+          first: first,
+          quiet: true,
+          sub: CategoryInkRow.usedBy(widget.state.usage[c.id]),
+        ),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Semantics(
+        label: 'Unarchive ${c.name}',
+        excludeSemantics: true,
+        button: true,
+        onTap: () => widget.onRestore(c),
+        child: LineTextLink(
+          key: Key('restore_${c.id}'),
+          label: 'Unarchive',
+          onTap: () => widget.onRestore(c),
+        ),
+      ),
+    ],
+  );
+}
+
+/// A row that fades in (160 ms, ease-out) while [shown] and out (160 ms,
+/// ease-in) once not, then calls [onHidden]; out of reach while it goes.
+/// With [appear] it fades in when it is first built. A change mid-fade
+/// turns round from where it is. At once with reduced motion.
+class _RowFade extends StatefulWidget {
+  final bool shown;
+  final bool appear;
+  final VoidCallback? onHidden;
+  final Widget child;
+
+  const _RowFade({
+    super.key,
+    required this.shown,
+    this.appear = false,
+    this.onHidden,
+    required this.child,
+  });
+
+  @override
+  State<_RowFade> createState() => _RowFadeState();
+}
+
+class _RowFadeState extends State<_RowFade>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  late final CurvedAnimation _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+      vsync: this,
+      duration: _CategoryList.step,
+      value: widget.shown && !widget.appear ? 1 : 0,
+    )..addStatusListener(_onStatus);
+    _opacity = CurvedAnimation(
+      parent: _c,
+      curve: AppMotion.lineOut,
+      reverseCurve: AppMotion.lineIn,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_c.value == 0 && widget.shown && !_c.isAnimating) {
+      // Arriving: fades in, or shows at once with reduced motion.
+      if (AppMotion.isReduced(context)) {
+        _c.value = 1;
+      } else {
+        _c.forward();
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(_RowFade old) {
+    super.didUpdateWidget(old);
+    if (old.shown == widget.shown) return;
+    if (AppMotion.isReduced(context)) {
+      _c.value = widget.shown ? 1 : 0;
+      // Not mid-build: the list changes after this frame.
+      final onHidden = widget.onHidden;
+      if (!widget.shown && onHidden != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => onHidden());
+      }
+    } else if (widget.shown) {
+      _c.forward();
+    } else {
+      _c.reverse();
+    }
+  }
+
+  /// Faded out: the list moves on in this frame (a tick, not a build).
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && !widget.shown) {
+      widget.onHidden?.call();
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !widget.shown,
+    child: ExcludeSemantics(
+      excluding: !widget.shown,
+      child: FadeTransition(opacity: _opacity, child: widget.child),
+    ),
+  );
 }
 
 /// A section's h2 with its count at the end ("Available 14").
@@ -299,11 +538,16 @@ class _Heading extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            '$count',
-            style: LineType.bodyLarge.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurfaceVariant,
+          // The count cross-fades as a row moves in or out (160 ms).
+          FadeSwap(
+            swapKey: count,
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text(
+              '$count',
+              style: LineType.bodyLarge.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],

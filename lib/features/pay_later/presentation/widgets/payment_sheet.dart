@@ -24,6 +24,19 @@ import '../pay_later_failure_copy.dart';
 import 'tab_tile.dart';
 import 'tab_visuals.dart';
 
+/// What [PaymentSheet] saved: the notice to show, and the new payment's id
+/// when it paid the tab off ([cleared]).
+@immutable
+class PaymentSaved {
+  final String message;
+  final String? clearedPaymentId;
+
+  const PaymentSaved(this.message, {this.clearedPaymentId});
+
+  /// A new payment that left the tab owing nothing.
+  bool get cleared => clearedPaymentId != null;
+}
+
 /// Records a payment on a tab, or edits one (spec §7 "Payment sheet"):
 /// amount, the day it was paid (not after today), a note and, for a new
 /// payment, "Choose what this pays". Shows what the tab will owe after it
@@ -35,7 +48,10 @@ import 'tab_visuals.dart';
 /// a save runs, but that is only for the eye; the id is the real guard.
 ///
 /// On success it notifies [RefreshBuses.payLater] and closes with what to
-/// tell the user ("Payment recorded"); dismissed, it closes with null. Once
+/// tell the user ("Payment recorded", [PaymentSaved]); dismissed, it closes
+/// with null. A new payment that pays the tab off closes with its id
+/// instead and leaves the news to the caller, whose screen ends it as a
+/// settle-up does (`SettleUp.ending`): the purchases tick first. Once
 /// something is typed, a swipe down, a tap outside, Back or Close asks
 /// before discarding it.
 class PaymentSheet extends StatefulWidget {
@@ -62,7 +78,7 @@ class PaymentSheet extends StatefulWidget {
     required this.clock,
   });
 
-  static Future<String?> show(
+  static Future<PaymentSaved?> show(
     BuildContext context, {
     required TabLedger ledger,
     required TabPaymentUseCase payments,
@@ -72,7 +88,7 @@ class PaymentSheet extends StatefulWidget {
     DateTime Function()? clock,
   }) {
     final key = GlobalKey<_PaymentSheetState>();
-    return AppBottomSheet.show<String>(
+    return AppBottomSheet.show<PaymentSaved>(
       context: context,
       confirmClose: () =>
           key.currentState?._confirmClose() ?? Future.value(true),
@@ -322,13 +338,19 @@ class _PaymentSheetState extends State<PaymentSheet> {
     if (!mounted) return;
     switch (result) {
       case PayLaterSuccess():
-        RefreshBuses.payLater.notifyChanged();
+        final clears = editing == null && settles;
+        // A payment that clears the tab is announced by the settle-up's
+        // ending, once its purchases have ticked.
+        if (!clears) RefreshBuses.payLater.notifyChanged();
         Navigator.of(context).pop(
-          editing != null
-              ? 'Payment updated'
-              : (widget.settleAll && settles)
-              ? 'Tab settled'
-              : 'Payment recorded',
+          PaymentSaved(
+            editing != null
+                ? 'Payment updated'
+                : clears
+                ? 'Tab settled'
+                : 'Payment recorded',
+            clearedPaymentId: clears ? _paymentId : null,
+          ),
         );
       case PayLaterError(:final failure):
         debugPrint(

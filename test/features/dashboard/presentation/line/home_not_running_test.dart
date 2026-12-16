@@ -21,6 +21,7 @@ import 'package:monivo/features/dashboard/domain/services/period_ending.dart';
 import 'package:monivo/features/dashboard/presentation/line/home_budget_actions.dart';
 import 'package:monivo/features/dashboard/presentation/line/home_ending.dart';
 import 'package:monivo/features/dashboard/presentation/line/home_no_budget.dart';
+import 'package:monivo/features/dashboard/presentation/line/new_period_handover.dart';
 import 'package:monivo/features/dashboard/presentation/line/home_set_up_focus.dart';
 import 'package:monivo/features/dashboard/presentation/pages/dashboard_screen.dart';
 import 'package:monivo/features/budget/domain/services/new_period_undo.dart';
@@ -175,6 +176,7 @@ void main() {
 
   tearDown(() async {
     HomeBudgetActions.clock = DateTime.now;
+    NewPeriodHandover.reset();
     await getIt.reset();
   });
 
@@ -505,6 +507,9 @@ void main() {
   });
 
   group('ended: same again, one tap', () {
+    // Tue 1 Dec: December starts today, so Home hands November over.
+    setUp(() => HomeBudgetActions.clock = () => DateTime(2026, 12, 1, 9));
+
     final november = _budget(
       'nov',
       'November',
@@ -555,8 +560,12 @@ void main() {
       // and its figures, then "Same again".
       expect(find.text('November ended Mon 30 Nov'), findsOneWidget);
       expect(find.text('Savings goal met'), findsOneWidget);
-      expect(find.text('Not spent'), findsOneWidget);
-      expect(find.text('₹640'), findsOneWidget);
+      // What the period left, enlarged: each piece with its label.
+      expect(
+        find.text('₹640 more not spent', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('₹1,000 kept aside', findRichText: true), findsWidgets);
       expect(
         find.bySemanticsLabel(RegExp(r'November’s ₹30,000 drawn to scale')),
         findsOneWidget,
@@ -573,6 +582,11 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('startNextPeriod')));
+      await tester.pumpAndSettle();
+      // Home here never shows December (the bloc is fixed), so the start's
+      // notice lands once the handover stops waiting for it.
+      expect(find.text('December started.'), findsNothing);
+      await tester.pump(NewPeriodHandover.wait);
       await tester.pumpAndSettle();
       final december = budgets.created.single;
       expect(december.name, 'December');
@@ -601,6 +615,8 @@ void main() {
       budgets.store['nov'] = november;
       await pump(tester, ended());
       await tester.tap(find.byKey(const Key('startNextPeriod')));
+      await tester.pumpAndSettle();
+      await tester.pump(NewPeriodHandover.wait);
       await tester.pumpAndSettle();
       final december = budgets.created.single;
       await expenses.createExpense(
@@ -642,6 +658,8 @@ void main() {
 
       budgets.hold!.complete();
       await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.pump(NewPeriodHandover.wait);
       await tester.pumpAndSettle();
       expect(budgets.created, hasLength(1));
       expect(find.text('Starting December…'), findsNothing);

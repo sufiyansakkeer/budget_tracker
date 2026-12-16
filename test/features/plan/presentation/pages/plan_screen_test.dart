@@ -342,6 +342,89 @@ void main() {
     handle.dispose();
   });
 
+  group('the Bills explainer fades with its tab', () {
+    double infoOpacity(WidgetTester tester) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('planBillsInfo')),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+
+    testWidgets('in and out over 120 ms', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byKey(PlanTab.bills.key));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(infoOpacity(tester), inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(infoOpacity(tester), 1);
+      await tester.pumpAndSettle();
+      // Arrived, it takes taps.
+      expect(
+        tester
+            .widgetList<IgnorePointer>(
+              find.ancestor(
+                of: find.byKey(const Key('planBillsInfo')),
+                matching: find.byType(IgnorePointer),
+              ),
+            )
+            .any((w) => w.ignoring),
+        isFalse,
+      );
+
+      await tester.tap(find.byKey(PlanTab.payLater.key));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(infoOpacity(tester), inExclusiveRange(0, 1));
+      // Leaving, it is out of reach and unread.
+      final info = find.byKey(const Key('planBillsInfo'));
+      expect(
+        tester
+            .widgetList<IgnorePointer>(
+              find.ancestor(of: info, matching: find.byType(IgnorePointer)),
+            )
+            .any((w) => w.ignoring),
+        isTrue,
+      );
+      expect(
+        tester
+            .widgetList<ExcludeSemantics>(
+              find.ancestor(of: info, matching: find.byType(ExcludeSemantics)),
+            )
+            .any((w) => w.excluding),
+        isTrue,
+      );
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(find.byKey(const Key('planBillsInfo')), findsNothing);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('at once with reduced motion', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await pump(tester);
+      await tester.tap(find.byKey(PlanTab.bills.key));
+      await tester.pump();
+      await tester.pump();
+      expect(infoOpacity(tester), 1);
+
+      await tester.tap(find.byKey(PlanTab.payLater.key));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('planBillsInfo')), findsNothing);
+    });
+  });
+
   testWidgets('a link straight to Bills shows the explainer', (tester) async {
     await pump(tester, location: PlanTab.bills.location);
     expect(find.byKey(const Key('planBillsInfo')), findsOneWidget);

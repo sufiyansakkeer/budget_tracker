@@ -5,6 +5,7 @@ import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../budget/domain/entities/budget_summary_entity.dart';
+import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
@@ -217,6 +218,16 @@ class DashboardNotRunning extends DashboardState {
   /// The stops on [nextPeriod]'s line, after its first day.
   final List<LineStop> nextStops;
 
+  /// Ended: its last day as Home showed it (its target and what was spent
+  /// that day), for the close into the month on the first look (the
+  /// spec). Null when not ended or unreadable.
+  final DayTarget? lastDay;
+
+  /// Ended: bill occurrences in its period it set aside that were never
+  /// marked paid. Its result counts them as left (CALCULATION_RULES: an
+  /// ended budget's result ignores bills), so they are said beside it.
+  final List<CommitmentOccurrence> endedUnpaid;
+
   const DashboardNotRunning({
     required this.activeBudgetId,
     required this.safeToSpend,
@@ -228,6 +239,8 @@ class DashboardNotRunning extends DashboardState {
     this.lineStops = const [],
     this.nextPeriod,
     this.nextStops = const [],
+    this.lastDay,
+    this.endedUnpaid = const [],
   });
 
   @override
@@ -242,6 +255,8 @@ class DashboardNotRunning extends DashboardState {
     lineStops,
     nextPeriod,
     nextStops,
+    lastDay,
+    endedUnpaid,
   ];
 }
 
