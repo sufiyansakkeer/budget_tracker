@@ -45,6 +45,17 @@ class TabSelector extends StatelessWidget {
     this.errorText,
   });
 
+  /// The id of the one tab that can be chosen (not archived, in
+  /// [currency]), or null when there are none or several to choose from.
+  static String? onlyChoice(List<PayLaterTab>? tabs, String? currency) {
+    final choosable = [
+      for (final tab in tabs ?? const <PayLaterTab>[])
+        if (!tab.isArchived && (currency == null || tab.currency == currency))
+          tab,
+    ];
+    return choosable.length == 1 ? choosable.single.id : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

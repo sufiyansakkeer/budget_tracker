@@ -323,6 +323,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       _tabError = null;
     });
     if (payLater && _tabs == null && !_loadingTabs) _loadTabs();
+    _chooseOnlyTab();
+  }
+
+  /// With Pay later on and no tab chosen, a lone tab that fits is chosen.
+  void _chooseOnlyTab() {
+    if (!_payLater || _tabId != null) return;
+    final currency = context.read<ExpenseBloc>().state.quickAddBudget?.currency;
+    final id = TabSelector.onlyChoice(_tabs, currency);
+    if (id != null) setState(() => _tabId = id);
   }
 
   /// The tabs, as the full form reads them.
@@ -339,6 +348,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           _tabs = data;
           _loadingTabs = false;
         });
+        _chooseOnlyTab();
       case PayLaterError(:final failure):
         debugPrint('[error] Loading tabs for quick add: ${failure.message}');
         setState(() {

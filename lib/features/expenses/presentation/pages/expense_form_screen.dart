@@ -489,6 +489,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           _loadingTabs = false;
         });
         _applyOpenedTabDefaults();
+        _chooseOnlyTab();
       case PayLaterError(:final failure):
         debugPrint(
           '[error] Loading tabs for the expense form: ${failure.message}',
@@ -542,6 +543,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       _tabError = null;
     });
     if (payLater && _tabs == null && !_loadingTabs) _loadTabs();
+    _chooseOnlyTab();
+  }
+
+  /// With Pay later on and no tab chosen, a lone tab that fits is chosen.
+  void _chooseOnlyTab() {
+    if (!_payLater || _tabId != null) return;
+    final id = TabSelector.onlyChoice(_tabs, _selectedBudget?.currency);
+    if (id != null) setState(() => _tabId = id);
   }
 
   /// Opens the tab form in the selected budget's currency; the new tab

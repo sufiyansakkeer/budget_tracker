@@ -1070,7 +1070,27 @@ void main() {
       expect(purchases.tabIds.values.single, 't3');
     });
 
+    testWidgets('the only tab in the budget currency is chosen for you', (
+      tester,
+    ) async {
+      // Deli is in USD, so Ravi’s canteen is the only tab that fits.
+      await open(tester, tabPurchases: purchases);
+      await tester.tap(find.byKey(const Key('quickPaid_later')));
+      await tester.pumpAndSettle();
+      final chip = tester.widget<ChoiceChip>(find.byKey(const Key('tab_t1')));
+      expect(chip.selected, isTrue);
+
+      await typeAmount(tester, '120');
+      await tapCategory(tester, 'food');
+      await tapAdd(tester);
+      expect(purchases.tabIds.values.single, 't1');
+    });
+
     testWidgets('Pay later without a tab says so', (tester) async {
+      // Two tabs fit, so neither is chosen for you.
+      (getIt<GetTabsUseCase>() as FakeGetTabsUseCase).tabs.add(
+        payLaterTab('t4', name: 'Bakery', currency: 'INR'),
+      );
       await open(tester, tabPurchases: purchases);
       await tester.tap(find.byKey(const Key('quickPaid_later')));
       await tester.pumpAndSettle();
