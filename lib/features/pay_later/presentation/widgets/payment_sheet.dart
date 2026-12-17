@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/money_input.dart';
 import '../../../../core/currency/money_math.dart';
@@ -12,6 +13,7 @@ import '../../../../core/widgets/app_amount_field.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_disclosure.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
@@ -21,6 +23,7 @@ import '../../domain/entities/tab_payment.dart';
 import '../../domain/usecases/tab_payment_usecase.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../pay_later_failure_copy.dart';
+import '../tab_charge_copy.dart';
 import 'tab_tile.dart';
 import 'tab_visuals.dart';
 
@@ -68,6 +71,15 @@ class PaymentSheet extends StatefulWidget {
   final Map<String, ExpenseCategory> categories;
   final DateTime Function() clock;
 
+  /// A new payment's amount to start with (their total was less than the
+  /// tab: the difference is a payment).
+  final double? initialAmount;
+
+  /// A new payment above what the tab owes offers to add the difference
+  /// as a charge first: the sheet closes and this gets their total. Null
+  /// keeps the plain "You owe" error.
+  final ValueChanged<double>? onAddCharge;
+
   const PaymentSheet({
     super.key,
     required this.ledger,
@@ -76,6 +88,8 @@ class PaymentSheet extends StatefulWidget {
     this.settleAll = false,
     this.categories = const {},
     required this.clock,
+    this.initialAmount,
+    this.onAddCharge,
   });
 
   static Future<PaymentSaved?> show(
@@ -86,6 +100,8 @@ class PaymentSheet extends StatefulWidget {
     bool settleAll = false,
     Map<String, ExpenseCategory> categories = const {},
     DateTime Function()? clock,
+    double? initialAmount,
+    ValueChanged<double>? onAddCharge,
   }) {
     final key = GlobalKey<_PaymentSheetState>();
     return AppBottomSheet.show<PaymentSaved>(
@@ -100,6 +116,8 @@ class PaymentSheet extends StatefulWidget {
         settleAll: settleAll,
         categories: categories,
         clock: clock ?? DateTime.now,
+        initialAmount: initialAmount,
+        onAddCharge: onAddCharge,
       ),
     );
   }
@@ -125,6 +143,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
   /// Why the last save failed.
   String? _saveError;
 
+  /// Closing to add the extra as a charge: what was typed goes with it,
+  /// so nothing is discarded.
+  bool _handingOff = false;
+
   String get _currency => widget.ledger.tab.currency;
   bool get _isEdit => widget.editing != null;
 
@@ -139,6 +161,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
           ? MoneyInput.forInput(editing.amount)
           : widget.settleAll
           ? MoneyInput.forInput(widget.ledger.owed)
+          : widget.initialAmount != null
+          ? MoneyInput.forInput(widget.initialAmount!)
           : '',
     );
     _note = TextEditingController(text: editing?.note ?? '');
@@ -163,6 +187,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
   /// changed, else after the person agrees to discard. The question grows
   /// from the sheet's centre.
   Future<bool> _confirmClose() {
+    if (_handingOff) return Future.value(true);
     if (!_isDirty || _saving) return Future.value(!_saving);
     FocusManager.instance.primaryFocus?.unfocus();
     final box = context.findRenderObject() as RenderBox?;
@@ -229,6 +254,35 @@ class _PaymentSheetState extends State<PaymentSheet> {
   String _format(int units) =>
       AppMoney.format(_money.toAmount(units), currency: _currency);
 
+  /// How far a new payment goes over what the tab owes, when the sheet can
+  /// offer to add that as a charge; null otherwise.
+  int? get _overBy {
+    final typed = _typedUnits;
+    if (widget.onAddCharge == null || _isEdit || typed == null) return null;
+    if (MoneyInput.decimalsError(_amount.text.trim(), _currency) != null) {
+      return null;
+    }
+    return typed > _owedUnits ? typed - _owedUnits : null;
+  }
+
+  /// "Add ⃄0.600 charge": the sheet closes and the caller opens "Check the
+  /// total" with what was typed.
+  void _addCharge() {
+    final typed = _typedUnits;
+    final onAddCharge = widget.onAddCharge;
+    if (typed == null || onAddCharge == null) return;
+    _handingOff = true;
+    Navigator.of(context).pop();
+    onAddCharge(_money.toAmount(typed));
+  }
+
+  /// "Pay ⃄7.000 only": the amount becomes what the tab owes.
+  void _payOnly() => setState(() {
+    _amount.text = MoneyInput.forInput(_money.toAmount(_owedUnits));
+    _amount.selection = TextSelection.collapsed(offset: _amount.text.length);
+    _saveError = null;
+  });
+
   /// What is wrong with the amount, or null. Over the limit shows as soon as
   /// it is typed (for an edit, only when the amount is raised); empty or
   /// zero only once Save was tried.
@@ -237,6 +291,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final decimals = MoneyInput.decimalsError(text, _currency);
     if (decimals != null) return decimals;
     final typed = _typedUnits;
+    // Over what the tab owes, the bridge to a charge says it instead.
+    if (_overBy != null) return null;
     if (typed == null) {
       return _submitted || text.isNotEmpty
           ? 'Enter an amount above zero.'
@@ -308,7 +364,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       _saveError = null;
     });
     final units = _typedUnits;
-    if (units == null || _amountError != null) return;
+    if (units == null || _amountError != null || _overBy != null) return;
     setState(() => _saving = true);
 
     final amount = _money.toAmount(units);
@@ -376,6 +432,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final tab = widget.ledger.tab;
     final owing = _owing;
     final balance = _balanceAfterUnits;
+    final overBy = _overBy;
     final today = widget.clock().dateOnly;
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -416,12 +473,22 @@ class _PaymentSheetState extends State<PaymentSheet> {
                   onChanged: (_) => setState(() => _saveError = null),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Text(
-                  balance < 0
-                      ? 'In credit after: ${_format(-balance)}'
-                      : 'Owed after: ${_format(balance)}',
-                  key: const Key('paymentOwedAfter'),
-                  style: muted,
+                // Over what the tab owes, the line becomes the bridge to a
+                // charge (160 ms cross-fade, the height eased).
+                _easeHeight(
+                  FadeSwap(
+                    swapKey: overBy == null,
+                    alignment: AlignmentDirectional.topStart,
+                    child: overBy == null
+                        ? Text(
+                            balance < 0
+                                ? 'In credit after: ${_format(-balance)}'
+                                : 'Owed after: ${_format(balance)}',
+                            key: const Key('paymentOwedAfter'),
+                            style: muted,
+                          )
+                        : _bridge(overBy),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 OutlinedButton.icon(
@@ -481,7 +548,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
           ),
           child: PrimaryButton(
             buttonKey: const Key('paymentSaveButton'),
-            onPressed: _save,
+            onPressed: overBy == null ? _save : null,
             isLoading: _saving,
             icon: _isEdit || widget.settleAll
                 ? Icons.check_rounded
@@ -492,6 +559,53 @@ class _PaymentSheetState extends State<PaymentSheet> {
                 ? PlanCopy.settleUp
                 : 'Record payment',
           ),
+        ),
+      ],
+    );
+  }
+
+  /// [child] with its height changes eased (200 ms); at once with reduced
+  /// motion (a zero-length AnimatedSize re-lays itself out mid-layout).
+  Widget _easeHeight(Widget child) => AppMotion.isReduced(context)
+      ? child
+      : AnimatedSize(
+          duration: AppMotion.standard,
+          curve: AppMotion.lineOut,
+          alignment: Alignment.topCenter,
+          child: child,
+        );
+
+  /// "⃄0.600 more than this tab. If something was added, add it as a
+  /// charge first." with "Add ⃄0.600 charge" and "Pay ⃄7.000 only".
+  Widget _bridge(int overBy) {
+    final theme = Theme.of(context);
+    return Column(
+      key: const Key('paymentBridge'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            TabChargeCopy.bridge(_format(overBy)),
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            OutlinedButton(
+              key: const Key('paymentBridgeAddCharge'),
+              onPressed: _saving ? null : _addCharge,
+              child: Text(TabChargeCopy.addCharge(_format(overBy))),
+            ),
+            TextButton(
+              key: const Key('paymentBridgePayOnly'),
+              onPressed: _saving ? null : _payOnly,
+              child: Text(TabChargeCopy.payOnly(_format(_owedUnits))),
+            ),
+          ],
         ),
       ],
     );

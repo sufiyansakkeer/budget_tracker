@@ -624,10 +624,12 @@ class _TabBranchState extends State<TabBranch>
   /// When each row's mark change starts, for the change in flight.
   Map<String, Duration> _delays = const {};
 
-  /// Rows that arrived with the last change: they fade in.
+  /// Rows that arrived with the last change: they fade in and their dot
+  /// lands with a small overshoot (0.4 → 1.12 → 1).
   Set<String> _arriving = const {};
   late final AnimationController _arrive;
   late final Animation<double> _arriveOpacity;
+  late final Animation<double> _arriveScale;
 
   /// 40 ms after the rows start to glide, a 160 ms fade.
   static const Duration _arriveLength = Duration(milliseconds: 200);
@@ -647,6 +649,22 @@ class _TabBranchState extends State<TabBranch>
       parent: _arrive,
       curve: const Interval(40 / 200, 1, curve: AppMotion.lineOut),
     );
+    _arriveScale = TweenSequence([
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 0.4,
+          end: 1.12,
+        ).chain(CurveTween(curve: AppMotion.lineOut)),
+        weight: 60,
+      ),
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 1.12,
+          end: 1.0,
+        ).chain(CurveTween(curve: AppMotion.lineInOut)),
+        weight: 40,
+      ),
+    ]).animate(_arrive);
   }
 
   @override
@@ -740,6 +758,9 @@ class _TabBranchState extends State<TabBranch>
                         raised: raisedEnd && row.isEnd,
                         action: row.isEnd ? widget.endAction : null,
                         markDelay: _delays[row.identity] ?? Duration.zero,
+                        landing: _arriving.contains(row.identity)
+                            ? _arriveScale
+                            : null,
                         onTap:
                             widget.onRow == null ||
                                 (row.expenseId == null && row.paymentId == null)
@@ -774,6 +795,9 @@ class _BranchRowView extends StatelessWidget {
   /// When a change of this row's mark starts.
   final Duration markDelay;
 
+  /// A row that has just arrived: its dot's scale as it lands.
+  final Animation<double>? landing;
+
   const _BranchRowView({
     super.key,
     required this.row,
@@ -782,6 +806,7 @@ class _BranchRowView extends StatelessWidget {
     this.action,
     this.onTap,
     this.markDelay = Duration.zero,
+    this.landing,
   });
 
   @override
@@ -924,12 +949,15 @@ class _BranchRowView extends StatelessWidget {
               height: raised ? 52 : null,
               bottom: raised ? null : 0,
               child: Center(
-                child: _MarkSwap(
-                  mark: row.mark,
-                  paidOff: row.paidOff,
-                  size: dot,
-                  overdue: row.overdue,
-                  delay: markDelay,
+                child: ScaleTransition(
+                  scale: landing ?? kAlwaysCompleteAnimation,
+                  child: _MarkSwap(
+                    mark: row.mark,
+                    paidOff: row.paidOff,
+                    size: dot,
+                    overdue: row.overdue,
+                    delay: markDelay,
+                  ),
                 ),
               ),
             ),

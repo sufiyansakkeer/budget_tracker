@@ -135,6 +135,7 @@ import '../../features/pay_later/domain/usecases/get_tabs_usecase.dart';
 import '../../features/pay_later/domain/usecases/manage_tab_usecase.dart';
 import '../../features/pay_later/domain/usecases/reconcile_tab_usecase.dart';
 import '../../features/pay_later/domain/usecases/tab_payment_usecase.dart';
+import '../../features/pay_later/domain/usecases/tab_charge_usecase.dart';
 import '../../features/pay_later/domain/usecases/tab_purchase_usecase.dart';
 import '../../features/pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import '../../features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
@@ -789,10 +790,19 @@ Future<void> initDependencyInjection({
     () =>
         PayLaterSummaryCubit(getOverview: getIt<GetPayLaterOverviewUseCase>()),
   );
+  getIt.registerLazySingleton<TabChargeUseCase>(
+    () => TabChargeUseCase(
+      purchases: getIt<TabPurchaseUseCase>(),
+      payments: getIt<TabPaymentUseCase>(),
+      budgets: getIt<BudgetRepository>(),
+      safeToSpend: getIt<GetSafeToSpendUseCase>(),
+    ),
+  );
   getIt.registerFactory<TabDetailBloc>(
     () => TabDetailBloc(
       getLedger: getIt<GetTabLedgerUseCase>(),
       payments: getIt<TabPaymentUseCase>(),
+      charges: getIt<TabChargeUseCase>(),
       manageTab: getIt<ManageTabUseCase>(),
       getAnalytics: getIt<GetPayLaterAnalyticsUseCase>(),
       getCategories: getIt<GetCategoriesUseCase>(),

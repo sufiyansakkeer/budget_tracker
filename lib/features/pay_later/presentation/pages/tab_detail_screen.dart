@@ -35,6 +35,9 @@ import '../../domain/usecases/tab_payment_usecase.dart';
 import '../bloc/tab_detail_bloc.dart';
 import '../bloc/tab_detail_event.dart';
 import '../bloc/tab_detail_state.dart';
+import '../../domain/usecases/tab_charge_usecase.dart';
+import '../tab_charge_copy.dart';
+import '../widgets/check_total_sheet.dart';
 import '../widgets/payment_sheet.dart';
 import '../widgets/settle_up.dart';
 import '../widgets/tab_tile.dart';
@@ -372,6 +375,19 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
                 onTap: busy ? null : () => _recordPayment(state, ledger),
               ),
             ),
+          // Their total doesn't match the tab: add the difference, or find
+          // what's wrong. Archived tabs can't take a charge.
+          if (_bloc.charges != null &&
+              !tab.isArchived &&
+              ledger.purchases.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineTextLink(
+                key: const Key('tabCheckTotalLink'),
+                label: TabChargeCopy.link,
+                onTap: busy ? null : () => _checkTotal(state, ledger),
+              ),
+            ),
           const SizedBox(height: AppSpacing.lg),
         ],
       ),
@@ -422,11 +438,13 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     TabDetailState state,
     TabLedger ledger, {
     PaymentLine? editing,
+    double? amount,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     final payments = _bloc.payments;
     final today = _today;
     final reduced = AppMotion.isReduced(context);
+    double? chargeTotal;
     final saved = await PaymentSheet.show(
       context,
       ledger: ledger,
@@ -434,7 +452,16 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
       editing: editing,
       categories: state.categories,
       clock: _bloc.clock,
+      initialAmount: amount,
+      onAddCharge: _bloc.charges == null || ledger.tab.isArchived
+          ? null
+          : (total) => chargeTotal = total,
     );
+    // Paying more than the tab owes: the extra is added as a charge first.
+    if (chargeTotal case final total? when mounted) {
+      await _checkTotal(state, ledger, total: total, settleFirst: true);
+      return;
+    }
     if (saved == null) return;
     // A recorded payment confirms like a recorded expense.
     AppHaptics.confirm();
@@ -451,6 +478,101 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
       return;
     }
     if (mounted) _show(saved.message);
+  }
+
+  /// "Total is different?": their total against the tab ([CheckTotalSheet]).
+  /// A charge lands once the sheet has dropped (160 ms): the new row's dot
+  /// pops in on the branch, what it owes changes, and Undo rises. With
+  /// "Add and settle up" the rows tick paid in the same move. Reduced
+  /// motion: at once.
+  Future<void> _checkTotal(
+    TabDetailState state,
+    TabLedger ledger, {
+    double? total,
+    bool settleFirst = false,
+  }) async {
+    final charges = _bloc.charges;
+    if (charges == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final reduced = AppMotion.isReduced(context);
+    final outcome = await CheckTotalSheet.show(
+      context,
+      ledger: ledger,
+      charges: charges,
+      categories: state.categories,
+      clock: _bloc.clock,
+      initialTotal: total,
+      settleFirst: settleFirst,
+    );
+    switch (outcome) {
+      case null:
+        return;
+      case ChargeAdded():
+        AppHaptics.confirm();
+        if (!reduced) MotionHold.hold(AppMotion.sheetExit);
+        MotionHold.after(
+          () =>
+              _charged(outcome, ledger, charges: charges, messenger: messenger),
+        );
+      case PaymentInstead(:final amount):
+        if (mounted) await _recordPayment(state, ledger, amount: amount);
+      case OpenPurchase(:final expenseId):
+        if (mounted) context.pushUnique('/app/expenses/$expenseId');
+    }
+  }
+
+  /// Every screen hears of the charge, then the notice with Undo, which
+  /// takes back the charge and any payment made with it. Not tied to this
+  /// screen: the charge is saved even if it has gone.
+  static void _charged(
+    ChargeAdded added,
+    TabLedger ledger, {
+    required TabChargeUseCase charges,
+    required ScaffoldMessengerState messenger,
+  }) {
+    RefreshBuses.expenses.notifyChanged();
+    RefreshBuses.payLater.notifyChanged();
+    if (!messenger.mounted) return;
+    final tab = ledger.tab;
+    final charge = added.charge;
+    final note = charge.note ?? TabChargeCopy.extraCharge;
+    final money = MoneyMath.forCurrency(tab.currency);
+    final owedAfter = math.max(
+      0,
+      money.toUnits(ledger.owed) -
+          money.toUnits(ledger.credit) +
+          money.toUnits(charge.amount),
+    );
+    String format(double amount) =>
+        AppMoney.format(amount, currency: tab.currency);
+    final paid = added.paid;
+    final text = added.settleFailed
+        ? TabChargeCopy.settleFailed(note)
+        : paid != null
+        ? TabChargeCopy.addedAndSettled(note, tab.name, format(paid))
+        : TabChargeCopy.added(
+            note,
+            tab.name,
+            format(money.toAmount(owedAfter)),
+          );
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('tabChargeSnackBar'),
+      actionKey: const Key('tabChargeUndo'),
+      message: TextSpan(text: text),
+      onUndo: () async {
+        final undone = await charges.undo(
+          expenseId: charge.id,
+          paymentId: added.paymentId,
+        );
+        if (undone) {
+          RefreshBuses.expenses.notifyChanged();
+          RefreshBuses.payLater.notifyChanged();
+        } else if (messenger.mounted) {
+          AppSnack.showOn(messenger, TabChargeCopy.undoFailed);
+        }
+      },
+    );
   }
 
   /// A payment from the sheet that paid the tab off ends as "Settle up"

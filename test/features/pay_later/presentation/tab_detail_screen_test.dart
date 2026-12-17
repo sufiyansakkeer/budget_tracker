@@ -13,16 +13,21 @@ import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_failure.dart';
 import 'package:monivo/features/expenses/domain/usecases/get_categories_usecase.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import 'package:monivo/features/pay_later/domain/entities/pay_later_failure.dart';
 import 'package:monivo/features/pay_later/domain/entities/settle_rhythm.dart';
+import 'package:monivo/features/pay_later/domain/entities/tab_ledger.dart';
 import 'package:monivo/features/pay_later/domain/entities/tab_payment.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_pay_later_analytics_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_tab_ledger_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/get_tabs_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/manage_tab_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/reconcile_tab_usecase.dart';
+import 'package:monivo/features/pay_later/domain/usecases/tab_charge_usecase.dart';
 import 'package:monivo/features/pay_later/domain/usecases/tab_payment_usecase.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/tab_detail_bloc.dart';
 import 'package:monivo/features/pay_later/presentation/pages/tab_detail_screen.dart';
+import 'package:monivo/features/pay_later/presentation/tab_charge_copy.dart';
 import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 
 import '../../../helpers/pay_later_fixtures.dart';
@@ -75,6 +80,53 @@ TabPayment payment(String id, double amount, DateTime paidDate) => TabPayment(
 
 String omr(double amount) => AppMoney.format(amount, currency: 'OMR');
 
+/// Adds a charge straight to the memory repository as a purchase, as the
+/// real use case would through the database; records Undo.
+class _MemoryCharges implements TabChargeUseCase {
+  _MemoryCharges(this.repo);
+
+  final MemoryPayLaterRepository repo;
+  final List<String> undone = [];
+
+  @override
+  Future<TabChargeTarget?> targetFor(TabLedger ledger) async =>
+      const TabChargeTarget(budgetId: 'b1', categoryId: 'cat');
+
+  @override
+  Future<({SafeToSpendEntity before, SafeToSpendEntity after})?> preview(
+    TabChargeTarget target, {
+    required double amount,
+    required DateTime date,
+  }) async => null;
+
+  @override
+  Future<ExpenseResult<ExpenseEntity>> add({
+    required String tabId,
+    required TabChargeTarget target,
+    required double amount,
+    required DateTime date,
+    required String note,
+    String? expenseId,
+  }) async {
+    final charge = purchase('charge', amount, date, note: note);
+    repo.addPurchase(tabId, charge);
+    await ReconcileTabUseCase(repository: repo)(tabId);
+    return ExpenseSuccess(charge);
+  }
+
+  @override
+  Future<PayLaterResult<double>> settle(
+    String tabId, {
+    required String paymentId,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<bool> undo({required String expenseId, String? paymentId}) async {
+    undone.add(expenseId);
+    return true;
+  }
+}
+
 void main() {
   /// 2 Nov 2026, 10:00.
   final now = DateTime(2026, 11, 2, 10);
@@ -87,10 +139,15 @@ void main() {
   /// Allocations as a reconciled database holds them.
   Future<void> reconcile() => ReconcileTabUseCase(repository: repo)('t1');
 
-  Future<TabDetailBloc> pump(WidgetTester tester, {String tabId = 't1'}) async {
+  Future<TabDetailBloc> pump(
+    WidgetTester tester, {
+    String tabId = 't1',
+    TabChargeUseCase? charges,
+  }) async {
     final getLedger = GetTabLedgerUseCase(repository: repo, clock: clock);
     final bloc = TabDetailBloc(
       getLedger: getLedger,
+      charges: charges,
       payments: TabPaymentUseCase(
         repository: repo,
         reconcileTab: ReconcileTabUseCase(repository: repo),
@@ -190,6 +247,50 @@ void main() {
   Finder balance() => find.byKey(const Key('tabBalance'));
   Finder purchaseRow(String id) => find.byKey(Key('tabPurchase_$id'));
   Finder paymentTile(String id) => find.byKey(Key('tabPayment_$id'));
+
+  testWidgets('their higher total adds the difference as a charge, with '
+      'Undo', (tester) async {
+    repo
+      ..addTab(payLaterTab('t1', name: 'Book club'))
+      ..addPurchase('t1', purchase('e1', 7, DateTime(2026, 11, 1)));
+    final charges = _MemoryCharges(repo);
+    await pump(tester, charges: charges);
+
+    await tapVisible(tester, find.byKey(const Key('tabCheckTotalLink')));
+    expect(find.text(TabChargeCopy.title), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('checkTotalField')), '7.6');
+    await tester.pump();
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('checkTotalMain')));
+    // The sheet drops, then the charge lands and Undo rises.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(purchaseRow('charge'), findsOneWidget);
+    expect(
+      find.descendant(of: balance(), matching: find.textContaining('7.6')),
+      findsWidgets,
+    );
+    expect(
+      find.text(
+        TabChargeCopy.added(TabChargeCopy.extraCharge, 'Book club', omr(7.6)),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tabChargeUndo')));
+    await tester.pump();
+    expect(charges.undone, ['charge']);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an archived tab offers no total check', (tester) async {
+    repo
+      ..addTab(payLaterTab('t1').copyWith(isArchived: true))
+      ..addPurchase('t1', purchase('e1', 7, DateTime(2026, 11, 1)));
+    await pump(tester, charges: _MemoryCharges(repo));
+    expect(find.byKey(const Key('tabCheckTotalLink')), findsNothing);
+  });
 
   // The spec: "Settle up OMR 3.500" settles the whole amount today in one
   // tap, ticks what it paid off, ends "Settled", and offers Undo.

@@ -11,6 +11,7 @@ import '../../domain/entities/pay_later_failure.dart';
 import '../../domain/usecases/get_pay_later_analytics_usecase.dart';
 import '../../domain/usecases/get_tab_ledger_usecase.dart';
 import '../../domain/usecases/manage_tab_usecase.dart';
+import '../../domain/usecases/tab_charge_usecase.dart';
 import '../../domain/usecases/tab_payment_usecase.dart';
 import '../pay_later_failure_copy.dart';
 import 'tab_detail_event.dart';
@@ -32,6 +33,10 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
 
   final GetTabLedgerUseCase getLedger;
   final TabPaymentUseCase payments;
+
+  /// Extra charges from the "Check the total" sheet; null leaves the
+  /// sheet's link off the screen.
+  final TabChargeUseCase? charges;
   final ManageTabUseCase manageTab;
   final GetPayLaterAnalyticsUseCase getAnalytics;
   final GetCategoriesUseCase getCategories;
@@ -49,6 +54,7 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
   TabDetailBloc({
     required this.getLedger,
     required this.payments,
+    this.charges,
     required this.manageTab,
     required this.getAnalytics,
     required this.getCategories,
