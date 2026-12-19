@@ -15,7 +15,9 @@ if (signingPropertiesFile.exists()) {
 
 android {
     namespace = "com.example.monivo"
-    compileSdk = flutter.compileSdkVersion
+    // API 36 (Android 16): Play requires targetSdk 36 for new apps and
+    // updates from 31 Aug 2026. Flutter 3.32's default is still 35.
+    compileSdk = 36
     // NDK r28+ emits 16 KB-aligned ELF LOAD segments by default (Android 15+ 16 KB
     // page-size devices).
     ndkVersion = "29.0.14206865"
@@ -39,7 +41,7 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 23
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
