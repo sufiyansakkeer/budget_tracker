@@ -62,6 +62,8 @@ import '../quick_add/add_copy.dart';
 import '../quick_add/add_description_field.dart';
 import '../quick_add/add_parts.dart';
 import '../widgets/category_chooser_sheet.dart';
+import '../../../../l10n/l10n.dart';
+import '../expense_copy.dart';
 
 /// What quick add hands to the full form ("More details"): the values
 /// entered so far, read from the route's query.
@@ -377,12 +379,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     final discard = await ConfirmationDialog.show(
       context: context,
-      title: _isEditing ? 'Discard changes?' : 'Discard this expense?',
+      title: _isEditing
+          ? context.l10n.expenseDiscardChangesTitle
+          : context.l10n.addDiscardTitle,
       message: _isEditing
-          ? "Your changes haven't been saved."
-          : "What you entered hasn't been saved.",
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+          ? context.l10n.expenseDiscardChangesMessage
+          : context.l10n.addDiscardMessage,
+      confirmLabel: context.l10n.commonDiscard,
+      cancelLabel: context.l10n.commonKeepEditing,
       isDestructive: true,
     );
     if (discard && mounted) _close();
@@ -580,8 +584,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (tab == null || budget == null || tab.currency == budget.currency) {
       return null;
     }
-    return '${tab.name} is in ${tab.currency}. Pick a budget in '
-        '${tab.currency}, or another tab.';
+    return L10n.current.expenseTabCurrency(tab.name, tab.currency);
   }
 
   void _showMessage(String message) {
@@ -747,13 +750,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     final shown = CurrencyFormatter.format(amount, code: budget.currency);
     return ConfirmationDialog.show(
       context: context,
-      title: 'Count this in ${budget.currency}?',
-      message:
-          '${budget.name} uses ${budget.currency}, so this expense will be '
-          'counted as $shown there. The amount is not converted; check it '
-          'is in ${budget.currency} before saving.',
-      confirmLabel: 'Save in ${budget.currency}',
-      cancelLabel: 'Go back',
+      title: context.l10n.expenseCountInTitle(budget.currency),
+      message: context.l10n.expenseCountInMessage(
+        budget.name,
+        budget.currency,
+        shown,
+      ),
+      confirmLabel: context.l10n.expenseSaveIn(budget.currency),
+      cancelLabel: context.l10n.expenseGoBack,
     );
   }
 
@@ -786,15 +790,15 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       currency: _selectedBudget?.currency,
     );
     final categoryError = _selectedCategoryId == null
-        ? 'Choose a category for this expense.'
+        ? context.l10n.expenseChooseCategoryError
         : null;
     final dateError =
         ExpenseValidator.validateDate(_date) ?? _validateDateInBudget(_date);
     final budgetError = _selectedBudgetId == null
-        ? 'Choose the budget this expense belongs to.'
+        ? context.l10n.expenseChooseBudgetError
         : null;
     final tabError = _payLater && _tabId == null
-        ? 'Choose a tab for this purchase.'
+        ? context.l10n.addChooseTab
         : null;
 
     setState(() {
@@ -928,7 +932,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       );
       return;
     }
-    AppSnack.showOn(messenger, 'Changes saved');
+    AppSnack.showOn(messenger, L10n.current.expenseChangesSaved);
   }
 
   @override
@@ -951,7 +955,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     return Scaffold(
       appBar: AppBar(
         // Duplicate is a new expense, dated today, without the receipt.
-        title: Text(_isEditing ? 'Edit expense' : AddCopy.title),
+        title: Text(_isEditing ? context.l10n.expenseEditTitle : AddCopy.title),
         leading: IconButton(
           tooltip: AddCopy.close,
           icon: const Icon(Icons.close_rounded),
@@ -980,9 +984,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               context,
               state.message ??
                   (loadFailed
-                      ? "Couldn't open this expense. Try again."
-                      : "Couldn't save the expense. Try again."),
-              actionLabel: 'Retry',
+                      ? ExpenseCopy.openFailed
+                      : ExpenseCopy.saveFailed),
+              actionLabel: context.l10n.commonRetry,
               onAction: loadFailed
                   ? () => bloc.add(ExpenseLoadById(sourceId))
                   : _save,
@@ -1103,7 +1107,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               isLoading: state.isBusy,
               isDone: _justSaved,
               label: _isEditing
-                  ? 'Save changes'
+                  ? context.l10n.expenseSaveChanges
                   : AddCopy.save(
                       double.tryParse(_amountController.text.trim()) ?? 0,
                       _selectedBudget?.currency,
@@ -1128,14 +1132,13 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             context,
             DateTime(date.year, date.month, date.day, time.hour, time.minute),
           );
-    final label = at == null ? day : '$day, $at';
+    final label = at == null ? day : context.l10n.expenseDayTime(day, at);
     return AddChip(
       key: const Key('expenseWhenChip'),
       label: label,
       semanticsLabel: at == null
-          ? '${AddCopy.dateChipLabel(date, now).replaceFirst('. Change date', '')}'
-                ', no time. Change'
-          : 'Date and time: ${label.toLowerCase()}. Change',
+          ? context.l10n.expenseWhenNoTime(AddCopy.spokenDay(date, now))
+          : context.l10n.expenseWhenLabel(label.toLowerCase()),
       icon: Icons.calendar_today_outlined,
       compact: true,
       onTap: _pickWhen,
@@ -1160,7 +1163,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AppSheetHeader(title: 'Date and time'),
+              AppSheetHeader(title: context.l10n.expenseDateAndTime),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.lg),
                 child: Column(
@@ -1199,7 +1202,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                         alignment: AlignmentDirectional.centerStart,
                         child: LineTextLink(
                           key: const Key('clearExpenseTime'),
-                          label: 'No time',
+                          label: context.l10n.expenseNoTime,
                           onTap: () => update(() => _time = null),
                         ),
                       ),
@@ -1235,10 +1238,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       final was = AppMoney.format(original.amount, currency: currency);
       final now = double.tryParse(_amountController.text.trim());
       under = now == original.amount
-          ? 'tap to change'
-          : 'was $was · tap to change';
+          ? context.l10n.expenseTapToChange
+          : context.l10n.expenseWasTapToChange(was);
     } else {
-      under = _amountController.text.trim().isEmpty ? null : 'tap to change';
+      under = _amountController.text.trim().isEmpty
+          ? null
+          : context.l10n.expenseTapToChange;
     }
     return Column(
       children: [
@@ -1314,14 +1319,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    "Couldn't load categories.",
+                    context.l10n.expenseCategoriesFailed,
                     style: LineType.body.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
                 LineTextLink(
-                  label: 'Retry',
+                  label: context.l10n.commonRetry,
                   onTap: () => bloc.add(const ExpenseLoadCategories()),
                 ),
               ],
@@ -1498,17 +1503,17 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         Semantics(
           header: true,
           child: Text(
-            'Details',
+            context.l10n.expenseDetails,
             style: LineType.heading.copyWith(
               color: theme.colorScheme.onSurface,
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        label('Budget'),
+        label(context.l10n.commonBudget),
         KeyedSubtree(key: _budgetKey, child: _buildBudgetPicker()),
         const SizedBox(height: AppSpacing.lg),
-        label('Tags'),
+        label(context.l10n.activitySheetTags),
         TagInputField(
           key: _tagsKey,
           initialTags: _tags,
@@ -1539,7 +1544,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     final muted = theme.colorScheme.onSurfaceVariant;
     if (_loadingBudgets) {
       return Shimmer(
-        semanticsLabel: 'Loading budgets',
+        semanticsLabel: context.l10n.activityMenuLoadingBudgets,
         child: Wrap(
           spacing: AppSpacing.sm,
           children: [
@@ -1554,11 +1559,11 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         children: [
           Expanded(
             child: Text(
-              "Couldn't load your budgets.",
+              context.l10n.expenseBudgetsFailed,
               style: LineType.body.copyWith(color: muted),
             ),
           ),
-          LineTextLink(label: 'Retry', onTap: _loadBudgets),
+          LineTextLink(label: context.l10n.commonRetry, onTap: _loadBudgets),
         ],
       );
     }
@@ -1567,12 +1572,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         children: [
           Expanded(
             child: Text(
-              'Create a budget before adding expenses.',
+              context.l10n.expenseCreateBudgetFirst,
               style: LineType.body.copyWith(color: muted),
             ),
           ),
           LineTextLink(
-            label: 'Create',
+            label: context.l10n.expenseCreate,
             onTap: () async {
               await context.pushUnique('/app/budgets/create');
               if (mounted) _loadBudgets();
@@ -1591,7 +1596,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         Semantics(
           container: true,
           explicitChildNodes: true,
-          label: 'Budget',
+          label: context.l10n.commonBudget,
           child: Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
@@ -1610,8 +1615,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: Text(
-              '${AppDates.span(budget.startDate, budget.endDate, now: now)}. '
-              'Each budget is worked out on its own.',
+              context.l10n.expenseBudgetDates(
+                AppDates.span(budget.startDate, budget.endDate, now: now),
+              ),
               style: LineType.meta.copyWith(color: muted),
             ),
           ),
@@ -1627,10 +1633,11 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             key: const ValueKey('expenseCurrencyChangeWarning'),
             tone: AppTone.caution,
             icon: Icons.currency_exchange_rounded,
-            title: 'Different currency',
-            message:
-                '${budget.name} uses ${budget.currency}. The amount is not '
-                'converted, so enter it in ${budget.currency}.',
+            title: context.l10n.expenseDifferentCurrency,
+            message: context.l10n.expenseDifferentCurrencyMessage(
+              budget.name,
+              budget.currency,
+            ),
           ),
         ],
       ],
@@ -1654,7 +1661,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: Text(
-              "Bill payments can't go on a tab.",
+              context.l10n.expenseBillNoTab,
               style: LineType.meta.copyWith(color: muted),
             ),
           ),
@@ -1667,7 +1674,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                     children: [
                       ExcludeSemantics(
                         child: Text(
-                          'Which tab',
+                          context.l10n.expenseWhichTab,
                           style: LineType.meta.copyWith(
                             fontWeight: FontWeight.w600,
                             color: muted,
@@ -1733,30 +1740,34 @@ class _EarlierDay extends StatelessWidget {
       after.dailySafeToSpend,
     );
     final days = before.remainingDays;
+    final t = context.l10n;
     final String why;
     if (change == 0 || drop == 0) {
-      why =
-          'Spending on $dayName comes out of what’s left for the rest of '
-          '${before.budgetName}, so today’s amount stays '
-          '${LineCopy.safeFull(after.dailySafeToSpend, code)}.';
+      why = t.expenseEarlierStays(
+        dayName,
+        before.budgetName,
+        LineCopy.safeFull(after.dailySafeToSpend, code),
+      );
     } else {
-      final moved = drop > 0 ? 'drops' : 'rises';
-      why =
-          'Spending on $dayName comes out of what’s left for the rest of '
-          '${before.budgetName}, so today’s amount $moved by '
-          '${CurrencyFormatter.format(drop.abs(), code: code, decimalDigits: CurrencyFormatter.decimalDigitsFor(code))} '
-          '(${LineCopy.amount(change.abs(), code)} over the $days '
-          '${days == 1 ? 'day' : 'days'} left).';
+      final by = CurrencyFormatter.format(
+        drop.abs(),
+        code: code,
+        decimalDigits: CurrencyFormatter.decimalDigitsFor(code),
+      );
+      final spread = LineCopy.amount(change.abs(), code);
+      why = drop > 0
+          ? t.expenseEarlierDrops(days, dayName, before.budgetName, by, spread)
+          : t.expenseEarlierRises(days, dayName, before.budgetName, by, spread);
     }
     final tomorrow = AddCopy.tomorrowFigure(after);
     final rows = <(String, String?, String)>[
       (
-        'Today’s amount',
+        t.expenseTodaysAmount,
         drop == 0 ? null : LineCopy.safeFull(before.dailySafeToSpend, code),
         LineCopy.safeFull(after.dailySafeToSpend, code),
       ),
       (
-        after.overToday > 0 ? 'Over today' : 'Left today',
+        after.overToday > 0 ? t.expenseOverToday : t.expenseLeftToday,
         null,
         AddCopy.figure(after),
       ),
@@ -1780,7 +1791,7 @@ class _EarlierDay extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  'An earlier day',
+                  t.expenseEarlierDay,
                   style: LineType.rowTitle.copyWith(color: ink),
                 ),
               ),
@@ -1815,8 +1826,8 @@ class _EarlierDay extends StatelessWidget {
                           ),
                           if (was != null) ...[
                             Text(
-                              '$was →',
-                              semanticsLabel: 'was $was, now',
+                              t.expenseWasArrow(was),
+                              semanticsLabel: t.expenseWasNow(was),
                               style: LineType.meta.copyWith(color: muted),
                             ),
                             const SizedBox(width: 6),

@@ -74,11 +74,26 @@ class ExpenseGroupHeader extends StatelessWidget {
 
   String _title() {
     final date = group.date;
-    if (date == null) return group.label;
+    if (date == null) return ActivityCopy.groupName(group.type);
     final isToday = _isToday;
-    if (isToday && !dateAfterToday) return 'Today';
+    if (isToday && !dateAfterToday) {
+      return ActivityCopy.groupName(ExpenseGroupType.today);
+    }
     return ActivityCopy.dayTitle(date, today: isToday, now: today);
   }
+
+  /// [sentence]'s words as spans, its slots filled from [values] each in
+  /// its own style (a figure), in the language's order.
+  static List<InlineSpan> _spans(
+    String sentence,
+    List<(String, TextStyle?)> values,
+  ) => [
+    for (final p in ActivityCopy.pieces(sentence))
+      if (p.slot case final i?)
+        TextSpan(text: values[i].$1, style: values[i].$2)
+      else
+        TextSpan(text: p.text),
+  ];
 
   static String lineKeyFor(DateTime date) =>
       'dayLine_${date.year}-${date.month}-${date.day}';
@@ -124,9 +139,9 @@ class ExpenseGroupHeader extends StatelessWidget {
       final amount = over
           ? AppMoney.format(-diff, currency: currency)
           : AppMoney.format(diff, currency: currency, floored: true);
-      final word = isToday
-          ? (over ? ActivityCopy.over : ActivityCopy.left)
-          : (over ? ActivityCopy.over : ActivityCopy.under);
+      final String Function(String) said = isToday
+          ? (over ? ActivityCopy.dayOver : ActivityCopy.dayLeft)
+          : (over ? ActivityCopy.dayOver : ActivityCopy.dayUnder);
       kind = isToday
           ? DayMarkerKind.today
           : (over ? DayMarkerKind.over : DayMarkerKind.under);
@@ -134,22 +149,25 @@ class ExpenseGroupHeader extends StatelessWidget {
       sub = narrowed
           ? Text.rich(
               TextSpan(
-                children: [
-                  TextSpan(text: shownTotal, style: figure),
-                  const TextSpan(text: ActivityCopy.shownOf),
-                  TextSpan(text: spent),
-                  const TextSpan(text: ActivityCopy.spentWord),
-                ],
+                children: _spans(
+                  ActivityCopy.dayShownOf(
+                    ActivityCopy.slot(0),
+                    ActivityCopy.slot(1),
+                  ),
+                  [(shownTotal, figure), (spent, null)],
+                ),
               ),
               style: small,
             )
           : Text.rich(
               TextSpan(
-                children: [
-                  TextSpan(text: spent, style: figure),
-                  const TextSpan(text: ActivityCopy.of),
-                  TextSpan(text: of, style: figure),
-                ],
+                children: _spans(
+                  ActivityCopy.dayOf(
+                    ActivityCopy.slot(0),
+                    ActivityCopy.slot(1),
+                  ),
+                  [(spent, figure), (of, figure)],
+                ),
               ),
               style: small,
             );
@@ -177,17 +195,16 @@ class ExpenseGroupHeader extends StatelessWidget {
           Flexible(
             child: Text.rich(
               TextSpan(
-                children: [
-                  TextSpan(
-                    text: amount,
-                    style: AppTypography.figureAt(
+                children: _spans(said(ActivityCopy.slot(0)), [
+                  (
+                    amount,
+                    AppTypography.figureAt(
                       type.moneyCaption,
                       size: 13,
                       weight: FontWeight.w700,
                     ).copyWith(color: tone, height: 1.35),
                   ),
-                  TextSpan(text: ' $word'),
-                ],
+                ]),
               ),
               style: resultStyle,
             ),
@@ -197,20 +214,19 @@ class ExpenseGroupHeader extends StatelessWidget {
       spoken
         ..add(
           narrowed
-              ? '$shownTotal${ActivityCopy.shownOf}$spent${ActivityCopy.spentWord}'
-              : '$spent${ActivityCopy.of}$of',
+              ? ActivityCopy.dayShownOf(shownTotal, spent)
+              : ActivityCopy.dayOf(spent, of),
         )
-        ..add('$amount $word');
+        ..add(said(amount));
     } else {
       kind = isToday ? DayMarkerKind.today : DayMarkerKind.plain;
       final total = AppMoney.format(group.totalAmount, currency: currency);
       sub = showTotal
           ? Text.rich(
               TextSpan(
-                children: [
-                  const TextSpan(text: 'Spent '),
-                  TextSpan(text: total, style: figure),
-                ],
+                children: _spans(ActivityCopy.spent(ActivityCopy.slot(0)), [
+                  (total, figure),
+                ]),
               ),
               style: small,
             )
@@ -255,7 +271,7 @@ class ExpenseGroupHeader extends StatelessWidget {
       child: Stack(
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: markerColumn),
+            padding: const EdgeInsetsDirectional.only(start: markerColumn),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 60),
               child: Align(
@@ -268,9 +284,9 @@ class ExpenseGroupHeader extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
+          PositionedDirectional(
             key: date == null ? null : Key(lineKeyFor(date)),
-            left: lineLeft,
+            start: lineLeft,
             width: lineWidth,
             top: 0,
             bottom: 0,
@@ -285,8 +301,8 @@ class ExpenseGroupHeader extends StatelessWidget {
                   )
                 : lineBar,
           ),
-          Positioned(
-            left: 0,
+          PositionedDirectional(
+            start: 0,
             width: markerColumn,
             top: 0,
             bottom: 0,

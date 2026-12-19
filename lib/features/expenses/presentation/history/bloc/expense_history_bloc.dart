@@ -26,6 +26,7 @@ import '../../../../../core/events/refresh_bus.dart';
 import 'expense_history_event.dart';
 import 'expense_history_state.dart';
 import '../../expense_failure_copy.dart';
+import '../../../../../l10n/l10n.dart';
 
 /// Manages the expense history screen: loading, search (debounced), filtering,
 /// sorting, grouping, pagination, summary calculations, and combined
@@ -40,8 +41,7 @@ class ExpenseHistoryBloc
 
   /// Shown when expenses or categories fail to load. The screen shows its
   /// own "couldn't refresh" line instead when a list is already on screen.
-  static const loadFailedMessage =
-      'Your expenses are still on this device. Try again in a moment.';
+  static String get loadFailedMessage => L10n.current.activityLoadFailedMessage;
 
   final GetExpensesUseCase getExpensesUseCase;
   final GetExpensesForBudgetsUseCase getExpensesForBudgetsUseCase;
@@ -284,7 +284,7 @@ class ExpenseHistoryBloc
       emit(
         state.copyWith(
           status: ExpenseHistoryStatus.error,
-          errorMessage: 'Select at least one budget to combine.',
+          errorMessage: L10n.current.activitySelectOneBudget,
         ),
       );
       return;

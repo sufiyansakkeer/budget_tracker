@@ -9,7 +9,12 @@ import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/entities/expense_entity.dart';
+import '../history/activity_copy.dart';
+
+/// Which of today's figures a delete changes.
+enum DeleteEffectKind { todaysAmount, overToday, leftToday }
 
 /// The question before an expense is deleted, from a swipe, its long-press
 /// actions, its details or a screen reader's Delete action:
@@ -22,19 +27,29 @@ import '../../domain/entities/expense_entity.dart';
 /// over). With an [origin] the dialog grows out of the row it is about.
 /// The delete itself still offers Undo after.
 abstract final class DeleteExpenseDialog {
-  static const String keep = 'Keep';
-  static const String delete = 'Delete';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get keep => _t.commonKeep;
+  static String get delete => _t.commonDelete;
 
   /// "Delete Lunch?", or "Delete this expense?" when it has no name.
   static String title(String name) =>
-      name.isEmpty ? 'Delete this expense?' : 'Delete $name?';
+      name.isEmpty ? _t.expenseDeleteTitleUnnamed : _t.expenseDeleteTitle(name);
+
+  /// "Left today becomes [figure].", the sentence for [kind].
+  static String effectSentence(DeleteEffectKind kind, String figure) =>
+      switch (kind) {
+        DeleteEffectKind.todaysAmount => _t.expenseEffectTodaysAmount(figure),
+        DeleteEffectKind.overToday => _t.expenseEffectOverToday(figure),
+        DeleteEffectKind.leftToday => _t.expenseEffectLeftToday(figure),
+      };
 
   /// What a delete does to today, from the engine's figures [before] and
   /// [after] the delete: an expense dated today changes what is left today
-  /// ("Left today becomes ", "₹688.18"); one from another day of the
-  /// period (or a bill payment) changes today's amount ("Today’s amount
-  /// becomes ", "₹911.36"). Null when today doesn't change.
-  static ({String lead, String figure})? effect(
+  /// (leftToday, "₹688.18"); one from another day of the period (or a bill
+  /// payment) changes today's amount (todaysAmount, "₹911.36"). Null when
+  /// today doesn't change.
+  static ({DeleteEffectKind kind, String figure})? effect(
     SafeToSpendEntity before,
     SafeToSpendEntity after,
   ) {
@@ -43,14 +58,14 @@ abstract final class DeleteExpenseDialog {
     bool same(double a, double b) => money.toUnits(a) == money.toUnits(b);
     if (!same(before.dailySafeToSpend, after.dailySafeToSpend)) {
       return (
-        lead: 'Today’s amount becomes ',
+        kind: DeleteEffectKind.todaysAmount,
         figure: LineCopy.safeFull(after.dailySafeToSpend, code),
       );
     }
     if (after.overToday > 0) {
       if (same(before.overToday, after.overToday)) return null;
       return (
-        lead: 'Over today becomes ',
+        kind: DeleteEffectKind.overToday,
         figure: LineCopy.amount(after.overToday, code),
       );
     }
@@ -59,13 +74,14 @@ abstract final class DeleteExpenseDialog {
       return null;
     }
     return (
-      lead: 'Left today becomes ',
+      kind: DeleteEffectKind.leftToday,
       figure: LineCopy.safeFull(after.remainingToday, code),
     );
   }
 
-  /// " for Food, today at 1:10 PM.": what follows the amount. The category
-  /// is left out when it is already the name; the time when none was set.
+  /// "₹120 for Food, today at 1:10 PM.", with [ActivityCopy.slot] 0 where
+  /// the amount goes. The category is left out when it is already the
+  /// name; the time when none was set.
   static String facts(
     BuildContext context,
     ExpenseEntity expense, {
@@ -76,18 +92,43 @@ abstract final class DeleteExpenseDialog {
     final today = DateUtils.dateOnly(now ?? DateTime.now());
     final day = DateUtils.dateOnly(expense.date);
     final when = day == today
-        ? 'today'
+        ? _t.addSpokenToday
         : day == today.subtract(const Duration(days: 1))
-        ? 'yesterday'
+        ? _t.addSpokenYesterday
         : AppDates.weekday(expense.date, now: today);
     final category = categoryName == null || categoryName == name
-        ? ''
-        : ' for $categoryName';
-    final time = expense.hasTime
-        ? ' at ${AppDates.time(context, expense.time)}'
-        : '';
-    return '$category, $when$time.';
+        ? null
+        : categoryName;
+    final time = expense.hasTime ? AppDates.time(context, expense.time) : null;
+    final amount = ActivityCopy.slot(0);
+    return switch ((category, time)) {
+      (null, null) => _t.expenseFacts(amount, when),
+      (null, final time?) => _t.expenseFactsTime(amount, when, time),
+      (final category?, null) => _t.expenseFactsCategory(
+        amount,
+        category,
+        when,
+      ),
+      (final category?, final time?) => _t.expenseFactsCategoryTime(
+        amount,
+        category,
+        when,
+        time,
+      ),
+    };
   }
+
+  /// [sentence]'s spans, with [value] (slot 0) drawn in [style].
+  static List<InlineSpan> _spans(
+    String sentence,
+    String value,
+    TextStyle style,
+  ) => [
+    for (final piece in ActivityCopy.pieces(sentence))
+      piece.slot == null
+          ? TextSpan(text: piece.text)
+          : TextSpan(text: value, style: style),
+  ];
 
   /// Asks; true when the user chose Delete. [name] is the expense's note
   /// or its category's name; [before]/[after] the engine's figures for the
@@ -109,6 +150,9 @@ abstract final class DeleteExpenseDialog {
       categoryName: categoryName,
     );
     final change = today == null ? null : effect(today.before, today.after);
+    final changeSentence = change == null
+        ? null
+        : effectSentence(change.kind, ActivityCopy.slot(0));
     final result = await AppDialog.show<bool>(
       context: context,
       origin: origin,
@@ -130,29 +174,22 @@ abstract final class DeleteExpenseDialog {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: amount, style: figure),
-                    TextSpan(text: facts),
-                  ],
-                ),
+                TextSpan(children: _spans(facts, amount, figure)),
                 style: body,
-                semanticsLabel: CurrencyFormatter.speechLabel('$amount$facts'),
+                semanticsLabel: CurrencyFormatter.speechLabel(
+                  facts.replaceFirst(ActivityCopy.slot(0), amount),
+                ),
               ),
-              if (change != null) ...[
+              if (change != null && changeSentence != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text.rich(
                   key: const Key('deleteExpenseEffect'),
                   TextSpan(
-                    children: [
-                      TextSpan(text: change.lead),
-                      TextSpan(text: change.figure, style: figure),
-                      const TextSpan(text: '.'),
-                    ],
+                    children: _spans(changeSentence, change.figure, figure),
                   ),
                   style: body.copyWith(color: muted),
                   semanticsLabel: CurrencyFormatter.speechLabel(
-                    '${change.lead}${change.figure}.',
+                    effectSentence(change.kind, change.figure),
                   ),
                 ),
               ],
@@ -169,7 +206,7 @@ abstract final class DeleteExpenseDialog {
               key: const Key('deleteExpenseKeep'),
               autofocus: true,
               onPressed: () => Navigator.of(dc).pop(false),
-              child: const Text(keep),
+              child: Text(keep),
             ),
             FilledButton(
               key: const Key('deleteExpenseConfirm'),
@@ -178,7 +215,7 @@ abstract final class DeleteExpenseDialog {
                 foregroundColor: theme.scaffoldBackgroundColor,
               ),
               onPressed: () => Navigator.of(dc).pop(true),
-              child: const Text(delete),
+              child: Text(delete),
             ),
           ],
         );

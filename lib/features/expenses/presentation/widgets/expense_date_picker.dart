@@ -4,6 +4,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Date picker field. Does not allow future dates.
 ///
@@ -64,7 +65,7 @@ class ExpenseDatePicker extends StatelessWidget {
           : (initial.isBefore(first) ? first : initial),
       firstDate: first,
       lastDate: last,
-      helpText: 'Expense date',
+      helpText: context.l10n.expenseDateHelp,
     );
     if (picked != null) onChanged(picked);
   }
@@ -74,15 +75,16 @@ class ExpenseDatePicker extends StatelessWidget {
     final theme = Theme.of(context);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final t = context.l10n;
     final String display;
     if (date == null) {
-      display = 'Select date';
+      display = t.expenseSelectDate;
     } else {
       final day = DateTime(date!.year, date!.month, date!.day);
       if (day == today) {
-        display = 'Today';
+        display = t.commonToday;
       } else if (day == today.addDays(-1)) {
-        display = 'Yesterday';
+        display = t.commonYesterday;
       } else {
         display = AppDates.fullDay(date!);
       }
@@ -93,8 +95,8 @@ class ExpenseDatePicker extends StatelessWidget {
       // The error is read with the field: the decorator's own text is
       // excluded below.
       label: errorText == null
-          ? 'Date, $display'
-          : 'Date, $display, $errorText',
+          ? t.expenseDateLabel(display)
+          : t.expenseDateLabelError(display, errorText!),
       onTap: () => _pick(context),
       excludeSemantics: true,
       child: InkWell(
@@ -103,7 +105,7 @@ class ExpenseDatePicker extends StatelessWidget {
         borderRadius: AppSpacing.borderRadiusMd,
         child: InputDecorator(
           decoration: InputDecoration(
-            labelText: 'Date',
+            labelText: t.commonDate,
             prefixIcon: const Icon(Icons.calendar_today_outlined),
             errorText: errorText,
           ),

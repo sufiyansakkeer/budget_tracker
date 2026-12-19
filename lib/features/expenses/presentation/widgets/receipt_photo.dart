@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../../l10n/l10n.dart';
+
 /// A stored receipt image, decoded at the width it is shown rather than the
 /// camera's (a 12 MP photo is about 48 MB decoded), and announced as
 /// "Receipt photo".
@@ -31,7 +33,7 @@ class ReceiptPhoto extends StatelessWidget {
         cacheWidth: constraints.hasBoundedWidth
             ? (constraints.maxWidth * pixelRatio).round()
             : null,
-        semanticLabel: 'Receipt photo',
+        semanticLabel: context.l10n.expenseReceiptPhoto,
         errorBuilder: errorBuilder,
       ),
     );

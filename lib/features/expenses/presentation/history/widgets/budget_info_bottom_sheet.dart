@@ -7,6 +7,7 @@ import '../../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../../core/widgets/app_card.dart';
 import '../../../domain/entities/expense_entity.dart';
 import '../../../../../core/dates/date_range_format.dart';
+import '../../../../../l10n/l10n.dart';
 
 /// Lightweight bottom sheet that shows budget & expense details when the user
 /// taps the info icon on an expense tile in combined mode.
@@ -42,13 +43,14 @@ class BudgetInfoBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final t = context.l10n;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AppSheetHeader(
-          title: 'Expense information',
-          subtitle: 'This expense belongs to one budget only.',
+        AppSheetHeader(
+          title: t.activityInfoSheetTitle,
+          subtitle: t.activityInfoSheetSub,
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -56,19 +58,19 @@ class BudgetInfoBottomSheet extends StatelessWidget {
             children: [
               _InfoRow(
                 icon: Icons.account_balance_wallet_rounded,
-                label: 'Budget',
-                value: budget?.name ?? 'Unknown budget',
+                label: t.commonBudget,
+                value: budget?.name ?? t.activityUnknownBudget,
                 color: theme.colorScheme.primary,
               ),
               if (categoryName != null)
                 _InfoRow(
                   icon: Icons.category_rounded,
-                  label: 'Category',
+                  label: t.commonCategory,
                   value: categoryName!,
                 ),
               _InfoRow(
                 icon: Icons.payments_rounded,
-                label: 'Amount',
+                label: t.commonAmount,
                 value: CurrencyFormatter.format(
                   expense.amount,
                   code: budget?.currency,
@@ -76,15 +78,15 @@ class BudgetInfoBottomSheet extends StatelessWidget {
               ),
               _InfoRow(
                 icon: Icons.calendar_today_rounded,
-                label: 'Date',
+                label: t.commonDate,
                 value: AppDates.fullDay(expense.date),
               ),
               _InfoRow(
                 icon: Icons.access_time_rounded,
-                label: 'Time',
+                label: t.activityTime,
                 value: expense.hasTime
                     ? AppDates.time(context, expense.time)
-                    : 'Not set',
+                    : t.activityNotSet,
               ),
             ],
           ),
@@ -98,7 +100,7 @@ class BudgetInfoBottomSheet extends StatelessWidget {
           ),
           child: OutlinedButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
+            child: Text(t.commonClose),
           ),
         ),
       ],

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_spacing.dart';
+import '../activity_copy.dart';
 
 /// The top of Spending: the title with its actions.
 class ActivityHeader extends StatelessWidget {
-  /// The page's title.
-  final String title;
+  /// The page's title; Spending when null.
+  final String? title;
 
   /// Icon buttons at the end of the title row.
   final List<Widget> actions;
@@ -21,7 +22,7 @@ class ActivityHeader extends StatelessWidget {
 
   const ActivityHeader({
     super.key,
-    this.title = 'Spending',
+    this.title,
     this.actions = const [],
     this.below = const [],
     this.titleStyle,
@@ -66,7 +67,7 @@ class ActivityHeader extends StatelessWidget {
                             fit: BoxFit.scaleDown,
                             alignment: AlignmentDirectional.centerStart,
                             child: Text(
-                              title,
+                              title ?? ActivityCopy.title,
                               style:
                                   titleStyle ??
                                   theme.textTheme.headlineMedium?.copyWith(

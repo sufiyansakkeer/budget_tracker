@@ -30,6 +30,8 @@ import '../../bloc/expense_state.dart';
 import '../bloc/expense_history_bloc.dart';
 import '../bloc/expense_history_event.dart';
 import '../bloc/expense_history_state.dart';
+import '../../../../../l10n/l10n.dart';
+import '../../expense_copy.dart';
 import '../activity_copy.dart';
 import '../widgets/activity_extra_row.dart';
 import '../widgets/activity_header.dart';
@@ -844,7 +846,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       if (!mounted) return;
       if (load == BudgetsLoad.failed) {
         bloc.add(const ExpenseHistoryExitCombinedView());
-        AppSnack.show(context, "Couldn't load your budgets. Try again.");
+        AppSnack.show(context, context.l10n.activityBudgetsLoadFailed);
         return;
       }
     }
@@ -910,7 +912,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
               context,
               state.errorMessage == null ||
                       state.errorMessage == ExpenseHistoryBloc.loadFailedMessage
-                  ? "Couldn't refresh expenses. Try again in a moment."
+                  ? context.l10n.activityRefreshFailed
                   : state.errorMessage!,
             );
           }
@@ -1001,7 +1003,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
                 prev.budgetName != curr.budgetName ||
                 prev.filter != curr.filter,
             builder: (context, state) => AppBar(
-              title: Text(state.budgetName ?? 'Budget'),
+              title: Text(state.budgetName ?? context.l10n.commonBudget),
               actions: [_searchButton(), _sortFilterButton(state)],
             ),
           ),
@@ -1028,7 +1030,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       key: const Key('sortFilterButton'),
       tooltip: on == 0
           ? ActivityCopy.sortAndFilter
-          : '${ActivityCopy.sortAndFilter}, $on on',
+          : ActivityCopy.sortAndFilterOn(on),
       onPressed: _openSortFilter,
       icon: Badge(
         isLabelVisible: on > 0,
@@ -1047,9 +1049,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
   Widget _buildHeader(ExpenseHistoryState state) {
     final theme = Theme.of(context);
     if (widget.budgetId != null) return _pinnedLead(state);
-    final caption = state.isCombinedMode
-        ? 'Each expense keeps its own budget'
-        : null;
+    final caption = state.isCombinedMode ? ActivityCopy.eachKeepsBudget : null;
     final lead = _lead(state);
     final header = ActivityHeader(
       start: 20,
@@ -1171,8 +1171,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       actionKey: const Key('budgetSwitchedUndo'),
       message: TextSpan(
         text: changed
-            ? '$name is now active. Today follows it.'
-            : 'Showing $name only.',
+            ? ActivityCopy.nowActive(name)
+            : ActivityCopy.showingOnly(name),
       ),
       onUndo: () async {
         if (changed && previous != null) {
@@ -1246,7 +1246,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       ),
       child: Semantics(
         button: true,
-        label: 'Budget shown: $name. Change budget',
+        label: ActivityCopy.budgetShown(name),
         excludeSemantics: true,
         onTap: _openBudgetMenu,
         child: Material(
@@ -1297,6 +1297,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       child: Text.rich(
         TextSpan(
           children: [
+            if (parts.before.isNotEmpty) TextSpan(text: parts.before),
             TextSpan(
               text: parts.amount,
               style: AppTypography.figureAt(
@@ -1343,6 +1344,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
           Text.rich(
             TextSpan(
               children: [
+                if (parts.before.isNotEmpty) TextSpan(text: parts.before),
                 TextSpan(
                   text: parts.amount,
                   style: AppTypography.figureAt(
@@ -1613,7 +1615,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
         CategoryAnalytics(
           categoryId: id,
           categoryName:
-              _findCategory(state.categories, id)?.name ?? 'Uncategorised',
+              _findCategory(state.categories, id)?.name ??
+              ActivityCopy.uncategorised,
           colorHex: '',
           totalAmount: amount,
           transactionCount: _countByCategory[id] ?? 0,
@@ -1652,13 +1655,12 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'These budgets are in different currencies, so their '
-                  'categories can’t be added up together.',
+                  context.l10n.spendingMixedCurrencies,
                   style: LineType.meta.copyWith(color: muted),
                 ),
                 TextButton(
                   onPressed: _exitCombined,
-                  child: const Text('View one budget'),
+                  child: Text(context.l10n.spendingViewOne),
                 ),
               ],
             ),
@@ -1742,7 +1744,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
                   currency: currency,
                   change: change?.byCategory[a.categoryId],
                   previous: change?.previous,
-                  hint: 'Shows them by day',
+                  hint: context.l10n.spendingShowsByDay,
                   onTap: () =>
                       _showView(SpendingView.byDay, category: a.categoryId),
                 ),
@@ -1807,7 +1809,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       if (filter.kind != ExpenseKind.all)
         (
           key: 'kind',
-          label: filter.kind.label,
+          label: ActivityCopy.kindName(filter.kind),
           onRemove: () => set(filter.copyWithKind(ExpenseKind.all)),
         ),
       if (filter.dateFrom != null || filter.dateTo != null)
@@ -1832,7 +1834,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       if (filter.receiptOnly)
         (
           key: 'receipt',
-          label: 'With a receipt',
+          label: ActivityCopy.withReceipt,
           onRemove: () => set(filter.copyWithReceiptOnly(false)),
         ),
     ];
@@ -1850,7 +1852,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
   /// "Today", "This week", or the days ("7 – 9 Dec").
   static String _datesLabel(ExpenseHistoryFilter f) {
     final preset = QuickDatePreset.of(f);
-    if (preset != null) return preset.label;
+    if (preset != null) return ActivityCopy.presetName(preset);
     final from = f.dateFrom;
     final to = f.dateTo;
     if (from != null && to != null) {
@@ -1858,8 +1860,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
           ? AppDates.dayMonth(from)
           : AppDates.span(from, to);
     }
-    if (from != null) return 'Since ${AppDates.dayMonth(from)}';
-    return 'Up to ${AppDates.dayMonth(to!)}';
+    if (from != null) return ActivityCopy.since(AppDates.dayMonth(from));
+    return ActivityCopy.upTo(AppDates.dayMonth(to!));
   }
 
   /// "₹500 or more", "Up to ₹500", or "₹100 – ₹500".
@@ -1868,8 +1870,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     final max = f.maxAmount;
     String a(double v) => ActiveFilterChips.amountLabel(v, currency);
     if (min != null && max != null) return '${a(min)} – ${a(max)}';
-    if (min != null) return '${a(min)} or more';
-    return 'Up to ${a(max!)}';
+    if (min != null) return ActivityCopy.orMore(a(min));
+    return ActivityCopy.upTo(a(max!));
   }
 
   /// The controls above stay put; only this part switches between
@@ -1889,7 +1891,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
         state.allExpenses.isEmpty) {
       child = ExpenseHistoryErrorWidget(
         key: const ValueKey('error'),
-        message: state.errorMessage ?? "Couldn't load expenses",
+        message: state.errorMessage ?? ActivityCopy.loadFailedTitle,
         onRetry: () => context.read<ExpenseHistoryBloc>().add(
           const ExpenseHistoryRefresh(),
         ),
@@ -2061,8 +2063,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     final groups = [for (final (g, _) in sections) g];
     final count = state.summary.totalExpenses;
     final summaryCaption = state.isCombinedMode
-        ? 'Across ${state.selectedBudgetIds.length} budgets · '
-              '$count ${count == 1 ? 'expense' : 'expenses'}'
+        ? ActivityCopy.across(state.selectedBudgetIds.length, count)
         : null;
 
     final today = _today(state);
@@ -2145,7 +2146,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     final line = context.line;
     return [
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(0, AppSpacing.sm, 20, 0),
+        padding: const EdgeInsetsDirectional.fromSTEB(0, AppSpacing.sm, 20, 0),
         sliver: SliverList.builder(
           key: ValueKey('ranked_${state.sort.name}'),
           itemCount: rows.length + 1,
@@ -2257,7 +2258,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     // Date headers stay put; only the rows animate.
     return Padding(
       key: ValueKey<String>(_groupKey(group)),
-      padding: const EdgeInsets.only(right: 20),
+      padding: const EdgeInsetsDirectional.only(end: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2275,8 +2276,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
             Stack(
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(
-                    left: ExpenseGroupHeader.markerColumn,
+                  padding: const EdgeInsetsDirectional.only(
+                    start: ExpenseGroupHeader.markerColumn,
                     bottom: AppSpacing.xs,
                   ),
                   child: Column(
@@ -2284,8 +2285,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
                     children: rows,
                   ),
                 ),
-                Positioned(
-                  left: ExpenseGroupHeader.lineLeft,
+                PositionedDirectional(
+                  start: ExpenseGroupHeader.lineLeft,
                   width: ExpenseGroupHeader.lineWidth,
                   top: 0,
                   bottom: 0,
@@ -2297,8 +2298,8 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
           Stack(
             children: [
               const SizedBox(height: AppSpacing.sm),
-              Positioned(
-                left: ExpenseGroupHeader.lineLeft,
+              PositionedDirectional(
+                start: ExpenseGroupHeader.lineLeft,
                 width: ExpenseGroupHeader.lineWidth,
                 top: 0,
                 bottom: 0,
@@ -2413,7 +2414,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Delete',
+                    ActivityCopy.delete,
                     style: theme.textTheme.labelLarge?.copyWith(color: onInk),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -2462,10 +2463,10 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
   static String _quietMessage(ExpenseState state) {
     if (state.status != ExpenseBlocStatus.success) return state.message!;
     return switch (state.lastAction) {
-      ExpenseAction.created => 'Expense added',
-      ExpenseAction.updated => 'Expense updated',
-      ExpenseAction.deleted => 'Expense deleted',
-      ExpenseAction.restored => 'Expense is back',
+      ExpenseAction.created => ExpenseCopy.added,
+      ExpenseAction.updated => ExpenseCopy.updated,
+      ExpenseAction.deleted => ExpenseCopy.deleted,
+      ExpenseAction.restored => ExpenseCopy.back,
       ExpenseAction.none => state.message!,
     };
   }
@@ -2473,53 +2474,20 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
   // ── Info copy ────────────────────────────────────────────────────────────
 
   InfoContent _expenseListInfo(ExpenseHistoryState state) {
+    final t = context.l10n;
     if (state.isCombinedMode) {
-      return const InfoContent(
-        title: 'Combined expenses',
-        whatIsThis:
-            'One list showing the expenses of every budget you selected, '
-            'so you can compare or review them together. Your budgets '
-            'themselves are not merged: each keeps its own amount, period '
-            "and Today's Safe Spending.",
-        howIsItCalculated:
-            'Expenses from the selected budgets are loaded into a single '
-            'list, grouped by day and sorted the way you choose. The line '
-            'under the chips counts and totals the expenses shown after '
-            'search and filters.',
-        additionalNotes:
-            '• Every expense still belongs to its original budget. The tag '
-            'on each row shows which one\n'
-            "• Tap the info icon on a row to see the expense's budget, "
-            'category, amount, date and time\n'
-            '• Only budgets that are not archived can be selected\n'
-            '• Search, filters and sorting work across all selected budgets\n'
-            '• Open the budget menu under the title to change the budgets '
-            'or go back to your active budget',
+      return InfoContent(
+        title: t.activityInfoCombinedTitle,
+        whatIsThis: t.activityInfoCombinedWhat,
+        howIsItCalculated: t.activityInfoCombinedHow,
+        additionalNotes: t.activityInfoCombinedNotes,
       );
     }
-    return const InfoContent(
-      title: 'Spending',
-      whatIsThis:
-          'Every expense in your active budget. By day puts them one day at '
-          'a time on the line: each day says what was spent against that '
-          'day’s amount and whether it ended under or over. By category '
-          'ranks where the money went. Tap the budget’s name under the title '
-          'to switch budget or view budgets together.',
-      howIsItCalculated:
-          'A day’s amount is that day’s Safe Spending: what was free to '
-          'spend that morning shared over the days left. Under or over is '
-          'that amount minus what the day spent. With a filter or search '
-          'on, each day says how much of its spending is shown.',
-      additionalNotes:
-          '• The category chips and Sort and filter narrow the list; the line '
-          'under the chips says how many expenses are shown, and Clear '
-          'filters ends it\n'
-          '• Highest and lowest amount rank one list across every day\n'
-          '• Each expense belongs to one budget and counts toward that '
-          'budget’s Today’s Safe Spending\n'
-          '• Swipe an expense left to delete it: it asks first, and Undo is '
-          'offered for 4 seconds after\n'
-          '• Press and hold an expense to edit, duplicate, move or delete it',
+    return InfoContent(
+      title: t.commonSpending,
+      whatIsThis: t.activityInfoWhat,
+      howIsItCalculated: t.activityInfoHow,
+      additionalNotes: t.activityInfoNotes,
     );
   }
 }
@@ -2537,14 +2505,14 @@ class _BudgetMenu extends StatelessWidget {
     final combined = state.isCombinedMode;
     final label = combined
         ? (state.selectedBudgetsLabel.isEmpty
-              ? 'Choose budgets'
+              ? ActivityCopy.chooseBudgets
               : state.selectedBudgetsLabel)
-        : (state.budgetName ?? 'No active budget');
+        : (state.budgetName ?? ActivityCopy.noActiveBudget);
     return Semantics(
       button: true,
-      label:
-          '${combined ? 'Budgets shown' : 'Budget shown'}: $label. '
-          'Change budgets',
+      label: combined
+          ? ActivityCopy.menuBudgetsShown(label)
+          : ActivityCopy.menuBudgetShown(label),
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(

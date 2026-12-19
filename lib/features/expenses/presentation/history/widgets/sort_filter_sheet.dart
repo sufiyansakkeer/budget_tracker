@@ -19,6 +19,7 @@ import '../../../domain/entities/expense_history_sort.dart';
 import '../../../domain/entities/expense_tag.dart';
 import '../../../domain/entities/quick_date_preset.dart';
 import '../../widgets/category_chooser_sheet.dart';
+import '../../../../../l10n/l10n.dart';
 import '../activity_copy.dart';
 import 'activity_chip.dart';
 
@@ -246,30 +247,31 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
       child: Wrap(spacing: 8, runSpacing: 8, children: children),
     );
 
+    final t = context.l10n;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        group('Show'),
-        chips('Show', [
-          for (final (kind, label) in const [
-            (ExpenseKind.all, 'All'),
-            (ExpenseKind.bills, 'Bills'),
-            (ExpenseKind.payLater, 'Pay later'),
+        group(t.activitySheetShow),
+        chips(t.activitySheetShow, [
+          for (final kind in const [
+            ExpenseKind.all,
+            ExpenseKind.bills,
+            ExpenseKind.payLater,
           ])
             ActivityChip(
               key: Key('sheetKind_${kind.name}'),
-              label: label,
+              label: ActivityCopy.kindName(kind),
               selected: _filter.kind == kind,
               count: _count(_filter.copyWithKind(kind)),
               onTap: () => _set(_filter.copyWithKind(kind)),
             ),
         ]),
-        group('When'),
-        chips('When', [
-          for (final (w, label) in const [
-            (_When.budget, 'This budget'),
-            (_When.week, 'This week'),
-            (_When.today, 'Today'),
+        group(t.activitySheetWhen),
+        chips(t.activitySheetWhen, [
+          for (final (w, label) in [
+            (_When.budget, t.activitySheetThisBudget),
+            (_When.week, t.activityThisWeek),
+            (_When.today, t.commonToday),
           ])
             ActivityChip(
               key: Key('sheetWhen_${w.name}'),
@@ -280,10 +282,12 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
             ),
           ActivityChip(
             key: const Key('sheetWhen_dates'),
-            label: when == _When.range ? _rangeLabel(_filter) : 'Dates…',
+            label: when == _When.range
+                ? _rangeLabel(_filter)
+                : t.activitySheetDates,
             semanticsLabel: when == _When.range
-                ? 'Dates: ${_rangeLabel(_filter)}. Change'
-                : 'Choose dates',
+                ? t.activitySheetDatesChange(_rangeLabel(_filter))
+                : t.activitySheetChooseDates,
             icon: Icons.calendar_today_outlined,
             selected: when == _When.range,
             onTap: _chooseDates,
@@ -292,25 +296,26 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
         const SizedBox(height: AppSpacing.md),
         _LineButton(
           key: const Key('sheetCategory'),
-          label: 'Category',
-          value: categoryName ?? 'All categories',
-          semanticsLabel:
-              'Category: ${categoryName ?? 'All categories'}. Change',
+          label: t.commonCategory,
+          value: categoryName ?? t.activitySheetAllCategories,
+          semanticsLabel: t.activitySheetCategoryChange(
+            categoryName ?? t.activitySheetAllCategories,
+          ),
           onTap: _chooseCategory,
           trailing: categoryName == null
               ? null
               : IconButton(
                   key: const Key('sheetCategoryClear'),
-                  tooltip: 'All categories',
+                  tooltip: t.activitySheetAllCategories,
                   icon: const Icon(Icons.close_rounded, size: 18),
                   onPressed: () => _set(_filter.copyWithCategory(null)),
                 ),
         ),
-        group('Sort'),
+        group(t.activitySheetSort),
         Semantics(
           container: true,
           explicitChildNodes: true,
-          label: 'Sort',
+          label: t.activitySheetSort,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -328,8 +333,8 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
         const SizedBox(height: AppSpacing.sm),
         _LineButton(
           key: const Key('sheetMoreFilters'),
-          label: 'More filters',
-          value: 'Amount, tags, receipt',
+          label: t.activitySheetMoreFilters,
+          value: t.activitySheetMoreFiltersValue,
           quietValue: true,
           expanded: _more,
           onTap: () => setState(() => _more = !_more),
@@ -350,7 +355,7 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppSheetHeader(title: ActivityCopy.sortAndFilter),
+          AppSheetHeader(title: ActivityCopy.sortAndFilter),
           Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.md),
@@ -411,7 +416,7 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.sm),
           child: Text(
-            'Amount',
+            context.l10n.commonAmount,
             style: LineType.meta.copyWith(
               fontWeight: FontWeight.w600,
               color: muted,
@@ -420,9 +425,17 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
         ),
         Row(
           children: [
-            amount('At least', _min, const Key('sheetMinAmount')),
+            amount(
+              context.l10n.activitySheetAtLeast,
+              _min,
+              const Key('sheetMinAmount'),
+            ),
             const SizedBox(width: AppSpacing.md),
-            amount('At most', _max, const Key('sheetMaxAmount')),
+            amount(
+              context.l10n.activitySheetAtMost,
+              _max,
+              const Key('sheetMaxAmount'),
+            ),
           ],
         ),
         if (widget.tags.isNotEmpty) ...[
@@ -432,7 +445,7 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
               bottom: AppSpacing.sm,
             ),
             child: Text(
-              'Tags',
+              context.l10n.activitySheetTags,
               style: LineType.meta.copyWith(
                 fontWeight: FontWeight.w600,
                 color: muted,
@@ -475,7 +488,7 @@ class _SortFilterBodyState extends State<_SortFilterBody> {
             key: const Key('sheetReceiptOnly'),
             contentPadding: EdgeInsets.zero,
             title: Text(
-              'Only with a receipt',
+              context.l10n.activitySheetReceiptOnly,
               style: LineType.body.copyWith(
                 fontWeight: FontWeight.w600,
                 color: ink,
@@ -529,7 +542,9 @@ class _LineButton extends StatelessWidget {
           child: Semantics(
             button: true,
             expanded: expanded,
-            label: semanticsLabel ?? '$label: $value',
+            label:
+                semanticsLabel ??
+                context.l10n.activitySheetLineLabel(label, value),
             excludeSemantics: true,
             onTap: onTap,
             child: InkWell(
@@ -611,7 +626,7 @@ class _SortRadio extends StatelessWidget {
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
-      label: '$title, $hint',
+      label: [title, hint].join(context.l10n.commonListSeparator),
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(
@@ -717,13 +732,13 @@ class _DatesSheetState extends State<_DatesSheet> {
         : widget.matching(widget.filter.copyWithDateRange(from: a, to: b));
     final String status;
     if (a == null) {
-      status = 'Tap the first day, then the last.';
+      status = context.l10n.activityDatesTapFirst;
     } else {
       final days = a == b ? AppDates.dayMonth(a) : AppDates.span(a, b!);
       final n = picked!.length;
       status = n == 0
-          ? '$days · no expenses'
-          : '$days · $n ${n == 1 ? 'expense' : 'expenses'}';
+          ? context.l10n.activityDatesNone(days)
+          : context.l10n.activityDatesCount(n, days);
     }
     final months = <DateTime>[];
     for (
@@ -742,7 +757,7 @@ class _DatesSheetState extends State<_DatesSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppSheetHeader(title: 'Choose dates'),
+          AppSheetHeader(title: context.l10n.activitySheetChooseDates),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Semantics(
@@ -774,8 +789,7 @@ class _DatesSheetState extends State<_DatesSheet> {
                       onTap: _tap,
                     ),
                   Text(
-                    'Tap the first day, then the last. Days after today '
-                    'have no expenses yet.',
+                    context.l10n.activityDatesHelp,
                     style: LineType.meta.copyWith(color: muted),
                   ),
                 ],
@@ -791,7 +805,7 @@ class _DatesSheetState extends State<_DatesSheet> {
               child: Row(
                 children: [
                   LineTextLink(
-                    label: 'Cancel',
+                    label: context.l10n.commonCancel,
                     onTap: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -799,7 +813,7 @@ class _DatesSheetState extends State<_DatesSheet> {
                     child: PrimaryButton(
                       buttonKey: const Key('applyDates'),
                       label: a == null || count == 0
-                          ? 'No expenses on these days'
+                          ? context.l10n.activityDatesNoExpenses
                           : ActivityCopy.showButton(count),
                       onPressed: a == null || count == 0
                           ? null
@@ -834,6 +848,12 @@ class _Month extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The narrow weekday names (Sunday first) from Monday, as the grid.
+  static List<String> _mondayFirst(List<String> sundayFirst) => [
+    ...sundayFirst.skip(1),
+    sundayFirst.first,
+  ];
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -855,10 +875,12 @@ class _Month extends StatelessWidget {
             final inRange =
                 s != null && e != null && !day.isBefore(s) && !day.isAfter(e);
             final isEnd = day == s || day == e;
-            final label =
-                '${AppDates.spokenDay(day, now: today)}'
-                '${day == today ? ', today' : ''}'
-                '${day.isAfter(today) ? ', no expenses yet' : ''}';
+            final spoken = AppDates.spokenDay(day, now: today);
+            final label = day == today
+                ? context.l10n.activityDatesDayToday(spoken)
+                : day.isAfter(today)
+                ? context.l10n.activityDatesDayLater(spoken)
+                : spoken;
             return Semantics(
               button: true,
               enabled: enabled,
@@ -915,7 +937,9 @@ class _Month extends StatelessWidget {
           ExcludeSemantics(
             child: Row(
               children: [
-                for (final w in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+                for (final w in _mondayFirst(
+                  MaterialLocalizations.of(context).narrowWeekdays,
+                ))
                   Expanded(
                     child: Text(
                       w,

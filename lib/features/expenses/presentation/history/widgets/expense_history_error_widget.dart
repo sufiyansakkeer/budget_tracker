@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/widgets/empty_state.dart';
+import '../activity_copy.dart';
 
 /// Friendly error state with a retry action.
 class ExpenseHistoryErrorWidget extends StatelessWidget {
@@ -17,7 +18,7 @@ class ExpenseHistoryErrorWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return ErrorState(
       key: const Key('historyRetry'),
-      title: "Couldn't load expenses",
+      title: ActivityCopy.loadFailedTitle,
       message: message,
       onRetry: onRetry,
     );

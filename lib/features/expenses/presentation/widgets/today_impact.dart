@@ -402,7 +402,7 @@ class _PreviewState extends State<_Preview> with TickerProviderStateMixin {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Padding(
-                            padding: EdgeInsets.only(top: 4, right: 6),
+                            padding: EdgeInsetsDirectional.only(top: 4, end: 6),
                             child: MoneyShape(kind: MoneyShapeKind.over),
                           ),
                           Flexible(child: bracket),
@@ -530,7 +530,7 @@ class _TomorrowRow extends StatelessWidget {
           children: [
             Text(label, style: labelStyle),
             Align(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerEnd,
               child: FittedBox(fit: BoxFit.scaleDown, child: figureText),
             ),
           ],

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/currency/money_input.dart';
 import '../../../../core/widgets/app_amount_pad.dart';
 import '../../domain/validators/expense_validator.dart';
+import '../../../../l10n/l10n.dart';
 
 /// What has been typed on the amount pad, kept as text so a trailing "."
 /// or "0" stays exactly as entered.
@@ -130,14 +131,16 @@ class AmountEntry {
 /// Why an amount pad refused a key, the same on every pad (onboarding's
 /// words).
 abstract final class AmountRefusalCopy {
-  static const String onePoint = 'One decimal point only';
-  static const String digitsOnly = 'Digits only';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get onePoint => _t.addOnePoint;
+  static String get digitsOnly => _t.addDigitsOnly;
 
   /// "12 digits at most": [AmountEntry.maxWholeDigits], the most whole
   /// digits below MoneyMath's largest amount.
-  static const String wholeDigits =
-      '${AmountEntry.maxWholeDigits} digits at most';
+  static String get wholeDigits =>
+      _t.addWholeDigitsAtMost(AmountEntry.maxWholeDigits);
 
   /// "2 decimals at most" (3 for OMR).
-  static String decimalsAtMost(int n) => '$n decimals at most';
+  static String decimalsAtMost(int n) => _t.addDecimalsAtMost(n);
 }

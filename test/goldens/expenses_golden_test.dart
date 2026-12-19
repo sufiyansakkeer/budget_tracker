@@ -222,27 +222,29 @@ void main() {
     end: DateTime(2026, 10, 31),
   );
 
-  // New expense (spec §3.2) as the mockup draws it: spec §8's default
-  // day (₹868.18 today, ₹300 spent in three pieces) with "Dinner", ₹250 and
-  // Food entered, so the preview shows the outlined piece, ₹318.18 left.
+  // New expense (spec §3.2) as the mockup draws it: spec §8's December
+  // (₹30,000, 1–30 Dec 2026, today Wed 9 Dec, the world every golden
+  // shares) and its default day (₹868.18 today, ₹300 spent in three pieces)
+  // with "Dinner", ₹250 and Food entered, so the preview shows the outlined
+  // piece, ₹318.18 left.
   testWidgets('quick add', (tester) async {
-    QuickAddSheet.clock = () => DateTime(2026, 11, 9, 20);
+    QuickAddSheet.clock = () => DateTime(2026, 12, 9, 20);
     addTearDown(() => QuickAddSheet.clock = DateTime.now);
     final categories = defaultCategories;
     ExpenseCategory byId(String id) => categories.firstWhere((c) => c.id == id);
-    final november = testBudget(
-      start: DateTime(2026, 11, 1),
-      end: DateTime(2026, 11, 30),
+    final december = testBudget(
+      start: DateTime(2026, 12, 1),
+      end: DateTime(2026, 12, 30),
     );
     ExpenseEntity piece(String id, double amount, int hour, int minute) {
-      final day = DateTime(2026, 11, 9);
+      final day = DateTime(2026, 12, 9);
       return ExpenseEntity(
         id: id,
-        budgetId: november.id,
+        budgetId: december.id,
         amount: amount,
         categoryId: 'food',
         date: day,
-        time: DateTime(2026, 11, 9, hour, minute),
+        time: DateTime(2026, 12, 9, hour, minute),
         createdAt: day,
         updatedAt: day,
       );
@@ -251,14 +253,14 @@ void main() {
     final state = ExpenseState(
       categories: categories,
       quickAddLoad: QuickAddLoad.loaded,
-      quickAddBudget: november,
+      quickAddBudget: december,
       quickAddInput: SafeToSpendInput(
-        budgetId: november.id,
-        budgetName: november.name,
+        budgetId: december.id,
+        budgetName: december.name,
         currency: 'INR',
-        startDate: november.startDate,
-        endDate: november.endDate,
-        today: DateTime(2026, 11, 9),
+        startDate: december.startDate,
+        endDate: december.endDate,
+        today: DateTime(2026, 12, 9),
         budgetAmount: 30000,
         periodSpent: 6000,
         todaySpent: 300,
@@ -267,7 +269,7 @@ void main() {
             billId: 'electricity',
             title: 'Electricity',
             amount: 2200,
-            dueDate: DateTime(2026, 11, 15),
+            dueDate: DateTime(2026, 12, 15),
             isOverdue: false,
           ),
         ],

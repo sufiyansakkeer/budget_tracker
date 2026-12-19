@@ -4,6 +4,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/widgets/app_snack.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
 import '../../../budget/presentation/widgets/budget_picker_sheet.dart';
 import '../../domain/entities/expense_entity.dart';
@@ -34,14 +35,15 @@ abstract final class MoveExpenseSheet {
   }) async {
     final all = budgets ?? await loadBudgets();
     if (!context.mounted) return null;
+    final t = context.l10n;
     if (all == null) {
-      _snack(context, "Couldn't load your budgets. Try again.");
+      _snack(context, t.activityBudgetsLoadFailed);
       return null;
     }
 
     final candidates = _candidates(all, expense);
     if (candidates.isEmpty) {
-      _snack(context, 'There is no other budget to move to.');
+      _snack(context, t.expenseNoOtherBudget);
       return null;
     }
 
@@ -49,22 +51,20 @@ abstract final class MoveExpenseSheet {
     final dated = AppDates.dayWithYear(expense.date);
     String? whyNot(BudgetEntity b) {
       if (currency != null && b.currency != currency) {
-        return "Uses ${b.currency}. Amounts aren't converted, so this "
-            "expense can't move here.";
+        return t.expenseMoveCurrency(b.currency);
       }
       if (!b.isActiveOn(expense.date)) {
         return '${BudgetPickerSheet.describe(b, showCurrency: true)}\n'
-            'This expense is dated $dated, outside this period.';
+            '${t.expenseMoveOutside(dated)}';
       }
       return null;
     }
 
     return BudgetPickerSheet.show<BudgetEntity>(
       context,
-      title: 'Move to budget',
+      title: t.expenseMoveTitle,
       subtitle: [
-        'The expense date must fall inside the budget period, and '
-            'the budget must use the same currency.',
+        t.expenseMoveRule,
         if (billTitle != null) PaidBill.moveHint(billTitle),
       ].join('\n\n'),
       budgets: candidates,

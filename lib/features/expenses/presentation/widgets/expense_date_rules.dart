@@ -1,5 +1,6 @@
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The date checks the add and edit screens share, so quick add and the
 /// full form word them the same way.
@@ -21,8 +22,10 @@ abstract final class ExpenseDateRules {
       budget.endDate.day,
     );
     if (day.isBefore(start) || day.isAfter(end)) {
-      return 'Outside the ${budget.name} budget period '
-          '(${AppDates.span(budget.startDate, budget.endDate)}).';
+      return L10n.current.expenseOutsidePeriod(
+        budget.name,
+        AppDates.span(budget.startDate, budget.endDate),
+      );
     }
     return null;
   }

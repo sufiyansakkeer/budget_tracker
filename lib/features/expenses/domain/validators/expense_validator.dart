@@ -4,6 +4,7 @@ import '../entities/expense_entity.dart';
 import '../entities/expense_failure.dart';
 import '../entities/expense_tag.dart';
 import '../../../../core/constants/app_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Reusable, pure validation logic for expense inputs.
 /// Kept outside the UI so it can be unit-tested independently.
@@ -89,7 +90,7 @@ class ExpenseValidator {
   /// Validates a receipt file path exists.
   static String? validateReceiptPath(String? path) {
     if (path == null || path.isEmpty) return null;
-    if (path.trim().isEmpty) return 'Invalid receipt path';
+    if (path.trim().isEmpty) return L10n.current.expenseInvalidReceipt;
     return null;
   }
 
@@ -120,7 +121,7 @@ class ExpenseValidator {
   /// Validates the number of tags.
   static String? validateTags(List<String> tags) {
     if (tags.length > maxTags) {
-      return 'Cannot add more than $maxTags tags';
+      return L10n.current.expenseTooManyTags(maxTags);
     }
     return null;
   }
@@ -135,6 +136,6 @@ class ExpenseValidator {
     return null;
   }
 
-  static const String tagTooLong =
-      'Tags can be up to ${ExpenseTag.maxLength} characters';
+  static String get tagTooLong =>
+      L10n.current.expenseTagTooLong(ExpenseTag.maxLength);
 }

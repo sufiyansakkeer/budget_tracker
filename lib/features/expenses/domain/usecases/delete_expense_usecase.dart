@@ -1,4 +1,5 @@
 import '../entities/expense_failure.dart';
+import '../../../../l10n/l10n.dart';
 import '../repository/expense_repository.dart';
 
 /// Deletes an expense by id.
@@ -9,10 +10,10 @@ class DeleteExpenseUseCase {
 
   Future<ExpenseResult<void>> call(String id) async {
     if (id.isEmpty) {
-      return const ExpenseError(
+      return ExpenseError(
         ExpenseFailure(
           type: ExpenseErrorType.invalidInput,
-          message: 'Expense id cannot be empty',
+          message: L10n.current.expenseIdEmpty,
         ),
       );
     }
@@ -22,10 +23,10 @@ class DeleteExpenseUseCase {
     try {
       final existing = await repository.getExpenseById(id);
       if (existing == null) {
-        return const ExpenseError(
+        return ExpenseError(
           ExpenseFailure(
             type: ExpenseErrorType.notFound,
-            message: 'Expense not found',
+            message: L10n.current.expenseNotFound,
           ),
         );
       }

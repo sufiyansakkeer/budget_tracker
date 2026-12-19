@@ -7,6 +7,8 @@ import '../../../../../core/widgets/app_card.dart';
 import '../../../../../core/widgets/app_list.dart';
 import '../../../../../core/widgets/app_money.dart';
 import '../../../domain/entities/activity_extra.dart';
+import '../../../../../l10n/l10n.dart';
+import '../activity_copy.dart';
 
 /// A row in Activity that isn't an expense (blueprint). A tab payment is in
 /// secondary ink with "not spending" (the purchases were counted when
@@ -41,24 +43,25 @@ class ActivityExtraRow extends StatelessWidget {
         final money = AppMoney.format(amount, currency: currency);
         return AppListRow(
           leading: tile,
-          title: 'Paid $tabName',
+          title: ActivityCopy.paidTab(tabName),
           subtitle: time == null
-              ? 'Pay later payment'
-              : 'Pay later payment · $time',
+              ? ActivityCopy.payLaterPayment
+              : ActivityCopy.payLaterPaymentAt(time),
           trailing: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               AppMoney(amount: amount, currency: currency, color: muted),
               Text(
-                'not spending',
+                ActivityCopy.notSpending,
                 style: theme.textTheme.bodySmall?.copyWith(color: muted),
               ),
             ],
           ),
           semanticLabel: CurrencyFormatter.forSpeech(
-            'Paid $tabName, $money${time == null ? '' : ', $time'}, '
-            'a Pay later payment, not spending',
+            time == null
+                ? ActivityCopy.paidTabLabel(tabName, money)
+                : ActivityCopy.paidTabLabelAt(tabName, money, time),
           ),
           onTap: onTap,
         );
@@ -69,15 +72,20 @@ class ActivityExtraRow extends StatelessWidget {
         :final currency,
         :final days,
       ):
-        final title = '$name ${started ? 'started' : 'ended'}';
-        final detail =
-            '${AppMoney.format(amount, currency: currency)} · '
-            '$days ${days == 1 ? 'day' : 'days'}';
+        final title = started
+            ? ActivityCopy.budgetStarted(name)
+            : ActivityCopy.budgetEnded(name);
+        final detail = ActivityCopy.budgetMarkerDetail(
+          AppMoney.format(amount, currency: currency),
+          days,
+        );
         return AppListRow(
           leading: tile,
           title: title,
           subtitle: detail,
-          semanticLabel: CurrencyFormatter.forSpeech('$title, $detail'),
+          semanticLabel: CurrencyFormatter.forSpeech(
+            [title, detail].join(context.l10n.commonListSeparator),
+          ),
         );
     }
   }

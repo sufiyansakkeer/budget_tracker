@@ -44,6 +44,8 @@ import '../widgets/receipt_photo.dart';
 import '../widgets/receipt_picker.dart' show MissingReceiptNotice;
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
+import '../expense_copy.dart';
 
 /// One expense: the amount, what it was and its budget,
 /// then its facts (date, time, tags, receipt, bill, tab) as rows, and
@@ -125,7 +127,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
 
   /// What deleting or moving the bill payment does to today ("Today’s
   /// amount becomes ", "₹911.36"); null when nothing (or not known).
-  ({String lead, String figure})? _billToday;
+  ({DeleteEffectKind kind, String figure})? _billToday;
 
   /// The Pay later tab the expense is on and how much is paid on it; null
   /// when on no tab (or not known).
@@ -351,7 +353,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
             link: link,
           );
         } else {
-          AppSnack.showOn(messenger, 'Expense deleted');
+          AppSnack.showOn(messenger, ExpenseCopy.deleted);
         }
         return;
       }
@@ -364,7 +366,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
           messenger,
           key: const Key('receiptRemovedSnackBar'),
           actionKey: const Key('undoReceiptRemoved'),
-          message: const TextSpan(text: MissingReceiptNotice.removed),
+          message: TextSpan(text: MissingReceiptNotice.removed),
           onUndo: () async {
             await ExpenseUndo.run(
               ExpenseUpdate(original.copyWith(updatedAt: DateTime.now())),
@@ -412,7 +414,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
       if (!openFailed && state.expense != null) {
         AppSnack.showOn(
           messenger,
-          state.message ?? "Couldn't finish that. Try again.",
+          state.message ?? context.l10n.expenseFinishFailed,
         );
       }
       context.read<ExpenseBloc>().add(const ExpenseClearMessage());
@@ -431,7 +433,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
         return IconButton(
           key: const Key('editExpenseButton'),
           icon: const Icon(Icons.edit_outlined),
-          tooltip: 'Edit expense',
+          tooltip: context.l10n.expenseEditTitle,
           onPressed: () async {
             final bloc = context.read<ExpenseBloc>();
             await context.pushUnique('/app/expenses/edit/${expense.id}');
@@ -451,19 +453,23 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     );
     if (pane == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Expense'), actions: [edit]),
+        appBar: AppBar(title: Text(context.l10n.expenseTitle), actions: [edit]),
         body: body,
       );
     }
     // A pane: the header row is the app bar, in line with the content.
     final theme = Theme.of(context);
+    // The back button sits at the start, the edit button at the end; both
+    // reach 12 dp past the content's edge.
+    final backReach = pane.onBack == null ? 0.0 : 12.0;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: EdgeInsets.only(
-            left: padding!.left - (pane.onBack == null ? 0 : 12),
-            right: padding.right - 12,
+            left: padding!.left - (rtl ? 12 : backReach),
+            right: padding.right - (rtl ? backReach : 12),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
@@ -473,14 +479,14 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
                   IconButton(
                     key: const Key('expensePaneBack'),
                     icon: const BackButtonIcon(),
-                    tooltip: 'Back to Spending',
+                    tooltip: context.l10n.expenseBackToSpending,
                     onPressed: onBack,
                   ),
                 Expanded(
                   child: Semantics(
                     header: true,
                     child: Text(
-                      'Expense',
+                      context.l10n.expenseTitle,
                       style:
                           theme.appBarTheme.titleTextStyle ??
                           theme.textTheme.titleLarge,
@@ -542,8 +548,8 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     } else if (expense == null && _openFailed) {
       child = ErrorState(
         key: const ValueKey('error'),
-        title: "Couldn't open this expense",
-        message: "It's still on this device. Try again in a moment.",
+        title: context.l10n.expenseOpenFailedTitle,
+        message: context.l10n.expenseOpenFailedMessage,
         onRetry: () {
           setState(() => _openFailed = false);
           context.read<ExpenseBloc>().add(ExpenseLoadById(widget.expenseId));
@@ -553,9 +559,9 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
       child = EmptyState(
         key: const ValueKey('missing'),
         icon: Icons.receipt_long_outlined,
-        title: 'Expense not found',
-        message: 'It may have been deleted on another screen.',
-        actionLabel: 'Back to expenses',
+        title: context.l10n.expenseNotFound,
+        message: context.l10n.expenseNotFoundMessage,
+        actionLabel: context.l10n.expenseBackToExpenses,
         actionIcon: Icons.arrow_back_rounded,
         onAction: _leave,
       );
@@ -611,7 +617,7 @@ class _Details extends StatelessWidget {
   final String? billTitle;
 
   /// What deleting or moving it does to today, for the bill's hint.
-  final ({String lead, String figure})? billToday;
+  final ({DeleteEffectKind kind, String figure})? billToday;
 
   /// Opens the bill it paid, where Mark unpaid lives.
   final ValueChanged<String> onOpenBill;
@@ -659,10 +665,11 @@ class _Details extends StatelessWidget {
     final type = context.appTypography;
     final line = context.line;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final categoryName = category?.name ?? 'Uncategorised';
+    final t = context.l10n;
+    final categoryName = category?.name ?? t.activityUncategorised;
     final note = expense.note?.trim();
     final hasNote = note != null && note.isNotEmpty;
-    final budgetName = budget?.name ?? 'Unknown budget';
+    final budgetName = budget?.name ?? t.activityUnknownBudget;
     final receiptPath = expense.receiptImagePath;
     final currency = budget?.currency;
     final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
@@ -692,34 +699,41 @@ class _Details extends StatelessWidget {
         // Under a note: its category and budget. Without one the title
         // is the category, so only the budget.
         Text(
-          hasNote ? '$categoryName, from $budgetName' : 'From $budgetName',
+          hasNote
+              ? t.expenseCategoryFromBudget(categoryName, budgetName)
+              : t.expenseFromBudget(budgetName),
           style: mutedBody,
         ),
         const SizedBox(height: AppSpacing.md),
         FactRows(
           rows: [
-            FactRow(label: 'Date', value: AppDates.fullDay(expense.date)),
+            FactRow(label: t.commonDate, value: AppDates.fullDay(expense.date)),
             FactRow(
-              label: 'Time',
+              label: t.activityTime,
               // Added for an earlier day without a time: none is invented.
               value: expense.hasTime
                   ? AppDates.time(context, expense.time)
-                  : 'Not set',
+                  : t.activityNotSet,
             ),
             if (dayTarget case final target? when target.target > 0)
               FactRow(
-                label: 'Share of the day',
-                value:
-                    '${(expense.amount / target.target * 100).round()}% of '
-                    '${AppMoney.format(target.target, currency: currency, floored: true)}',
+                label: t.expenseShareOfDay,
+                value: t.expenseShareValue(
+                  '${(expense.amount / target.target * 100).round()}',
+                  AppMoney.format(
+                    target.target,
+                    currency: currency,
+                    floored: true,
+                  ),
+                ),
               ),
             // A short note is already the title; only a long one, which
             // the title may cut short, is repeated here in full.
             if (hasNote && note.length > _titleNoteLength)
-              FactRow(label: 'Note', value: note),
+              FactRow(label: t.commonNote, value: note),
             if (expense.tags.isNotEmpty)
               FactRow(
-                label: 'Tags',
+                label: t.activitySheetTags,
                 child: Wrap(
                   alignment: WrapAlignment.end,
                   spacing: AppSpacing.xs,
@@ -729,13 +743,13 @@ class _Details extends StatelessWidget {
               ),
             if (receiptPath != null)
               FactRow(
-                label: 'Receipt',
+                label: t.expenseReceipt,
                 child: _Receipt(path: receiptPath),
               ),
             if (billTitle != null)
               FactRow(
                 key: const Key('expensePaidBillRow'),
-                label: 'Paid bill',
+                label: t.expensePaidBill,
                 value: billTitle,
                 // Said once, next to the bill it is about.
                 sub: PaidBill.effectHint(
@@ -753,11 +767,15 @@ class _Details extends StatelessWidget {
             if (tabInfo case final info?)
               FactRow(
                 key: const Key('expenseTabRow'),
-                label: 'Pay later',
-                value: 'On ${info.tab.name}',
-                sub:
-                    'paid ${CurrencyFormatter.format(info.paid, code: info.tab.currency)} '
-                    'of ${CurrencyFormatter.format(expense.amount, code: info.tab.currency)}',
+                label: t.activityKindPayLater,
+                value: t.expenseOnTab(info.tab.name),
+                sub: t.expenseTabPaidOf(
+                  CurrencyFormatter.format(info.paid, code: info.tab.currency),
+                  CurrencyFormatter.format(
+                    expense.amount,
+                    code: info.tab.currency,
+                  ),
+                ),
                 onTap: () => onOpenTab(info.tab.id),
                 trailing: Icon(
                   Icons.chevron_right_rounded,
@@ -773,14 +791,14 @@ class _Details extends StatelessWidget {
         _ActionRow(
           key: const Key('duplicateExpenseButton'),
           icon: Icons.copy_rounded,
-          label: 'Duplicate',
+          label: t.expenseDuplicate,
           onTap: busy ? null : onDuplicate,
         ),
         if (canMove)
           _ActionRow(
             key: const Key('moveExpenseBudgetButton'),
             icon: Icons.arrow_forward_rounded,
-            label: 'Move to another budget',
+            label: t.expenseMoveToBudget,
             sub: billTitle == null ? null : PaidBill.moveRowHint,
             onTap: busy ? null : onMove,
           ),
@@ -788,7 +806,7 @@ class _Details extends StatelessWidget {
           builder: (rowContext) => _ActionRow(
             key: const Key('deleteExpenseButton'),
             icon: Icons.delete_outline_rounded,
-            label: 'Delete expense',
+            label: t.expenseDeleteExpense,
             // Ink with its trash icon: crimson is kept for over (spec §1.1).
             destructive: true,
             onTap: busy
@@ -811,8 +829,12 @@ class _Details extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'Added ${AppDates.dateTime(context, expense.createdAt)}'
-          '${expense.updatedAt.difference(expense.createdAt).inMinutes > 0 ? ', edited ${AppDates.dateTime(context, expense.updatedAt)}' : ''}',
+          expense.updatedAt.difference(expense.createdAt).inMinutes > 0
+              ? t.expenseAddedEdited(
+                  AppDates.dateTime(context, expense.createdAt),
+                  AppDates.dateTime(context, expense.updatedAt),
+                )
+              : t.expenseAddedOn(AppDates.dateTime(context, expense.createdAt)),
           style: TextStyle(fontSize: 13, height: 1.35, color: muted),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1050,10 +1072,14 @@ class _ReceiptState extends State<_Receipt> {
   Widget _answer() {
     return switch (_exists) {
       null => const SizedBox.shrink(),
-      true => LineTextLink(label: 'Open photo', onTap: _open, offset: 3),
+      true => LineTextLink(
+        label: L10n.current.expenseOpenPhoto,
+        onTap: _open,
+        offset: 3,
+      ),
       // Said in ink: the notice under the facts says why and offers Remove.
-      false => const Text(
-        'Not on this phone',
+      false => Text(
+        L10n.current.expenseNotOnPhone,
         textAlign: TextAlign.end,
         style: TextStyle(
           fontSize: 15,
@@ -1122,7 +1148,7 @@ class _ReceiptViewer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Receipt')),
+      appBar: AppBar(title: Text(context.l10n.expenseReceipt)),
       body: SafeArea(
         child: InteractiveViewer(
           maxScale: 5,
@@ -1130,7 +1156,8 @@ class _ReceiptViewer extends StatelessWidget {
             child: ReceiptPhoto(
               path: path,
               fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => const Text('Receipt unavailable'),
+              errorBuilder: (_, _, _) =>
+                  Text(context.l10n.expenseReceiptUnavailable),
             ),
           ),
         ),

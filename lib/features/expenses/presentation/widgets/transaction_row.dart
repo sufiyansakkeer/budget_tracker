@@ -6,6 +6,7 @@ import '../../../../core/theme/contrast.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_list.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One expense as a list row, the same on Home and in Expenses.
 ///
@@ -132,7 +133,7 @@ class TransactionRow extends StatelessWidget {
         ],
       ),
       semanticLabel: semanticLabel,
-      longPressHint: 'more actions',
+      longPressHint: context.l10n.activityMoreActions,
       onTap: onTap,
       onLongPress: onLongPress,
     );

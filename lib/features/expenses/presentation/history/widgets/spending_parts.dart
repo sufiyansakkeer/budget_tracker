@@ -9,6 +9,8 @@ import '../../../../../core/theme/line_type.dart';
 import '../../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../../plan/presentation/pages/plan_screen.dart'
     show PlanTabIndicator;
+import '../../../../../l10n/l10n.dart';
+import '../activity_copy.dart';
 import '../spending_view.dart';
 
 /// Spending's two tabs, By day and By category, drawn like Plan's: 48 dp,
@@ -128,8 +130,9 @@ class DayByDayFold extends StatefulWidget {
             (today == null || calendarDaysBetween(d.date, today) != 0))
           d.date,
     ]..sort();
-    if (over.isEmpty) return 'Not over on any day so far';
-    if (over.length > 4) return 'Over on ${over.length} days';
+    final t = L10n.current;
+    if (over.isEmpty) return t.spendingNotOverYet;
+    if (over.length > 4) return t.spendingOverOnDays(over.length);
     final oneMonth = over.every(
       (d) => d.year == over.last.year && d.month == over.last.month,
     );
@@ -139,10 +142,7 @@ class DayByDayFold extends StatefulWidget {
             ? '${over[i].day}'
             : AppDates.dayMonth(over[i]),
     ];
-    final list = names.length == 1
-        ? names.single
-        : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
-    return 'Over on $list';
+    return t.spendingOverOn(ActivityCopy.and(names));
   }
 
   @override
@@ -193,7 +193,7 @@ class _DayByDayFoldState extends State<DayByDayFold>
     final button = Semantics(
       button: true,
       expanded: open,
-      label: 'Day by day, ${widget.summary}',
+      label: context.l10n.spendingDayByDayLabel(widget.summary),
       excludeSemantics: true,
       onTap: () => widget.onChanged(!open),
       child: InkWell(
@@ -213,7 +213,7 @@ class _DayByDayFoldState extends State<DayByDayFold>
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        'Day by day',
+                        context.l10n.spendingDayByDay,
                         style: LineType.rowTitle.copyWith(
                           fontWeight: FontWeight.w700,
                           color: ink,

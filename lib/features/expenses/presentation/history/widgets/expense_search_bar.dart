@@ -34,13 +34,13 @@ class ExpenseSearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 20, 4),
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 20, 4),
       child: Row(
         children: [
           IconButton(
             key: const Key('expenseSearchBack'),
             icon: const Icon(Icons.arrow_back_rounded),
-            tooltip: 'Close search',
+            tooltip: ActivityCopy.closeSearch,
             onPressed: onBack,
           ),
           const SizedBox(width: 4),
