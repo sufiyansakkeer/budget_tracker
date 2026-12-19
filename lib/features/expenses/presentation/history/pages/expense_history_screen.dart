@@ -59,7 +59,6 @@ import '../../../../reports/presentation/bloc/reports_state.dart';
 import '../../../../reports/presentation/widgets/category_ranking.dart';
 import '../../../../reports/presentation/widgets/day_by_day_chart.dart';
 import '../../../../reports/presentation/widgets/day_figures.dart';
-import '../../../../reports/presentation/widgets/report_copy.dart';
 import '../../../../reports/presentation/widgets/report_export_action.dart';
 import '../../../../reports/presentation/widgets/report_headline.dart';
 import '../../../../reports/presentation/widgets/report_sheets.dart';
@@ -1543,7 +1542,6 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     final days = state.dayTargets.values.toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     final currency = state.budgetCurrency ?? '';
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return [
       if (state.allExpenses.isNotEmpty && days.isNotEmpty)
         SliverToBoxAdapter(
@@ -1551,22 +1549,13 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
             open: _foldOpen,
             onChanged: (open) => setState(() => _foldOpen = open),
             summary: DayByDayFold.overDays(days, today),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  ReportCopy.dayByDayIntro,
-                  style: LineType.meta.copyWith(color: muted),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                DayByDay(
-                  days: days,
-                  today: today,
-                  currency: currency,
-                  onOpenDay: (day) =>
-                      _openDay(state, day, days, currency, today),
-                ),
-              ],
+            // The chart and table label themselves (the spec): no
+            // reading paragraph above them.
+            child: DayByDay(
+              days: days,
+              today: today,
+              currency: currency,
+              onOpenDay: (day) => _openDay(state, day, days, currency, today),
             ),
           ),
         ),
@@ -1699,7 +1688,6 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     String currency,
     ReportChangeFigures? change,
   ) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final shown = <String, List<ExpenseEntity>>{};
     for (final e in state.visibleExpenses) {
       (shown[e.categoryId] ??= []).add(e);
@@ -1715,15 +1703,6 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     }
     final largest = ranked.isEmpty ? 0.0 : ranked.first.totalAmount;
     return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, 0),
-          child: Text(
-            ReportCopy.whereSub(change?.previous),
-            style: LineType.meta.copyWith(color: muted),
-          ),
-        ),
-      ),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, 0),
         sliver: SliverList.builder(

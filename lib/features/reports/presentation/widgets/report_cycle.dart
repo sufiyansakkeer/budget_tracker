@@ -814,7 +814,6 @@ class ReportRunningSummary extends StatelessWidget {
             money(f.margin.abs()),
             e.endDate,
             short: f.margin < 0,
-            stop: true,
           );
     return Padding(
       padding: const EdgeInsets.fromLTRB(_side, 8, _side, 0),

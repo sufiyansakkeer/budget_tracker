@@ -15,7 +15,9 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../../../l10n/l10n.dart';
 import 'report_copy.dart';
 
-/// One column per day with a dashed line at the daily average. Tapping a
+/// One column per day with a dashed line at the daily average, labelled
+/// on the line itself, "Average ₹753.33" (the spec; at large text the
+/// label moves under the chart as "Average ₹753.33 a day"). Tapping a
 /// column (anywhere in its full height) names the day and its total under
 /// the chart (rather than in a floating tooltip), so it reads with large
 /// text too; a screen reader steps through the days by swiping up or down.
@@ -79,6 +81,9 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
       color: scheme.onSurfaceVariant,
     );
     String money(double v) => AppMoney.format(v, currency: widget.currency);
+    // At large text the line's label would cover the columns: it moves
+    // under the chart instead.
+    final large = AppSizes.isLargeText(context);
 
     DailySpendingPoint? top;
     for (final p in points) {
@@ -259,14 +264,17 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                               strokeWidth: 1,
                               dashArray: const [4, 4],
                               label: HorizontalLineLabel(
-                                show: true,
+                                show: !large,
                                 alignment: rtl
                                     ? Alignment.topLeft
                                     : Alignment.topRight,
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
+                                  color: scheme.onSurface,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                labelResolver: (_) => ReportCopy.averageShort,
+                                labelResolver: (_) => ReportCopy.averageLabel(
+                                  money(widget.average),
+                                ),
                               ),
                             ),
                         ],
@@ -322,11 +330,59 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
           liveRegion: selected != null,
           child: Text(caption, style: muted),
         ),
-        if (widget.average > 0)
-          Text(ReportCopy.dashedLine(money(widget.average)), style: muted),
+        if (widget.average > 0 && large)
+          Padding(
+            key: const Key('columnsAverageKey'),
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: SizedBox(
+                    width: 18,
+                    height: 2,
+                    child: CustomPaint(
+                      painter: _DashPainter(scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    ReportCopy.averageADay(money(widget.average)),
+                    style: muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
+}
+
+/// The key's swatch for the average: a 4-on, 4-off dash, as on the chart.
+class _DashPainter extends CustomPainter {
+  final Color color;
+
+  const _DashPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = size.height;
+    final y = size.height / 2;
+    for (var x = 0.0; x < size.width; x += 8) {
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(math.min(x + 4, size.width), y),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter old) => old.color != color;
 }
 
 /// Grows [child] from its bottom edge once (scaleY 0 → 1, 200 ms ease-out),

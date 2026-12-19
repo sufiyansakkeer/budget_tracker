@@ -153,8 +153,8 @@ abstract final class ReportCopy {
   static String get daysItWentOver => _t.reportDaysItWentOver;
   static String get noDayOver => _t.reportNoDayOver;
 
-  /// "6 of 30 days went over; these three by the most. Tap one to see
-  /// what was bought." [shown] is how many are listed (the three by the
+  /// "6 of 30 days went over; these three by the most." (the rows have
+  /// arrows, so no "Tap one" sentence). [shown] is how many are listed (the three by the
   /// most, `ReportDaysOver.shown`).
   static String daysOverIntro(int over, int total, int shown) => over == 0
       ? _t.reportEveryDayWithin(total)
@@ -341,7 +341,13 @@ abstract final class ReportCopy {
   // ── Day by day ────────────────────────────────────────────────────────
 
   static String get dayByDay => _t.reportDayByDay;
-  static String get dayByDayIntro => _t.reportDayByDayIntro;
+
+  /// The chart's labels in place (the spec): "That day’s amount" over the
+  /// thick line's end, "Today, so far" beside today's dashed stop; the
+  /// table's key above it, "That day’s amount" (its end mark) and "Past
+  /// it: over".
+  static String get thatDaysAmount => _t.reportThatDaysAmount;
+  static String get tableKeyOver => _t.reportTableKeyOver;
 
   static String get legendTarget => _t.reportLegendTarget;
   static String get legendUnder => _t.reportLegendUnder;
@@ -424,37 +430,21 @@ abstract final class ReportCopy {
 
   // ── Forecast ──────────────────────────────────────────────────────────
 
-  /// "About ₹3,425 free on 30 Dec" ("short" when below 0); with [stop],
-  /// the sentence ends with its full stop.
-  static String about(
-    String amount,
-    DateTime end, {
-    required bool short,
-    bool stop = false,
-  }) {
+  /// "About ₹3,425 free on 30 Dec" ("short" when below 0).
+  static String about(String amount, DateTime end, {required bool short}) {
     final date = AppDates.dayMonth(end);
-    if (stop) {
-      return short
-          ? _t.reportAboutShortLine(amount, date)
-          : _t.reportAboutFreeLine(amount, date);
-    }
     return short
         ? _t.reportAboutShort(amount, date)
         : _t.reportAboutFree(amount, date);
   }
 
-  /// "Forecast, a guide only. It assumes you keep your average of ₹712.50
-  /// a day, and it never changes today’s amount."
+  /// Under "About ₹3,425 free on 30 Dec": "if you keep your average of
+  /// ₹712.50 a day." The one hedge the forecast needs.
   static String forecastNote(String average) => _t.reportForecastNote(average);
 
   // ── Where it went ─────────────────────────────────────────────────────
 
   static String get whereItWent => _t.reportWhereItWent;
-
-  /// "Bars are to scale. The comparison is with 22 – 30 Nov."
-  static String whereSub(String? previous) => previous == null
-      ? _t.reportWhereSub
-      : _t.reportWhereSubCompared(previous);
 
   /// "₹220 less than 22 – 30 Nov"; "The same as 22 – 30 Nov".
   static String rankChange(
@@ -520,10 +510,11 @@ abstract final class ReportCopy {
           highest.amount,
         );
   static String get noDayChosen => _t.reportNoDayChosen;
-  static String get averageShort => _t.reportAverageShort;
 
-  /// "Dashed line: ₹600 a day on average. Tap a day to see its total."
-  static String dashedLine(String amount) => _t.reportDashedLine(amount);
+  /// The dashed line's own label: "Average ₹753.33"; under the chart at
+  /// large text, "Average ₹753.33 a day".
+  static String averageLabel(String amount) => _t.reportAverageLabel(amount);
+  static String averageADay(String amount) => _t.reportAverageADay(amount);
 
   // ── The page ──────────────────────────────────────────────────────────
 

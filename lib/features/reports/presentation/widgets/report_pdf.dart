@@ -179,7 +179,6 @@ abstract final class ReportPdf {
                   money(margin.abs()),
                   e.endDate,
                   short: margin < 0,
-                  stop: true,
                 ),
                 strong: true,
               ),

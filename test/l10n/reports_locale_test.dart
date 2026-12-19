@@ -242,8 +242,7 @@ void main() {
     expect(ReportCopy.expensesIn(21, 'December'), '21 expenses in December.');
     expect(
       ReportCopy.daysOverIntro(6, 30, 3),
-      '6 of 30 days went over; these three by the most. Tap one to see what '
-      'was bought.',
+      '6 of 30 days went over; these three by the most.',
     );
     expect(
       ReportCopy.daysOverIntro(0, 30, 0),

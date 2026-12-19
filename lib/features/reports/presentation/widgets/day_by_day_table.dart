@@ -6,6 +6,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/change_motion.dart';
+import '../../../../core/widgets/money_shape.dart';
 import 'day_figures.dart';
 import 'mini_platform.dart';
 import 'report_copy.dart';
@@ -270,13 +271,16 @@ class _DayRow extends StatelessWidget {
       over: over,
       today: day.isToday,
     );
-    final icon = over
-        ? Icons.error_rounded
-        : (day.isToday ? null : Icons.check_rounded);
+    // An over day carries the over mark, the crossed ring the chart and
+    // its key use, so the row reads as over at a glance.
+    final icon = over ? null : (day.isToday ? null : Icons.check_rounded);
     final result = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[
+        if (over) ...[
+          const MoneyShape(kind: MoneyShapeKind.over, size: 15),
+          const SizedBox(width: 4),
+        ] else if (icon != null) ...[
           Icon(icon, size: 15, color: tone),
           const SizedBox(width: 4),
         ],
@@ -404,6 +408,71 @@ class _DayRow extends StatelessWidget {
                 child: padded,
               ),
             ),
+    );
+  }
+}
+
+/// The table's key, above it (the spec): its two marks named, "[end mark]
+/// That day’s amount" and "[over piece] Past it: over", drawn as the rows
+/// draw them. Each item is one phrase to a screen reader.
+class DayByDayTableKey extends StatelessWidget {
+  const DayByDayTableKey({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    final ink = theme.colorScheme.onSurface;
+    final style = TextStyle(
+      fontFamily: AppTypography.fontFamily,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+      color: ink,
+    );
+    Widget item(Widget mark, String text) => MergeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 24),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(child: mark),
+            const SizedBox(width: 6),
+            Flexible(child: Text(text, style: style)),
+          ],
+        ),
+      ),
+    );
+    return Wrap(
+      key: const Key('dayByDayTableKey'),
+      spacing: 16,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        item(
+          Container(
+            width: 3,
+            height: 14,
+            decoration: BoxDecoration(
+              color: ink,
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+          ReportCopy.thatDaysAmount,
+        ),
+        item(
+          Container(
+            width: 14,
+            height: 8,
+            decoration: BoxDecoration(
+              color: line.over,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          ReportCopy.tableKeyOver,
+        ),
+      ],
     );
   }
 }

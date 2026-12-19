@@ -420,7 +420,6 @@ class _ReportContent extends StatelessWidget {
 
     Widget whereItWent() => ReportSection(
       title: ReportCopy.whereItWent,
-      subtitle: ReportCopy.whereSub(change?.previous),
       child: CategoryRanking(
         analytics: data.categoryAnalytics,
         categories: data.categories,
@@ -523,7 +522,6 @@ class _ReportContent extends StatelessWidget {
             _section(
               ReportSection(
                 title: ReportCopy.dayByDay,
-                subtitle: ReportCopy.dayByDayIntro,
                 child: DayByDay(
                   days: days.days,
                   today: days.today,
@@ -562,7 +560,6 @@ class _ReportContent extends StatelessWidget {
               _section(
                 ReportSection(
                   title: ReportCopy.dayByDay,
-                  subtitle: ReportCopy.dayByDayIntro,
                   child: DayByDay(
                     days: days,
                     today: budgetDays!.today,
@@ -757,7 +754,6 @@ class _EndedReportState extends State<_EndedReport> {
                 ? ReportSection(
                     key: const ValueKey('allDays'),
                     title: ReportCopy.dayByDay,
-                    subtitle: ReportCopy.dayByDayIntro,
                     child: DayByDay(
                       days: days.days,
                       // Ended: no day is in progress.
