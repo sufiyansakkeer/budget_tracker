@@ -167,6 +167,7 @@ class ImportService {
           time: _parseDate(columns.read(cells, 'time')) ?? date,
           hasTime: _parseHasTime(columns.read(cells, 'hastime')),
           tags: tags,
+          addedWhileLocked: _parseYes(columns.read(cells, 'addedwhilelocked')),
         ),
       );
     }
@@ -247,6 +248,7 @@ class ImportService {
                 time: Value(row.time),
                 hasTime: Value(row.hasTime),
                 tags: Value(row.tags.isNotEmpty ? row.tags : null),
+                addedWhileLocked: Value(row.addedWhileLocked),
               ),
             );
         added.add(id);
@@ -338,6 +340,13 @@ class ImportService {
         'false' || 'no' || '0' => false,
         _ => true,
       };
+
+  /// An `addedWhileLocked` cell: only a plain yes ("true", "yes", "1")
+  /// marks the expense; anything else, or no cell, doesn't.
+  static bool _parseYes(String? value) => switch (value?.trim().toLowerCase()) {
+    'true' || 'yes' || '1' => true,
+    _ => false,
+  };
 
   static DateTime? _parseDate(String? value) {
     if (value == null || value.isEmpty) return null;

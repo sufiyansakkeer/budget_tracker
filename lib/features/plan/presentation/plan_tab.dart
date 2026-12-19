@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../l10n/l10n.dart';
+
 /// The tabs of Plan (decision D3), in their order on screen.
 ///
 /// Each one has a link of its own, `/app/plan?tab=<id>`, so the old tab
@@ -7,17 +9,21 @@ import 'package:flutter/widgets.dart';
 /// wants to open a tab can say which. The old Tools tab's link leads to
 /// Settings, which holds what it held.
 enum PlanTab {
-  budget('budget', 'Budget'),
-  bills('bills', 'Bills'),
-  payLater('payLater', 'Pay later');
+  budget('budget'),
+  bills('bills'),
+  payLater('payLater');
 
-  const PlanTab(this.id, this.label);
+  const PlanTab(this.id);
 
   /// The `tab` query value and the key suffix (`planTab_<id>`).
   final String id;
 
-  /// The tab's visible name.
-  final String label;
+  /// The tab's visible name, in the app's language.
+  String get label => switch (this) {
+    budget => L10n.current.commonBudget,
+    bills => L10n.current.commonBills,
+    payLater => L10n.current.planTabPayLater,
+  };
 
   /// Plan's own path.
   static const String path = '/app/plan';

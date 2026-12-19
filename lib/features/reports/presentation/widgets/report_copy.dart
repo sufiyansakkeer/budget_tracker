@@ -1,31 +1,69 @@
-import 'package:intl/intl.dart';
-
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// What changed against the stretch before: the bold sentence and the rest.
 typedef ReportChange = ({String lead, String rest, bool less});
 
+/// A piece of a sentence ([ReportCopy.figureParts]): words, or the place
+/// of figure [figure] (its [text] is then empty).
+typedef FigurePart = ({String text, int? figure});
+
 /// Wording for the Reports screen, built only from figures the report
-/// already carries. Its strings are verbatim from docs/design/design-spec.md
-/// §3.4 and §6; curly quotes are deliberate (the chart and table labels
-/// keep the spec's straight apostrophe).
+/// already carries, in the app's language (lib/l10n/). The English is
+/// verbatim from docs/design/design-spec.md §3.4 and §6; curly quotes are
+/// deliberate (the chart and table labels keep the spec's straight
+/// apostrophe).
+///
+/// A sentence whose figure is drawn in its own style ("November closed
+/// **₹1,240** under") is one message: the widget passes [slot] for the
+/// figure and splits the result with [figureParts], so each language puts
+/// the figure where its word order needs it.
 abstract final class ReportCopy {
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
+
+  // ── Figures inside a sentence ─────────────────────────────────────────
+
+  /// Stands in for figure [i] in a sentence (a private-use character no
+  /// text holds).
+  static String slot(int i) => String.fromCharCode(_slot0 + i);
+  static const int _slot0 = 0xE000;
+  static const int _slots = 8;
+
+  /// [marked] (a sentence built with [slot]s) as its words and figures, in
+  /// reading order.
+  static List<FigurePart> figureParts(String marked) {
+    final parts = <FigurePart>[];
+    final words = StringBuffer();
+    for (final unit in marked.codeUnits) {
+      final i = unit - _slot0;
+      if (i >= 0 && i < _slots) {
+        if (words.isNotEmpty) parts.add((text: words.toString(), figure: null));
+        words.clear();
+        parts.add((text: '', figure: i));
+      } else {
+        words.writeCharCode(unit);
+      }
+    }
+    if (words.isNotEmpty) parts.add((text: words.toString(), figure: null));
+    return parts;
+  }
+
   // ── Budget periods (spec §3.4 items 2–3) ──────────────────────────────
 
   /// "December budget", under the title.
-  static String budgetLine(String name) => '$name budget';
+  static String budgetLine(String name) => _t.reportBudgetLine(name);
 
   /// "Make Personal active" (the one other running budget: it says what
   /// the tap does), else "Switch budget".
   static String switchTo(String? name) =>
-      name == null ? 'Switch budget' : 'Make $name active';
+      name == null ? _t.reportSwitchBudget : _t.reportMakeActive(name);
 
   /// Said once another budget has been made active from Reports.
-  static String nowActive(String name) =>
-      '$name is now your active budget. Today follows it.';
+  static String nowActive(String name) => _t.reportNowActive(name);
 
-  static const String budgetPeriods = 'Budget period';
+  static String get budgetPeriods => _t.reportBudgetPeriods;
 
   /// Under a budget period's name: "Ended 30 Nov", "Day 9 of 30",
   /// "Starts 1 Jan".
@@ -35,59 +73,74 @@ abstract final class ReportCopy {
     required DateTime today,
   }) {
     final day = today.dateOnly;
-    if (day.isAfter(end.dateOnly)) return 'Ended ${AppDates.dayMonth(end)}';
+    if (day.isAfter(end.dateOnly)) {
+      return _t.reportEndedOn(AppDates.dayMonth(end));
+    }
     if (day.isBefore(start.dateOnly)) {
-      return 'Starts ${AppDates.dayMonth(start)}';
+      return _t.reportStartsOnDate(AppDates.dayMonth(start));
     }
     final n = calendarDaysBetween(start.dateOnly, day) + 1;
     final total = calendarDaysBetween(start.dateOnly, end.dateOnly) + 1;
-    return 'Day $n of $total';
+    return _t.reportDayOf('$n', '$total');
   }
 
-  static const String otherDates = 'Other dates';
+  static String get otherDates => _t.reportOtherDates;
 
   /// The link when a calendar stretch is shown: "Other dates: This week".
-  static String otherDatesShowing(String what) => 'Other dates: $what';
-  static const String otherDatesIntro =
-      'Reports follow your budgets. Pick any other stretch of days here.';
-  static const String thisWeek = 'This week';
-  static const String last30Days = 'Last 30 days';
-  static const String earlierBudgets = 'Earlier budgets';
+  static String otherDatesShowing(String what) =>
+      _t.reportOtherDatesShowing(what);
+  static String get otherDatesIntro => _t.reportOtherDatesIntro;
+  static String get thisWeek => _t.reportThisWeek;
+  static String get last30Days => _t.reportLast30Days;
+  static String get thisMonth => _t.reportThisMonth;
+  static String get earlierBudgets => _t.reportEarlierBudgets;
 
   /// "October and before, one at a time".
   static String earlierBudgetsSub(String newest) =>
-      '$newest and before, one at a time';
-  static const String customDates = 'Custom dates…';
-  static const String customDatesSub = 'Any start and end';
-  static const String customShort = 'Custom dates';
+      _t.reportEarlierBudgetsSub(newest);
+  static String get customDates => _t.reportCustomDates;
+  static String get customDatesSub => _t.reportCustomDatesSub;
+  static String get customShort => _t.reportCustomShort;
 
   /// "Mon 7 – Wed 9 Dec · ₹1,560 spent".
   static String stretchSub(String dates, String? spent) =>
-      spent == null ? dates : '$dates · $spent spent';
+      spent == null ? dates : _t.reportStretchSpent(dates, spent);
 
   // ── An ended budget (its outcome first) ───────────────────────────────
 
-  /// "November closed " + "₹1,240" + " under".
-  static String closed(String name) => '$name closed ';
-  static String closedWord({required bool over}) => over ? ' over' : ' under';
+  /// "November closed ₹1,240 under" ("over").
+  static String closed(String name, String amount, {required bool over}) => over
+      ? _t.reportClosedOver(name, amount)
+      : _t.reportClosedUnder(name, amount);
 
   /// "Spent ₹26,760", the track's left label.
-  static String spentLabel(String amount) => 'Spent $amount';
+  static String spentLabel(String amount) => _t.reportSpentAmount(amount);
 
-  /// "₹1,240 under", the track's right label.
-  static String leftLabel(String amount, {required bool over}) =>
-      '$amount ${over ? 'over' : 'under'}';
+  /// A key entry under the budget track: "Spent ₹6,000".
+  static String keyEntry(String label, String value) =>
+      _t.reportKeyEntry(label, value);
+
+  /// A day's or a budget's result: "₹1,240 under", "₹93.34 over", and for
+  /// today, still running, "₹568.18 left".
+  static String result(
+    String amount, {
+    required bool over,
+    bool today = false,
+  }) => over
+      ? _t.reportResultOver(amount)
+      : (today ? _t.reportResultLeft(amount) : _t.reportResultUnder(amount));
 
   /// "Spent of ₹28,000".
-  static String spentOf(String budget) => 'Spent of $budget';
-  static const String days = 'Days';
+  static String spentOf(String budget) => _t.reportSpentOf(budget);
+  static String get days => _t.reportDays;
 
   /// "24 under, 6 over".
-  static String daysSplit(int under, int over) => '$under under, $over over';
+  static String daysSplit(int under, int over) =>
+      _t.reportDaysSplit('$under', '$over');
 
   /// "bills set aside (₹2,070) not counted".
   static String averageWithoutBills(String bills) =>
-      'bills set aside ($bills) not counted';
+      _t.reportAverageWithoutBills(bills);
 
   /// "₹1,140 less than October".
   static String budgetChange(
@@ -97,28 +150,23 @@ abstract final class ReportCopy {
     required String previous,
   }) => rankChange(amount, less: less, same: same, previous: previous);
 
-  static const String daysItWentOver = 'The days it went over';
-  static const String noDayOver = 'No day went over';
+  static String get daysItWentOver => _t.reportDaysItWentOver;
+  static String get noDayOver => _t.reportNoDayOver;
 
-  /// "6 of 30 days went over; these three by the most. Tap one to see
-  /// what was bought."
+  /// "6 of 30 days went over; these three by the most." (the rows have
+  /// arrows, so no "Tap one" sentence). [shown] is how many are listed (the three by the
+  /// most, `ReportDaysOver.shown`).
   static String daysOverIntro(int over, int total, int shown) => over == 0
-      ? 'Every one of the $total days stayed within its Safe Spending.'
-      : '$over of $total ${total == 1 ? 'day' : 'days'} went over'
-            '${over > shown ? '; these ${_count(shown)} by the most' : ''}. '
-            'Tap one to see what was bought.';
+      ? _t.reportEveryDayWithin(total)
+      : over > shown
+      ? _t.reportDaysOverIntroTop(total, '$over')
+      : _t.reportDaysOverIntro(total, '$over');
 
   /// "See all 30 days".
-  static String seeAllDays(int total) => 'See all $total days';
-
-  static String _count(int n) => switch (n) {
-    2 => 'two',
-    3 => 'three',
-    _ => '$n',
-  };
+  static String seeAllDays(int total) => _t.reportSeeAllDays(total);
 
   /// "December is running".
-  static String isRunning(String name) => '$name is running';
+  static String isRunning(String name) => _t.reportIsRunning(name);
 
   /// "₹30,000 to 30 Dec. Today’s Safe Spending is ₹826.66, worked out from
   /// December alone; November’s ₹1,240 isn’t added."
@@ -130,75 +178,97 @@ abstract final class ReportCopy {
     required String ended,
     required String result,
     required bool over,
-  }) =>
-      '$amount to ${AppDates.dayMonth(end)}.'
-      '${today == null ? '' : ' Today’s Safe Spending is $today, worked out '
-                'from $active alone; $ended’s $result '
-                '${over ? 'over isn’t taken off' : 'isn’t added'}.'}';
+  }) {
+    final date = AppDates.dayMonth(end);
+    if (today == null) return _t.reportHandOver(amount, date);
+    return over
+        ? _t.reportHandOverOver(amount, date, today, active, ended, result)
+        : _t.reportHandOverUnder(amount, date, today, active, ended, result);
+  }
 
   /// "See December".
-  static String see(String name) => 'See $name';
+  static String see(String name) => _t.reportSee(name);
 
   /// "December starts Tue 15 Dec": a budget that hasn't started.
   static String startsOn(String name, DateTime start) =>
-      '$name starts ${AppDates.weekdayMonth(start)}';
+      _t.reportStartsOn(name, AppDates.weekdayMonth(start));
 
-  /// "₹31,000 to Thu 14 Jan 2027, ₹1,000 a day": what a budget that hasn't
-  /// started will run with.
-  static String startsWith({
+  /// What a budget that hasn't started will run with, and what fills in
+  /// then: "₹31,000 to Thu 14 Jan 2027, ₹1,000 a day. Day by day and Where
+  /// it went fill in from then."
+  static String notStartedMessage({
     required String amount,
     required DateTime end,
     required String daily,
     required DateTime today,
-  }) => '$amount to ${AppDates.weekday(end, now: today)}, $daily a day';
-
-  /// Under a budget that hasn't started: what fills in, and when.
-  static const String fillsInFromThen =
-      'Day by day and Where it went fill in from then.';
+  }) => _t.reportNotStartedMessage(
+    amount,
+    AppDates.weekday(end, now: today),
+    daily,
+  );
 
   /// The hand-over from an ended budget to one that hasn't started:
   /// "₹31,000 to Thu 14 Jan 2027, ₹1,000 a day from then. November’s ₹600
   /// isn’t added."
   static String handOverToStart({
-    required String startsWith,
+    required String amount,
+    required DateTime end,
+    required String daily,
+    required DateTime today,
     required String ended,
     required String result,
     required bool over,
-  }) =>
-      '$startsWith from then. $ended’s $result '
-      '${over ? 'over isn’t taken off' : 'isn’t added'}.';
+  }) {
+    final date = AppDates.weekday(end, now: today);
+    return over
+        ? _t.reportHandOverToStartOver(amount, date, daily, ended, result)
+        : _t.reportHandOverToStartUnder(amount, date, daily, ended, result);
+  }
 
   // ── A running budget ──────────────────────────────────────────────────
 
-  /// "₹6,000" + " spent of ₹30,000 so far".
-  static String spentOfSoFar(String budget) => ' spent of $budget so far';
+  /// "₹6,000 spent of ₹30,000 so far".
+  static String spentOfSoFar(String amount, String budget) =>
+      _t.reportSpentOfSoFar(amount, budget);
+
+  /// Said for a budget's track: "Of ₹30,000: Spent ₹6,000, Bills due …".
+  static String trackSpoken(String budget, List<String> parts) =>
+      _t.reportTrackSpoken(budget, parts.join(_t.commonListSeparator));
+
+  /// Said for an ended budget's track: "Of ₹28,000: spent ₹26,760, ₹1,240
+  /// under".
+  static String outcomeSpoken(String budget, String spent, String left) =>
+      _t.reportOutcomeSpoken(budget, spent, left);
 
   // ── A day, opened from its row ────────────────────────────────────────
 
   /// Said after a day row's figures.
-  static const String openDayHint = 'Opens the day’s expenses';
+  static String get openDayHint => _t.reportOpenDayHint;
 
   /// "Show all 9 days".
-  static String showAllDays(int n) => 'Show all $n days';
+  static String showAllDays(int n) => _t.reportShowAllDays(n);
 
   /// "Wed 9 Dec".
-  static String dayTitle(DateTime d) =>
-      '${shortWeekday(d.weekday)} ${AppDates.dayMonth(d)}';
+  static String dayTitle(DateTime d) => AppDates.weekdayMonth(d);
+
+  /// "₹300 of ₹868.18".
+  static String amountOf(String spent, String target) =>
+      _t.reportAmountOf(spent, target);
 
   /// "₹300 of ₹868.18 · ₹568.18 left".
   static String daySub(String spent, String target, String result) =>
-      '$spent of $target · $result';
-  static const String nothingThatDay = 'Nothing was recorded that day.';
+      _t.reportDaySub(spent, target, result);
+  static String get nothingThatDay => _t.reportNothingThatDay;
 
   // ── Export and empty ──────────────────────────────────────────────────
 
   /// "Making the PDF…", while an export is being made.
-  static String making(String kind) => 'Making the $kind…';
+  static String making(String kind) => _t.reportMaking(kind);
 
   /// "No expenses in 1 – 9 Dec".
-  static String emptyTitle(String span) => 'No expenses in $span';
-  static const String emptyMessage =
-      'Day by day and Where it went fill in as you add expenses.';
+  static String emptyTitle(String span) => _t.reportEmptyTitle(span);
+  static String get emptyMessage => _t.reportEmptyMessage;
+  static String get addExpense => _t.reportAddExpense;
 
   // ── Recorded note (spec §5 demo 5) ────────────────────────────────────
 
@@ -213,33 +283,37 @@ abstract final class ReportCopy {
     String? over,
     String? left,
   }) => over != null
-      ? '$what recorded. Today is $over over its amount, which stays $target.'
-      : '$what recorded. Today has $left left of its amount, which stays '
-            '$target.';
+      ? _t.reportRecordedOver(what, over, target)
+      : _t.reportRecordedLeft(what, left ?? '', target);
 
   // ── Headline ──────────────────────────────────────────────────────────
 
-  /// " spent, 1 – 9 Dec" after the total.
-  static String spentIn(DateTime start, DateTime end) =>
-      ' spent, ${span(start, end)}';
+  /// "₹6,000 spent, 1 – 9 Dec".
+  static String spentIn(String amount, DateTime start, DateTime end) =>
+      _t.reportSpentIn(amount, span(start, end));
 
-  static const String dailyAverage = 'Daily average ';
+  /// "Daily average" (a fact's label).
+  static String get dailyAverage => _t.reportDailyAverage;
 
-  /// " over 8 finished days." after the engine's average (the forecast's
-  /// average over the finished days).
-  static String overFinishedDays(int days) =>
-      ' over $days finished ${days == 1 ? 'day' : 'days'}.';
-
-  /// " over 9 days, today included." after the report's own average, which
-  /// divides by every day of the range.
-  static String overDays(int days, {required bool withToday}) =>
-      ' over $days ${days == 1 ? 'day' : 'days'}'
-      '${withToday ? ', today included' : ''}.';
+  /// "Daily average ₹712.50 over 8 finished days." (the engine's average
+  /// over the finished days, [finishedDays]); otherwise the report's own
+  /// average, which divides by every one of [days]: "Daily average ₹693.33
+  /// over 9 days, today included."
+  static String average(
+    String amount, {
+    int? finishedDays,
+    int days = 0,
+    bool withToday = false,
+  }) => finishedDays != null
+      ? _t.reportAverageOverFinished(finishedDays, amount)
+      : withToday
+      ? _t.reportAverageOverDaysToday(days, amount)
+      : _t.reportAverageOverDays(days, amount);
 
   /// "21 expenses in December." (the budget the report covers).
-  static String expensesIn(int count, String? budget) =>
-      '$count ${count == 1 ? 'expense' : 'expenses'}'
-      '${budget == null ? '' : ' in $budget'}.';
+  static String expensesIn(int count, String? budget) => budget == null
+      ? _t.reportExpensesCount(count)
+      : _t.reportExpensesIn(count, budget);
 
   /// "₹780 less than 22 – 30 Nov." then "Shopping fell the most, ₹360
   /// less. Health rose the most, ₹130 more." from [difference] (this
@@ -253,46 +327,48 @@ abstract final class ReportCopy {
     ({String name, String amount})? rose,
   }) => (
     lead: same
-        ? 'The same as $previous.'
-        : '$difference ${less ? 'less' : 'more'} than $previous.',
+        ? _t.reportSameAsLine(previous)
+        : less
+        ? _t.reportLessThanLine(difference, previous)
+        : _t.reportMoreThanLine(difference, previous),
     rest: [
-      if (fell != null) '${fell.name} fell the most, ${fell.amount} less.',
-      if (rose != null) '${rose.name} rose the most, ${rose.amount} more.',
+      if (fell != null) _t.reportFellMost(fell.name, fell.amount),
+      if (rose != null) _t.reportRoseMost(rose.name, rose.amount),
     ].join(' '),
     less: less,
   );
 
   // ── Day by day ────────────────────────────────────────────────────────
 
-  static const String dayByDay = 'Day by day';
-  static const String dayByDayIntro =
-      'Each dot is what you spent that day. The thick line is that day’s '
-      'Safe Spending. In the table, each day’s bar fills up to its end mark; '
-      'anything past the mark is over.';
+  static String get dayByDay => _t.reportDayByDay;
 
-  static const String legendTarget = 'That day’s Safe Spending';
-  static const String legendUnder = 'Under';
-  static const String legendOver = 'Over';
-  static const String legendToday = 'Today, so far';
+  /// The chart's labels in place (the spec): "That day’s amount" over the
+  /// thick line's end, "Today, so far" beside today's dashed stop; the
+  /// table's key above it, "That day’s amount" (its end mark) and "Past
+  /// it: over".
+  static String get thatDaysAmount => _t.reportThatDaysAmount;
+  static String get tableKeyOver => _t.reportTableKeyOver;
 
-  static const String tableLabel =
-      "Day by day: spent, that day's amount and the result";
-  static const String tableDay = 'Day';
-  static const String tableSpentOf = 'Spent of that day’s amount';
-  static const String tableResult = 'Result';
-  static const String of = ' of ';
-  static const String left = 'left';
-  static const String under = 'under';
-  static const String over = 'over';
+  static String get legendTarget => _t.reportLegendTarget;
+  static String get legendUnder => _t.reportLegendUnder;
+  static String get legendOver => _t.reportLegendOver;
+  static String get legendToday => _t.reportLegendToday;
+
+  static String get tableLabel => _t.reportTableLabel;
+  static String get tableDay => _t.reportTableDay;
+  static String get tableSpentOf => _t.reportTableSpentOf;
+  static String get tableResult => _t.reportTableResult;
 
   /// "Day of December"; "Date" when the days span months.
   static String dayAxis(List<DateTime> days) {
-    if (days.isEmpty) return 'Date';
+    if (days.isEmpty) return _t.commonDate;
     final first = days.first;
     final oneMonth = days.every(
       (d) => d.year == first.year && d.month == first.month,
     );
-    return oneMonth ? 'Day of ${_monthName.format(first)}' : 'Date';
+    return oneMonth
+        ? _t.reportDayOfMonth(AppDates.monthName(first))
+        : _t.commonDate;
   }
 
   /// The chart's label (spec §3.4): "Spent each day against that day's
@@ -303,24 +379,23 @@ abstract final class ReportCopy {
     required int underDays,
     required bool todayInProgress,
   }) {
-    final clauses = <String>[];
+    String? middle;
     if (overDays.isNotEmpty) {
-      clauses.add(
-        'Over on ${_dayList(overDays)}'
-        '${underDays > 0 ? ', under on the other finished days' : ''}',
-      );
+      final days = _dayList(overDays);
+      middle = underDays > 0
+          ? _t.reportChartOverUnder(days)
+          : _t.reportChartOver(days);
     } else if (underDays > 0) {
-      clauses.add('Under on every finished day');
+      middle = _t.reportChartUnderAll;
     }
-    var middle = clauses.join();
     if (todayInProgress) {
-      middle = middle.isEmpty
-          ? 'Today in progress'
-          : '$middle; today in progress';
+      middle = middle == null
+          ? _t.reportChartToday
+          : _t.reportChartWithToday(middle);
     }
-    return "Spent each day against that day's Safe Spending. "
-        '${middle.isEmpty ? '' : '$middle. '}'
-        'The table below lists every value.';
+    return middle == null
+        ? _t.reportChartLabelPlain
+        : _t.reportChartLabel(middle);
   }
 
   /// "1 and 3 December", "1, 3 and 5 December", "30 November and 2
@@ -331,41 +406,45 @@ abstract final class ReportCopy {
       (d) => d.year == first.year && d.month == first.month,
     );
     final parts = [
-      for (final d in days) oneMonth ? '${d.day}' : _dayMonthName.format(d),
+      for (final d in days)
+        // "d MMMM": the spoken day without a year.
+        oneMonth ? '${d.day}' : AppDates.spokenDayMonth(d),
     ];
     final joined = parts.length == 1
         ? parts.single
-        : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
-    return oneMonth ? '$joined ${_monthName.format(first)}' : joined;
+        : _t.reportListAnd(
+            parts.sublist(0, parts.length - 1).join(_t.commonListSeparator),
+            parts.last,
+          );
+    return oneMonth
+        ? _t.reportDaysInMonth(joined, AppDates.monthName(first))
+        : joined;
   }
 
   /// "Wed 9".
-  static String rowDay(DateTime d) => '${shortWeekday(d.weekday)} ${d.day}';
+  static String rowDay(DateTime d) =>
+      _t.reportRowDay(AppDates.weekdayShort(d), '${d.day}');
 
-  static final DateFormat _monthName = DateFormat('MMMM');
-  static final DateFormat _dayMonthName = DateFormat('d MMMM');
+  /// The month's full name ("December"). AppDates has no full month name
+  /// yet; this follows intl's default locale as it did before.
 
   // ── Forecast ──────────────────────────────────────────────────────────
 
-  /// "About " + "₹3,425" + " free on 30 Dec" ("short" when below 0).
-  static const String about = 'About ';
-  static String freeOn(DateTime end, {required bool short}) =>
-      ' ${short ? 'short' : 'free'} on ${AppDates.dayMonth(end)}';
+  /// "About ₹3,425 free on 30 Dec" ("short" when below 0).
+  static String about(String amount, DateTime end, {required bool short}) {
+    final date = AppDates.dayMonth(end);
+    return short
+        ? _t.reportAboutShort(amount, date)
+        : _t.reportAboutFree(amount, date);
+  }
 
-  /// "Forecast, a guide only. It assumes you keep your average of ₹712.50
-  /// a day, and it never changes today’s amount."
-  static String forecastNote(String average) =>
-      'Forecast, a guide only. It assumes you keep your average of '
-      '$average a day, and it never changes today’s amount.';
+  /// Under "About ₹3,425 free on 30 Dec": "if you keep your average of
+  /// ₹712.50 a day." The one hedge the forecast needs.
+  static String forecastNote(String average) => _t.reportForecastNote(average);
 
   // ── Where it went ─────────────────────────────────────────────────────
 
-  static const String whereItWent = 'Where it went';
-
-  /// "Bars are to scale. The comparison is with 22 – 30 Nov."
-  static String whereSub(String? previous) =>
-      'Bars are to scale.'
-      '${previous == null ? '' : ' The comparison is with $previous.'}';
+  static String get whereItWent => _t.reportWhereItWent;
 
   /// "₹220 less than 22 – 30 Nov"; "The same as 22 – 30 Nov".
   static String rankChange(
@@ -374,30 +453,100 @@ abstract final class ReportCopy {
     required bool same,
     required String previous,
   }) => same
-      ? 'The same as $previous'
-      : '$amount ${less ? 'less' : 'more'} than $previous';
+      ? _t.reportSameAs(previous)
+      : less
+      ? _t.reportLessThan(amount, previous)
+      : _t.reportMoreThan(amount, previous);
+
+  /// "Show the top 5", "Show all 8 categories".
+  static String showTop(int n) => _t.reportShowTop(n);
+  static String showAllCategories(int n) => _t.reportShowAllCategories(n);
+  static String get showsTheseExpenses => _t.reportShowsTheseExpenses;
+
+  /// A ranked category as a screen reader says it: "1, Food, ₹2,400, 40%
+  /// of spending, 6 expenses, ₹220 less than 22 – 30 Nov".
+  static String rankSpoken({
+    required int rank,
+    required String name,
+    required String amount,
+    required int percent,
+    required int count,
+    String? change,
+  }) => change == null
+      ? _t.reportRankSemantics(count, '$rank', name, amount, '$percent')
+      : _t.reportRankSemanticsChange(
+          count,
+          '$rank',
+          name,
+          amount,
+          '$percent',
+          change,
+        );
+
+  /// "₹2,400 · 6 expenses", under a category's sheet title.
+  static String categorySheetSub(String amount, int count) =>
+      _t.reportCategorySheetSub(count, amount);
+
+  // ── Daily columns ─────────────────────────────────────────────────────
+
+  static String get noSpendingYet => _t.reportNoSpendingYet;
+
+  /// "Highest Wed 9 Dec · ₹1,200".
+  static String highest(String date, String amount) =>
+      _t.reportHighest(date, amount);
+
+  /// "Daily spending over 9 days, average ₹600 a day, highest Wed 9 Dec,
+  /// ₹1,200".
+  static String dailySpending(
+    int days,
+    String average, {
+    ({String date, String amount})? highest,
+  }) => highest == null
+      ? _t.reportDailySpendingLabel(days, average)
+      : _t.reportDailySpendingLabelHighest(
+          days,
+          average,
+          highest.date,
+          highest.amount,
+        );
+  static String get noDayChosen => _t.reportNoDayChosen;
+
+  /// The dashed line's own label: "Average ₹753.33"; under the chart at
+  /// large text, "Average ₹753.33 a day".
+  static String averageLabel(String amount) => _t.reportAverageLabel(amount);
+  static String averageADay(String amount) => _t.reportAverageADay(amount);
+
+  // ── The page ──────────────────────────────────────────────────────────
+
+  static String get title => _t.commonReports;
+  static String get noBudgetTitle => _t.reportNoBudgetTitle;
+  static String get noBudgetMessage => _t.reportNoBudgetMessage;
+  static String get chooseBudget => _t.reportChooseBudget;
+  static String get showThisMonth => _t.reportShowThisMonth;
+  static String get loadFailedMessage => _t.reportLoadFailedMessage;
+  static String get budgetUnreadable => _t.reportBudgetUnreadable;
+  static String get staleBudget => _t.reportStaleBudget;
+  static String get staleReport => _t.reportStaleReport;
+  static String get staleMessage => _t.reportStaleMessage;
+  static String get tryAgain => _t.commonTryAgain;
+  static String get apply => _t.commonApply;
+  static String get loading => _t.reportLoading;
+  static String get buildFailed => _t.reportBuildFailed;
 
   // ── The app bar ─────────────────────────────────────────────────────
 
-  static const String export = 'Export CSV or PDF';
-  static const String exportCsv = 'Export CSV';
-  static const String exportPdf = 'Export PDF';
+  static String get export => _t.reportExport;
+  static String get exportCsv => _t.reportExportCsv;
+  static String get exportPdf => _t.reportExportPdf;
+
+  /// How an export went ([kind] is "CSV" or "PDF").
+  static String exportShared(String kind) => _t.reportExportShared(kind);
+  static String exportSaved(String kind) => _t.reportExportSaved(kind);
+  static String exportHandedOff(String kind) => _t.reportExportHandedOff(kind);
+  static String exportCancelled(String kind) => _t.reportExportCancelled(kind);
+  static String exportFailed(String kind) => _t.reportExportFailed(kind);
 
   // ── Shared ────────────────────────────────────────────────────────────
-
-  static const List<String> weekdays = [
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday',
-  ];
-
-  /// "Mon" … "Sun" for a [DateTime.weekday] (1–7).
-  static String shortWeekday(int weekday) =>
-      weekdays[weekday - 1].substring(0, 3);
 
   /// "22 – 30 Sep", "28 Sep – 4 Oct", or one day ("30 Sep"). Inside a
   /// report the period line states the year, so a year shows only when the

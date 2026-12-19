@@ -10,6 +10,7 @@ import '../entities/bill_entity.dart';
 import '../entities/bill_failure.dart';
 import '../repository/bill_repository.dart';
 import 'mark_bill_paid_usecase.dart';
+import '../../../../l10n/l10n.dart';
 
 /// What [PayBillUseCase] recorded.
 class BillPaymentOutcome extends Equatable {
@@ -125,24 +126,27 @@ class PayBillUseCase {
     try {
       final bill = await _billRepository.getBillById(billId);
       if (bill == null) {
-        return const BillError(
-          BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
+        return BillError(
+          BillFailure(
+            type: BillErrorType.notFound,
+            message: L10n.current.billNotFound,
+          ),
         );
       }
       if (settleBill && bill.isPaid) {
-        return const BillError(
+        return BillError(
           BillFailure(
             type: BillErrorType.invalidInput,
-            message: 'This bill is already paid',
+            message: L10n.current.billAlreadyPaid,
           ),
         );
       }
       final paid = amount ?? bill.amount;
       if (paid <= 0 || !MoneyMath.isWithinLimit(paid)) {
-        return const BillError(
+        return BillError(
           BillFailure(
             type: BillErrorType.invalidInput,
-            message: 'Enter an amount above zero',
+            message: L10n.current.billAmountAboveZero,
           ),
         );
       }
@@ -153,10 +157,10 @@ class PayBillUseCase {
           ? today
           : DateTime(date.year, date.month, date.day);
       if (day.isAfter(today)) {
-        return const BillError(
+        return BillError(
           BillFailure(
             type: BillErrorType.invalidInput,
-            message: "A payment can't be dated after today",
+            message: L10n.current.billPaymentAfterToday,
           ),
         );
       }
@@ -182,7 +186,7 @@ class PayBillUseCase {
         budgetId: target.id,
         amount: paid,
         categoryId: categoryId ?? PayBillUseCase.categoryId,
-        note: 'Bill: ${bill.title}',
+        note: L10n.current.billExpenseNote(bill.title),
         date: day,
         time: paidAt,
         createdAt: now,
@@ -243,8 +247,11 @@ class PayBillUseCase {
     try {
       final bill = await _billRepository.getBillById(billId);
       if (bill == null) {
-        return const BillError(
-          BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
+        return BillError(
+          BillFailure(
+            type: BillErrorType.notFound,
+            message: L10n.current.billNotFound,
+          ),
         );
       }
       final now = _clock();
@@ -304,7 +311,7 @@ class PayBillUseCase {
   static BillError<T> _noBudgetError<T>(BillEntity bill) => BillError(
     BillFailure(
       type: BillErrorType.invalidInput,
-      message: 'No running budget in ${bill.currency} to record this payment',
+      message: L10n.current.billNoRunningBudgetIn(bill.currency),
     ),
   );
 }

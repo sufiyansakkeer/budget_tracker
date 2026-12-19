@@ -102,11 +102,14 @@ class AppTypography extends ThemeExtension<AppTypography> {
   /// Bundled fonts for characters Bricolage lacks: the Omani rial sign
   /// (U+20C4), then the other currency signs (the UAE dirham and Saudi riyal
   /// signs, ₳, ₸, ₼ …), so every currency draws the same on every device
-  /// instead of falling back to whatever the system has. Every text style
-  /// lists them.
+  /// instead of falling back to whatever the system has; then Arabic and
+  /// Devanagari (Noto Sans), for العربية and हिन्दी. Every text style lists
+  /// them.
   static const List<String> fontFamilyFallback = [
     'MonivoOmaniRial',
     'MonivoCurrencySigns',
+    'MonivoNotoArabic',
+    'MonivoNotoDevanagari',
   ];
 
   /// Tabular (fixed-width) figures, so an amount does not shift when it

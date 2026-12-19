@@ -16,6 +16,7 @@ import 'nav_destination.dart';
 import 'nav_glide.dart';
 import 'nav_icon_moment.dart';
 import 'tab_back_gesture.dart';
+import '../../l10n/l10n.dart';
 
 /// Monivo's bottom dock (spec §3 navigation).
 ///
@@ -94,7 +95,7 @@ class AnimatedBottomNavigation extends StatefulWidget {
   static const double scrubCancelReach = 32;
 
   /// The one-time hint after the first tapped switch.
-  static const String dragHint = 'Drag along the dock to switch';
+  static String get dragHint => L10n.current.navDragHint;
 
   @override
   State<AnimatedBottomNavigation> createState() =>
@@ -468,7 +469,7 @@ class _AnimatedBottomNavigationState extends State<AnimatedBottomNavigation>
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: 'Main',
+      label: context.l10n.navMain,
       child: Material(
         color: line.navBg,
         child: DecoratedBox(

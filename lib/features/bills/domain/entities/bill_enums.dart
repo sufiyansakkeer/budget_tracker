@@ -1,6 +1,8 @@
 /// Bill status, category, and recurrence type enumerations.
 library;
 
+import '../../../../l10n/l10n.dart';
+
 /// Display status of a bill — calculated from isPaid + dueDate, never persisted.
 enum BillStatus { upcoming, dueToday, overdue, paid }
 
@@ -28,52 +30,36 @@ enum RecurrenceType { none, weekly, monthly, yearly }
 /// Human-readable labels for bill categories.
 extension BillCategoryLabel on BillCategory {
   String get label {
-    switch (this) {
-      case BillCategory.rent:
-        return 'Rent';
-      case BillCategory.utilities:
-        return 'Utilities';
-      case BillCategory.electricity:
-        return 'Electricity';
-      case BillCategory.water:
-        return 'Water';
-      case BillCategory.internet:
-        return 'Internet';
-      case BillCategory.phone:
-        return 'Phone';
-      case BillCategory.emi:
-        return 'EMI';
-      case BillCategory.insurance:
-        return 'Insurance';
-      case BillCategory.subscription:
-        return 'Subscription';
-      case BillCategory.education:
-        return 'Education';
-      case BillCategory.healthcare:
-        return 'Healthcare';
-      case BillCategory.government:
-        return 'Government';
-      case BillCategory.creditCard:
-        return 'Credit Card';
-      case BillCategory.other:
-        return 'Other';
-    }
+    final t = L10n.current;
+    return switch (this) {
+      BillCategory.rent => t.billCategoryRent,
+      BillCategory.utilities => t.billCategoryUtilities,
+      BillCategory.electricity => t.billCategoryElectricity,
+      BillCategory.water => t.billCategoryWater,
+      BillCategory.internet => t.billCategoryInternet,
+      BillCategory.phone => t.billCategoryPhone,
+      BillCategory.emi => t.billCategoryEmi,
+      BillCategory.insurance => t.billCategoryInsurance,
+      BillCategory.subscription => t.billCategorySubscription,
+      BillCategory.education => t.billCategoryEducation,
+      BillCategory.healthcare => t.billCategoryHealthcare,
+      BillCategory.government => t.billCategoryGovernment,
+      BillCategory.creditCard => t.billCategoryCreditCard,
+      BillCategory.other => t.billCategoryOther,
+    };
   }
 }
 
 /// Human-readable labels for recurrence types.
 extension RecurrenceTypeLabel on RecurrenceType {
   String get label {
-    switch (this) {
-      case RecurrenceType.none:
-        return 'One-time';
-      case RecurrenceType.weekly:
-        return 'Weekly';
-      case RecurrenceType.monthly:
-        return 'Monthly';
-      case RecurrenceType.yearly:
-        return 'Yearly';
-    }
+    final t = L10n.current;
+    return switch (this) {
+      RecurrenceType.none => t.repeatOneTime,
+      RecurrenceType.weekly => t.repeatWeekly,
+      RecurrenceType.monthly => t.repeatMonthly,
+      RecurrenceType.yearly => t.repeatYearly,
+    };
   }
 }
 
@@ -88,21 +74,15 @@ enum BillFilter { all, overdue, dueSoon, later, paid, recurring, notLinked }
 extension BillFilterLabel on BillFilter {
   /// Sentence case, and the same words as the list's section titles.
   String get label {
-    switch (this) {
-      case BillFilter.all:
-        return 'All';
-      case BillFilter.overdue:
-        return 'Overdue';
-      case BillFilter.dueSoon:
-        return 'Due soon';
-      case BillFilter.later:
-        return 'Later';
-      case BillFilter.paid:
-        return 'Paid';
-      case BillFilter.recurring:
-        return 'Recurring';
-      case BillFilter.notLinked:
-        return 'Not linked';
-    }
+    final t = L10n.current;
+    return switch (this) {
+      BillFilter.all => t.billsFilterAll,
+      BillFilter.overdue => t.billsFilterOverdue,
+      BillFilter.dueSoon => t.billsFilterDueSoon,
+      BillFilter.later => t.billsFilterLater,
+      BillFilter.paid => t.billsFilterPaid,
+      BillFilter.recurring => t.billsFilterRecurring,
+      BillFilter.notLinked => t.billsFilterNotLinked,
+    };
   }
 }

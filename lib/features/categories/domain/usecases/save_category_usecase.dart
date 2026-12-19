@@ -4,6 +4,7 @@ import '../../../expenses/domain/entities/expense_category.dart';
 import '../entities/category_failure.dart';
 import '../repository/category_repository.dart';
 import '../validators/category_validator.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Creates a category (when [id] is null) or updates an existing one.
 ///
@@ -43,10 +44,10 @@ class SaveCategoryUseCase {
         (c) => c.id != id && CategoryValidator.sameName(c.name, trimmedName),
       );
       if (clash) {
-        return const CategoryError(
+        return CategoryError(
           CategoryFailure(
             type: CategoryErrorType.duplicateName,
-            message: 'A category with this name already exists',
+            message: L10n.current.categoryNameTaken,
           ),
         );
       }
@@ -65,10 +66,10 @@ class SaveCategoryUseCase {
 
       final current = await repository.getCategoryById(id);
       if (current == null) {
-        return const CategoryError(
+        return CategoryError(
           CategoryFailure(
             type: CategoryErrorType.notFound,
-            message: 'Category not found',
+            message: L10n.current.categoryNotFound,
           ),
         );
       }

@@ -7,6 +7,7 @@ import '../../../../core/widgets/line_outline_button.dart';
 import 'settings_tile.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/feedback/app_haptics.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The App lock switch: the device's fingerprint, face or screen lock.
 ///
@@ -38,15 +39,16 @@ class BiometricTile extends StatelessWidget {
     // The description stays; a status or failure is a line of its own,
     // announced when it appears.
     final noLock = onSetUpLock != null && !enabled;
+    final l10n = context.l10n;
     final note = isBusy
-        ? 'Authenticating...'
+        ? l10n.settingsAuthenticating
         : noLock
         ? PhoneSettings.screenLockHint
         : message;
 
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text('App lock', style: theme.textTheme.titleSmall),
+      title: Text(l10n.settingsAppLock, style: theme.textTheme.titleSmall),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -54,11 +56,10 @@ class BiometricTile extends StatelessWidget {
           // doesn't lock.
           Text(
             noLock
-                ? 'Fingerprint, face or screen lock. This phone has none set '
-                      'up yet.'
-                : 'Fingerprint, face or screen lock. Locks after '
-                      '${BiometricGateScreen.lockGracePeriod.inSeconds} '
-                      'seconds away.',
+                ? l10n.settingsAppLockNoLock
+                : l10n.settingsAppLockSub(
+                    BiometricGateScreen.lockGracePeriod.inSeconds,
+                  ),
           ),
           if (note != null)
             Padding(

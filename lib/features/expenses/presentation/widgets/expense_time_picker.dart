@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Time picker field.
 class ExpenseTimePicker extends StatelessWidget {
@@ -17,7 +18,7 @@ class ExpenseTimePicker extends StatelessWidget {
     final picked = await showTimePicker(
       context: context,
       initialTime: time ?? TimeOfDay.now(),
-      helpText: 'Expense time',
+      helpText: context.l10n.expenseTimeHelp,
     );
     if (picked != null) onChanged(picked);
   }
@@ -25,11 +26,12 @@ class ExpenseTimePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final display = time == null ? 'Select time' : time!.format(context);
+    final t = context.l10n;
+    final display = time == null ? t.expenseSelectTime : time!.format(context);
 
     return Semantics(
       button: true,
-      label: 'Time, $display',
+      label: t.expenseTimeLabel(display),
       onTap: () => _pick(context),
       excludeSemantics: true,
       child: InkWell(
@@ -37,9 +39,9 @@ class ExpenseTimePicker extends StatelessWidget {
         onTap: () => _pick(context),
         borderRadius: AppSpacing.borderRadiusMd,
         child: InputDecorator(
-          decoration: const InputDecoration(
-            labelText: 'Time',
-            prefixIcon: Icon(Icons.access_time_rounded),
+          decoration: InputDecoration(
+            labelText: t.activityTime,
+            prefixIcon: const Icon(Icons.access_time_rounded),
           ),
           child: Text(
             display,

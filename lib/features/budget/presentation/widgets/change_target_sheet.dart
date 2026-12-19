@@ -21,6 +21,7 @@ import '../../domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../domain/services/budget_calculation_service.dart';
 import '../../domain/services/safe_to_spend_calculator.dart';
 import '../budget_form/budget_draft_preview.dart';
+import '../../../../l10n/l10n.dart';
 
 /// What Apply saves from [ChangeTargetSheet]: the set-asides (null = not
 /// set), the budget amount and the end date.
@@ -149,12 +150,12 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
     if (!_amountOpen) return (value: original, error: null);
     final v = double.tryParse(_amount.text.trim());
     if (v == null || v <= 0) {
-      return (value: original, error: 'Enter an amount above zero.');
+      return (value: original, error: L10n.current.budgetTargetAboveZero);
     }
     if (!MoneyMath.isWithinLimit(v)) {
       return (
         value: original,
-        error: 'Budget amount must be less than ${MoneyMath.maxAmountLabel}.',
+        error: L10n.current.budgetTargetBelowMax(MoneyMath.maxAmountLabel),
       );
     }
     return (value: v, error: null);
@@ -167,13 +168,13 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
     if (text.isEmpty) return (value: null, error: null);
     final v = double.tryParse(text);
     if (v == null || v < 0) {
-      return (value: original, error: 'Enter an amount of zero or more.');
+      return (value: original, error: L10n.current.budgetTargetZeroOrMore);
     }
     final amount = _amountLever.value;
     if (v > amount) {
       return (
         value: original,
-        error: "Can't be more than the budget amount, ${_money(amount)}.",
+        error: L10n.current.budgetTargetNotAboveBudget(_money(amount)),
       );
     }
     return (value: v <= 0 ? null : v, error: null);
@@ -206,10 +207,10 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
     final box = context.findRenderObject() as RenderBox?;
     return ConfirmationDialog.show(
       context: context,
-      title: 'Discard changes?',
-      message: "Your changes haven't been saved.",
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+      title: context.l10n.budgetFormDiscardChanges,
+      message: context.l10n.budgetFormChangesNotSaved,
+      confirmLabel: context.l10n.commonDiscard,
+      cancelLabel: context.l10n.commonKeepEditing,
       isDestructive: true,
       origin: box == null || !box.hasSize
           ? null
@@ -303,7 +304,7 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
       initialDate: _end.isBefore(first) ? first : _end,
       firstDate: _end.isBefore(first) ? _end : first,
       lastDate: DateTime(2100),
-      helpText: 'Budget end date',
+      helpText: context.l10n.budgetFormEndDateHelp,
     );
     if (picked == null || !mounted) return;
     if (_sources == null && widget.readSources != null) {
@@ -363,14 +364,16 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
   /// "Today's Safe Spending updated. Today ₹822.72, from tomorrow about
   /// ₹847.61."
   String _savedNotice(SafeToSpendEntity after) {
-    const done = "Today's Safe Spending updated.";
-    if (!after.isRunning) return done;
+    final t = L10n.current;
+    if (!after.isRunning) return t.budgetTargetSaved;
     final today = SafeToSpendCopy.safeAmount(after.dailySafeToSpend, _cur);
     final tomorrow = after.tomorrowIfNoMoreSpending;
     return tomorrow == null
-        ? '$done Today $today.'
-        : '$done Today $today, from tomorrow about '
-              '${SafeToSpendCopy.safeAmount(tomorrow, _cur)}.';
+        ? t.budgetTargetSavedToday(today)
+        : t.budgetTargetSavedTomorrow(
+            today,
+            SafeToSpendCopy.safeAmount(tomorrow, _cur),
+          );
   }
 
   // ── Layout ─────────────────────────────────────────────────────────────
@@ -405,11 +408,17 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
         child: Padding(
           padding: const EdgeInsets.only(top: AppSpacing.xs),
           child: Text(
-            none ? 'No change' : '${up ? '+' : '−'}$figure a day',
+            none
+                ? context.l10n.budgetTargetNoChange
+                : up
+                ? context.l10n.budgetTargetUpADay(figure)
+                : context.l10n.budgetTargetDownADay(figure),
             semanticsLabel: none
-                ? 'No change'
+                ? context.l10n.budgetTargetNoChange
                 : CurrencyFormatter.forSpeech(
-                    '$figure ${up ? 'more' : 'less'} a day from tomorrow',
+                    up
+                        ? context.l10n.budgetTargetMoreFromTomorrow(figure)
+                        : context.l10n.budgetTargetLessFromTomorrow(figure),
                   ),
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w700,
@@ -432,8 +441,8 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
           key: const Key('targetSavingsField'),
           controller: _savings,
           currency: _cur,
-          label: 'Savings goal',
-          helperText: 'Money you want left unspent at the end',
+          label: context.l10n.planSavingsGoal,
+          helperText: context.l10n.budgetTargetSavingsHelp,
           errorText: savings.error,
           onChanged: (_) => setState(() => _saveFailed = false),
         ),
@@ -447,8 +456,8 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
           key: const Key('targetKeptField'),
           controller: _kept,
           currency: _cur,
-          label: 'Kept aside',
-          helperText: "Money in this budget you don't want counted",
+          label: context.l10n.planKeptAside,
+          helperText: context.l10n.budgetTargetKeptHelp,
           errorText: kept.error,
           onChanged: (_) => setState(() => _saveFailed = false),
         ),
@@ -463,8 +472,8 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
             key: const Key('targetAmountField'),
             controller: _amount,
             currency: _cur,
-            label: 'Budget amount',
-            helperText: 'Was ${_money(i.budgetAmount)}',
+            label: context.l10n.budgetTargetAmount,
+            helperText: context.l10n.budgetTargetWas(_money(i.budgetAmount)),
             errorText: amount.error,
             roundsDown: true,
             autofocus: true,
@@ -482,12 +491,15 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
             AppListRow(
               key: const Key('targetEndDate'),
               leading: const Icon(Icons.event_outlined),
-              title: 'End date',
+              title: context.l10n.budgetTargetEndDate,
               subtitle: endChanged
-                  ? '${AppDates.weekday(_end, now: today)}, was '
-                        '${AppDates.weekday(i.endDate, now: today)}'
-                  : '${AppDates.weekday(_end, now: today)} · More days '
-                        "lower today's amount",
+                  ? context.l10n.budgetTargetEndWas(
+                      AppDates.weekday(_end, now: today),
+                      AppDates.weekday(i.endDate, now: today),
+                    )
+                  : context.l10n.budgetTargetEndMoreDays(
+                      AppDates.weekday(_end, now: today),
+                    ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: _saving ? null : _pickEnd,
             ),
@@ -495,7 +507,7 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
               AppListRow(
                 key: const Key('targetAmountRow'),
                 leading: const Icon(Icons.account_balance_wallet_outlined),
-                title: 'Budget amount',
+                title: context.l10n.budgetTargetAmount,
                 subtitle: _money(i.budgetAmount),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _saving ? null : _openAmount,
@@ -513,12 +525,12 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
         _Preview(base: _base, after: after, currency: _cur),
         if (_saveFailed) ...[
           const SizedBox(height: AppSpacing.sm),
-          const AppNotice(
-            key: Key('targetSaveFailed'),
+          AppNotice(
+            key: const Key('targetSaveFailed'),
             tone: AppTone.caution,
             icon: Icons.error_outline_rounded,
-            title: "Couldn't save the change",
-            message: 'Your numbers are still here. Try again.',
+            title: context.l10n.budgetTargetSaveFailed,
+            message: context.l10n.budgetTargetNumbersKept,
           ),
         ],
         const SizedBox(height: AppSpacing.md),
@@ -526,7 +538,11 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
           key: const Key('targetApply'),
           onPressed: _saving || _hasError ? null : _apply,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          child: Text(_saving ? 'Applying…' : 'Apply'),
+          child: Text(
+            _saving
+                ? context.l10n.budgetTargetApplying
+                : context.l10n.commonApply,
+          ),
         ),
       ],
     );
@@ -545,10 +561,10 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: AppSheetHeader(
-                  title: "Change Today's Safe Spending",
+                  title: context.l10n.budgetTargetTitle,
                   padding: EdgeInsets.zero,
                 ),
               ),
@@ -600,15 +616,24 @@ class _Preview extends StatelessWidget {
     final scheme = theme.colorScheme;
     String money(double v) => SafeToSpendCopy.safeAmount(v, currency);
 
-    Widget row(String label, double from, double to, {String extra = ''}) {
+    final l10n = context.l10n;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    Widget row(String label, double from, double to, {bool over = false}) {
       final a = money(from);
       final b = money(to);
       final same = a == b;
+      final extra = over ? l10n.budgetTargetOverBudgetTail : '';
+      // "₹800 → ₹750" reads left to right in every language.
+      final change = rtl ? '\u2066$a → $b\u2069' : '$a → $b';
       return Semantics(
         container: true,
         excludeSemantics: true,
         label: CurrencyFormatter.forSpeech(
-          same ? '$label: $a, unchanged' : '$label: from $a to $b$extra',
+          same
+              ? l10n.budgetTargetRowSame(label, a)
+              : over
+              ? l10n.budgetTargetRowChangeOver(label, a, b)
+              : l10n.budgetTargetRowChange(label, a, b),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
@@ -624,7 +649,7 @@ class _Preview extends StatelessWidget {
                 ),
               ),
               Text(
-                same ? a : '$a → $b$extra',
+                same ? a : '$change$extra',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -655,15 +680,19 @@ class _Preview extends StatelessWidget {
         children: [
           if (base.isRunning) ...[
             row(
-              'Today',
+              l10n.commonToday,
               base.dailySafeToSpend,
               after.dailySafeToSpend,
-              extra: over ? ', Over budget' : '',
+              over: over,
             ),
             if (tomorrowFrom != null && tomorrowTo != null)
-              row('From tomorrow', tomorrowFrom, tomorrowTo),
+              row(l10n.budgetTargetFromTomorrow, tomorrowFrom, tomorrowTo),
           ] else
-            row('A day', base.dailySafeToSpend, after.dailySafeToSpend),
+            row(
+              l10n.budgetTargetADay,
+              base.dailySafeToSpend,
+              after.dailySafeToSpend,
+            ),
         ],
       ),
     );

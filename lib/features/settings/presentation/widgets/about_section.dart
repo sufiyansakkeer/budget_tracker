@@ -12,6 +12,7 @@ import '../../../app_update/presentation/bloc/app_update_state.dart';
 import '../../../app_update/presentation/widgets/update_dialog_service.dart';
 import 'settings_section.dart';
 import 'settings_tile.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The installed version with where updates stand, and the licence page.
 ///
@@ -48,7 +49,7 @@ class _AboutSectionState extends State<AboutSection> {
   Future<void> _getUpdate(AppUpdateResult result) async {
     if (_isLaunching) return;
     if (result.releaseUrl.trim().isEmpty) {
-      AppSnack.show(context, 'This update has no release page.');
+      AppSnack.show(context, context.l10n.settingsNoReleasePage);
       return;
     }
     setState(() => _isLaunching = true);
@@ -56,7 +57,7 @@ class _AboutSectionState extends State<AboutSection> {
     if (!mounted) return;
     setState(() => _isLaunching = false);
     if (!opened) {
-      AppSnack.show(context, "Couldn't open the release page. Try again.");
+      AppSnack.show(context, context.l10n.settingsReleasePageFailed);
     }
   }
 
@@ -70,9 +71,10 @@ class _AboutSectionState extends State<AboutSection> {
               '${info.buildNumber.isNotEmpty ? ' (${info.buildNumber})' : ''}';
     return BlocBuilder<AppUpdateBloc, AppUpdateState>(
       builder: (context, update) {
+        final l10n = context.l10n;
         final available = update is AppUpdateAvailable ? update.result : null;
         return SettingsSection(
-          title: 'About',
+          title: l10n.settingsAbout,
           // Store builds leave updates to the store.
           footer:
               !BuildFlags.checksGitHubForUpdates ||
@@ -84,7 +86,7 @@ class _AboutSectionState extends State<AboutSection> {
                   onPressed: () => context.read<AppUpdateBloc>().add(
                     const AppUpdateManualCheck(),
                   ),
-                  child: const Text('Check for updates'),
+                  child: Text(l10n.settingsCheckUpdates),
                 ),
           children: [
             SettingsTile(
@@ -93,19 +95,18 @@ class _AboutSectionState extends State<AboutSection> {
               title: '$appName $version',
               state: available == null
                   ? null
-                  : '${available.latestVersion} is out. Nothing installs by '
-                        'itself.',
+                  : l10n.settingsUpdateOut(available.latestVersion),
               subtitle: switch (update) {
-                AppUpdateChecking() => 'Checking for updates…',
-                AppUpdateUpToDate() => 'Up to date',
-                AppUpdateCheckFailed() => "Couldn't check for updates",
+                AppUpdateChecking() => l10n.settingsCheckingUpdates,
+                AppUpdateUpToDate() => l10n.settingsUpToDate,
+                AppUpdateCheckFailed() => l10n.settingsCheckFailed,
                 _ => null,
               },
               trailing: available == null
                   ? null
                   : LineOutlineButton(
                       key: const Key('settingsGetUpdate'),
-                      label: 'Get ${available.latestVersion}',
+                      label: l10n.settingsGetVersion(available.latestVersion),
                       onPressed: _isLaunching
                           ? null
                           : () => _getUpdate(available),
@@ -113,7 +114,7 @@ class _AboutSectionState extends State<AboutSection> {
             ),
             SettingsTile(
               icon: Icons.description_outlined,
-              title: 'Open source licenses',
+              title: l10n.settingsLicenses,
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showLicensePage(
                 context: context,

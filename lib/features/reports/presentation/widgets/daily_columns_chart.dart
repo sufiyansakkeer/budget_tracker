@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/feedback/app_haptics.dart';
@@ -12,13 +12,22 @@ import '../../../../core/widgets/app_money.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../domain/entities/daily_spending_point.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
+import 'report_copy.dart';
 
-/// One column per day with a dashed line at the daily average. Tapping a
+/// One column per day with a dashed line at the daily average, labelled
+/// on the line itself, "Average ₹753.33" (the spec; at large text the
+/// label moves under the chart as "Average ₹753.33 a day"). Tapping a
 /// column (anywhere in its full height) names the day and its total under
 /// the chart (rather than in a floating tooltip), so it reads with large
 /// text too; a screen reader steps through the days by swiping up or down.
 ///
 /// Columns are real totals: nothing is smoothed or interpolated.
+///
+/// In a right-to-left language time runs right to left: the first day is
+/// the right-most column and the amount axis sits on the right. fl_chart
+/// has no direction of its own, so the columns are given in reverse (each
+/// keeps its day's index as its `x`) and the axis moves to `rightTitles`.
 class DailyColumnsChart extends StatefulWidget {
   final List<DailySpendingPoint> points;
   final double average;
@@ -38,7 +47,7 @@ class DailyColumnsChart extends StatefulWidget {
 class _DailyColumnsChartState extends State<DailyColumnsChart> {
   int? _selected;
 
-  /// Width reserved for the amount axis on the left.
+  /// Width reserved for the amount axis, at the start side.
   static const double _leftAxis = 40;
 
   @override
@@ -67,10 +76,14 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final points = widget.points;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
     String money(double v) => AppMoney.format(v, currency: widget.currency);
+    // At large text the line's label would cover the columns: it moves
+    // under the chart instead.
+    final large = AppSizes.isLargeText(context);
 
     DailySpendingPoint? top;
     for (final p in points) {
@@ -103,28 +116,81 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
     }
 
     String dayValue(int i) => CurrencyFormatter.forSpeech(
-      '${AppDates.weekdayMonth(points[i].date)}, ${money(points[i].amount)}',
+      '${AppDates.weekdayMonth(points[i].date)}'
+      '${L10n.current.commonListSeparator}${money(points[i].amount)}',
     );
 
     final caption = selected != null
         ? '${AppDates.weekdayMonth(selected.date)} · ${money(selected.amount)}'
         : top == null || top.amount <= 0
-        ? 'No spending in this period yet'
-        : 'Highest ${AppDates.weekdayMonth(top.date)} · ${money(top.amount)}';
+        ? ReportCopy.noSpendingYet
+        : ReportCopy.highest(
+            AppDates.weekdayMonth(top.date),
+            money(top.amount),
+          );
+
+    // The amount axis, at the start side.
+    final amountAxis = AxisTitles(
+      sideTitles: SideTitles(
+        showTitles: true,
+        reservedSize: _leftAxis,
+        getTitlesWidget: (value, meta) {
+          if (value == meta.max || value == 0) {
+            return const SizedBox.shrink();
+          }
+          return Text(
+            NumberFormat.compact().format(value),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          );
+        },
+      ),
+    );
+    const noTitles = AxisTitles(sideTitles: SideTitles(showTitles: false));
+    final groups = [
+      for (var i = 0; i < n; i++)
+        BarChartGroupData(
+          x: i,
+          barRods: [
+            BarChartRodData(
+              toY: points[i].amount,
+              width: barWidth,
+              // Spent is navy (R-05); columns not chosen stay at 3:1
+              // (UX-070).
+              color: _selected == null || _selected == i
+                  ? context.line.spent
+                  : scheme.onSurfaceVariant,
+              // Invisible; makes the full height tappable.
+              backDrawRodData: BackgroundBarChartRodData(toY: chartMaxY),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppSpacing.xxs),
+              ),
+            ),
+          ],
+        ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(
           label: CurrencyFormatter.forSpeech(
-            'Daily spending over $n ${n == 1 ? 'day' : 'days'}, average '
-            '${money(widget.average)} a day'
-            '${top != null && top.amount > 0 ? ', highest ${AppDates.weekdayMonth(top.date)}, ${money(top.amount)}' : ''}',
+            ReportCopy.dailySpending(
+              n,
+              money(widget.average),
+              highest: top != null && top.amount > 0
+                  ? (
+                      date: AppDates.weekdayMonth(top.date),
+                      amount: money(top.amount),
+                    )
+                  : null,
+            ),
           ),
           value: n == 0
               ? null
               : _selected == null
-              ? 'No day chosen'
+              ? ReportCopy.noDayChosen
               : dayValue(_selected!),
           increasedValue: n == 0
               ? null
@@ -178,7 +244,9 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                         ),
                         touchCallback: (event, response) {
                           if (event is! FlTapUpEvent) return;
-                          final index = response?.spot?.touchedBarGroupIndex;
+                          // The group's x is its day's index, in either
+                          // direction.
+                          final index = response?.spot?.touchedBarGroup.x;
                           if (index != null && index != _selected) {
                             AppHaptics.selection();
                           }
@@ -196,12 +264,17 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                               strokeWidth: 1,
                               dashArray: const [4, 4],
                               label: HorizontalLineLabel(
-                                show: true,
-                                alignment: Alignment.topRight,
+                                show: !large,
+                                alignment: rtl
+                                    ? Alignment.topLeft
+                                    : Alignment.topRight,
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
+                                  color: scheme.onSurface,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                labelResolver: (_) => 'avg',
+                                labelResolver: (_) => ReportCopy.averageLabel(
+                                  money(widget.average),
+                                ),
                               ),
                             ),
                         ],
@@ -214,23 +287,7 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                         ),
                       ),
                       titlesData: FlTitlesData(
-                        leftTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            reservedSize: _leftAxis,
-                            getTitlesWidget: (value, meta) {
-                              if (value == meta.max || value == 0) {
-                                return const SizedBox.shrink();
-                              }
-                              return Text(
-                                NumberFormat.compact().format(value),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              );
-                            },
-                          ),
-                        ),
+                        leftTitles: rtl ? noTitles : amountAxis,
                         bottomTitles: AxisTitles(
                           sideTitles: SideTitles(
                             showTitles: true,
@@ -257,34 +314,10 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                         topTitles: const AxisTitles(
                           sideTitles: SideTitles(showTitles: false),
                         ),
-                        rightTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
+                        rightTitles: rtl ? amountAxis : noTitles,
                       ),
-                      barGroups: [
-                        for (var i = 0; i < n; i++)
-                          BarChartGroupData(
-                            x: i,
-                            barRods: [
-                              BarChartRodData(
-                                toY: points[i].amount,
-                                width: barWidth,
-                                // Spent is navy (R-05); columns not chosen
-                                // stay at 3:1 (UX-070).
-                                color: _selected == null || _selected == i
-                                    ? context.line.spent
-                                    : scheme.onSurfaceVariant,
-                                // Invisible; makes the full height tappable.
-                                backDrawRodData: BackgroundBarChartRodData(
-                                  toY: chartMaxY,
-                                ),
-                                borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(AppSpacing.xxs),
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
+                      // Right to left: the first day at the right.
+                      barGroups: rtl ? groups.reversed.toList() : groups,
                     ),
                   ),
                 );
@@ -297,15 +330,59 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
           liveRegion: selected != null,
           child: Text(caption, style: muted),
         ),
-        if (widget.average > 0)
-          Text(
-            'Dashed line: ${money(widget.average)} a day on average. Tap a '
-            'day to see its total.',
-            style: muted,
+        if (widget.average > 0 && large)
+          Padding(
+            key: const Key('columnsAverageKey'),
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: SizedBox(
+                    width: 18,
+                    height: 2,
+                    child: CustomPaint(
+                      painter: _DashPainter(scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    ReportCopy.averageADay(money(widget.average)),
+                    style: muted,
+                  ),
+                ),
+              ],
+            ),
           ),
       ],
     );
   }
+}
+
+/// The key's swatch for the average: a 4-on, 4-off dash, as on the chart.
+class _DashPainter extends CustomPainter {
+  final Color color;
+
+  const _DashPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = size.height;
+    final y = size.height / 2;
+    for (var x = 0.0; x < size.width; x += 8) {
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(math.min(x + 4, size.width), y),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter old) => old.color != color;
 }
 
 /// Grows [child] from its bottom edge once (scaleY 0 → 1, 200 ms ease-out),

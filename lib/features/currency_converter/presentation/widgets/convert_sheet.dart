@@ -23,6 +23,7 @@ import '../../../settings/presentation/widgets/currency_selector.dart';
 import '../../domain/entities/exchange_rate_failure.dart';
 import '../../domain/entities/rate_lookup.dart';
 import '../bloc/currency_converter_bloc.dart';
+import '../../../../l10n/l10n.dart';
 import 'converter_copy.dart';
 
 /// A conversion to record as an expense: the amount in the budget's
@@ -66,12 +67,12 @@ class ConvertSheet extends StatefulWidget {
 
   /// "Use ₹442.10 in a new expense".
   static String newExpenseLabel(String answer) =>
-      'Use $answer in a new expense';
+      L10n.current.converterUseInExpense(answer);
 
   /// "Use ₹1,105.25", for a field the answer goes back into.
-  static String fieldLabel(String answer) => 'Use $answer';
+  static String fieldLabel(String answer) => L10n.current.converterUse(answer);
 
-  static const String title = 'Convert a price';
+  static String get title => L10n.current.converterTitle;
 
   /// Opens the sheet. [bloc] is the converter already on screen (Plan's
   /// Tools tab); without one the sheet makes its own and closes it after.
@@ -298,10 +299,10 @@ class _ConvertSheetState extends State<ConvertSheet> {
         : state.currencies;
     final currency = await CurrencySelector.show(
       context,
-      title: from ? 'Convert from' : 'Convert to',
+      title: from ? context.l10n.converterFrom : context.l10n.converterTo,
       subtitle: state.currencyListIsPartial
-          ? 'Connect to the internet to see every currency.'
-          : '${currencies.length} currencies',
+          ? context.l10n.converterListPartial
+          : context.l10n.converterCurrencyCount(currencies.length),
       selectedCode: from ? state.source.code : state.target.code,
       currencies: currencies,
     );
@@ -335,9 +336,10 @@ class _ConvertSheetState extends State<ConvertSheet> {
     if (saved.compareTo(ExactDecimal.zero) <= 0) return null;
     return (
       amount: saved.toDouble(),
-      note:
-          '${ConvertSheet.sourceText(amount, state.source)} at '
-          '${ConvertSheet.rateText(lookup, state.target)}',
+      note: context.l10n.converterExpenseNote(
+        ConvertSheet.sourceText(amount, state.source),
+        ConvertSheet.rateText(lookup, state.target),
+      ),
       currency: state.target.code,
     );
   }
@@ -390,9 +392,9 @@ class _ConvertSheetState extends State<ConvertSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const AppSheetHeader(
+                AppSheetHeader(
                   title: ConvertSheet.title,
-                  padding: EdgeInsetsDirectional.fromSTEB(20, 0, 8, 0),
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 8, 0),
                 ),
                 Flexible(
                   child: SingleChildScrollView(
@@ -436,9 +438,10 @@ class _ConvertSheetState extends State<ConvertSheet> {
       weight: FontWeight.w800,
     ).copyWith(color: ink, letterSpacing: -1.38, height: 1.1);
     final amount = Semantics(
-      label:
-          'Amount ${CurrencyFormatter.speechLabel('${state.source.symbol}${_entry.display}')}, '
-          '${state.source.name}',
+      label: context.l10n.converterAmountSpoken(
+        '${CurrencyFormatter.speechLabel('${state.source.symbol}${_entry.display}')}',
+        state.source.name,
+      ),
       excludeSemantics: true,
       // A fixed line, fitted down: large text never pushes the figure
       // past the sheet (as the Add sheet's amount).
@@ -484,7 +487,9 @@ class _ConvertSheetState extends State<ConvertSheet> {
             _Pill(
               key: const Key('convertFrom'),
               label: state.source.code,
-              semanticLabel: 'Currency: ${state.source.name}. Change',
+              semanticLabel: context.l10n.converterCurrencySpoken(
+                state.source.name,
+              ),
               onPressed: () => _pick(state, from: true),
             ),
           ],
@@ -507,9 +512,10 @@ class _ConvertSheetState extends State<ConvertSheet> {
           const SizedBox(width: 8),
           Semantics(
             button: true,
-            label:
-                'Swap: convert from ${state.target.code} to '
-                '${state.source.code}',
+            label: context.l10n.converterSwapSpoken(
+              state.target.code,
+              state.source.code,
+            ),
             excludeSemantics: true,
             child: SizedBox.square(
               dimension: AppSizes.touchTarget,
@@ -558,10 +564,9 @@ class _ConvertSheetState extends State<ConvertSheet> {
     final toPill = _Pill(
       key: const Key('convertTo'),
       label: state.target.code,
-      semanticLabel:
-          'Into: ${state.target.name}'
-          '${state.target.code == _budgetCurrency ? ', your budget’s currency' : ''}'
-          '. Change',
+      semanticLabel: state.target.code == _budgetCurrency
+          ? context.l10n.converterIntoBudgetSpoken(state.target.name)
+          : context.l10n.converterIntoSpoken(state.target.name),
       onPressed: () => _pick(state, from: false),
     );
 
@@ -599,7 +604,9 @@ class _ConvertSheetState extends State<ConvertSheet> {
             if (failure != ExchangeRateFailure.unsupportedCurrency)
               LineOutlineButton(
                 key: const Key('convertGetRate'),
-                label: retrying ? "Getting today's rate…" : "Get today's rate",
+                label: retrying
+                    ? context.l10n.converterGettingRate
+                    : context.l10n.converterGetRate,
                 icon: Icons.refresh_rounded,
                 onPressed: retrying
                     ? null
@@ -616,9 +623,9 @@ class _ConvertSheetState extends State<ConvertSheet> {
     final result = state.result;
     final String answer;
     if (lookup == null) {
-      answer = "Getting today's rate…";
+      answer = context.l10n.converterGettingRate;
     } else if (amount == null || result == null) {
-      answer = 'Type an amount';
+      answer = context.l10n.converterTypeAmount;
     } else {
       answer = ConvertSheet.money(result, state.target);
     }
@@ -656,8 +663,10 @@ class _ConvertSheetState extends State<ConvertSheet> {
       Semantics(
         liveRegion: true,
         label: hasFigure
-            ? '${ConvertSheet.sourceText(amount, state.source)} is about '
-                  '$answer'
+            ? context.l10n.converterIsAboutSpoken(
+                ConvertSheet.sourceText(amount, state.source),
+                answer,
+              )
             : answer,
         excludeSemantics: true,
         child: Wrap(
@@ -669,7 +678,7 @@ class _ConvertSheetState extends State<ConvertSheet> {
           children: [
             if (hasFigure)
               Text(
-                'is about',
+                context.l10n.converterIsAbout,
                 style: LineType.bodyLarge.copyWith(
                   color: muted,
                   fontWeight: FontWeight.w600,
@@ -689,13 +698,22 @@ class _ConvertSheetState extends State<ConvertSheet> {
         const SizedBox(height: 8),
         Text(
           large
-              ? '${_capital(ConverterCopy.currencyWords(state.target.name, state.target.code))} '
-                    'can’t go into a '
-                    '${ConverterCopy.currencyWord(budgetEntity.name, budget)} budget.'
-              : 'Your budget is in '
-                    '${ConverterCopy.currencyWords(budgetEntity.name, budget)}, so a '
-                    '${ConverterCopy.currencyWord(state.target.name, state.target.code)} '
-                    'answer can’t be added as an expense.',
+              ? context.l10n.converterCantGoInto(
+                  _capital(
+                    ConverterCopy.currencyWords(
+                      state.target.name,
+                      state.target.code,
+                    ),
+                  ),
+                  ConverterCopy.currencyWord(budgetEntity.name, budget),
+                )
+              : context.l10n.converterBudgetIsIn(
+                  ConverterCopy.currencyWords(budgetEntity.name, budget),
+                  ConverterCopy.currencyWord(
+                    state.target.name,
+                    state.target.code,
+                  ),
+                ),
           key: const Key('convertWhy'),
           textAlign: TextAlign.center,
           style: LineType.body.copyWith(
@@ -706,9 +724,9 @@ class _ConvertSheetState extends State<ConvertSheet> {
         Center(
           child: _TextLink(
             key: const Key('convertShowInBudget'),
-            label:
-                'Show in '
-                '${ConverterCopy.currencyWords(budgetEntity.name, budget)}',
+            label: context.l10n.converterShowIn(
+              ConverterCopy.currencyWords(budgetEntity.name, budget),
+            ),
             onPressed: () => context.read<CurrencyConverterBloc>().add(
               CurrencyConverterTargetSelected(budget),
             ),
@@ -725,9 +743,10 @@ class _ConvertSheetState extends State<ConvertSheet> {
     required bool large,
   }) {
     final theme = Theme.of(context);
-    final rate =
-        '${ConvertSheet.rateText(lookup, state.target)} for '
-        '${ConvertSheet.sourceText(ExactDecimal.one, state.source)}';
+    final rate = context.l10n.converterRateFor(
+      ConvertSheet.rateText(lookup, state.target),
+      ConvertSheet.sourceText(ExactDecimal.one, state.source),
+    );
     final text = ConverterCopy.rateLine(
       context,
       lookup,
@@ -881,7 +900,7 @@ class ConvertPill extends StatelessWidget {
       padding: const EdgeInsetsDirectional.only(end: 4),
       child: _Pill(
         key: const Key('convertPill'),
-        label: 'Convert',
+        label: context.l10n.converterConvert,
         semanticLabel: ConvertSheet.title,
         leading: Icons.currency_exchange_rounded,
         onPressed: open,

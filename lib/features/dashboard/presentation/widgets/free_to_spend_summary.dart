@@ -10,6 +10,7 @@ import '../line/home_copy.dart';
 import '../line/home_sheets.dart';
 import '../line/line_copy.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../l10n/l10n.dart';
 
 /// "How it’s worked out" (spec §3.1): the whole working as one list,
 /// with an operator column, from the budget down to today's amount:
@@ -115,7 +116,7 @@ class SafeToSpendWorkingList extends StatelessWidget {
             ? HomeCopy.freeToSpend
             : HomeCopy.freeToSpendNoBills,
         e.shortfall > 0
-            ? '${amt(e.shortfall)} short'
+            ? L10n.current.homeAmountShort(amt(e.shortfall))
             : LineCopy.safeShort(e.freeToSpend, c),
         strong: true,
       ),

@@ -30,6 +30,7 @@ import 'home_budget_actions.dart';
 import 'home_figure.dart';
 import 'home_set_up_focus.dart';
 import 'line_copy.dart';
+import 'line_direction.dart';
 import 'not_running_copy.dart';
 import 'the_sum.dart';
 
@@ -607,6 +608,7 @@ class _DraftPlatform extends StatelessWidget {
           painter: _DraftPainter(
             dash: context.line.spent,
             stop: Theme.of(context).colorScheme.onSurface,
+            direction: Directionality.of(context),
           ),
         ),
       ),
@@ -618,10 +620,20 @@ class _DraftPainter extends CustomPainter {
   final Color dash;
   final Color stop;
 
-  _DraftPainter({required this.dash, required this.stop});
+  /// Right to left, the drawing is mirrored (paintInDirection).
+  final TextDirection direction;
+
+  _DraftPainter({
+    required this.dash,
+    required this.stop,
+    this.direction = TextDirection.ltr,
+  });
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paintLtr(canvas, size));
+
+  void _paintLtr(Canvas canvas, Size size) {
     final w = size.width - 6;
     final body = Rect.fromLTWH(0, 6, w, 14);
     final paint = Paint()
@@ -652,5 +664,6 @@ class _DraftPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DraftPainter old) => old.dash != dash || old.stop != stop;
+  bool shouldRepaint(_DraftPainter old) =>
+      old.dash != dash || old.stop != stop || old.direction != direction;
 }

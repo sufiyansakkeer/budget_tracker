@@ -161,6 +161,7 @@ class _Body extends StatelessWidget {
     final String kicker;
     String? figure;
     String? word;
+    String? spokenFigure;
     String? was;
     String? sub;
     if (running) {
@@ -169,6 +170,7 @@ class _Body extends StatelessWidget {
           : BudgetFormCopy.kickerToday;
       figure = LineCopy.safeFull(e.dailySafeToSpend, c);
       word = BudgetFormCopy.today;
+      spokenFigure = BudgetFormCopy.figureToday(figure);
       final b = before;
       if (editing && b != null && b.isRunning && b.currency == c) {
         final then = LineCopy.safeFull(b.dailySafeToSpend, c);
@@ -178,6 +180,7 @@ class _Body extends StatelessWidget {
       kicker = BudgetFormCopy.kickerFirstDay;
       figure = LineCopy.safeFull(NotStartedFigures.firstDay(e), c);
       word = BudgetFormCopy.aDay;
+      spokenFigure = BudgetFormCopy.figureADay(figure);
       sub = NotRunningCopy.startsFrom(e.startDate);
     } else {
       kicker = BudgetFormCopy.ended(e.endDate);
@@ -233,9 +236,20 @@ class _Body extends StatelessWidget {
             ? BudgetFormCopy.setAsidesTakeAll
             : BudgetFormCopy.freeOver(days),
         dayMarks: days,
-        semanticsLabel:
-            '${PlanCopy.trackLabel(budget: e.budgetAmount, spent: e.periodSpent, bills: e.upcomingCommitments, billsAvailable: e.commitmentsAvailable, kept: kept, savings: savings, free: e.freeToSpend, shortfall: e.shortfall, currency: c)}'
-            ', over ${NotRunningCopy.days(days)}, one mark a day',
+        semanticsLabel: BudgetFormCopy.draftTrack(
+          PlanCopy.trackLabel(
+            budget: e.budgetAmount,
+            spent: e.periodSpent,
+            bills: e.upcomingCommitments,
+            billsAvailable: e.commitmentsAvailable,
+            kept: kept,
+            savings: savings,
+            free: e.freeToSpend,
+            shortfall: e.shortfall,
+            currency: c,
+          ),
+          days,
+        ),
       );
     }
 
@@ -256,12 +270,7 @@ class _Body extends StatelessWidget {
         (title: n.bill.title, due: amt(n.due), first: n.first),
     ];
 
-    final spoken = [
-      kicker,
-      if (figure != null) '$figure $word',
-      ?was,
-      ?sub,
-    ].join('. ');
+    final spoken = [kicker, ?spokenFigure, ?was, ?sub].join('. ');
 
     return Column(
       key: const Key('budgetPreviewFigures'),
@@ -385,10 +394,9 @@ class _Note extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
+    // The lead in bold wherever the language puts it in the sentence.
     final l = lead;
-    final rest = l != null && text.startsWith(l)
-        ? text.substring(l.length)
-        : null;
+    final at = l == null || l.isEmpty ? -1 : text.indexOf(l);
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.only(top: 10),
@@ -406,14 +414,19 @@ class _Note extends StatelessWidget {
           Expanded(
             child: Text.rich(
               TextSpan(
-                children: [
-                  if (rest != null)
-                    TextSpan(
-                      text: l,
-                      style: TextStyle(color: ink, fontWeight: FontWeight.w700),
-                    ),
-                  TextSpan(text: rest ?? text),
-                ],
+                children: at < 0
+                    ? [TextSpan(text: text)]
+                    : [
+                        if (at > 0) TextSpan(text: text.substring(0, at)),
+                        TextSpan(
+                          text: l,
+                          style: TextStyle(
+                            color: ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        TextSpan(text: text.substring(at + l!.length)),
+                      ],
               ),
               semanticsLabel: CurrencyFormatter.speechLabel(text),
               style: LineType.meta.copyWith(color: muted),

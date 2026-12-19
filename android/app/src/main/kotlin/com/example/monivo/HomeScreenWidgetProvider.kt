@@ -37,7 +37,12 @@ import java.util.Calendar
  * - **Freshness.** The figures are for one day. Once the day turns, the
  *   widget asks to be opened instead of showing yesterday's amount as
  *   today's; one inexact, non-waking alarm a day redraws it after midnight.
- * - **Taps.** The widget opens Home; its button opens Add expense.
+ * - **Taps.** The widget opens Home; its button opens Quick add in
+ *   Monivo's outside window over the launcher (outside: P1).
+ * - **Record again** (outside: P1). When the app offers it today (the
+ *   `monivo_outside` payload), the widget shows up to three buttons that
+ *   record in one tap without opening the app ([RecordAgainReceiver]), and
+ *   draws the pending overlay the receiver leaves ([WidgetPending]).
  */
 class HomeScreenWidgetProvider : AppWidgetProvider() {
 
@@ -46,6 +51,11 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
         private const val HOME_WIDGET_PREFS = "HomeWidgetPreferences"
         private const val ACTION_DAY_CHANGED = "com.example.monivo.widget.DAY_CHANGED"
         private const val ACTION_FORCE_UPDATE = "com.sufiyan.monivo.FORCE_WIDGET_UPDATE"
+
+        // outside: P1 — Monivo's outside window (P3), named so the widget
+        // builds before that window is in the app.
+        private const val OUTSIDE_ACTIVITY = "com.example.monivo.OutsideActivity"
+        private const val ACTION_QUICK_ADD = "com.example.monivo.outside.QUICK_ADD"
 
         /** RemoteViews accepts at most 16 sized layouts. */
         private const val MAX_LAYOUTS = 16
@@ -56,7 +66,7 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
          * which also handles touches while Monivo is open. One thread, so
          * redraws happen in order.
          */
-        private val worker: Handler by lazy {
+        internal val worker: Handler by lazy {
             Handler(HandlerThread("MonivoWidget").apply { start() }.looper)
         }
 
@@ -66,19 +76,35 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
             context: Context,
             ids: IntArray? = null,
         ) {
-            val pending = receiver.goAsync()
             val app = context.applicationContext
+            onWorker(receiver) { draw(app, ids) }
+        }
+
+        /**
+         * Runs [block] on the widget thread, keeping [receiver]'s broadcast
+         * alive until it is done (outside: P1, shared with RecordAgainReceiver,
+         * so its writes and redraws happen in order with every other draw).
+         */
+        internal fun onWorker(receiver: BroadcastReceiver, block: () -> Unit) {
+            val pending = receiver.goAsync()
             worker.post {
                 try {
-                    val manager = AppWidgetManager.getInstance(app)
-                    val targets = ids ?: manager.getAppWidgetIds(
-                        ComponentName(app, HomeScreenWidgetProvider::class.java),
-                    )
-                    if (targets.isNotEmpty()) render(app, manager, targets)
+                    block()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Widget work failed", e)
                 } finally {
                     pending.finish()
                 }
             }
+        }
+
+        /** Draws [ids] (default: every placed widget) now. Call on [worker]. */
+        internal fun draw(context: Context, ids: IntArray? = null) {
+            val manager = AppWidgetManager.getInstance(context)
+            val targets = ids ?: manager.getAppWidgetIds(
+                ComponentName(context, HomeScreenWidgetProvider::class.java),
+            )
+            if (targets.isNotEmpty()) render(context, manager, targets)
         }
 
         private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -91,6 +117,9 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
             )
             val light = payload?.light ?: WidgetColors.defaults(context, night = false)
             val dark = payload?.dark ?: WidgetColors.defaults(context, night = true)
+            // outside: P1 — Record again, with what a tap left pending.
+            val recordAgain = if (content is WidgetFigures) recordAgainView(prefs) else null
+            val actions = RecordAgainReceiver.actions(context)
 
             for (id in ids) {
                 try {
@@ -99,7 +128,9 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
                         light,
                         dark,
                         openApp = launchIntent(context, "monivo:///app/home", id * 10),
-                        addExpense = launchIntent(context, "monivo:///app/expenses/add", id * 10 + 1),
+                        addExpense = quickAddIntent(context, id * 10 + 1),
+                        recordAgain = recordAgain,
+                        actions = actions,
                     )
                     val layouts = renderer.sizedLayouts(content)
                     manager.updateAppWidget(id, views(manager, id, renderer, content, layouts))
@@ -159,6 +190,40 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
             return sizes.orEmpty().filter { it.width > 0 && it.height > 0 }
         }
 
+        // ── outside: P1 ──────────────────────────────────────────────────────
+
+        /** Record again as it should look now, or null when it isn't offered. */
+        private fun recordAgainView(prefs: SharedPreferences): RecordAgainView? {
+            val pending = WidgetPending.read(prefs)
+            return RecordAgainView.of(
+                outside = OutsidePayload.read(prefs),
+                pending = pending,
+                reply = pending?.let { WidgetReply.read(prefs, it.token) },
+                nowMs = System.currentTimeMillis(),
+                today = WidgetPayload.today(),
+            )
+        }
+
+        /**
+         * The + and Add expense: Quick add in Monivo's outside window over
+         * the launcher (OutsideActivity, IMPLEMENT.md §3.3), so the person
+         * stays where they were. Until that window is in the app, the app's
+         * own Add expense, as before.
+         */
+        private fun quickAddIntent(context: Context, requestCode: Int): PendingIntent {
+            val outside = Intent()
+                .setClassName(context, OUTSIDE_ACTIVITY)
+                .setAction(ACTION_QUICK_ADD)
+                .setData(Uri.parse("monivo://outside/quickAdd"))
+                .putExtra("mode", "quickAdd")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (outside.resolveActivity(context.packageManager) == null) {
+                return launchIntent(context, "monivo:///app/expenses/add", requestCode)
+            }
+            return activityIntent(context, requestCode, outside)
+        }
+        // ── end outside: P1 ──────────────────────────────────────────────────
+
         private fun Bundle.dp(key: String, fallback: Float): Float =
             getInt(key, 0).takeIf { it > 0 }?.toFloat() ?: fallback
 
@@ -169,6 +234,10 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
                 putExtra("es.antonborri.home_widget.initiallyLaunchedFromHomeWidget", uri)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
+            return activityIntent(context, requestCode, intent)
+        }
+
+        private fun activityIntent(context: Context, requestCode: Int, intent: Intent): PendingIntent {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             return if (Build.VERSION.SDK_INT >= 35) {
                 val options = android.app.ActivityOptions.makeBasic()
@@ -207,7 +276,7 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        private fun prefs(context: Context): SharedPreferences = try {
+        internal fun prefs(context: Context): SharedPreferences = try {
             HomeWidgetPlugin.getData(context)
         } catch (e: Exception) {
             context.getSharedPreferences(HOME_WIDGET_PREFS, Context.MODE_PRIVATE)
@@ -219,6 +288,7 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        WorkKeeper.ensure(context) // outside: no widget rebuild per save
         drawAsync(this, context, appWidgetIds)
     }
 
@@ -241,6 +311,10 @@ class HomeScreenWidgetProvider : AppWidgetProvider() {
             Intent.ACTION_TIMEZONE_CHANGED,
             -> drawAsync(this, context)
         }
+        // outside: P4 ── after midnight the app icon's menu shows today's
+        // usuals (counts back at 0) before the app runs.
+        if (intent.action == ACTION_DAY_CHANGED) ShortcutPublisher.publishForToday(context)
+        // end outside: P4
     }
 
     override fun onDisabled(context: Context) {

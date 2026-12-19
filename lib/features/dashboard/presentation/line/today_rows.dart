@@ -50,7 +50,7 @@ class TodayRows extends StatelessWidget {
     if (expenses.isEmpty) {
       return Container(
         constraints: const BoxConstraints(minHeight: 30),
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         margin: const EdgeInsets.only(top: 4),
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: hair)),

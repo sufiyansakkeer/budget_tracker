@@ -65,7 +65,7 @@ class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, this.budgetId});
 
   /// Title of the range picker for custom dates.
-  static const String customHelp = 'Custom dates';
+  static String get customHelp => ReportCopy.customShort;
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -122,7 +122,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               end: current.end.isAfter(today) ? today : current.end,
             ),
       helpText: ReportsScreen.customHelp,
-      saveText: 'Apply',
+      saveText: ReportCopy.apply,
     );
     if (picked == null || !mounted) return;
     bloc.add(
@@ -202,7 +202,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reports'),
+        title: Text(ReportCopy.title),
         actions: [
           ReportExportAction(
             onExporting: (kind) => setState(() => _exporting = kind),
@@ -242,30 +242,24 @@ class _ReportsScreenState extends State<ReportsScreen> {
               child = EmptyState(
                 key: const ValueKey('noBudget'),
                 icon: Icons.account_balance_wallet_outlined,
-                title: 'No active budget',
-                message:
-                    'Reports follow your budgets. Choose or create one to '
-                    'see where its money went.',
-                actionLabel: 'Choose a budget',
+                title: ReportCopy.noBudgetTitle,
+                message: ReportCopy.noBudgetMessage,
+                actionLabel: ReportCopy.chooseBudget,
                 onAction: () => ActiveBudgetSelector.open(context),
-                secondaryActionLabel: 'Show this month',
+                secondaryActionLabel: ReportCopy.showThisMonth,
                 onSecondaryAction: () => context.read<ReportsBloc>().add(
                   const ReportsPeriodChanged(ReportPeriod.thisMonth),
                 ),
               );
             } else if (data == null && state.status == ReportsStatus.error) {
-              // The bloc's budget messages are written for people; any other
-              // failure text is not.
+              // The bloc's budget message is said in the app's words; any
+              // other failure text is not written for people.
               final message = state.errorMessage;
-              final isBudgetMessage =
-                  message == ReportsBloc.noBudgetMessage ||
-                  message == ReportsBloc.budgetUnreadableMessage;
               child = ReportsErrorWidget(
                 key: const ValueKey('error'),
-                message: isBudgetMessage
-                    ? message!
-                    : 'Your expenses are still on this device. Try again in '
-                          'a moment.',
+                message: message == ReportsBloc.budgetUnreadableMessage
+                    ? ReportCopy.budgetUnreadable
+                    : ReportCopy.loadFailedMessage,
                 onRetry: _retry,
               );
             } else if (data == null) {
@@ -347,7 +341,7 @@ class _ReportContent extends StatelessWidget {
     return switch (state.period) {
       ReportPeriod.thisWeek => ReportCopy.thisWeek,
       ReportPeriod.last30Days => ReportCopy.last30Days,
-      ReportPeriod.thisMonth => 'This month',
+      ReportPeriod.thisMonth => ReportCopy.thisMonth,
       _ => ReportCopy.span(range.start, range.end),
     };
   }
@@ -426,7 +420,6 @@ class _ReportContent extends StatelessWidget {
 
     Widget whereItWent() => ReportSection(
       title: ReportCopy.whereItWent,
-      subtitle: ReportCopy.whereSub(change?.previous),
       child: CategoryRanking(
         analytics: data.categoryAnalytics,
         categories: data.categories,
@@ -449,14 +442,18 @@ class _ReportContent extends StatelessWidget {
             key: const ValueKey('reportsNotStarted'),
             icon: Icons.calendar_today_rounded,
             title: ReportCopy.startsOn(followed!.name, notStarted.startDate),
-            message:
-                '${ReportCopy.startsWith(
-                  amount: AppMoney.format(notStarted.budgetAmount, currency: notStarted.currency),
-                  end: notStarted.endDate,
-                  daily: LineCopy.safeShort(NotStartedFigures.firstDay(notStarted), notStarted.currency),
-                  today: now,
-                )}. '
-                '${ReportCopy.fillsInFromThen}',
+            message: ReportCopy.notStartedMessage(
+              amount: AppMoney.format(
+                notStarted.budgetAmount,
+                currency: notStarted.currency,
+              ),
+              end: notStarted.endDate,
+              daily: LineCopy.safeShort(
+                NotStartedFigures.firstDay(notStarted),
+                notStarted.currency,
+              ),
+              today: now,
+            ),
           )
         : EmptyReportsState(
             span: ReportCopy.span(data.range.start, data.range.end),
@@ -525,7 +522,6 @@ class _ReportContent extends StatelessWidget {
             _section(
               ReportSection(
                 title: ReportCopy.dayByDay,
-                subtitle: ReportCopy.dayByDayIntro,
                 child: DayByDay(
                   days: days.days,
                   today: days.today,
@@ -564,7 +560,6 @@ class _ReportContent extends StatelessWidget {
               _section(
                 ReportSection(
                   title: ReportCopy.dayByDay,
-                  subtitle: ReportCopy.dayByDayIntro,
                   child: DayByDay(
                     days: days,
                     today: budgetDays!.today,
@@ -657,12 +652,12 @@ class _ReportContent extends StatelessWidget {
               icon: Icons.cloud_off_rounded,
               // Said for what failed: the budget, or the report (UX-086).
               title: state.errorMessage == ReportsBloc.budgetUnreadableMessage
-                  ? "Couldn't load your budget"
-                  : "Couldn't update the report",
-              message: 'This is the last report that loaded.',
+                  ? ReportCopy.staleBudget
+                  : ReportCopy.staleReport,
+              message: ReportCopy.staleMessage,
               action: TextButton(
                 onPressed: onRetry,
-                child: const Text('Try again'),
+                child: Text(ReportCopy.tryAgain),
               ),
             ),
           ),
@@ -759,7 +754,6 @@ class _EndedReportState extends State<_EndedReport> {
                 ? ReportSection(
                     key: const ValueKey('allDays'),
                     title: ReportCopy.dayByDay,
-                    subtitle: ReportCopy.dayByDayIntro,
                     child: DayByDay(
                       days: days.days,
                       // Ended: no day is in progress.
@@ -790,7 +784,7 @@ class _ReportsSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Shimmer(
-      semanticsLabel: 'Loading reports',
+      semanticsLabel: ReportCopy.loading,
       child: ListView(
         physics: const NeverScrollableScrollPhysics(),
         padding: AppSpacing.pagePadding,

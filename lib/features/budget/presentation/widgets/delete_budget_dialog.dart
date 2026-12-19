@@ -7,6 +7,8 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/line_outline_button.dart';
+import '../../../../l10n/l10n.dart';
+import '../../../plan/presentation/plan_copy.dart';
 
 /// What the person chose in [DeleteBudgetDialog].
 enum DeleteBudgetChoice { archive, delete }
@@ -17,32 +19,35 @@ enum DeleteBudgetChoice { archive, delete }
 /// every expense and has Undo, is set apart above Keep (focused) and the
 /// ink Delete.
 abstract final class DeleteBudgetDialog {
-  static const String keep = 'Keep';
-  static const String delete = 'Delete';
-  static const String archiveInstead = 'Archive instead';
-  static const String archiveWhy = 'Archive keeps every expense and has Undo.';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get keep => _t.commonKeep;
+  static String get delete => _t.commonDelete;
+  static String get archiveInstead => _t.budgetArchiveInstead;
+  static String get archiveWhy => _t.budgetArchiveWhy;
 
   /// "Delete November and its 148 expenses?", "… and its 1 expense?", or
   /// "Delete November?" with none.
-  static String title(String name, int expenses) => switch (expenses) {
-    0 => 'Delete $name?',
-    1 => 'Delete $name and its 1 expense?',
-    _ => 'Delete $name and its $expenses expenses?',
-  };
+  static String title(String name, int expenses) => expenses == 0
+      ? _t.budgetDeleteTitle(name)
+      : _t.budgetDeleteTitleExpenses(expenses, name);
 
   /// "₹27,400 spent from 1 to 30 Nov. Reports lose this period. This can't
   /// be undone." The money is [spent], already formatted.
-  static ({String spent, String rest}) money(
+  static ({String before, String spent, String rest}) money(
     String spent,
     DateTime start,
     DateTime end, {
     DateTime? now,
-  }) => (
-    spent: spent,
-    rest:
-        ' spent from ${AppDates.span(start, end, now: now).replaceAll(' – ', ' to ')}. '
-        "Reports lose this period. This can't be undone.",
-  );
+  }) {
+    final dates = AppDates.span(
+      start,
+      end,
+      now: now,
+    ).replaceAll(' – ', _t.budgetDeleteRangeTo);
+    final around = PlanCopy.around((s) => _t.budgetDeleteSpent(s, dates));
+    return (before: around.before, spent: spent, rest: around.after);
+  }
 
   /// Asks; null when the person kept the budget. [lines] are the short
   /// sentences under the first (linked bills, Pay later purchases, the
@@ -83,13 +88,14 @@ abstract final class DeleteBudgetDialog {
               Text.rich(
                 TextSpan(
                   children: [
+                    if (words.before.isNotEmpty) TextSpan(text: words.before),
                     TextSpan(text: words.spent, style: figure),
                     TextSpan(text: words.rest),
                   ],
                 ),
                 style: body,
                 semanticsLabel: CurrencyFormatter.speechLabel(
-                  '${words.spent}${words.rest}',
+                  '${words.before}${words.spent}${words.rest}',
                 ),
               ),
               for (final line in lines) ...[
@@ -127,7 +133,7 @@ abstract final class DeleteBudgetDialog {
               key: const Key('deleteBudgetKeep'),
               autofocus: true,
               onPressed: () => Navigator.of(dc).pop(),
-              child: const Text(keep),
+              child: Text(keep),
             ),
             FilledButton(
               key: const Key('deleteBudgetConfirm'),
@@ -136,7 +142,7 @@ abstract final class DeleteBudgetDialog {
                 foregroundColor: theme.scaffoldBackgroundColor,
               ),
               onPressed: () => Navigator.of(dc).pop(DeleteBudgetChoice.delete),
-              child: const Text(delete),
+              child: Text(delete),
             ),
           ],
         );

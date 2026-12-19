@@ -7,6 +7,7 @@ import '../../../../core/theme/line_type.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../dashboard/presentation/line/home_sheets.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
@@ -180,7 +181,9 @@ class _SheetRow extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     return Semantics(
       button: true,
-      label: CurrencyFormatter.forSpeech('$title, $sub'),
+      label: CurrencyFormatter.forSpeech(
+        [title, sub].join(L10n.current.commonListSeparator),
+      ),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -256,11 +259,17 @@ abstract final class ReportDaySheet {
         : ReportCopy.daySub(
             AppMoney.format(f.spent, currency: currency),
             AppMoney.format(f.shownTarget, currency: currency, floored: true),
-            f.over
-                ? '${AppMoney.format(-f.difference, currency: currency)} '
-                      '${ReportCopy.over}'
-                : '${AppMoney.format(f.difference, currency: currency, floored: true)} '
-                      '${f.isToday ? ReportCopy.left : ReportCopy.under}',
+            ReportCopy.result(
+              f.over
+                  ? AppMoney.format(-f.difference, currency: currency)
+                  : AppMoney.format(
+                      f.difference,
+                      currency: currency,
+                      floored: true,
+                    ),
+              over: f.over,
+              today: f.isToday,
+            ),
           );
     return AppBottomSheet.show<ExpenseEntity>(
       context: context,

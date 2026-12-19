@@ -15,6 +15,7 @@ import 'package:monivo/features/bills/presentation/bloc/bill_bloc.dart';
 import 'package:monivo/features/bills/presentation/pages/bill_widgets.dart';
 import 'package:monivo/features/bills/presentation/pages/bills_list_screen.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
+import 'package:monivo/features/dashboard/presentation/line/coming_up.dart';
 
 import '../../../../helpers/bill_payment_fakes.dart';
 import '../../../../helpers/bill_ui_fakes.dart';
@@ -141,6 +142,36 @@ void main() {
   }
 
   Finder section(String id) => find.byKey(ValueKey('section_$id'));
+
+  /// A section's totals line as read: each amount is a rolling figure in
+  /// its own span.
+  String totalsOf(WidgetTester tester, String id) {
+    final line = find.byKey(ValueKey('billsTotals_$id'));
+    final figures = tester
+        .widgetList<RollingText>(
+          find.descendant(of: line, matching: find.byType(RollingText)),
+        )
+        .map((f) => f.text)
+        .iterator;
+    final out = StringBuffer();
+    tester.widget<Text>(line).textSpan!.visitChildren((span) {
+      if (span is WidgetSpan) {
+        figures.moveNext();
+        out.write(figures.current);
+      } else if (span is TextSpan && span.text != null) {
+        out.write(span.text);
+      }
+      return true;
+    });
+    return out.toString();
+  }
+
+  String? overdueOf(WidgetTester tester, String id) {
+    final line = find.byKey(ValueKey('billsOverdue_$id'));
+    if (line.evaluate().isEmpty) return null;
+    return tester.widget<Text>(line).textSpan!.toPlainText();
+  }
+
   Finder row(String id) => find.byKey(ValueKey('bill_$id'));
   Finder payOn(String id) => find.descendant(
     of: row(id),
@@ -217,13 +248,8 @@ void main() {
       'is overdue, in amounts', (tester) async {
     await pump(tester);
 
-    final totals = tester.widget<Text>(
-      find.byKey(const ValueKey('billsTotals_due')),
-    );
-    expect(
-      totals.textSpan!.toPlainText(),
-      '₹2,200 set aside · ₹1,048 not linked\n₹399 of it overdue',
-    );
+    expect(totalsOf(tester, 'due'), '₹2,200 set aside · ₹1,048 not linked');
+    expect(overdueOf(tester, 'due'), '₹399 of it overdue');
   });
 
   testWidgets('kept mounted across midnight, the list moves to the new day '
@@ -315,11 +341,8 @@ void main() {
         _bill('visa', 'Visa', 12.5, _day(12), currency: 'OMR'),
       ],
     );
-    final totals = tester.widget<Text>(
-      find.byKey(const ValueKey('billsTotals_due')),
-    );
     expect(
-      totals.textSpan!.toPlainText(),
+      totalsOf(tester, 'due'),
       startsWith('₹399 + ${AppMoney.format(12.5, currency: 'OMR')} not linked'),
     );
     expect(find.textContaining('411'), findsNothing);
@@ -366,6 +389,64 @@ void main() {
     expect(find.byType(BillListRow), findsNWidgets(7));
   });
 
+  group('"Show all N paid" unfolds the rest in place', () {
+    final sevenPaid = [
+      for (var i = 1; i <= 7; i++)
+        _bill('p$i', 'Paid $i', 100, _day(i), paidOn: _day(i)),
+    ];
+    final link = find.byKey(const Key('billsShowAllPaid'));
+    double linkTop(WidgetTester tester) => tester.getTopLeft(link).dy;
+
+    testWidgets('the link moves down with the opening space, then the '
+        'rest stays put; Show fewer folds them away', (tester) async {
+      await pump(tester, only: sevenPaid);
+      final closed = linkTop(tester);
+
+      await tester.tap(link);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 60));
+      final mid = linkTop(tester);
+      await tester.pumpAndSettle();
+      final open = linkTop(tester);
+
+      expect(find.byType(BillListRow), findsNWidgets(7));
+      expect(find.text('Show fewer'), findsOneWidget);
+      expect(open, greaterThan(closed));
+      expect(mid, greaterThan(closed), reason: 'unfolding, not at rest');
+      expect(mid, lessThan(open), reason: 'the rest unfolds, no jump');
+
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(find.byType(BillListRow), findsNWidgets(5));
+      expect(linkTop(tester), closed);
+    });
+
+    testWidgets('with reduced motion the rest is there at once', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(
+            disableAnimations: true,
+            reduceMotion: true,
+          );
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await pump(tester, only: sevenPaid);
+      await tester.pumpAndSettle();
+      final closed = linkTop(tester);
+
+      await tester.tap(link);
+      await tester.pump();
+      expect(find.byType(BillListRow), findsNWidgets(7));
+      final open = linkTop(tester);
+      expect(open, greaterThan(closed));
+      await tester.pumpAndSettle();
+      expect(linkTop(tester), open);
+    });
+  });
+
   for (final width in [320.0, 360.0]) {
     testWidgets('fits at ${width.toInt()}dp with 200% text', (tester) async {
       await pump(tester, size: Size(width, 3000), textScale: 2);
@@ -388,7 +469,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Mark as paid?'), findsOneWidget);
       await tester.tap(find.text('Mark paid').last);
-      await tester.pumpAndSettle();
+      // The paid ending, then its notice (pumpAndSettle would run the
+      // notice's 4 s countdown out).
+      for (var i = 0; i < 16; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
     }
 
     testWidgets('a one-time bill offers Undo, which puts it back', (

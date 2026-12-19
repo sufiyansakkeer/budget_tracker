@@ -7,6 +7,7 @@ import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
 import 'paid_bill.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Contextual actions for one expense (opened by press-and-hold on a row).
 enum ExpenseRowAction { edit, duplicate, move, delete }
@@ -55,13 +56,15 @@ class _ExpenseActionsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.l10n;
     final title = (expense.note?.trim().isNotEmpty ?? false)
         ? expense.note!.trim()
-        : category?.name ?? 'Expense';
-    final subtitle =
-        '${CurrencyFormatter.format(expense.amount, code: currency)} · '
-        '${category?.name ?? 'Uncategorised'} · '
-        '${AppDates.day(expense.date)}';
+        : category?.name ?? t.expenseTitle;
+    final subtitle = [
+      CurrencyFormatter.format(expense.amount, code: currency),
+      category?.name ?? t.activityUncategorised,
+      AppDates.day(expense.date),
+    ].join(' · ');
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -73,15 +76,15 @@ class _ExpenseActionsBody extends StatelessWidget {
           context,
           key: const Key('expenseAction_edit'),
           icon: Icons.edit_outlined,
-          label: 'Edit',
+          label: t.commonEdit,
           action: ExpenseRowAction.edit,
         ),
         _action(
           context,
           key: const Key('expenseAction_duplicate'),
           icon: Icons.content_copy_rounded,
-          label: 'Duplicate',
-          hint: 'Start a new expense with the same details',
+          label: t.expenseDuplicate,
+          hint: t.expenseDuplicateHint,
           action: ExpenseRowAction.duplicate,
         ),
         if (canMove)
@@ -89,7 +92,7 @@ class _ExpenseActionsBody extends StatelessWidget {
             context,
             key: const Key('expenseAction_move'),
             icon: Icons.drive_file_move_outlined,
-            label: 'Move to another budget',
+            label: t.expenseMoveToBudget,
             hint: billTitle == null ? null : PaidBill.moveHint(billTitle!),
             action: ExpenseRowAction.move,
           ),
@@ -97,9 +100,9 @@ class _ExpenseActionsBody extends StatelessWidget {
           context,
           key: const Key('expenseAction_delete'),
           icon: Icons.delete_outline_rounded,
-          label: 'Delete',
+          label: t.commonDelete,
           hint: billTitle == null
-              ? 'You can undo for a few seconds'
+              ? t.expenseUndoHint
               : PaidBill.deleteHint(billTitle!),
           action: ExpenseRowAction.delete,
         ),

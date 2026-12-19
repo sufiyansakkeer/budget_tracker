@@ -1,6 +1,7 @@
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../entities/category_failure.dart';
 import '../repository/category_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Hides a category from pickers (or restores it). Expenses keep it.
 ///
@@ -18,10 +19,10 @@ class ArchiveCategoryUseCase {
     try {
       final current = await repository.getCategoryById(id);
       if (current == null) {
-        return const CategoryError(
+        return CategoryError(
           CategoryFailure(
             type: CategoryErrorType.notFound,
-            message: 'Category not found',
+            message: L10n.current.categoryNotFound,
           ),
         );
       }
@@ -29,10 +30,10 @@ class ArchiveCategoryUseCase {
         final all = await repository.getCategories();
         final activeOthers = all.where((c) => !c.isArchived && c.id != id);
         if (activeOthers.isEmpty) {
-          return const CategoryError(
+          return CategoryError(
             CategoryFailure(
               type: CategoryErrorType.lastActive,
-              message: 'Keep at least one category available',
+              message: L10n.current.categoryKeepOne,
             ),
           );
         }

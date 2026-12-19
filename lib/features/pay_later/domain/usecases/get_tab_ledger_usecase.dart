@@ -4,6 +4,7 @@ import '../entities/pay_later_failure.dart';
 import '../entities/tab_ledger.dart';
 import '../repository/pay_later_repository.dart';
 import '../services/pay_later_ledger.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Builds a tab's ledger from stored rows. Reads only: no reconcile, no
 /// writes. The rows are read in one transaction, so a write can't land
@@ -32,10 +33,10 @@ class GetTabLedgerUseCase {
         );
       });
       if (ledger == null) {
-        return const PayLaterError(
+        return PayLaterError(
           PayLaterFailure(
             type: PayLaterErrorType.notFound,
-            message: 'Tab not found',
+            message: L10n.current.payLaterTabNotFound,
           ),
         );
       }

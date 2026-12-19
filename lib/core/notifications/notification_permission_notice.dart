@@ -10,6 +10,7 @@ import '../widgets/app_animated_size.dart';
 import '../widgets/app_notice.dart';
 import '../widgets/app_snack.dart';
 import '../widgets/line_outline_button.dart';
+import '../../l10n/l10n.dart';
 
 /// Whether the system lets Monivo post notifications, and the request for
 /// it. Registered in DI over the notification service; tests pass their own.
@@ -49,8 +50,7 @@ class NotificationPermissionNotice extends StatefulWidget {
   });
 
   /// Said when the notice folds away because notifications came on.
-  static const String allowedNow =
-      'Notifications are on. Reminders will arrive.';
+  static String get allowedNow => L10n.current.coreNotificationsOn;
 
   @override
   State<NotificationPermissionNotice> createState() =>
@@ -139,10 +139,10 @@ class _NotificationPermissionNoticeState
               child: AppNotice(
                 tone: AppTone.caution,
                 icon: Icons.notifications_off_outlined,
-                title: 'Notifications are blocked for Monivo',
+                title: context.l10n.coreNotificationsBlocked,
                 message: _refused
-                    ? "Reminders won't arrive until notifications are on."
-                    : "Reminders won't arrive until you allow notifications.",
+                    ? context.l10n.coreRemindersNeedOn
+                    : context.l10n.coreRemindersNeedAllow,
                 action: _refused
                     ? Padding(
                         padding: const EdgeInsets.only(
@@ -151,7 +151,7 @@ class _NotificationPermissionNoticeState
                         ),
                         child: LineOutlineButton(
                           key: const Key('openNotificationSettings'),
-                          label: 'Open notification settings',
+                          label: context.l10n.coreOpenNotificationSettings,
                           onPressed: () => PhoneSettings.open(
                             PhoneSettingsPage.notifications,
                           ),
@@ -159,7 +159,7 @@ class _NotificationPermissionNoticeState
                       )
                     : TextButton(
                         onPressed: _request,
-                        child: const Text('Allow notifications'),
+                        child: Text(context.l10n.coreAllowNotifications),
                       ),
               ),
             )

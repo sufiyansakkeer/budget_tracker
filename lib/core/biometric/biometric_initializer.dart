@@ -5,6 +5,7 @@ import '../../features/settings/domain/services/biometric_service.dart';
 import '../../features/settings/domain/usecases/load_settings_usecase.dart';
 import 'lock_auth_result.dart';
 import 'unlock_method.dart';
+import '../../l10n/l10n.dart';
 
 /// Reads whether the app lock is on and runs the unlock prompt.
 ///
@@ -33,7 +34,7 @@ class BiometricInitializer {
         return LockAuthResult.unavailable;
       }
       final result = await _biometricService.authenticateForUnlock(
-        reason: 'Unlock Monivo',
+        reason: L10n.current.settingsUnlockMonivo,
       );
       debugPrint('[Biometric] authenticateNow result: $result');
       return result;

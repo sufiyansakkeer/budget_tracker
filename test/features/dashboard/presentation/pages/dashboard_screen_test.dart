@@ -488,7 +488,7 @@ void main() {
       // map is in how it's worked out, so Home has one map.
       expect(find.byKey(const Key('lineRow')), findsOneWidget);
       expect(find.byType(MoneyMap), findsNothing);
-      final tomorrow = find.text('Tomorrow about');
+      final tomorrow = find.text('Tomorrow and every day after, about');
       expect(tomorrow, findsOneWidget);
       expect(
         tester.getTopLeft(tomorrow).dy,

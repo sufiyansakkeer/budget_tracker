@@ -10,11 +10,14 @@ void main() {
     for (final v in s.fontVariations!) v.axis: v.value,
   };
 
-  test('the text family is Bricolage, with the currency fallbacks', () {
+  test('the text family is Bricolage, with the currency and script '
+      'fallbacks', () {
     expect(AppTypography.fontFamily, 'Bricolage');
     expect(AppTypography.fontFamilyFallback, [
       'MonivoOmaniRial',
       'MonivoCurrencySigns',
+      'MonivoNotoArabic',
+      'MonivoNotoDevanagari',
     ]);
     final theme = AppTheme.lightTheme;
     expect(theme.textTheme.bodyMedium!.fontFamily, 'Bricolage');

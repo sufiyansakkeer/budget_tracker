@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../domain/device_only_settings.dart';
+import '../../domain/entities/app_language.dart';
 import '../../domain/entities/app_settings.dart';
 import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/currency_entity.dart';
@@ -15,6 +16,7 @@ import '../../../../core/constants/preference_keys.dart';
 class SettingsLocalDataSourceImpl implements SettingsLocalDataSource {
   static const String _themeKey = 'themeMode';
   static const String _paletteKey = 'colorPalette';
+  static const String _languageKey = 'appLanguage';
   static const String _currencyCodeKey = 'currencyCode';
   static const String _currencySymbolKey = 'currencySymbol';
   static const String _biometricKey = DeviceOnlySettings.appLock;
@@ -44,6 +46,7 @@ class SettingsLocalDataSourceImpl implements SettingsLocalDataSource {
 
     final theme = AppThemeMode.fromString(get(_themeKey));
     final palette = ColorPalette.fromString(get(_paletteKey));
+    final language = AppLanguage.fromString(get(_languageKey));
     final currencyCode = get(_currencyCodeKey) ?? 'INR';
     final currency = currencyByCode(currencyCode);
     // A time that was never stored takes that setting's own default.
@@ -80,6 +83,7 @@ class SettingsLocalDataSourceImpl implements SettingsLocalDataSource {
     return AppSettings(
       themeMode: theme,
       colorPalette: palette,
+      language: language,
       currencyCode: currency.code,
       currencySymbol: currency.symbol,
       notifications: notifications,
@@ -96,6 +100,11 @@ class SettingsLocalDataSourceImpl implements SettingsLocalDataSource {
   @override
   Future<void> setPalette(ColorPalette palette) async {
     await _set(_paletteKey, palette.name);
+  }
+
+  @override
+  Future<void> setLanguage(AppLanguage language) async {
+    await _set(_languageKey, language.name);
   }
 
   @override

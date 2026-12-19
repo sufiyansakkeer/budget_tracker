@@ -4,6 +4,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_list.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The two file formats an export can be made in.
 enum DataFormat { csv, json }
@@ -22,34 +23,27 @@ class DataFormatSheet extends StatelessWidget {
     required this.options,
   });
 
-  static const _csvTitle = 'Spreadsheet (CSV)';
-  static const _jsonTitle = 'Data file (JSON)';
-
   /// Asks which format to export in.
   static Future<DataFormat?> showExport(BuildContext context) =>
       AppBottomSheet.show<DataFormat>(
         context: context,
-        builder: (_) => const DataFormatSheet(
-          title: 'Export',
-          subtitle: 'Creates a file to share, keep or open in another app.',
-          options: {
-            DataFormat.csv: (
-              title: _csvTitle,
-              detail:
-                  'Your expenses, one row each, with date, time, amount, '
-                  'category, budget and note. Opens in Excel, Numbers or '
-                  'Google Sheets.',
-            ),
-            DataFormat.json: (
-              title: _jsonTitle,
-              detail:
-                  'All your data in one file: budgets, expenses, bills and '
-                  'Pay later tabs. Settings stay on this phone. Import adds '
-                  'it to what is on a phone; to replace everything, use '
-                  'Back up and Restore.',
-            ),
-          },
-        ),
+        builder: (context) {
+          final l10n = context.l10n;
+          return DataFormatSheet(
+            title: l10n.exportTitle,
+            subtitle: l10n.exportSubtitle,
+            options: {
+              DataFormat.csv: (
+                title: l10n.exportCsvTitle,
+                detail: l10n.exportCsvDetail,
+              ),
+              DataFormat.json: (
+                title: l10n.exportJsonTitle,
+                detail: l10n.exportJsonDetail,
+              ),
+            },
+          );
+        },
       );
 
   @override

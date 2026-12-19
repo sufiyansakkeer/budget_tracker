@@ -11,6 +11,7 @@ import '../../../budget/domain/services/budget_names.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../settings/domain/entities/currency_entity.dart';
+import '../../../../l10n/l10n.dart';
 import 'onboarding_ends.dart';
 
 export 'onboarding_ends.dart';
@@ -36,26 +37,25 @@ abstract final class OnboardingStep {
 /// `design-artifacts/onboarding/HANDOVER.md` §2.3). The app's shared
 /// `ValidationCopy` has none for these.
 abstract final class OnboardingDateCopy {
+  static AppLocalizations get _t => L10n.current;
+
   /// Shorter than 2 days, or the end before the start.
-  static const String endTooSoon =
-      'The end has to be at least a day after the start.';
+  static String get endTooSoon => _t.onboardingEndTooSoon;
 
   /// Longer than [OnboardingState.longestDays].
-  static const String tooLong = 'A year is the longest.';
+  static String get tooLong => _t.onboardingYearLongest;
 
   /// The end is before today.
-  static const String alreadyOver =
-      'These dates are already over. Pick an end from today on.';
+  static String get alreadyOver => _t.onboardingAlreadyOver;
 
   /// The start is outside today − 31 … today + 365. The start sheet never
   /// offers such a day, so this is a guard; the spec has no words for it.
-  static const String startOutOfRange =
-      'Pick a start from a month ago to a year ahead.';
+  static String get startOutOfRange => _t.onboardingStartOutOfRange;
 
   /// The limits as notes beside the ruler's − and + (spoken too).
-  static const String longestNote = 'A year is the longest.';
-  static const String shortestNote = '2 days is the shortest.';
-  static const String beforeTodayNote = 'It can’t end before today.';
+  static String get longestNote => _t.onboardingYearLongest;
+  static String get shortestNote => _t.onboardingShortestNote;
+  static String get beforeTodayNote => _t.onboardingBeforeTodayNote;
 }
 
 class OnboardingState extends Equatable {

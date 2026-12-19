@@ -9,6 +9,7 @@ import '../../../../core/widgets/app_list.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../domain/entities/import_report.dart';
 import '../../domain/services/import_today_figures.dart';
+import '../../../../l10n/l10n.dart';
 import 'data_words.dart';
 
 /// A data file's import, said once it is done: a sheet titled with the
@@ -34,9 +35,10 @@ class ImportResultSheet extends StatelessWidget {
     this.clock = DateTime.now,
   });
 
-  static const String nothingNew = 'Nothing new to import.';
-  static const String newerKept =
-      'Where both had a copy, the newer one was kept.';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get nothingNew => _t.settingsImportNothingNew;
+  static String get newerKept => _t.settingsImportNewerKept;
 
   static Future<bool> show(
     BuildContext context, {
@@ -65,15 +67,19 @@ class ImportResultSheet extends StatelessWidget {
   /// A spreadsheet's ending: "12 expenses ₹2,140 imported", the total
   /// left out when they went into budgets of different currencies.
   static String csvNotice(ImportReport r) {
-    final count = DataWords.count(r.imported, 'expense');
     final currencies = {for (final g in r.groups) g.currency};
-    if (currencies.length != 1) return '$count imported';
+    if (currencies.length != 1) {
+      return _t.settingsImportExpensesImported(r.imported);
+    }
     final code = currencies.single;
     final money = MoneyMath.forCurrency(code);
     final total = money.toAmount(
       r.groups.fold<int>(0, (s, g) => s + money.toUnits(g.total)),
     );
-    return '$count ${CurrencyFormatter.format(total, code: code)} imported';
+    return _t.settingsImportExpensesTotal(
+      r.imported,
+      CurrencyFormatter.format(total, code: code),
+    );
   }
 
   /// "14 expenses imported", "1 budget, 2 bills and 1 tab added", "1
@@ -82,63 +88,68 @@ class ImportResultSheet extends StatelessWidget {
     if (isNothing(r)) return nothingNew;
     if (!r.changedOtherKinds) {
       return r.imported > 0
-          ? '${DataWords.count(r.imported, 'expense')} imported'
-          : '${DataWords.count(r.updated, 'expense')} updated';
+          ? _t.settingsImportExpensesImported(r.imported)
+          : _t.settingsImportExpensesUpdated(r.updated);
     }
     List<String> parts(
       List<String> Function(ImportedKind) names,
       int expenses,
     ) => [
       if (names(r.budgets).isNotEmpty)
-        DataWords.count(names(r.budgets).length, 'budget'),
-      if (names(r.bills).isNotEmpty)
-        DataWords.count(names(r.bills).length, 'bill'),
+        DataWords.budgets(names(r.budgets).length),
+      if (names(r.bills).isNotEmpty) DataWords.bills(names(r.bills).length),
       if (names(r.payLaterTabs).isNotEmpty)
-        DataWords.count(names(r.payLaterTabs).length, 'tab'),
-      if (expenses > 0) DataWords.count(expenses, 'expense'),
+        DataWords.tabs(names(r.payLaterTabs).length),
+      if (expenses > 0) DataWords.expenses(expenses),
     ];
     final added = parts((k) => k.added, r.imported);
-    if (added.isNotEmpty) return '${DataWords.and(added)} added';
+    if (added.isNotEmpty) return _t.settingsImportAdded(DataWords.and(added));
     final updated = parts((k) => k.updated, r.updated);
-    if (updated.isNotEmpty) return '${DataWords.and(updated)} updated';
+    if (updated.isNotEmpty) {
+      return _t.settingsImportUpdated(DataWords.and(updated));
+    }
     // Only categories changed.
     final c = r.categories;
     return c.added.isNotEmpty
-        ? '${DataWords.count(c.added.length, 'category', 'categories')} added'
-        : '${DataWords.count(c.updated.length, 'category', 'categories')} '
-              'updated';
+        ? _t.settingsImportAdded(DataWords.categories(c.added.length))
+        : _t.settingsImportUpdated(DataWords.categories(c.updated.length));
   }
 
   /// "1 added, Goa trip. 1 updated to a newer copy, Personal."
   static String kindWords(ImportedKind k) => [
-    if (k.added.isNotEmpty) '${k.added.length} added, ${_names(k.added)}.',
+    if (k.added.isNotEmpty)
+      _t.settingsImportKindAdded(k.added.length, _names(k.added)),
     if (k.updated.isNotEmpty)
-      '${k.updated.length} updated to a newer copy, ${_names(k.updated)}.',
+      _t.settingsImportKindUpdated(k.updated.length, _names(k.updated)),
   ].join(' ');
 
   /// Up to three names, then how many more.
   static String _names(List<String> names) => names.length <= 3
       ? DataWords.and(names)
-      : '${names.take(3).join(', ')} and ${names.length - 3} more';
+      : _t.settingsImportNamesMore(
+          names.take(3).join(_t.commonListSeparator),
+          names.length - 3,
+        );
 
   /// "Wed 2 to Tue 8 Dec, ₹2,140".
   static String groupWords(ImportedGroup g, DateTime now) =>
-      '${DataWords.days(g.dates, now: now)}, '
-      '${CurrencyFormatter.format(g.total, code: g.currency)}';
+      _t.settingsImportGroupWords(
+        DataWords.days(g.dates, now: now),
+        CurrencyFormatter.format(g.total, code: g.currency),
+      );
 
   /// "41 already in Monivo", with "none new" when nothing came in.
-  static String _already(ImportReport r) =>
-      '${r.duplicates} already in Monivo${r.imported == 0 && r.updated == 0 ? ', none new' : ''}';
+  static String _already(ImportReport r) => r.imported == 0 && r.updated == 0
+      ? _t.settingsImportAlreadyNoneNew(r.duplicates)
+      : _t.settingsImportAlready(r.duplicates);
 
   /// The rows a file had that weren't written, by reason.
   static String? _notWritten(ImportReport r) {
     final parts = [
-      if (r.unreadable > 0) '${r.unreadable} couldn’t be read',
-      if (r.otherCurrency > 0)
-        '${r.otherCurrency} ${r.otherCurrency == 1 ? 'is' : 'are'} in a '
-            'currency their budget doesn’t use',
+      if (r.unreadable > 0) _t.settingsImportUnreadable(r.unreadable),
+      if (r.otherCurrency > 0) _t.settingsImportOtherCurrency(r.otherCurrency),
     ];
-    return parts.isEmpty ? null : '${DataWords.and(parts)}.';
+    return parts.isEmpty ? null : _t.settingsSentenceEnd(DataWords.and(parts));
   }
 
   @override
@@ -187,7 +198,7 @@ class ImportResultSheet extends StatelessWidget {
           row(
             'group_${g.budgetId}',
             Icons.check_rounded,
-            '${g.count} in ${g.budgetName}',
+            _t.settingsCsvInBudget(g.count, g.budgetName),
             groupWords(g, now),
           ),
         );
@@ -202,8 +213,8 @@ class ImportResultSheet extends StatelessWidget {
           row(
             'updated',
             Icons.update_rounded,
-            '${r.updated} updated to a newer copy',
-            'The file’s copy was newer than yours.',
+            _t.settingsImportUpdatedNewer(r.updated),
+            _t.settingsImportNewerDetail,
           ),
         );
       }
@@ -212,8 +223,8 @@ class ImportResultSheet extends StatelessWidget {
           row(
             'duplicates',
             Icons.repeat_rounded,
-            '${r.duplicates} already in Monivo',
-            'The same as yours, so they were left as they were.',
+            _t.settingsImportAlready(r.duplicates),
+            _t.settingsImportSameDetail,
           ),
         );
       }
@@ -223,7 +234,7 @@ class ImportResultSheet extends StatelessWidget {
           row(
             'budgets',
             Icons.account_balance_wallet_outlined,
-            'Budgets',
+            _t.settingsKindBudgets,
             kindWords(r.budgets),
           ),
         );
@@ -231,14 +242,17 @@ class ImportResultSheet extends StatelessWidget {
       if (!r.bills.isEmpty || r.setAside.isNotEmpty) {
         final setAside = [
           for (final s in r.setAside)
-            '${s.bill} ${CurrencyFormatter.format(s.amount, code: s.currency)} '
-                'is set aside from ${s.budget}.',
+            _t.settingsImportSetAside(
+              s.bill,
+              CurrencyFormatter.format(s.amount, code: s.currency),
+              s.budget,
+            ),
         ];
         rows.add(
           row(
             'bills',
             Icons.receipt_long_outlined,
-            'Bills',
+            _t.commonBills,
             [
               kindWords(r.bills),
               ...setAside,
@@ -252,21 +266,34 @@ class ImportResultSheet extends StatelessWidget {
           row(
             'tabs',
             Icons.link_rounded,
-            'Pay later tabs',
+            _t.settingsKindPayLaterTabs,
             kindWords(r.payLaterTabs),
           ),
         );
       }
       final expenses = [
         if (r.imported > 0)
-          '${r.imported} added'
-              '${r.groups.isEmpty ? '' : ', ${DataWords.and([for (final g in r.groups) '${g.count} in ${g.budgetName}'])}'}.',
-        if (r.updated > 0) '${r.updated} updated to a newer copy.',
-        if (r.duplicates > 0) '${_already(r)}.',
+          r.groups.isEmpty
+              ? _t.settingsImportExpensesAdded(r.imported)
+              : _t.settingsImportExpensesAddedInto(
+                  r.imported,
+                  DataWords.and([
+                    for (final g in r.groups)
+                      _t.settingsCsvInBudget(g.count, g.budgetName),
+                  ]),
+                ),
+        if (r.updated > 0)
+          _t.settingsSentenceEnd(_t.settingsImportUpdatedNewer(r.updated)),
+        if (r.duplicates > 0) _t.settingsSentenceEnd(_already(r)),
       ];
       if (expenses.isNotEmpty) {
         rows.add(
-          row('expenses', Icons.list_rounded, 'Expenses', expenses.join(' ')),
+          row(
+            'expenses',
+            Icons.list_rounded,
+            _t.settingsKindExpenses,
+            expenses.join(' '),
+          ),
         );
       }
       if (!r.categories.isEmpty) {
@@ -274,8 +301,8 @@ class ImportResultSheet extends StatelessWidget {
           row(
             'categories',
             Icons.sell_outlined,
-            'Categories',
-            'Replaced by the file’s list. ${kindWords(r.categories)}',
+            _t.commonCategories,
+            _t.settingsImportCategoriesReplaced(kindWords(r.categories)),
           ),
         );
       }
@@ -285,7 +312,7 @@ class ImportResultSheet extends StatelessWidget {
         row(
           'notWritten',
           Icons.info_outline_rounded,
-          '${r.unreadable + r.otherCurrency} not imported',
+          _t.settingsImportNotImported(r.unreadable + r.otherCurrency),
           notWritten,
         ),
       );
@@ -302,8 +329,8 @@ class ImportResultSheet extends StatelessWidget {
           AppSheetHeader(
             title: title(r),
             subtitle: anyUpdate || r.changedOtherKinds
-                ? 'From $fileName. $newerKept'
-                : 'From $fileName',
+                ? _t.settingsImportFromNewer(fileName)
+                : _t.settingsImportFrom(fileName),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -322,11 +349,11 @@ class ImportResultSheet extends StatelessWidget {
                       TextButton(
                         key: const Key('importResultUndo'),
                         onPressed: () => Navigator.of(context).pop(true),
-                        child: const Text('Undo this import'),
+                        child: Text(_t.settingsImportUndo),
                       ),
                     LineOutlineButton(
                       key: const Key('importResultDone'),
-                      label: 'Done',
+                      label: _t.commonDone,
                       onPressed: () => Navigator.of(context).pop(false),
                     ),
                   ],
@@ -367,31 +394,31 @@ class ImportResultSheet extends StatelessWidget {
       (final g?, _)
           when !report.changedOtherKinds &&
               g.dates.every((d) => d.isBefore(today)) =>
-        g.count == 1
-            ? 'It is dated before today, so it changed at once.'
-            : 'The ${g.count} are dated before today, so it changed at once.',
-      (_, final b?) => '${b.bill} is now set aside, so it changed at once.',
-      _ => 'The file changed it at once.',
+        _t.settingsImportWhyDated(g.count),
+      (_, final b?) => _t.settingsImportWhyBill(b.bill),
+      _ => _t.settingsImportWhyFile,
     };
     final left = after.overToday > 0
-        ? 'Today is ${safe(after.overToday)} over.'
-        : '${safe(after.leftToday)} is left today.';
+        ? _t.settingsImportTodayOver(safe(after.overToday))
+        : _t.settingsImportLeftToday(safe(after.leftToday));
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
-    final figures = '${safe(before.daily)} → ${safe(after.daily)}';
     final detail = '$why $left';
     return AppListRow(
       key: const Key('importResult_today'),
       leading: Icon(Icons.show_chart_rounded, color: muted),
-      title: 'Today’s Safe Spending $figures',
+      title: _t.settingsImportTodayTitle(safe(before.daily), safe(after.daily)),
       subtitleWidget: Text(
         detail,
         semanticsLabel: CurrencyFormatter.speechLabel(detail),
         style: LineType.body.copyWith(color: muted),
       ),
       semanticLabel: CurrencyFormatter.speechLabel(
-        'Today’s Safe Spending went from ${safe(before.daily)} to '
-        '${safe(after.daily)}. $detail',
+        _t.settingsImportTodaySpoken(
+          safe(before.daily),
+          safe(after.daily),
+          detail,
+        ),
       ),
     );
   }

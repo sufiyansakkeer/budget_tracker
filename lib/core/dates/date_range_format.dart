@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
+
+import '../../l10n/l10n.dart';
 
 /// Every date and time the app shows, in one order: day, month, year
 /// ("5 Nov 2026"), never the US "Nov 5, 2026".
@@ -12,18 +15,60 @@ import 'package:intl/intl.dart';
 /// Machine formats (`yyyy-MM-dd` payloads, file names, CSV) are not here:
 /// they are data, not display.
 abstract final class AppDates {
-  static final DateFormat _d = DateFormat('d MMM');
-  static final DateFormat _dy = DateFormat('d MMM yyyy');
-  static final DateFormat _wd = DateFormat('EEE d MMM');
-  static final DateFormat _wdy = DateFormat('EEE d MMM yyyy');
-  static final DateFormat _long = DateFormat('d MMMM yyyy');
-  static final DateFormat _spoken = DateFormat('d MMMM');
-  static final DateFormat _longWeekday = DateFormat('EEEE d MMMM');
-  static final DateFormat _weekdayName = DateFormat('EEEE');
-  static final DateFormat _weekdayShort = DateFormat('E');
-  static final DateFormat _month = DateFormat('MMM');
-  static final DateFormat _monthYear = DateFormat('MMM yyyy');
-  static final DateFormat _monthShortYear = DateFormat("MMM ''yy");
+  // Each format is made for the language on screen ([L10n.current]): month
+  // and day names follow it ("5 نوفمبر", "5 नव॰"), digits stay Western in
+  // every language, like the amounts (lib/l10n/README.md). English uses
+  // intl's default locale, so its output is exactly what it always was.
+  static DateFormat get _d => _format('d MMM');
+  static DateFormat get _dy => _format('d MMM yyyy');
+  static DateFormat get _wd => _format('EEE d MMM');
+  static DateFormat get _wdy => _format('EEE d MMM yyyy');
+  static DateFormat get _long => _format('d MMMM yyyy');
+  static DateFormat get _spoken => _format('d MMMM');
+  static DateFormat get _longWeekday => _format('EEEE d MMMM');
+  static DateFormat get _longWeekdayYear => _format('EEEE d MMMM yyyy');
+  static DateFormat get _weekdayName => _format('EEEE');
+  static DateFormat get _weekdayShort => _format('E');
+  static DateFormat get _wdDay => _format('EEE d');
+  static DateFormat get _month => _format('MMM');
+  static DateFormat get _monthName => _format('MMMM');
+  static DateFormat get _monthNameYear => _format('MMMM yyyy');
+  static DateFormat get _monthYear => _format('MMM yyyy');
+  static DateFormat get _monthShortYear => _format("MMM ''yy");
+
+  static final Map<String, DateFormat> _cache = {};
+
+  static bool _namesLoaded = false;
+
+  /// The locale dates are written in: the language on screen, or intl's
+  /// default (English) for English.
+  ///
+  /// The month and day names come from flutter_localizations, which loads
+  /// them (for every language at once, synchronously) when MaterialApp
+  /// first loads its strings. A background engine (the widget, a
+  /// notification) has no MaterialApp, so they are loaded here the same
+  /// way the first time another language needs them.
+  static String? get _locale {
+    final name = L10n.current.localeName;
+    if (name == 'en') return null;
+    if (!_namesLoaded) {
+      _namesLoaded = true;
+      GlobalMaterialLocalizations.delegate.load(const Locale('en'));
+    }
+    try {
+      return DateFormat.localeExists(name) ? name : null;
+    } on Exception {
+      return null;
+    }
+  }
+
+  static DateFormat _format(String pattern) {
+    final locale = _locale;
+    return _cache.putIfAbsent(
+      '${locale ?? ''}|$pattern',
+      () => DateFormat(pattern, locale)..useNativeDigits = false,
+    );
+  }
 
   static bool _thisYear(DateTime d, DateTime? now) =>
       d.year == (now ?? DateTime.now()).year;
@@ -72,6 +117,26 @@ abstract final class AppDates {
 
   /// "Nov '26", for chart axes that span years.
   static String monthShortYear(DateTime d) => _monthShortYear.format(d);
+
+  /// "November".
+  static String monthName(DateTime d) => _monthName.format(d);
+
+  /// "November 2026".
+  static String monthNameYear(DateTime d) => _monthNameYear.format(d);
+
+  /// "Thursday 5 November 2026".
+  static String longWeekdayYear(DateTime d) => _longWeekdayYear.format(d);
+
+  /// "Thu 5", for a day inside a month that is already named.
+  static String weekdayDay(DateTime d) => _wdDay.format(d);
+
+  /// "5 November", never with the year: the spoken form of [dayMonth].
+  static String spokenDayMonth(DateTime d) => _spoken.format(d);
+
+  /// The time of day without a [BuildContext] ("9:00 PM"), for text built
+  /// outside the widget tree; prefer [time], which follows the device's
+  /// 12/24-hour setting.
+  static String clock(DateTime t) => _format('jm').format(t);
 
   static final RegExp _dayMonth = RegExp(r'\b(\d{1,2}) ([A-Z][a-z]{2})\b');
   static final RegExp _weekdayDay = RegExp(r'\b([A-Z][a-z]{2}) (\d{1,2} )');

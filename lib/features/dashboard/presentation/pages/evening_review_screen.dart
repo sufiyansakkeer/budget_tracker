@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
@@ -32,6 +31,7 @@ import '../../domain/usecases/get_recent_expenses_usecase.dart';
 import '../../domain/usecases/get_safe_to_spend_usecase.dart';
 import '../line/day_close.dart';
 import '../widgets/safe_to_spend_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Today's figures and today's expenses (newest first), for the review.
 typedef EveningReview = (SafeToSpendEntity today, List<RecentExpenseEntity>);
@@ -163,10 +163,8 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
         } else if (snapshot.hasError) {
           child = ErrorState(
             key: const ValueKey('error'),
-            title: 'Couldn’t load today',
-            message:
-                'Your budget and expenses are still on this device. Try '
-                'again in a moment.',
+            title: context.l10n.reviewLoadFailedTitle,
+            message: context.l10n.reviewLoadFailedMessage,
             onRetry: () => setState(() {
               _inPlace = false;
               _review = widget.load();
@@ -176,9 +174,9 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
           child = EmptyState(
             key: const ValueKey('none'),
             icon: Icons.nights_stay_outlined,
-            title: 'No budget is running today',
-            message: 'The review follows the active budget while it runs.',
-            actionLabel: 'Done',
+            title: context.l10n.reviewNoneTitle,
+            message: context.l10n.reviewNoneMessage,
+            actionLabel: context.l10n.commonDone,
             onAction: _done,
           );
         } else {
@@ -194,14 +192,17 @@ class _EveningReviewScreenState extends State<EveningReviewScreen> {
           appBar: AppBar(
             leading: IconButton(
               icon: const Icon(Icons.close_rounded),
-              tooltip: 'Close',
+              tooltip: context.l10n.commonClose,
               onPressed: _done,
             ),
             title: review == null
                 ? null
-                : const Text(
-                    'Today, reviewed',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                : Text(
+                    context.l10n.reviewTitle,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
           ),
           body: AppStateSwitcher(child: child),
@@ -245,6 +246,7 @@ class _Review extends StatelessWidget {
     final todayText = SafeToSpendCopy.safeAmount(e.dailySafeToSpend, c);
     final nextDays = e.remainingDays - 1;
     final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
+    final l10n = context.l10n;
 
     // Today's expenses as pieces, oldest first; bill payments aren't
     // today's spending. When they don't add up to what today counts, one
@@ -277,23 +279,29 @@ class _Review extends StatelessWidget {
     final String? description = over
         ? nextDays <= 0
               ? null
-              : "Today's ${SafeToSpendCopy.amount(e.overToday, c)} over comes "
-                    'out of the next $nextDays '
-                    '${nextDays == 1 ? 'day' : 'days'}, so each gets a '
-                    'little less.'
+              : l10n.reviewOverShared(
+                  nextDays,
+                  SafeToSpendCopy.amount(e.overToday, c),
+                )
         : change > 0.005 && nextDays > 0
-        ? "Today's ${SafeToSpendCopy.safeAmount(e.remainingToday, c)} is "
-              'shared by the next $nextDays '
-              '${nextDays == 1 ? 'day' : 'days'}, so each gets a little more.'
+        ? l10n.reviewLeftShared(
+            nextDays,
+            SafeToSpendCopy.safeAmount(e.remainingToday, c),
+          )
         : null;
+    // "Today ₹868.18": the word bold, the figure muted, in the language's
+    // order.
+    final todayWords = l10n.reviewToday('\uFFFC').split('\uFFFC');
 
     return AppPageBody(
       builder: (context, padding) => ListView(
         padding: padding,
         children: [
           Text(
-            '${DateFormat('EEEE d MMMM').format(e.today)}, '
-            '${DateFormat.jm().format(now())}',
+            l10n.reviewDateTime(
+              AppDates.longWeekday(e.today),
+              AppDates.clock(now()),
+            ),
             style: mutedBody,
           ),
           const SizedBox(height: 20),
@@ -302,18 +310,25 @@ class _Review extends StatelessWidget {
             child: Text.rich(
               TextSpan(
                 children: [
-                  const TextSpan(
-                    text: 'Today ',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  TextSpan(
+                    text: todayWords.first,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   TextSpan(
                     text: todayText,
                     style: TextStyle(color: muted),
                   ),
+                  if (todayWords.last.isNotEmpty)
+                    TextSpan(
+                      text: todayWords.last,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                 ],
               ),
               style: const TextStyle(fontSize: 15, height: 1.45),
-              semanticsLabel: CurrencyFormatter.forSpeech('Today $todayText'),
+              semanticsLabel: CurrencyFormatter.forSpeech(
+                l10n.reviewToday(todayText),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -336,9 +351,9 @@ class _Review extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   Text(
-                    'About ${SafeToSpendCopy.safeAmount(tomorrow, c)}',
+                    l10n.reviewAbout(SafeToSpendCopy.safeAmount(tomorrow, c)),
                     semanticsLabel: CurrencyFormatter.forSpeech(
-                      'About ${SafeToSpendCopy.safeAmount(tomorrow, c)}',
+                      l10n.reviewAbout(SafeToSpendCopy.safeAmount(tomorrow, c)),
                     ),
                     style: context.appTypography.bracketFigure.copyWith(
                       color: theme.colorScheme.onSurface,
@@ -364,7 +379,7 @@ class _Review extends StatelessWidget {
                           ),
                           if (change > 0)
                             Text(
-                              'the outlined end',
+                              l10n.reviewOutlinedEnd,
                               style: TextStyle(
                                 fontSize: 13,
                                 height: 1.35,
@@ -392,16 +407,16 @@ class _Review extends StatelessWidget {
               ),
             ],
           ],
-          heading('Anything you forgot?'),
+          heading(l10n.reviewForgotTitle),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: LineOutlineButton(
-              label: 'Add an expense from today',
+              label: l10n.reviewAddFromToday,
               icon: Icons.add_rounded,
               onPressed: onAddForgotten,
             ),
           ),
-          heading('Spent today'),
+          heading(l10n.homeSpentTodayTitle),
           // A row deleted or edited elsewhere folds out (or in) here; the
           // list's height follows over 200 ms (at once with reduced motion).
           AnimatedSize(
@@ -415,7 +430,7 @@ class _Review extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (expenses.isEmpty)
-                  Text('Nothing spent today.', style: mutedBody)
+                  Text(l10n.reviewNothingSpent, style: mutedBody)
                 else
                   for (final (i, x) in expenses.indexed)
                     _SpentRow(
@@ -436,7 +451,7 @@ class _Review extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: LineOutlineButton(
               key: const Key('reviewDone'),
-              label: 'Done',
+              label: l10n.commonDone,
               icon: Icons.check_rounded,
               onPressed: onDone,
             ),
@@ -538,16 +553,28 @@ class _TwoBars extends StatelessWidget {
         final leftWidth = over > 0 ? 0.0 : left * k;
         final spentDrawn = widths.fold<double>(0, (a, b) => a + b);
 
+        final l10n = context.l10n;
         final todayLabel = over > 0
-            ? 'Today: ${SafeToSpendCopy.amount(today + over, c)} spent, '
-                  '${SafeToSpendCopy.amount(over, c)} over '
-                  '${SafeToSpendCopy.safeAmount(today, c)}'
-            : 'Today: ${SafeToSpendCopy.amount(today - left, c)} spent, '
-                  '${SafeToSpendCopy.safeAmount(left, c)} left of '
-                  '${SafeToSpendCopy.safeAmount(today, c)}';
+            ? l10n.reviewBarOver(
+                SafeToSpendCopy.amount(today + over, c),
+                SafeToSpendCopy.amount(over, c),
+                SafeToSpendCopy.safeAmount(today, c),
+              )
+            : l10n.reviewBarLeft(
+                SafeToSpendCopy.amount(today - left, c),
+                SafeToSpendCopy.safeAmount(left, c),
+                SafeToSpendCopy.safeAmount(today, c),
+              );
         final words = over > 0
             ? SafeToSpendCopy.amount(over, c)
             : SafeToSpendCopy.safeAmount(left, c);
+        // "₹568.18 left": the figure set larger, the word after it, in the
+        // language's order.
+        final around =
+            (over > 0
+                    ? l10n.reviewFigureOver('\uFFFC')
+                    : l10n.reviewFigureLeft('\uFFFC'))
+                .split('\uFFFC');
 
         final todayBar = Semantics(
           image: true,
@@ -600,13 +627,15 @@ class _TwoBars extends StatelessWidget {
                   child: Text.rich(
                     TextSpan(
                       children: [
+                        if (around.first.isNotEmpty)
+                          TextSpan(text: around.first),
                         TextSpan(
                           text: words,
                           style:
                               (over > 0 ? type.figureMini : type.bracketFigure)
                                   .copyWith(color: over > 0 ? line.over : ink),
                         ),
-                        TextSpan(text: over > 0 ? ' over' : ' left'),
+                        TextSpan(text: around.last),
                       ],
                     ),
                     style: TextStyle(
@@ -624,18 +653,22 @@ class _TwoBars extends StatelessWidget {
         if (t == null) return todayBar;
         final up = t > today;
         final tomorrowLabel = up
-            ? 'Tomorrow about ${SafeToSpendCopy.safeAmount(t, c)}, '
-                  '${SafeToSpendCopy.amount(t - today, c)} more than today'
-            : 'Tomorrow about ${SafeToSpendCopy.safeAmount(t, c)}, '
-                  '${SafeToSpendCopy.amount(today - t, c)} less than today';
+            ? l10n.reviewTomorrowMore(
+                SafeToSpendCopy.safeAmount(t, c),
+                SafeToSpendCopy.amount(t - today, c),
+              )
+            : l10n.reviewTomorrowLess(
+                SafeToSpendCopy.safeAmount(t, c),
+                SafeToSpendCopy.amount(today - t, c),
+              );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             todayBar,
             const SizedBox(height: 26),
-            const Text(
-              'Tomorrow, if nothing more is spent today',
-              style: TextStyle(
+            Text(
+              l10n.reviewTomorrowTitle,
+              style: const TextStyle(
                 fontSize: 15,
                 height: 1.45,
                 fontWeight: FontWeight.w700,
@@ -698,12 +731,13 @@ class _SpentRow extends StatelessWidget {
     final time = AppDates.time(context, expense.createdAt);
     final amount = AppMoney.format(expense.amount, currency: currency);
     final title = hasNote ? note : expense.categoryName;
-    final sub = hasNote ? '${expense.categoryName}, $time' : time;
+    final sep = context.l10n.commonListSeparator;
+    final sub = hasNote ? '${expense.categoryName}$sep$time' : time;
     return Semantics(
       container: true,
       button: true,
       onTap: onTap,
-      label: CurrencyFormatter.forSpeech('$title, $sub, $amount'),
+      label: CurrencyFormatter.forSpeech('$title$sep$sub$sep$amount'),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,

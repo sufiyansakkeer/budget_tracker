@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../l10n/l10n.dart';
 import '../../data/services/receipt_storage_service.dart';
 import 'receipt_photo.dart';
 
@@ -55,6 +56,7 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
   Future<void> _pick(ImageSourceOption option) async {
     final service = ReceiptStorageService.instance;
     final messenger = ScaffoldMessenger.of(context);
+    final t = context.l10n;
     try {
       final path = switch (option) {
         ImageSourceOption.camera => await service.captureReceipt(),
@@ -67,8 +69,8 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
       AppSnack.showOn(
         messenger,
         option == ImageSourceOption.camera
-            ? "Couldn't open the camera. Check Monivo can use it."
-            : "Couldn't attach that image. Try another.",
+            ? t.expenseCameraFailed
+            : t.expenseImageFailed,
       );
     }
   }
@@ -79,15 +81,15 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const AppSheetHeader(title: 'Attach a receipt'),
+          AppSheetHeader(title: context.l10n.expenseAttachReceipt),
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take a photo'),
+            title: Text(context.l10n.expenseTakePhoto),
             onTap: () => Navigator.pop(context, ImageSourceOption.camera),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Choose from gallery'),
+            title: Text(context.l10n.expenseFromGallery),
             onTap: () => Navigator.pop(context, ImageSourceOption.gallery),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -129,7 +131,7 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
         Semantics(
           header: true,
           child: Text(
-            'Receipt',
+            context.l10n.expenseReceipt,
             style: LineType.meta.copyWith(
               fontWeight: FontWeight.w600,
               color: theme.colorScheme.onSurfaceVariant,
@@ -156,12 +158,12 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
       children: [
         LineOutlineButton(
           key: const Key('receiptPicker'),
-          label: 'Add photo',
+          label: context.l10n.expenseAddPhoto,
           icon: Icons.photo_camera_outlined,
           onPressed: _showPicker,
         ),
         Text(
-          'Kept on this phone only.',
+          context.l10n.expenseKeptOnPhone,
           style: LineType.meta.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -190,12 +192,12 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
             TextButton.icon(
               onPressed: _showPicker,
               icon: const Icon(Icons.swap_horiz_rounded),
-              label: const Text('Replace'),
+              label: Text(context.l10n.expenseReplace),
             ),
             TextButton.icon(
               onPressed: () => widget.onChanged(null),
               icon: const Icon(Icons.delete_outline_rounded),
-              label: const Text('Remove'),
+              label: Text(context.l10n.commonRemove),
             ),
           ],
         ),
@@ -223,7 +225,7 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
       messenger,
       key: const Key('receiptRemovedSnackBar'),
       actionKey: const Key('undoReceiptRemoved'),
-      message: const TextSpan(text: MissingReceiptNotice.removed),
+      message: TextSpan(text: MissingReceiptNotice.removed),
       onUndo: () {
         if (mounted) widget.onChanged(old);
       },
@@ -236,12 +238,11 @@ class _ReceiptPickerState extends State<ReceiptPicker> {
 /// notice in ink, with Remove receipt (and Choose another where a photo
 /// can be picked).
 class MissingReceiptNotice extends StatelessWidget {
-  static const String title = 'This photo isn’t on this phone';
-  static const String message =
-      'It may have been deleted, or it came from another phone’s backup.';
-  static const String remove = 'Remove receipt';
-  static const String chooseAnother = 'Choose another';
-  static const String removed = 'Receipt removed';
+  static String get title => L10n.current.expenseReceiptMissingTitle;
+  static String get message => L10n.current.expenseReceiptMissingMessage;
+  static String get remove => L10n.current.expenseRemoveReceipt;
+  static String get chooseAnother => L10n.current.expenseChooseAnother;
+  static String get removed => L10n.current.expenseReceiptRemoved;
 
   final VoidCallback? onChooseAnother;
   final VoidCallback onRemove;
@@ -257,7 +258,7 @@ class MissingReceiptNotice extends StatelessWidget {
     final removeButton = TextButton(
       key: const Key('removeMissingReceipt'),
       onPressed: onRemove,
-      child: const Text(remove),
+      child: Text(remove),
     );
     final choose = onChooseAnother;
     return AppNotice(

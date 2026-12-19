@@ -85,6 +85,13 @@ class Expenses extends Table {
   /// only so it sorts. True for every row written before v11.
   BoolColumn get hasTime => boolean().withDefault(const Constant(true))();
 
+  // outside: P5
+  /// Added from the tile's Quick add over the lock screen (the opt-in "Add
+  /// from the lock screen"): Activity marks it "Added while locked". False
+  /// for every row written before v13. Never changed by an edit.
+  BoolColumn get addedWhileLocked =>
+      boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -316,10 +323,24 @@ class PayLaterAllocations extends Table {
   ],
 )
 class AppDatabase extends _$AppDatabase {
-  AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
+  AppDatabase({QueryExecutor? executor})
+    : background = false,
+      super(executor ?? _openConnection());
+
+  /// The same database file for an engine that isn't the app (a widget
+  /// tap, a notification action): it runs the migrations, so a tap right
+  /// after an update migrates correctly, but skips the integrity check and
+  /// the default-category check, which cost hundreds of milliseconds on
+  /// every cold tap. The app runs both when it next opens.
+  AppDatabase.forBackground({QueryExecutor? executor})
+    : background = true,
+      super(executor ?? _openConnection());
+
+  /// Opened by [AppDatabase.forBackground].
+  final bool background;
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration {
@@ -491,6 +512,23 @@ class AppDatabase extends _$AppDatabase {
           // Data only, in one transaction: all of it or none.
           await transaction(moveToWholeUnits);
         }
+        // outside: P5
+        if (from < 13) {
+          // "Added while locked" (the tile's opt-in Quick add over the lock
+          // screen). A column with a default: every existing row is false.
+          // Guarded, so a step run twice changes nothing.
+          if (!(await _columnNames(
+            'expenses',
+          )).contains('added_while_locked')) {
+            await m.addColumn(expenses, expenses.addedWhileLocked);
+          }
+        }
+        if (from < 14) {
+          // Built-in Travel draws a journey, not an aeroplane: "Auto to
+          // office" every working day is not a flight. Data only, no
+          // schema change.
+          await _journeyForTravel();
+        }
       },
       beforeOpen: (details) async {
         developer.log(
@@ -499,10 +537,19 @@ class AppDatabase extends _$AppDatabase {
           name: 'Database',
         );
 
+        // The app and an outside engine (a widget tap, a notification
+        // action) can each hold a connection to this file: a write waits
+        // up to 3 s for the other's lock instead of failing at once. Per
+        // connection; the schema is unchanged.
+        await customStatement('PRAGMA busy_timeout = 3000');
+
         // SQLite does not enforce REFERENCES clauses unless this pragma is on
         // for the connection. Migrations above run before it, so legacy data
         // is repaired first and every later write is checked.
         await customStatement('PRAGMA foreign_keys = ON');
+
+        // A background open leaves the checks below to the app.
+        if (background) return;
 
         // Categories must exist before the first expense can be written.
         await seedDefaultCategories();
@@ -755,6 +802,17 @@ class AppDatabase extends _$AppDatabase {
     await customUpdate(
       "UPDATE categories SET icon = 'shopping_bag' "
       "WHERE id = 'shopping' AND is_system = 1 AND icon = 'shopping_cart'",
+      updates: {categories},
+    );
+  }
+
+  /// Built-in Travel moves from the aeroplane (`flight`) to the journey
+  /// (`route`), only while it still has the icon v13 and earlier shipped:
+  /// an icon the user picked stays. Idempotent.
+  Future<void> _journeyForTravel() async {
+    await customUpdate(
+      "UPDATE categories SET icon = 'route' "
+      "WHERE id = 'travel' AND is_system = 1 AND icon = 'flight'",
       updates: {categories},
     );
   }

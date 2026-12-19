@@ -1,6 +1,8 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../l10n/l10n.dart';
+
 /// Application theme preference options.
 enum AppThemeMode {
   system,
@@ -28,42 +30,33 @@ enum AppThemeMode {
   }
 }
 
-/// Label + icon shown in the theme selector UI.
+/// Label + icon shown in the theme selector UI; the words are read in the
+/// app's language.
 class ThemeOption extends Equatable {
   final AppThemeMode mode;
-  final String label;
-  final String description;
   final IconData icon;
 
-  const ThemeOption({
-    required this.mode,
-    required this.label,
-    required this.description,
-    required this.icon,
-  });
+  const ThemeOption({required this.mode, required this.icon});
+
+  String get label => switch (mode) {
+    AppThemeMode.system => L10n.current.settingsThemeSystem,
+    AppThemeMode.light => L10n.current.settingsThemeLight,
+    AppThemeMode.dark => L10n.current.settingsThemeDark,
+  };
+
+  String get description => switch (mode) {
+    AppThemeMode.system => L10n.current.themeSystemDetail,
+    AppThemeMode.light => L10n.current.themeLightDetail,
+    AppThemeMode.dark => L10n.current.themeDarkDetail,
+  };
 
   @override
-  List<Object?> get props => [mode, label, description, icon];
+  List<Object?> get props => [mode, icon];
 }
 
 /// The list of theme options presented to the user.
 const List<ThemeOption> themeOptions = [
-  ThemeOption(
-    mode: AppThemeMode.system,
-    label: 'System',
-    description: 'Follow device theme',
-    icon: Icons.brightness_auto,
-  ),
-  ThemeOption(
-    mode: AppThemeMode.light,
-    label: 'Light',
-    description: 'Always use light theme',
-    icon: Icons.light_mode,
-  ),
-  ThemeOption(
-    mode: AppThemeMode.dark,
-    label: 'Dark',
-    description: 'Always use dark theme',
-    icon: Icons.dark_mode,
-  ),
+  ThemeOption(mode: AppThemeMode.system, icon: Icons.brightness_auto),
+  ThemeOption(mode: AppThemeMode.light, icon: Icons.light_mode),
+  ThemeOption(mode: AppThemeMode.dark, icon: Icons.dark_mode),
 ];

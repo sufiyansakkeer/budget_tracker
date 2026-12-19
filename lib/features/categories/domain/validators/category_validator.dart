@@ -1,4 +1,5 @@
 import '../entities/category_catalog.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Pure validation rules for category input. Returns a message or null.
 abstract final class CategoryValidator {
@@ -8,22 +9,29 @@ abstract final class CategoryValidator {
 
   static String? validateName(String? value) {
     final name = value?.trim() ?? '';
-    if (name.isEmpty) return 'Name cannot be empty';
+    if (name.isEmpty) return L10n.current.categoryNameEmpty;
     if (name.length > maxNameLength) {
-      return 'Name must be $maxNameLength characters or fewer';
+      return L10n.current.categoryNameTooLong(maxNameLength);
     }
     return null;
   }
 
+  /// An icon from the catalogue, or [CategoryCatalog.noIcon]: a category
+  /// may be saved before one is chosen, and shows its first letter.
   static String? validateIcon(String? value) {
-    if (value == null || value.isEmpty) return 'Choose an icon';
-    if (!CategoryCatalog.isKnownIcon(value)) return 'Unknown icon';
+    if (value == null) return L10n.current.categoryChooseIcon;
+    if (value == CategoryCatalog.noIcon) return null;
+    if (!CategoryCatalog.isKnownIcon(value)) {
+      return L10n.current.categoryUnknownIcon;
+    }
     return null;
   }
 
   static String? validateColor(String? value) {
-    if (value == null || value.isEmpty) return 'Choose a colour';
-    if (!_hex.hasMatch(value.trim())) return 'Colour must be #RRGGBB';
+    if (value == null || value.isEmpty) {
+      return L10n.current.categoryChooseColour;
+    }
+    if (!_hex.hasMatch(value.trim())) return L10n.current.categoryColourFormat;
     return null;
   }
 

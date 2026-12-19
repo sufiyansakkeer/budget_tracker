@@ -11,6 +11,7 @@ import '../../domain/usecases/save_category_usecase.dart';
 import 'category_event.dart';
 import 'category_state.dart';
 import '../category_failure_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Manages the category list and its edits.
 ///
@@ -60,16 +61,15 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
         await _reload(
           emit,
           message: event.id == null
-              ? '"${data.name}" added'
-              : '"${data.name}" updated',
+              ? L10n.current.categoryAddedNamed(data.name)
+              : L10n.current.categoryUpdatedNamed(data.name),
+          added: event.id == null ? data : null,
         );
       case CategoryError(:final failure):
         emit(
           state.copyWith(
             status: CategoryBlocStatus.loaded,
-            errorMessage: failure.shown(
-              "Couldn't save the category. Try again.",
-            ),
+            errorMessage: failure.shown(L10n.current.categorySaveFailed),
           ),
         );
     }
@@ -89,16 +89,14 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
         await _reload(
           emit,
           message: event.archived
-              ? '"${data.name}" archived'
-              : '${data.name} unarchived',
+              ? L10n.current.categoryArchivedQuoted(data.name)
+              : L10n.current.categoryUnarchived(data.name),
         );
       case CategoryError(:final failure):
         emit(
           state.copyWith(
             status: CategoryBlocStatus.loaded,
-            errorMessage: failure.shown(
-              "Couldn't change the category. Try again.",
-            ),
+            errorMessage: failure.shown(L10n.current.categoryChangeFailed),
           ),
         );
     }
@@ -115,14 +113,12 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
     switch (result) {
       case CategorySuccess():
         RefreshBuses.expenses.notifyChanged();
-        await _reload(emit, message: 'Category deleted');
+        await _reload(emit, message: L10n.current.categoryDeleted);
       case CategoryError(:final failure):
         emit(
           state.copyWith(
             status: CategoryBlocStatus.loaded,
-            errorMessage: failure.shown(
-              "Couldn't delete the category. Try again.",
-            ),
+            errorMessage: failure.shown(L10n.current.categoryDeleteFailed),
           ),
         );
     }
@@ -143,7 +139,11 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
     return usage;
   }
 
-  Future<void> _reload(Emitter<CategoryState> emit, {String? message}) async {
+  Future<void> _reload(
+    Emitter<CategoryState> emit, {
+    String? message,
+    ExpenseCategory? added,
+  }) async {
     final result = await loadCategories();
     switch (result) {
       case CategorySuccess(:final data):
@@ -152,6 +152,7 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
             status: CategoryBlocStatus.loaded,
             categories: data,
             message: message,
+            added: added,
             usage: await _usage(data),
           ),
         );
@@ -159,9 +160,7 @@ class CategoryBloc extends Bloc<CategoryEvent, CategoryState> {
         emit(
           state.copyWith(
             status: CategoryBlocStatus.error,
-            errorMessage: failure.shown(
-              "Couldn't load your categories. Try again.",
-            ),
+            errorMessage: failure.shown(L10n.current.categoriesLoadFailedRetry),
           ),
         );
     }

@@ -1,3 +1,4 @@
+import '../entities/app_language.dart';
 import '../entities/color_palette_entity.dart';
 import '../entities/theme_mode_entity.dart';
 import 'settings_repository.dart';
@@ -32,5 +33,16 @@ class ThemeRepository {
   /// Persists the selected [ColorPalette] locally.
   Future<void> savePalette(ColorPalette palette) async {
     await _settingsRepository.setPalette(palette);
+  }
+
+  /// Loads the persisted [AppLanguage].
+  Future<AppLanguage> getLanguage() async {
+    final settings = await _settingsRepository.loadSettings();
+    return settings.language;
+  }
+
+  /// Persists the selected [AppLanguage] locally.
+  Future<void> saveLanguage(AppLanguage language) async {
+    await _settingsRepository.setLanguage(language);
   }
 }

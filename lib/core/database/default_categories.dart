@@ -75,7 +75,8 @@ const List<DefaultCategoryRow> defaultCategoryRows = [
   DefaultCategoryRow(
     id: 'travel',
     name: 'Travel',
-    icon: 'flight',
+    // A journey, not a flight (v14 moves existing rows).
+    icon: 'route',
     colorHex: '#54A0FF',
   ),
   DefaultCategoryRow(

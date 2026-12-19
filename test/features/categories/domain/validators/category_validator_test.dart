@@ -23,6 +23,10 @@ void main() {
       expect(CategoryValidator.validateIcon('restaurant'), isNull);
     });
 
+    test('a category may be saved before its icon is chosen', () {
+      expect(CategoryValidator.validateIcon(CategoryCatalog.noIcon), isNull);
+    });
+
     test('colour must be #RRGGBB', () {
       expect(CategoryValidator.validateColor(null), 'Choose a colour');
       expect(

@@ -5,6 +5,7 @@ import '../../../../../core/currency/currency_formatter.dart';
 import '../../../../../core/theme/app_typography.dart';
 import '../../../../../core/widgets/app_money.dart';
 import '../../../domain/entities/expense_history_summary.dart';
+import '../activity_copy.dart';
 
 /// What the visible expenses add up to, as type rather than a card: a
 /// "Summary" label, then one line with the total and, quietly, how many
@@ -38,8 +39,12 @@ class SummaryCard extends StatelessWidget {
     final mixed = byCurrency.length > 1;
     final line =
         caption ??
-        '$count ${count == 1 ? 'expense' : 'expenses'}'
-            '${count > 0 && !mixed ? ' · ${AppMoney.format(summary.averageExpense, currency: currency)} avg each' : ''}';
+        (count > 0 && !mixed
+            ? ActivityCopy.summaryCountAverage(
+                count,
+                AppMoney.format(summary.averageExpense, currency: currency),
+              )
+            : ActivityCopy.expenseCount(count));
 
     final totals = mixed
         ? Wrap(
@@ -66,7 +71,7 @@ class SummaryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Summary',
+            ActivityCopy.summary,
             style: typography.eyebrow.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

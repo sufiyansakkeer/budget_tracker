@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/constants/app_motion.dart';
 import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/theme/line_tokens.dart';
+import '../activity_copy.dart';
 
 /// A chip on Activity (spec §1.4, §3.3): 48 dp, fully round, outlined
 /// 1.5 dp in `track`; chosen, filled `fg` with `bg` text. A removable chip
@@ -63,8 +64,7 @@ class _ActivityChipState extends State<ActivityChip> {
           widget.semanticsLabel ??
           (widget.count == null
               ? widget.label
-              : '${widget.label}, ${widget.count} '
-                    '${widget.count == 1 ? 'expense' : 'expenses'}'),
+              : ActivityCopy.chipCount(widget.label, widget.count!)),
       excludeSemantics: true,
       onTap: widget.onTap,
       child: AnimatedScale(

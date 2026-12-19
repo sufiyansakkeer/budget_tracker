@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/money_shape.dart';
 import 'line_copy.dart';
+import 'line_direction.dart';
 import 'line_styles.dart';
 
 export 'line_styles.dart';
 import 'line_stop.dart';
 
-/// "Then 21 days" / "1 mark = 1 day", at the left above the row.
+/// "Then 21 days" / "1 mark = 1 day", at the start above the row.
 class ThenBlock extends StatelessWidget {
   final LineCopy copy;
   final LineStyles styles;
@@ -71,13 +72,13 @@ class AboveLabel extends StatelessWidget {
           stop.aboveTitle!,
           style: _isEnd ? styles.endTitle : styles.label,
           softWrap: false,
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
         Text(
           stop.aboveSub!,
           style: styles.sub,
           softWrap: false,
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
       ],
     );
@@ -152,7 +153,7 @@ class BillsUnavailableLabel extends StatelessWidget {
   );
 }
 
-/// Left padding of a dated group's date, clear of its spine.
+/// Start padding of a dated group's date, clear of its spine.
 const double _dateInset = 22;
 
 /// Minimum height of one line of a dated group.
@@ -203,13 +204,17 @@ class BelowGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _SpinePainter(color: styles.ink, toLastRow: !dateOnly),
+      painter: _SpinePainter(
+        color: styles.ink,
+        toLastRow: !dateOnly,
+        direction: Directionality.of(context),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: _dateInset),
+            padding: const EdgeInsetsDirectional.only(start: _dateInset),
             child: Text(stop.date, style: styles.date),
           ),
           if (!dateOnly)
@@ -240,23 +245,39 @@ class BelowGroup extends StatelessWidget {
   }
 }
 
-/// The 2 dp spine down a dated group, centred on its shapes (x 6), from
-/// the top to the middle of the last line (or of the date alone).
+/// The 2 dp spine down a dated group, centred on its shapes (6 dp from
+/// the start), from the top to the middle of the last line (or of the date
+/// alone).
 class _SpinePainter extends CustomPainter {
   final Color color;
   final bool toLastRow;
+  final TextDirection direction;
 
-  const _SpinePainter({required this.color, required this.toLastRow});
+  const _SpinePainter({
+    required this.color,
+    required this.toLastRow,
+    required this.direction,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final bottom = toLastRow ? size.height - _groupRow / 2 : size.height / 2;
-    canvas.drawRect(Rect.fromLTRB(6, 0, 8, bottom), Paint()..color = color);
+    paintInDirection(
+      canvas,
+      size,
+      direction,
+      () => canvas.drawRect(
+        Rect.fromLTRB(6, 0, 8, bottom),
+        Paint()..color = color,
+      ),
+    );
   }
 
   @override
   bool shouldRepaint(_SpinePainter old) =>
-      old.color != color || old.toLastRow != toLastRow;
+      old.color != color ||
+      old.toLastRow != toLastRow ||
+      old.direction != direction;
 }
 
 /// The dashed connector from a not-linked label's square down to the line.
@@ -300,8 +321,8 @@ class BracketWords extends StatelessWidget {
   /// over "[over] Closed ₹131.82 over".
   final bool closed;
 
-  /// How wrapped lines align: right under the row's bracket, from the start
-  /// on Home's map, where the words start under the bracket's start.
+  /// How wrapped lines align: to the end under the row's bracket, from the
+  /// start on Home's map, where the words start under the bracket's start.
   final TextAlign align;
 
   const BracketWords({
@@ -309,7 +330,7 @@ class BracketWords extends StatelessWidget {
     required this.copy,
     required this.styles,
     this.closed = false,
-    this.align = TextAlign.right,
+    this.align = TextAlign.end,
   });
 
   static Size measure(
@@ -368,7 +389,7 @@ class BracketWords extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: 6, right: 6),
+            padding: const EdgeInsetsDirectional.only(top: 6, end: 6),
             child: over
                 ? const MoneyShape(kind: MoneyShapeKind.over)
                 : Icon(
@@ -416,7 +437,7 @@ class BracketWords extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Padding(
-          padding: EdgeInsets.only(top: 6, right: 6),
+          padding: EdgeInsetsDirectional.only(top: 6, end: 6),
           child: MoneyShape(kind: MoneyShapeKind.over),
         ),
         Flexible(child: words),

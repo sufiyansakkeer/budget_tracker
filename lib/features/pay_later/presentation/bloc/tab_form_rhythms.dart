@@ -3,6 +3,7 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../domain/entities/settle_rhythm.dart';
 import '../../domain/entities/tab_ledger.dart';
 import '../../domain/services/settle_schedule.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The settle-up choices on the tab form (spec: "Settle up", the common
 /// rhythms with their dates) and the dates and words each one gives.
@@ -13,20 +14,18 @@ import '../../domain/services/settle_schedule.dart';
 /// from today would return today itself.
 abstract final class TabFormRhythms {
   /// "No settle-up day, never overdue", under When asked.
-  static const String whenAskedSub = 'No settle-up day, never overdue';
+  static String get whenAskedSub => _t.payLaterWhenAskedSub;
 
   /// The sub under Something else on a new tab.
-  static const String moreSubNew =
-      'Other days, another day of the month, or dates you pick';
+  static String get moreSubNew => _t.payLaterMoreSubNew;
 
   /// The sub under Something else when editing.
-  static const String moreSubEdit = 'Other days or dates you pick';
+  static String get moreSubEdit => _t.payLaterMoreSubEdit;
 
-  static const String moreTitle = 'Something else';
+  static String get moreTitle => _t.payLaterMoreTitle;
 
   /// Under the section title.
-  static const String sectionSub =
-      'Each date is when something bought today is due.';
+  static String get sectionSub => _t.payLaterSectionSub;
 
   /// The settle-up a purchase made on [today] is due on, or null when
   /// [rhythm] gives none (when asked, or a picked date that has passed).
@@ -79,22 +78,24 @@ abstract final class TabFormRhythms {
   /// "When asked", "Every week", "Every 15 days", "Every month on the
   /// 9th", "On a date you pick".
   static String label(SettleRhythm rhythm) => switch (rhythm) {
-    OnDemand() => 'When asked',
-    EveryDays(days: 1) => 'Every day',
-    EveryDays(days: 7) => 'Every week',
-    EveryDays(:final days) => 'Every $days days',
-    MonthlyDay(:final day) => 'Every month on the ${ordinal(day)}',
-    ManualDate() => 'On a date you pick',
+    OnDemand() => _t.payLaterRhythmWhenAsked,
+    EveryDays(days: 1) => _t.payLaterRhythmEveryDay,
+    EveryDays(days: 7) => _t.payLaterRhythmEveryWeek,
+    EveryDays(:final days) => _t.payLaterRhythmEveryDays(days),
+    MonthlyDay(:final day) => _t.payLaterRhythmMonthlyOn(ordinal(day)),
+    ManualDate() => _t.payLaterRhythmManual,
   };
 
   /// The sheet's button: "Use every 10 days", "Use every month on the
   /// 15th", "Use this date".
   static String useLabel(SettleRhythm rhythm) => rhythm is ManualDate
-      ? 'Use this date'
-      : 'Use ${_lowerFirst(label(rhythm))}';
+      ? _t.payLaterUseThisDate
+      : _t.payLaterUseRhythm(_lowerFirst(label(rhythm)));
 
-  /// "1st", "2nd", "3rd", "4th", "11th", "21st".
+  /// "1st", "2nd", "3rd", "4th", "11th", "21st"; the number alone in
+  /// Arabic and Hindi, whose sentences carry the "day" word.
   static String ordinal(int n) {
+    if (_t.localeName != 'en') return '$n';
     final teen = n % 100;
     if (teen >= 11 && teen <= 13) return '${n}th';
     return switch (n % 10) {
@@ -139,13 +140,12 @@ abstract final class TabFormRhythms {
     final sinceText = AppDates.weekday(since, now: day);
     final toText = AppDates.day(to, now: day);
     if (openStart || from == null) {
-      return 'Purchases up to $toText would be overdue since $sinceText.';
+      return _t.payLaterOverdueUpTo(toText, sinceText);
     }
     final fromText = AppDates.day(from, now: day);
     return from == to
-        ? 'Purchases on $toText would be overdue since $sinceText.'
-        : 'Purchases from $fromText to $toText would be overdue since '
-              '$sinceText.';
+        ? _t.payLaterOverdueOn(toText, sinceText)
+        : _t.payLaterOverdueFromTo(fromText, toText, sinceText);
   }
 
   /// The reminder the Remind me row names for [rhythm]: the first
@@ -172,10 +172,10 @@ abstract final class TabFormRhythms {
 
   /// "on the day", "the day before", "3 days before", "a week before".
   static String offsetWords(int offset) => switch (offset) {
-    <= 0 => 'on the day',
-    1 => 'the day before',
-    7 => 'a week before',
-    _ => '$offset days before',
+    <= 0 => _t.payLaterOffsetOnTheDay,
+    1 => _t.payLaterOffsetDayBefore,
+    7 => _t.payLaterOffsetWeekBefore,
+    _ => _t.payLaterOffsetDaysBefore(offset),
   };
 
   /// The reminder offsets the fold offers, as the form always has: on the
@@ -184,11 +184,13 @@ abstract final class TabFormRhythms {
 
   /// "On the day", "1 day before", "1 week before".
   static String offsetLabel(int d) => switch (d) {
-    0 => 'On the day',
-    1 => '1 day before',
-    7 => '1 week before',
-    _ => '$d days before',
+    0 => _t.payLaterOffsetLabelOnTheDay,
+    1 => _t.payLaterOffsetLabelDayBefore,
+    7 => _t.payLaterOffsetLabelWeekBefore,
+    _ => _t.payLaterOffsetLabelDaysBefore(d),
   };
+
+  static AppLocalizations get _t => L10n.current;
 
   static String _lowerFirst(String s) =>
       s.isEmpty ? s : '${s[0].toLowerCase()}${s.substring(1)}';

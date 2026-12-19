@@ -5,6 +5,7 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../dashboard/presentation/line/the_sum.dart';
@@ -15,6 +16,7 @@ import '../../../reports/presentation/widgets/report_headline.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'budget_track.dart';
 import 'money_map.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Another budget for the "Other budgets" list: its figures when they could
 /// be worked out.
@@ -48,9 +50,14 @@ class BudgetPeriodView extends StatelessWidget {
   final VoidCallback? onEdit;
 
   /// "Start new budget period": in the period's last 7 days an outline
-  /// button under the track; before then one line says it is in the ⋯
-  /// menu. Hidden when null.
+  /// button under the track. Hidden when null.
   final VoidCallback? onStartNewPeriod;
+
+  /// Before the last 7 days, the action itself under the track (the
+  /// spec): the link "Paid early? Start new budget period", which opens the
+  /// sheet on Today, as "paid early" asks. Falls back to
+  /// [onStartNewPeriod] when null.
+  final VoidCallback? onPaidEarly;
 
   /// Notes and notices that stay with the budget, after the actions.
   final List<Widget> footer;
@@ -70,6 +77,7 @@ class BudgetPeriodView extends StatelessWidget {
     required this.onOpenOther,
     this.onEdit,
     this.onStartNewPeriod,
+    this.onPaidEarly,
     this.footer = const [],
     this.note,
     this.showDaily = false,
@@ -90,6 +98,8 @@ class BudgetPeriodView extends StatelessWidget {
     final type = context.appTypography;
     final sub = TextStyle(fontSize: 14, height: 1.45, color: muted);
     final dark = theme.brightness == Brightness.dark;
+    final total = LineCopy.amount(e.budgetAmount, e.currency);
+    final around = PlanCopy.around(PlanCopy.budgetAmount);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -97,23 +107,29 @@ class BudgetPeriodView extends StatelessWidget {
         ?title,
         Text(PlanCopy.activeRange(e), style: sub),
         const SizedBox(height: 14),
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: LineCopy.amount(e.budgetAmount, e.currency),
-                style: type.sheetFigure.copyWith(
-                  color: ink,
-                  letterSpacing: -0.96,
+        // A new total (Change target, an edit) cross-fades in place, as the
+        // key's figures beside it do.
+        FadeSwap(
+          key: const Key('budgetTotalSwap'),
+          swapKey: total,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                if (around.before.isNotEmpty) TextSpan(text: around.before),
+                TextSpan(
+                  text: total,
+                  style: type.sheetFigure.copyWith(
+                    color: ink,
+                    letterSpacing: -0.96,
+                  ),
                 ),
-              ),
-              const TextSpan(text: PlanCopy.budgetWord),
-            ],
-          ),
-          style: TextStyle(fontSize: 15, color: muted),
-          semanticsLabel: CurrencyFormatter.forSpeech(
-            '${LineCopy.amount(e.budgetAmount, e.currency)}'
-            '${PlanCopy.budgetWord}',
+                TextSpan(text: around.after),
+              ],
+            ),
+            style: TextStyle(fontSize: 15, color: muted),
+            semanticsLabel: CurrencyFormatter.forSpeech(
+              PlanCopy.budgetAmount(total),
+            ),
           ),
         ),
         const SizedBox(height: 6),
@@ -151,9 +167,15 @@ class BudgetPeriodView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 12),
-              BudgetDayCells(totalDays: e.totalDays, day: e.daysPassed),
-              const SizedBox(height: 10),
-              _Measure(child: Text(PlanCopy.daysCaption, style: sub)),
+              // The strip says what it shows on itself: today's mark and
+              // the period's two ends, labelled (no caption).
+              BudgetDayCells(
+                totalDays: e.totalDays,
+                day: e.daysPassed,
+                todayLabel: PlanCopy.stripToday(e.daysPassed),
+                startLabel: AppDates.dayMonth(e.startDate),
+                endLabel: AppDates.dayMonth(e.endDate),
+              ),
             ],
           ),
         ),
@@ -234,17 +256,16 @@ extension on BudgetPeriodView {
         ),
       );
     }
-    final ink = Theme.of(context).colorScheme.onSurface;
+    // The action itself, worded as the sheet it opens, in the page's link
+    // style. It opens on Today: "Paid early?" asks to end this period now.
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        PlanCopy.paidEarly,
-        key: const Key('budgetPaidEarly'),
-        style: TextStyle(
-          fontSize: 14,
-          height: 1.45,
-          fontWeight: FontWeight.w600,
-          color: ink,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: LineTextLink(
+          key: const Key('budgetPaidEarly'),
+          label: PlanCopy.paidEarly,
+          onTap: onPaidEarly ?? onStartNewPeriod,
         ),
       ),
     );
@@ -335,7 +356,7 @@ class _Forecast extends StatelessWidget {
     return _Measure(
       child: Text(
         f == null
-            ? 'The forecast starts once the budget is running.'
+            ? context.l10n.budgetForecastNotRunning
             : SafeToSpendCopy.forecastInsufficient(f),
         style: TextStyle(
           fontSize: 14,
@@ -367,8 +388,8 @@ class _OtherRow extends StatelessWidget {
       subtitle = AppDates.range(budget.startDate, budget.endDate);
     } else if (!f.isRunning) {
       subtitle = f.daysUntilStart > 0
-          ? 'Starts ${AppDates.day(budget.startDate)}'
-          : 'Ended ${AppDates.day(budget.endDate)}';
+          ? context.l10n.budgetStartsDay(AppDates.day(budget.startDate))
+          : context.l10n.budgetEndedDay(AppDates.day(budget.endDate));
     } else {
       subtitle = PlanCopy.otherAmount(f.budgetAmount, f.currency);
     }
@@ -381,8 +402,8 @@ class _OtherRow extends StatelessWidget {
         [
           budget.name,
           subtitle,
-          if (daily != null) '$daily ${PlanCopy.aDay}',
-        ].join(', '),
+          if (daily != null) PlanCopy.amountADay(daily),
+        ].join(context.l10n.commonListSeparator),
       ),
       excludeSemantics: true,
       child: InkWell(

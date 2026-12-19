@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/category_icons/category_glyph.dart';
 
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/constants/app_spacing.dart';
@@ -7,11 +8,12 @@ import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_history_filter.dart';
 import '../../../domain/entities/expense_tag.dart';
 import '../../../domain/entities/quick_date_preset.dart';
-import '../../widgets/category_visuals.dart';
 import '../../../../../core/currency/money_input.dart';
 import '../../../../../core/widgets/app_amount_field.dart';
 import '../../../../../core/dates/date_range_format.dart';
 import '../../../../../core/feedback/app_haptics.dart';
+import '../../../../../l10n/l10n.dart';
+import '../activity_copy.dart';
 
 /// Bottom sheet for applying expense filters.
 ///
@@ -92,7 +94,9 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
       initialDate: isFrom ? (_dateFrom ?? now) : (_dateTo ?? now),
       firstDate: DateTime(2000),
       lastDate: DateTime(now.year + 1, 12, 31),
-      helpText: isFrom ? 'From date' : 'To date',
+      helpText: isFrom
+          ? context.l10n.activityFilterFromDate
+          : context.l10n.activityFilterToDate,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -169,6 +173,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
+    final t = context.l10n;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -177,10 +182,10 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppSheetHeader(
-            title: 'Filters',
+            title: t.activityFilterTitle,
             trailing: TextButton(
               onPressed: _hasAnyFilter ? _reset : null,
-              child: const Text('Reset'),
+              child: Text(t.activityFilterReset),
             ),
           ),
           Flexible(
@@ -189,22 +194,24 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _SectionLabel('Category'),
+                  _SectionLabel(t.commonCategory),
                   Wrap(
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.sm,
                     children: [
                       ChoiceChip(
-                        label: const Text('All'),
+                        label: Text(t.activityAll),
                         selected: _categoryId == null,
                         onSelected: (_) => setState(() => _categoryId = null),
                       ),
                       for (final category in widget.categories)
                         ChoiceChip(
                           key: Key('filter_category_${category.id}'),
-                          avatar: Icon(
-                            CategoryVisuals.iconFor(category.icon),
-                            size: AppSizes.iconSm,
+                          avatar: CategoryIcon(
+                            category.icon,
+                            size: CategoryIcon.chip,
+                            name: category.name,
+                            selected: _categoryId == category.id,
                             color: AppTheme.chipInk(
                               context,
                               selected: _categoryId == category.id,
@@ -220,7 +227,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   const SizedBox(height: AppSpacing.lg),
 
                   if (widget.showDates) ...[
-                    _SectionLabel('Date range'),
+                    _SectionLabel(t.activityFilterDateRange),
                     Wrap(
                       spacing: AppSpacing.sm,
                       runSpacing: AppSpacing.sm,
@@ -228,7 +235,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                         for (final preset in QuickDatePreset.values)
                           ChoiceChip(
                             key: Key('filter_preset_${preset.name}'),
-                            label: Text(preset.label),
+                            label: Text(ActivityCopy.presetName(preset)),
                             selected: _presetSelected(preset),
                             onSelected: (_) => _applyPreset(preset),
                           ),
@@ -240,11 +247,11 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                         Expanded(
                           child: _DateButton(
                             label: _dateFrom == null
-                                ? 'From'
+                                ? t.activityFilterFrom
                                 : AppDates.dayWithYear(_dateFrom!),
                             isSet: _dateFrom != null,
                             onTap: () => _pickDate(isFrom: true),
-                            clearTooltip: 'Clear start date',
+                            clearTooltip: t.activityFilterClearStart,
                             onClear: _dateFrom == null
                                 ? null
                                 : () => setState(() => _dateFrom = null),
@@ -254,11 +261,11 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                         Expanded(
                           child: _DateButton(
                             label: _dateTo == null
-                                ? 'To'
+                                ? t.activityFilterTo
                                 : AppDates.dayWithYear(_dateTo!),
                             isSet: _dateTo != null,
                             onTap: () => _pickDate(isFrom: false),
-                            clearTooltip: 'Clear end date',
+                            clearTooltip: t.activityFilterClearEnd,
                             onClear: _dateTo == null
                                 ? null
                                 : () => setState(() => _dateTo = null),
@@ -268,7 +275,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                   ],
-                  _SectionLabel('Amount range'),
+                  _SectionLabel(t.activityFilterAmountRange),
                   Row(
                     children: [
                       Expanded(
@@ -279,7 +286,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                           // (OMR's three).
                           currency: null,
                           decimals: MoneyInput.anyCurrencyDecimals,
-                          label: 'Min',
+                          label: t.activityFilterMin,
                           textInputAction: TextInputAction.next,
                           onChanged: (_) => setState(() {}),
                         ),
@@ -293,7 +300,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                           // (OMR's three).
                           currency: null,
                           decimals: MoneyInput.anyCurrencyDecimals,
-                          label: 'Max',
+                          label: t.activityFilterMax,
                           textInputAction: TextInputAction.done,
                           onChanged: (_) => setState(() {}),
                         ),
@@ -302,16 +309,16 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   ),
                   const SizedBox(height: AppSpacing.lg),
 
-                  _SectionLabel('Tags'),
+                  _SectionLabel(t.activitySheetTags),
                   TextField(
                     controller: _tagController,
                     textInputAction: TextInputAction.done,
                     decoration: InputDecoration(
-                      hintText: 'Add a tag, e.g. lunch',
+                      hintText: t.activityFilterTagHint,
                       isDense: true,
                       suffixIcon: IconButton(
                         key: const Key('filterAddTag'),
-                        tooltip: 'Add tag',
+                        tooltip: t.activityFilterAddTag,
                         icon: const Icon(Icons.add_rounded),
                         onPressed: _addTag,
                       ),
@@ -337,7 +344,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   SwitchListTile(
                     key: const Key('filterReceiptOnly'),
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Only expenses with a receipt'),
+                    title: Text(t.activityFilterReceiptOnly),
                     value: _receiptOnly,
                     onChanged: (value) {
                       AppHaptics.toggle(value);
@@ -361,7 +368,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel'),
+                    child: Text(t.commonCancel),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.smd),
@@ -369,7 +376,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   child: FilledButton(
                     key: const Key('applyFilters'),
                     onPressed: _apply,
-                    child: const Text('Apply'),
+                    child: Text(t.commonApply),
                   ),
                 ),
               ],

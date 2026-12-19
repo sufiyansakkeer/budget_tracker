@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_motion.dart';
 import '../currency/currency_formatter.dart';
 import '../theme/line_tokens.dart';
+import '../../l10n/l10n.dart';
 
 /// The app's one way to show a snackbar, with one duration policy:
 ///
@@ -172,7 +173,7 @@ abstract final class AppSnack {
     ScaffoldMessengerState messenger, {
     required InlineSpan message,
     required VoidCallback onUndo,
-    String undoLabel = 'Undo',
+    String? undoLabel,
     Key? key,
     Key actionKey = const Key('undoAddAction'),
     UndoNoticeUpdates? updates,
@@ -190,7 +191,7 @@ abstract final class AppSnack {
         content: _UndoSnack(
           message: message,
           onUndo: onUndo,
-          undoLabel: undoLabel,
+          undoLabel: undoLabel ?? L10n.current.commonUndo,
           actionKey: actionKey,
           persist: persist,
           updates: updates,
@@ -384,7 +385,7 @@ class _UndoSnackState extends State<_UndoSnack> with TickerProviderStateMixin {
       child: Stack(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 4, 9),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 9),
             child: Row(
               children: [
                 Expanded(

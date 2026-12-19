@@ -8,6 +8,7 @@ import '../feedback/app_haptics.dart';
 import '../theme/app_colors_extension.dart';
 import '../theme/app_typography.dart';
 import '../theme/line_tokens.dart';
+import '../../l10n/l10n.dart';
 
 /// A key on [AppAmountPad].
 sealed class AmountPadKey {
@@ -134,7 +135,7 @@ class AppAmountPad extends StatelessWidget {
               ? key(
                   key: const Key('amountPad_decimal'),
                   label: decimalSeparator,
-                  semanticLabel: 'Decimal point',
+                  semanticLabel: L10n.current.coreDecimalPoint,
                   onTap: () => onKey(const DecimalKey()),
                 )
               : const SizedBox.shrink(),
@@ -142,8 +143,8 @@ class AppAmountPad extends StatelessWidget {
           key(
             key: const Key('amountPad_backspace'),
             icon: Icons.backspace_outlined,
-            semanticLabel: 'Delete digit',
-            tooltip: 'Delete (hold to clear)',
+            semanticLabel: L10n.current.coreDeleteDigit,
+            tooltip: L10n.current.coreDeleteHold,
             onTap: () => onKey(const BackspaceKey()),
             onLongPress: onClear,
           ),

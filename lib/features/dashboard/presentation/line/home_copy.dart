@@ -4,57 +4,55 @@ import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../../l10n/l10n.dart';
 import 'line_copy.dart';
 
 /// Home's strings below the line (spec §3.1 and §4, verbatim): today's
 /// rows, the notice, the sum and what follows it, and the sheets those open.
 /// [LineCopy] holds the line's own words.
 abstract final class HomeCopy {
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
+
   // ── Today's rows ─────────────────────────────────────────────────────────
 
-  static const String rowsLabel = 'Today’s expenses, in the platform’s order';
-  static const String nothingYet = 'Nothing spent yet today.';
-  static const String inAll = 'in all';
+  static String get rowsLabel => _t.homeRowsLabel;
+  static String get nothingYet => _t.homeNothingYet;
+  static String get inAll => _t.homeInAll;
 
   /// "Lunch, 1:10 PM, ₹120. Open".
   static String rowSemantics(String title, String time, String amount) =>
-      CurrencyFormatter.forSpeech('$title, $time, $amount. Open');
+      CurrencyFormatter.forSpeech(_t.homeRowSemantics(title, time, amount));
 
   /// "2 earlier today".
-  static String earlierTitle(int n) => '$n earlier today';
+  static String earlierTitle(int n) => _t.homeEarlierTitle(n);
 
   /// "from 8:40 AM".
-  static String earlierFrom(String time) => 'from $time';
+  static String earlierFrom(String time) => _t.homeEarlierFrom(time);
 
   /// "2 earlier expenses today, ₹180 in all. Open the list".
   static String earlierSemantics(int n, String sum) =>
-      CurrencyFormatter.forSpeech(
-        '$n earlier ${n == 1 ? 'expense' : 'expenses'} today, $sum in all. '
-        'Open the list',
-      );
+      CurrencyFormatter.forSpeech(_t.homeEarlierSemantics(n, sum));
 
   /// "2 earlier today, ₹180 in all".
   static String earlierSheetTitle(int n, String sum) =>
-      '$n earlier today, $sum in all';
+      _t.homeEarlierSheetTitle(n, sum);
 
   // ── Notice (bills unavailable) ───────────────────────────────────────────
 
-  static const String noticeText = 'Bills couldn’t load.';
+  static String get noticeText => _t.homeNoticeText;
 
   /// Under Coming up when bills couldn't load (the notice is under the
   /// figure).
-  static const String billsMissingHere =
-      'Bills couldn’t load, so only pay later tabs are listed.';
-  static const String tryAgain = 'Try again';
-  static const String notLinkedTitle = 'Bills not linked';
-  static const String noticeAlert =
-      'Bills couldn’t be loaded, so they aren’t included. Today’s amount may '
-      'be too high.';
+  static String get billsMissingHere => _t.homeBillsMissingHere;
+  static String get tryAgain => _t.commonTryAgain;
+  static String get notLinkedTitle => _t.homeNotLinkedTitle;
+  static String get noticeAlert => _t.homeNoticeAlert;
 
   // ── The sum and below ────────────────────────────────────────────────────
 
-  static const String howWorkedOut = 'How it’s worked out';
-  static const String unavailable = 'Unavailable';
+  static String get howWorkedOut => _t.homeHowWorkedOut;
+  static String get unavailable => _t.homeUnavailable;
 
   /// "Up ₹12.97 from yesterday. Tue closed ₹285.21 under."
   static String change({
@@ -63,14 +61,17 @@ abstract final class HomeCopy {
     required DateTime yesterday,
     required String currency,
   }) {
+    final step = _two(delta.abs(), currency);
     final move = delta == 0
-        ? 'Same as yesterday.'
-        : '${delta > 0 ? 'Up' : 'Down'} '
-              '${_two(delta.abs(), currency)} from yesterday.';
-    final closed =
-        '${AppDates.weekdayShort(yesterday)} closed '
-        '${LineCopy.amount(yesterdayResult.abs(), currency)} '
-        '${yesterdayResult < 0 ? 'over' : 'under'}.';
+        ? _t.homeSameAsYesterday
+        : delta > 0
+        ? _t.homeUpFromYesterday(step)
+        : _t.homeDownFromYesterday(step);
+    final day = AppDates.weekdayShort(yesterday);
+    final result = LineCopy.amount(yesterdayResult.abs(), currency);
+    final closed = yesterdayResult < 0
+        ? _t.homeClosedOver(day, result)
+        : _t.homeClosedUnder(day, result);
     return '$move $closed';
   }
 
@@ -83,60 +84,55 @@ abstract final class HomeCopy {
 
   // ── Coming up ────────────────────────────────────────────────────────────
 
-  static const String comingUpTitle = 'Coming up';
-  static const String todayTitle = 'Today';
+  static String get comingUpTitle => _t.homeComingUpTitle;
+  static String get todayTitle => _t.commonToday;
 
-  static const String setAside = 'Set aside';
-  static const String settleUpWord = 'Settle up';
+  static String get setAside => _t.homeSetAside;
+  static String get settleUpWord => _t.homeSettleUpWord;
 
   /// A pay later tab that owes something and has no settle-up day.
-  static const String owed = 'Owed';
-  static const String anyTime = 'Pay later, any time';
-  static const String tabOverdueSub =
-      'A settle-up day has passed. Already counted: the purchases came out '
-      'of your budget when you bought them';
-  static const String notSetAside = 'Not set aside';
-  static const String overdue = 'Overdue';
-  static const String dueToday = 'Due today';
-  static const String openBill = 'Open bill';
-  static const String openTab = 'Open tab';
-  static const String overdueSub =
-      'Overdue. Still set aside, so today’s amount already allows for it';
-  static const String dueTodaySub =
-      'Due today. Set aside, so today’s amount already allows for it';
+  static String get owed => _t.homeOwed;
+  static String get anyTime => _t.homeAnyTime;
+  static String get tabOverdueSub => _t.homeTabOverdueSub;
+  static String get notSetAside => _t.homeNotSetAside;
+  static String get overdue => _t.homeOverdue;
+  static String get dueToday => _t.homeDueToday;
+  static String get openBill => _t.homeOpenBill;
+  static String get openTab => _t.homeOpenTab;
+  static String get overdueSub => _t.homeOverdueSub;
+  static String get dueTodaySub => _t.homeDueTodaySub;
 
   /// "3 by 30 Dec".
   static String comingUpCount(int n, DateTime end) =>
-      '$n by ${AppDates.dayMonth(end)}';
+      _t.homeComingUpCount(n, AppDates.dayMonth(end));
 
   /// "Nothing due by 30 Dec."
   static String nothingDue(DateTime end) =>
-      'Nothing due by ${AppDates.dayMonth(end)}.';
+      _t.homeNothingDue(AppDates.dayMonth(end));
 
   /// "₹300 spent".
   static String spentToday(SafeToSpendEntity e) =>
-      '${LineCopy.amount(e.todaySpent, e.currency)} spent';
+      _t.homeSpentAmount(LineCopy.amount(e.todaySpent, e.currency));
 
   /// The map's key on Home: "Spent today", then the amount, or "Nothing
   /// yet" before anything is spent.
-  static const String spentTodayTitle = 'Spent today';
-  static const String nothingYetShort = 'Nothing yet';
+  static String get spentTodayTitle => _t.homeSpentTodayTitle;
+  static String get nothingYetShort => _t.homeNothingYetShort;
 
   // ── Record again ─────────────────────────────────────────────────────────
 
-  static const String recordAgainTitle = 'Record again';
-  static const String recordAgainAside = 'One tap, with Undo';
+  static String get recordAgainTitle => _t.homeRecordAgainTitle;
 
   /// A Record again save that failed: "Couldn’t record Chai and samosa.
   /// Try again."
   static String recordAgainFailedFor(String title) =>
-      'Couldn’t record $title. Try again.';
+      _t.homeRecordAgainFailed(title);
 
   /// Said on the tap that records: "Recorded. 2 today".
-  static String recordedSpoken(int n) => 'Recorded. $n today';
+  static String recordedSpoken(int n) => _t.homeRecordedSpoken(n);
 
   /// "1 today".
-  static String recordedToday(int n) => '$n today';
+  static String recordedToday(int n) => _t.homeRecordedToday(n);
 
   /// "Record Lunch, ₹120, on the Ravi's canteen tab, now. Already recorded
   /// 1 today."
@@ -146,14 +142,23 @@ abstract final class HomeCopy {
     String? tab,
     int today = 0,
   }) => CurrencyFormatter.forSpeech(
-    'Record $title, $amount${tab == null ? '' : ', on the $tab tab'}, now'
-    '${today == 0 ? '' : '. Already recorded $today today'}.',
+    '${tab == null ? _t.homeRecordAgainSemantics(title, amount) : _t.homeRecordAgainSemanticsTab(title, amount, tab)}'
+    '${today == 0 ? '' : '. ${_t.homeAlreadyRecorded(today)}'}.',
   );
 
   // ── Ending (tomorrow) ────────────────────────────────────────────────────
 
-  /// "Tomorrow about".
-  static const String tomorrowAbout = 'Tomorrow about';
+  /// "Tomorrow and every day after, about": the label over Tomorrow's two
+  /// figures. "every day after" carries the rule the old sentence taught:
+  /// what is left after today is shared by all the days after it.
+  static String get tomorrowAbout => _t.homeTomorrowAbout;
+
+  /// The first figure's label, the condition: "If nothing more today".
+  static String get tomorrowIfNothingMore => _t.homeTomorrowIfNothingMore;
+
+  /// The second figure's label: "With ₹100 more today".
+  static String tomorrowWithMore(double step, String currency) =>
+      _t.homeTomorrowWithMore(LineCopy.amount(step, currency));
 
   /// A round amount to price "more today" in ([step], the largest power of
   /// ten up to half of today's amount: ₹100 of ₹868.18, 1 rial of 6.756)
@@ -180,113 +185,113 @@ abstract final class HomeCopy {
     return (step: step, per: per);
   }
 
-  /// "If nothing more is spent today. Each ₹100 more today takes about
-  /// ₹4.77 off every day after." [per] is what [step] more today takes off
-  /// each later day; null on the last day.
-  static String tomorrowWhy({
-    required double step,
-    required double per,
-    required String currency,
-  }) =>
-      'If nothing more is spent today. Each '
-      '${LineCopy.amount(step, currency)} more today takes about '
-      '${LineCopy.amount(per, currency)} off every day after.';
+  /// Tomorrow's amount had [step] more been spent today: the engine's own
+  /// sum, raw spendable less [step], shared by the days after today (the
+  /// same single division as [SafeToSpendEntity.tomorrowIfNoMoreSpending]),
+  /// in whole units of the currency so it never drifts by a fraction of a
+  /// paisa. Never below 0. Null on the last day.
+  static double? tomorrowWithMoreAmount(SafeToSpendEntity e, double step) {
+    final later = e.remainingDays - 1;
+    if (later < 1 || e.tomorrowIfNoMoreSpending == null) return null;
+    final unit = math.pow(10, CurrencyFormatter.decimalDigitsFor(e.currency));
+    final rawUnits = (e.rawSpendable * unit).round();
+    final stepUnits = (step * unit).round();
+    return math.max(0, (rawUnits - stepUnits) / later / unit).toDouble();
+  }
 
   // ── Home's title bar ─────────────────────────────────────────────────────
 
   /// "2 budgets".
-  static String budgetCount(int n) => '$n budgets';
+  static String budgetCount(int n) => _t.homeBudgetCount(n);
 
   /// "December budget, one of 2 budgets. Switch budget".
-  static String titleBarSemantics(String name, int n) =>
-      '$name budget${n > 1 ? ', one of $n budgets' : ''}. Switch budget';
+  static String titleBarSemantics(String name, int n) => n > 1
+      ? _t.homeTitleBarSemanticsMany(name, n)
+      : _t.homeTitleBarSemantics(name);
 
   // ── Coming up fold ───────────────────────────────────────────────────────
 
   /// "2 more by 30 Dec: Rent, Gym".
   static String moreBy(int n, DateTime end, List<String> names) =>
-      '$n more by ${AppDates.dayMonth(end)}: ${names.join(', ')}';
+      _t.homeMoreBy(
+        n,
+        AppDates.dayMonth(end),
+        names.join(_t.commonListSeparator),
+      );
 
   // ── Sheets ───────────────────────────────────────────────────────────────
 
-  static const String close = 'Close';
-  static const String editExpense = 'Edit expense';
-  static const String paidNow = 'Paid now';
-  static const String paidNowSub = 'Part of today’s spending';
-  static const String onTabSub =
-      'Already counted: it came out of today when you bought it';
-  static const String billSub =
-      'Upcoming bill. Set aside, so today’s amount already allows for it';
-  static const String tabSub =
-      'Already counted: the purchases came out of your budget when you '
-      'bought them';
-  static const String notLinkedSub =
-      'Not linked to a budget, so it is not set aside. Paying it will come '
-      'out of what you spend that day';
-  static const String linkBills = 'Link bills';
+  static String get close => _t.commonClose;
+  static String get editExpense => _t.homeEditExpense;
+  static String get paidNow => _t.homePaidNow;
+  static String get paidNowSub => _t.homePaidNowSub;
+  static String get onTabSub => _t.homeOnTabSub;
+  static String get billSub => _t.homeBillSub;
+  static String get tabSub => _t.homeTabSub;
+  static String get notLinkedSub => _t.homeNotLinkedSub;
+  static String get linkBills => _t.homeLinkBills;
 
   /// One bill's own link: "Link Netflix to December".
-  static String linkBill(String bill, String budget) => 'Link $bill to $budget';
+  static String linkBill(String bill, String budget) =>
+      _t.homeLinkBill(bill, budget);
 
   /// What linking one bill does, said before the tap: "Linking sets it
   /// aside. Today’s amount ₹868.18 → ₹838.68." ("stays ₹868.18" when it
   /// doesn't move).
   static String linkEffect(String before, String after) => before == after
-      ? 'Linking sets it aside. Today’s amount stays $before.'
+      ? _t.homeLinkEffectStays(before)
       // The change reads as one piece: it never breaks around the arrow.
-      : 'Linking sets it aside. Today’s amount $before\u00A0→\u00A0$after.';
+      : _t.homeLinkEffectMoves(before, after);
 
   /// [linkEffect] for a screen reader: "… from ₹868.18 to ₹838.68."
   static String linkEffectSpoken(String before, String after) =>
       CurrencyFormatter.forSpeech(
         before == after
             ? linkEffect(before, after)
-            : 'Linking sets it aside. Today’s amount goes from $before to '
-                  '$after.',
+            : _t.homeLinkEffectSpoken(before, after),
       );
 
   /// The notice after linking one bill: "Netflix ₹649 linked to December".
   static String billLinked(String bill, String amount, String budget) =>
-      '$bill $amount linked to $budget';
+      _t.homeBillLinked(bill, amount, budget);
 
   /// After Undo on [billLinked]: "Netflix unlinked".
-  static String billUnlinked(String bill) => '$bill unlinked';
-  static const String linkFailed = 'Couldn’t link the bill. Try again.';
+  static String billUnlinked(String bill) => _t.homeBillUnlinked(bill);
+  static String get linkFailed => _t.homeLinkFailed;
 
   /// "Today, 1:10 PM".
-  static String expenseWhen(String time) => 'Today, $time';
+  static String expenseWhen(String time) => _t.homeExpenseWhen(time);
 
   /// "Pay later, Ravi's canteen".
-  static String onTab(String tab) => 'Pay later, $tab';
+  static String onTab(String tab) => _t.homeOnTab(tab);
 
   /// "Settle up Ravi's canteen".
-  static String settleUp(String tab) => 'Settle up $tab';
+  static String settleUp(String tab) => _t.homeSettleUp(tab);
 
   // ── Paying from Coming up's sheet (the spec) ─────────────────────────────
 
   /// The sheet's one filled action: "Mark paid ₹1,850".
-  static String markPaid(String amount) => 'Mark paid $amount';
+  static String markPaid(String amount) => _t.homeMarkPaid(amount);
 
   /// The button once it has worked.
-  static const String paid = 'Paid';
-  static const String changeAmountOrDate = 'Change amount or date';
-  static const String changeAmount = 'Change amount';
+  static String get paid => _t.homePaid;
+  static String get changeAmountOrDate => _t.homeChangeAmountOrDate;
+  static String get changeAmount => _t.homeChangeAmount;
 
   /// An overdue bill not linked to a budget: why paying it touches today.
-  static const String notLinkedOverdueSub =
-      'Overdue. Not linked to a budget, so it is not set aside. Paying it '
-      'comes out of what you spend that day';
+  static String get notLinkedOverdueSub => _t.homeNotLinkedOverdueSub;
 
-  static const String paidOn = 'Paid on';
-  static const String paidOnToday = 'Today';
+  static String get paidOn => _t.homePaidOn;
+  static String get paidOnToday => _t.commonToday;
 
   /// "Sat 5 Dec, its due day".
   static String paidOnDueDay(DateTime due) =>
-      '${AppDates.weekdayMonth(due)}, its due day';
+      _t.homePaidOnDueDay(AppDates.weekdayMonth(due));
 
   /// "Paid today" / "Paid Sat 5 Dec".
-  static String paidWhen(DateTime day, DateTime today) =>
-      day == today ? 'Paid today' : 'Paid ${AppDates.weekdayMonth(day)}';
+  static String paidWhen(DateTime day, DateTime today) => day == today
+      ? _t.homePaidToday
+      : _t.homePaidOnDate(AppDates.weekdayMonth(day));
 
   /// A set-aside bill: "Paid today from December, where it’s set aside.
   /// Today’s amount stays ₹868.18." ([was] when it would change).
@@ -297,47 +302,43 @@ abstract final class HomeCopy {
     required String safe,
     String? was,
   }) =>
-      '${paidWhen(day, today)} from $budget, where it’s set aside. '
-      '${was == null ? 'Today’s amount stays $safe.' : 'Today’s amount becomes $safe, was $was.'}';
+      '${_t.homeFromBudgetSetAside(paidWhen(day, today), budget)} '
+      '${was == null ? _t.homeTodayStays(safe) : _t.homeTodayBecomesWas(safe, was)}';
 
   /// Under the preview, paid today: what the outline is.
-  static const String draftToday =
-      'Outlined: this payment. Paid today, it comes out of today.';
+  static String get draftToday => _t.homeDraftToday;
 
   /// Under the preview, paid on an earlier day: "Paid on Sat 5 Dec, it
   /// counts as that day’s spending, shared over the 22 days left: today’s
   /// amount becomes ₹850.04."
   static String datedEffect(DateTime day, int daysLeft, String safe) =>
-      'Paid on ${AppDates.weekdayMonth(day)}, it counts as that day’s '
-      'spending, shared over the $daysLeft days left: today’s amount '
-      'becomes $safe.';
+      _t.homeDatedEffect(daysLeft, AppDates.weekdayMonth(day), safe);
 
   /// The sheet's row once paid: "Paid today, ₹1,850 from December".
   static String paidSub(String when, String amount, String budget) =>
-      '$when, $amount from $budget';
+      _t.homePaidSub(when, amount, budget);
 
   /// The notice: "Electricity paid, ₹1,850." / "Phone paid, ₹399, dated
   /// Sat 5 Dec." Today's figure follows only when nothing else on Home
   /// says it.
   static String billPaid(String title, String amount, {DateTime? dated}) =>
       dated == null
-      ? '$title paid, $amount.'
-      : '$title paid, $amount, dated ${AppDates.weekdayMonth(dated)}.';
+      ? _t.homeBillPaid(title, amount)
+      : _t.homeBillPaidDated(title, amount, AppDates.weekdayMonth(dated));
 
   /// A tab's sheet: "Pays the whole ₹1,240 today. Today’s amount doesn’t
   /// change." (its row already says the purchases were counted).
-  static String settleEffect(String amount) =>
-      'Pays the whole $amount today. Today’s amount doesn’t change.';
+  static String settleEffect(String amount) => _t.homeSettleEffect(amount);
 
   /// The tab's row once settled.
-  static const String settledSub = 'Settled today, nothing owed';
-  static const String settled = 'Settled';
+  static String get settledSub => _t.homeSettledSub;
+  static String get settled => _t.homeSettled;
 
   /// Couldn't record it: said in the sheet, which stays open.
-  static const String payFailed = 'Couldn’t record it. Try again.';
+  static String get payFailed => _t.homePayFailed;
 
-  /// "Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your
-  /// average of ₹712.50 a day."; null without a reliable forecast.
+  /// "About ₹3,425 free on 30 Dec if you keep your average of ₹712.50 a
+  /// day.": one hedge, "if you keep your average", with "about".; null without a reliable forecast.
   static String? endForecast(SafeToSpendEntity e) {
     final f = e.forecast;
     final margin = f?.projectedMargin;
@@ -351,45 +352,41 @@ abstract final class HomeCopy {
       decimalDigits: CurrencyFormatter.decimalDigitsFor(e.currency),
     );
     final end = AppDates.dayMonth(e.endDate);
-    return 'Forecast, a guide only: about '
-        '${LineCopy.amount(margin.abs(), e.currency)} '
-        '${margin < 0 ? 'short' : 'free'} on $end if you keep your average '
-        'of $avg a day.';
+    final by = LineCopy.amount(margin.abs(), e.currency);
+    return margin < 0
+        ? _t.homeForecastShort(by, end, avg)
+        : _t.homeForecastFree(by, end, avg);
   }
 
   // ── The working (How it’s worked out) ────────────────────────────────────
 
-  static const String workingNote =
-      'Today’s amount is fixed until midnight. Spending today moves Left '
-      'today and tomorrow’s amount.';
-  static const String spentSoFar = 'Spent so far';
-  static const String leftInBudget = 'Left in this budget';
-  static const String bills = 'Bills';
-  static const String keptAside = 'Kept aside';
-  static const String savingsGoal = 'Savings goal';
-  static const String freeToSpend = 'Free to spend';
-  static const String freeToSpendNoBills = 'Free to spend, bills not included';
-  static const String spentTodayBack =
-      'Spent today (added back, so today’s amount stays fixed)';
-  static const String todaysSafe = 'Today’s Safe Spending';
+  static String get workingNote => _t.homeWorkingNote;
+  static String get spentSoFar => _t.homeSpentSoFar;
+  static String get leftInBudget => _t.homeLeftInBudget;
+  static String get bills => _t.homeBills;
+  static String get keptAside => _t.homeKeptAside;
+  static String get savingsGoal => _t.homeSavingsGoal;
+  static String get freeToSpend => _t.homeFreeToSpend;
+  static String get freeToSpendNoBills => _t.homeFreeToSpendNoBills;
+  static String get spentTodayBack => _t.homeSpentTodayBack;
+  static String get todaysSafe => _t.homeTodaysSafe;
 
   /// "December budget".
-  static String budgetLine(SafeToSpendEntity e) => '${e.budgetName} budget';
+  static String budgetLine(SafeToSpendEntity e) =>
+      _t.homeBudgetLine(e.budgetName);
 
   /// "Electricity, due 15 Dec".
   static String billLine(CommitmentOccurrence o) =>
-      '${o.title}, due ${AppDates.dayMonth(o.dueDate)}';
+      _t.homeBillLine(o.title, AppDates.dayMonth(o.dueDate));
 
   /// "22 days left, today included" / "22 days".
   static String daysDivisor(SafeToSpendEntity e) =>
-      '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'} left, '
-      'today included';
+      _t.homeDaysDivisor(e.remainingDays);
 
   /// Before it starts: "30 days, from its first".
   static String daysInPeriod(SafeToSpendEntity e) =>
-      '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'}, from '
-      'its first';
-  static const String firstDaysSafe = 'First day’s Safe Spending';
+      _t.homeDaysInPeriod(e.remainingDays);
+  static String get firstDaysSafe => _t.homeFirstDaysSafe;
   static String daysValue(SafeToSpendEntity e) =>
-      '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'}';
+      _t.homeDaysValue(e.remainingDays);
 }

@@ -286,11 +286,14 @@ void main() {
       final per = HomeCopy.perMore(e)!;
       expect(per.step, 100);
       expect(per.per, 4.77);
+      expect(HomeCopy.tomorrowIfNothingMore, 'If nothing more today');
       expect(
-        HomeCopy.tomorrowWhy(step: per.step, per: per.per, currency: 'INR'),
-        'If nothing more is spent today. Each ₹100 more today takes about '
-        '₹4.77 off every day after.',
+        HomeCopy.tomorrowWithMore(per.step, 'INR'),
+        'With ₹100 more today',
       );
+      // ₹100 more today, spread over the 21 days after it.
+      final withMore = HomeCopy.tomorrowWithMoreAmount(e, per.step)!;
+      expect(withMore, closeTo(e.tomorrowIfNoMoreSpending! - 100 / 21, 0.01));
       expect(
         HomeCopy.change(
           delta: 12.97,
@@ -315,8 +318,8 @@ void main() {
       final e = homeEntity(HomeScenario.home);
       expect(
         HomeCopy.endForecast(e),
-        'Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your '
-        'average of ₹712.50 a day.',
+        'About ₹3,425 free on 30 Dec if you keep your average of ₹712.50 a '
+        'day.',
       );
     });
   });

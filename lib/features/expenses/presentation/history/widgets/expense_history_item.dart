@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import '../../../../../core/category_icons/category_glyph.dart';
 
 import '../../../../../core/constants/app_spacing.dart';
 import '../../../../../core/currency/currency_formatter.dart';
@@ -10,7 +11,7 @@ import '../../../../../core/widgets/app_money.dart';
 import '../../../domain/entities/expense_category.dart';
 import '../../../domain/entities/expense_entity.dart';
 import '../../../domain/entities/expense_tag.dart';
-import '../../widgets/category_visuals.dart';
+import '../activity_copy.dart';
 import '../../../../../core/dates/date_range_format.dart';
 
 /// One expense under its day on Activity's day line (spec §3.3 item 5):
@@ -59,7 +60,7 @@ class ExpenseHistoryItem extends StatelessWidget {
   final VoidCallback? onDelete;
 
   /// The label of the row's screen-reader Delete action.
-  static const String deleteActionLabel = 'Delete';
+  static String get deleteActionLabel => ActivityCopy.delete;
 
   const ExpenseHistoryItem({
     super.key,
@@ -81,7 +82,11 @@ class ExpenseHistoryItem extends StatelessWidget {
   static const double minHeight = 60;
 
   /// "Pay later, Ravi's canteen" (spec §3.3, the same words as Home).
-  static String onTab(String tab) => 'Pay later, $tab';
+  static String onTab(String tab) => ActivityCopy.onTab(tab);
+
+  // outside: P5
+  /// The mark on an expense added from the tile over the lock screen.
+  static String get addedWhileLocked => ActivityCopy.addedWhileLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -89,10 +94,7 @@ class ExpenseHistoryItem extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final dark = theme.brightness == Brightness.dark;
-    final icon = category != null
-        ? CategoryVisuals.iconFor(category!.icon)
-        : Icons.category_rounded;
-    final categoryName = category?.name ?? 'Uncategorised';
+    final categoryName = category?.name ?? ActivityCopy.uncategorised;
     final note = expense.note?.trim();
     final hasNote = note != null && note.isNotEmpty;
     // An expense added for an earlier day has no clock time: none is shown.
@@ -103,7 +105,9 @@ class ExpenseHistoryItem extends StatelessWidget {
     // Without a note the title is the category, so the line under it is
     // the time alone.
     final meta = hasNote || when != null
-        ? (time == null ? categoryName : '$categoryName, $time')
+        ? (time == null
+              ? categoryName
+              : ActivityCopy.categoryAndTime(categoryName, time))
         : time;
     final small = TextStyle(
       fontSize: 13,
@@ -142,6 +146,13 @@ class ExpenseHistoryItem extends StatelessWidget {
             if (budgetName != null) _BudgetTag(name: budgetName!),
             if (matchedTag != null)
               _BudgetTag(name: ExpenseTag.label(matchedTag!)),
+            // outside: P5
+            if (expense.addedWhileLocked)
+              _BudgetTag(
+                key: const Key('addedWhileLockedMark'),
+                name: addedWhileLocked,
+                icon: Icons.lock_outline_rounded,
+              ),
           ],
         ),
         if (tab != null) Text(tab, style: small),
@@ -163,7 +174,14 @@ class ExpenseHistoryItem extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) => Row(
             children: [
-              SizedBox(width: 24, child: Icon(icon, size: 22, color: ink)),
+              SizedBox(
+                width: 24,
+                child: CategoryIcon(
+                  category?.icon,
+                  color: ink,
+                  name: categoryName,
+                ),
+              ),
               const SizedBox(width: 12),
               Expanded(child: text),
               const SizedBox(width: 12),
@@ -218,11 +236,17 @@ class ExpenseHistoryItem extends StatelessWidget {
     }
 
     final label = CurrencyFormatter.forSpeech(
-      '${hasNote ? '$note, $categoryName' : categoryName}, $amount'
-      '${time != null ? ', $time' : ''}${tab != null ? ', $tab' : ''}'
-      '${budgetName != null ? ', budget $budgetName' : ''}'
-      '${matchedTag != null ? ', tag $matchedTag' : ''}'
-      '${hasReceipt ? ', receipt attached' : ''}',
+      ActivityCopy.rowLabel(
+        note: hasNote ? note : null,
+        category: categoryName,
+        amount: amount,
+        time: time,
+        tab: tab,
+        budget: budgetName,
+        tag: matchedTag,
+        receipt: hasReceipt,
+        locked: expense.addedWhileLocked,
+      ),
     );
     // One node for a screen reader; the info button's action is offered on
     // the row instead.
@@ -235,9 +259,9 @@ class ExpenseHistoryItem extends StatelessWidget {
           ? null
           : {
               if (info != null)
-                const CustomSemanticsAction(label: infoActionLabel): info,
+                CustomSemanticsAction(label: infoActionLabel): info,
               if (delete != null)
-                const CustomSemanticsAction(label: deleteActionLabel): delete,
+                CustomSemanticsAction(label: deleteActionLabel): delete,
             },
       builder: (context, actions) => Semantics(
         button: true,
@@ -245,7 +269,7 @@ class ExpenseHistoryItem extends StatelessWidget {
         label: label,
         onTap: onTap,
         onLongPress: onLongPress,
-        onLongPressHint: onLongPress == null ? null : 'more actions',
+        onLongPressHint: onLongPress == null ? null : ActivityCopy.moreActions,
         customSemanticsActions: actions,
         excludeSemantics: true,
         child: InkWell(
@@ -259,18 +283,28 @@ class ExpenseHistoryItem extends StatelessWidget {
   }
 
   /// The row's screen-reader action for [onInfoTap].
-  static const infoActionLabel = 'Expense and budget details';
+  static String get infoActionLabel => ActivityCopy.infoAction;
 }
 
 class _BudgetTag extends StatelessWidget {
   final String name;
 
-  const _BudgetTag({required this.name});
+  /// outside: P5 — a small icon before [name] ("Added while locked").
+  final IconData? icon;
+
+  const _BudgetTag({super.key, required this.name, this.icon});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fill = context.line.raised;
+    final ink = Contrast.ensureContrast(theme.colorScheme.onSurface, fill);
+    final label = Text(
+      name,
+      style: theme.textTheme.labelSmall?.copyWith(color: ink),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: fill,
@@ -281,14 +315,16 @@ class _BudgetTag extends StatelessWidget {
           horizontal: AppSpacing.sm,
           vertical: AppSpacing.xxs,
         ),
-        child: Text(
-          name,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: Contrast.ensureContrast(theme.colorScheme.onSurface, fill),
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: icon == null
+            ? label
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 12, color: ink),
+                  const SizedBox(width: AppSpacing.xxs),
+                  Flexible(child: label),
+                ],
+              ),
       ),
     );
   }

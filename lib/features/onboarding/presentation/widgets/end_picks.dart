@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
@@ -11,6 +10,7 @@ import '../../../../core/widgets/pressable.dart';
 import '../../../dashboard/presentation/line/the_sum.dart' show LineTextLink;
 import '../bloc/onboarding_state.dart';
 import 'end_ruler.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The named ends under the Dates figure (the spec, T-04): "Pick an end,
 /// or drag the line", then radio rows that each show the end they set and
@@ -42,16 +42,19 @@ class EndPicks extends StatelessWidget {
     this.stacked = false,
   });
 
-  static const String label = 'Pick an end, or drag the line';
+  static String get label => L10n.current.onboardingEndsLabel;
 
-  static final DateFormat _monthName = DateFormat('MMMM');
+  /// "December", in the app's language.
+  static String monthName(DateTime date) => AppDates.monthName(date);
 
   /// The row's name for [end] whose date is [date].
   static String titleOf(OnboardingEnd end, DateTime date) => switch (end) {
-    OnboardingEnd.monthEnd => 'End of ${_monthName.format(date)}',
-    OnboardingEnd.month => 'A month',
-    OnboardingEnd.threeMonths => 'Three months',
-    OnboardingEnd.payday => 'Day before payday',
+    OnboardingEnd.monthEnd => L10n.current.onboardingEndOfMonth(
+      monthName(date),
+    ),
+    OnboardingEnd.month => L10n.current.onboardingEndAMonth,
+    OnboardingEnd.threeMonths => L10n.current.onboardingEndThreeMonths,
+    OnboardingEnd.payday => L10n.current.onboardingEndDayBeforePayday,
   };
 
   @override
@@ -118,7 +121,7 @@ class EndPicks extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(start: _indent),
               child: LineTextLink(
                 key: const Key('datesChangePayday'),
-                label: 'Change payday',
+                label: context.l10n.onboardingChangePayday,
                 onTap: onSetPayday,
               ),
             ),
@@ -232,7 +235,9 @@ class _PickRow extends StatelessWidget {
       ],
     );
     final meta = Text(
-      DateWords.nb('$date · ${DateWords.days(days, nb: false)}'),
+      DateWords.nb(
+        L10n.current.onboardingEndMeta(date, DateWords.days(days, nb: false)),
+      ),
       textAlign: stacked ? TextAlign.start : TextAlign.end,
       style: LineType.meta.copyWith(
         color: checked ? fg : muted,
@@ -240,13 +245,18 @@ class _PickRow extends StatelessWidget {
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
-    final spoken = [title, ?rule, '$date, ${DateWords.days(days, nb: false)}'];
+    final separator = L10n.current.commonListSeparator;
+    final spoken = [
+      title,
+      ?rule,
+      [date, DateWords.days(days, nb: false)].join(separator),
+    ];
     return Semantics(
       container: true,
       button: true,
       inMutuallyExclusiveGroup: true,
       checked: checked,
-      label: spoken.join(', '),
+      label: spoken.join(separator),
       excludeSemantics: true,
       onTap: onTap,
       child: _RowFrame(
@@ -309,7 +319,7 @@ class _SetPaydayRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Set payday',
+          context.l10n.onboardingSetPayday,
           style: LineType.meta.copyWith(
             color: muted,
             fontWeight: FontWeight.w600,
@@ -327,8 +337,8 @@ class _SetPaydayRow extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: 'Day before payday, set your payday',
-      hint: 'Opens a sheet',
+      label: context.l10n.onboardingSetPaydayLabel,
+      hint: context.l10n.onboardingOpensSheet,
       excludeSemantics: true,
       onTap: onTap,
       child: _RowFrame(

@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/dates/calendar_dates.dart';
+import '../../../../l10n/l10n.dart';
 import 'onboarding_state.dart';
 
 /// The named ends the Dates step offers under its figure (the spec, T-04:
@@ -50,8 +51,13 @@ class OnboardingPayday extends Equatable {
 
   /// "Paid on the 7th", "Paid on the last working day".
   String get rule => isLastWorkingDay
-      ? 'Paid on the last working day'
-      : 'Paid on the ${ordinal(dayOfMonth!)}';
+      ? L10n.current.onboardingPaidOnLastWorkingDay
+      : L10n.current.onboardingPaidOn(dayOf(dayOfMonth!));
+
+  /// The day of the month as [rule] says it: an English ordinal ("7th"),
+  /// the plain number in the other languages.
+  static String dayOf(int n) =>
+      L10n.current.localeName == 'en' ? ordinal(n) : '$n';
 
   /// 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd … 31st.
   static String ordinal(int n) {

@@ -18,7 +18,7 @@ class EmptyReportsState extends StatelessWidget {
     icon: Icons.insights_rounded,
     title: ReportCopy.emptyTitle(span),
     message: ReportCopy.emptyMessage,
-    actionLabel: 'Add expense',
+    actionLabel: ReportCopy.addExpense,
     actionIcon: Icons.add_rounded,
     onAction: onAddExpense,
   );

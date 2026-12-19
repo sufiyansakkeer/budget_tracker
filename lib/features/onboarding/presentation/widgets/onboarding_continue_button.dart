@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Primary onboarding action: the app's [PrimaryButton], so it looks and
 /// behaves like every other Save (primary while busy, with a spinner).
@@ -16,7 +17,9 @@ import '../../../../core/widgets/primary_button.dart';
 class OnboardingContinueButton extends StatelessWidget {
   /// The key of the [FilledButton] itself, for finders that read it.
   final Key? buttonKey;
-  final String label;
+
+  /// The words; "Continue" when null.
+  final String? label;
   final VoidCallback? onPressed;
   final IconData? icon;
   final bool isLoading;
@@ -33,7 +36,7 @@ class OnboardingContinueButton extends StatelessWidget {
   const OnboardingContinueButton({
     super.key,
     this.buttonKey,
-    this.label = 'Continue',
+    this.label,
     required this.onPressed,
     this.icon,
     this.isLoading = false,
@@ -78,7 +81,7 @@ class OnboardingContinueButton extends StatelessWidget {
           data: data,
           child: PrimaryButton(
             buttonKey: buttonKey,
-            label: label,
+            label: label ?? context.l10n.commonContinue,
             icon: icon,
             onPressed: shownBlocked ? _blockedTap : onPressed,
             isLoading: isLoading,

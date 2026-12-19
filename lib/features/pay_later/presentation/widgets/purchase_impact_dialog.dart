@@ -6,23 +6,25 @@ import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../domain/entities/purchase_change_impact.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Asked before an edit or delete takes payment money off a purchase on a
 /// tab (spec §5, "Never silent"): it says where that money goes.
 abstract final class PurchaseImpactDialog {
   /// Shown when an edit of a purchase known to be on a tab can't check its
   /// payments; the change is not made.
-  static const checkFailed =
-      "Couldn't check this purchase's payments. Try again.";
+  static String get checkFailed => _t.payLaterImpactCheckFailed;
 
   /// Shown when a delete can't read whether the expense is on a tab. The
   /// delete is not made, and the copy assumes no tab: most expenses are
   /// on none.
-  static const deleteCheckFailed = "Couldn't delete the expense. Try again.";
+  static String get deleteCheckFailed => _t.payLaterImpactDeleteFailed;
 
   /// Shown when saving an edit can't read whether the expense is on a tab;
   /// nothing is saved. Neutral for the same reason.
-  static const saveCheckFailed = "Couldn't save your changes. Try again.";
+  static String get saveCheckFailed => _t.payLaterImpactSaveFailed;
+
+  static AppLocalizations get _t => L10n.current;
 
   /// True when the user goes ahead.
   static Future<bool> show(
@@ -32,10 +34,12 @@ abstract final class PurchaseImpactDialog {
   }) {
     return ConfirmationDialog.show(
       context: context,
-      title: deleting ? 'Delete this purchase?' : 'Save this change?',
+      title: deleting
+          ? _t.payLaterImpactDeleteTitle
+          : _t.payLaterImpactSaveTitle,
       message: message(impact, deleting: deleting),
-      confirmLabel: deleting ? 'Delete' : 'Save',
-      cancelLabel: 'Cancel',
+      confirmLabel: deleting ? _t.commonDelete : _t.commonSave,
+      cancelLabel: _t.commonCancel,
       isDestructive: deleting,
     );
   }
@@ -52,40 +56,53 @@ abstract final class PurchaseImpactDialog {
     final freedUnits = math.toUnits(impact.paidOnIt);
     final staysUnits = math.toUnits(impact.paidBefore) - freedUnits;
     final keepsPart = staysUnits > 0;
-    final paid =
-        '${money(keepsPart ? impact.paidBefore : impact.paidOnIt)} already '
-        'paid on this purchase';
+    final paid = _t.payLaterImpactPaid(
+      money(keepsPart ? impact.paidBefore : impact.paidOnIt),
+    );
     final moves = impact.movesTo;
     final keepsCredit = impact.becomesCredit > 0;
     final moved = math.toAmount(math.sumUnits([for (final m in moves) m.$2]));
     final towards = moves.isEmpty ? '' : _targets(moves);
-    const credit = 'will stay on the tab as credit';
 
     final String outcome;
     if (keepsPart) {
       // Each part is named: what stays, what moves, what becomes credit.
-      final stays = '${money(math.toAmount(staysUnits))} stays paid';
+      final stays = _t.payLaterImpactStays(money(math.toAmount(staysUnits)));
       if (moves.isEmpty) {
-        outcome = '$paid: $stays, and ${money(impact.paidOnIt)} $credit.';
+        outcome = _t.payLaterImpactKeepCredit(
+          paid,
+          stays,
+          money(impact.paidOnIt),
+        );
       } else if (!keepsCredit) {
-        outcome =
-            '$paid: $stays, and ${money(impact.paidOnIt)} will go towards '
-            '$towards.';
+        outcome = _t.payLaterImpactKeepMove(
+          paid,
+          stays,
+          money(impact.paidOnIt),
+          towards,
+        );
       } else {
-        outcome =
-            '$paid: $stays, ${money(moved)} will go towards $towards, and '
-            '${money(impact.becomesCredit)} $credit.';
+        outcome = _t.payLaterImpactKeepMoveCredit(
+          paid,
+          stays,
+          money(moved),
+          towards,
+          money(impact.becomesCredit),
+        );
       }
     } else if (moves.isEmpty) {
-      outcome = '$paid $credit.';
+      outcome = _t.payLaterImpactCreditOnly(paid);
     } else if (!keepsCredit) {
-      outcome = '$paid will go towards $towards.';
+      outcome = _t.payLaterImpactMoveOnly(paid, towards);
     } else {
-      outcome =
-          '$paid: ${money(moved)} will go towards $towards, and '
-          '${money(impact.becomesCredit)} $credit.';
+      outcome = _t.payLaterImpactMoveCredit(
+        paid,
+        money(moved),
+        towards,
+        money(impact.becomesCredit),
+      );
     }
-    return deleting ? "$outcome You can't undo this." : outcome;
+    return deleting ? _t.payLaterImpactNoUndo(outcome) : outcome;
   }
 
   /// The purchases money goes towards. Purchases that would read the same
@@ -102,8 +119,8 @@ abstract final class PurchaseImpactDialog {
     final firstCount = groups.values.first.length;
     return switch (labels.length) {
       1 => labels.first,
-      2 => '${labels.first} and ${labels[1]}',
-      _ => '${labels.first} and ${moves.length - firstCount} other purchases',
+      2 => _t.payLaterNamesTwo(labels.first, labels[1]),
+      _ => _t.payLaterTargetsMore(labels.first, moves.length - firstCount),
     };
   }
 
@@ -114,8 +131,12 @@ abstract final class PurchaseImpactDialog {
     final note = purchase.note?.trim();
     final several = same.length > 1;
     if (note == null || note.isEmpty) {
-      return several ? 'your $day purchases' : 'your $day purchase';
+      return several
+          ? _t.payLaterYourDayPurchases(day)
+          : _t.payLaterYourDayPurchase(day);
     }
-    return several ? 'your "$note" purchases on $day' : '"$note" on $day';
+    return several
+        ? _t.payLaterYourNotePurchases(note, day)
+        : _t.payLaterNoteOn(note, day);
   }
 }

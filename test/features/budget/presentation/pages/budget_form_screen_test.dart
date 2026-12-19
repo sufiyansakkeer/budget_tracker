@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
+import 'package:monivo/features/settings/domain/entities/app_language.dart';
 import 'package:monivo/core/currency/currency_provider.dart';
 import 'package:monivo/core/dates/date_range_format.dart';
 import 'package:monivo/core/di/injection.dart';
@@ -31,6 +32,9 @@ class FakeSettingsRepository implements SettingsRepository {
 
   @override
   Future<void> setPalette(ColorPalette palette) async {}
+
+  @override
+  Future<void> setLanguage(AppLanguage language) async {}
 
   @override
   Future<void> setCurrency(String code, String symbol) async {}

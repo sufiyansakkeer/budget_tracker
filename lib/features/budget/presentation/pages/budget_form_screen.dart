@@ -34,6 +34,8 @@ import '../../../../core/widgets/primary_button.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
 import '../../../bills/domain/usecases/get_bills_usecase.dart';
+import '../../../dashboard/presentation/line/home_ending.dart';
+import '../../../dashboard/presentation/line/new_period_handover.dart';
 import '../../../dashboard/presentation/line/the_sum.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../../expenses/domain/entities/expense_failure.dart';
@@ -49,6 +51,8 @@ import '../budget_form/budget_form_parts.dart';
 import '../budget_form/budget_form_preview.dart';
 import '../start_next_period.dart';
 import '../widgets/budget_visuals.dart';
+import '../../../../l10n/l10n.dart';
+import '../../../dashboard/presentation/line/not_running_copy.dart';
 
 /// Create or edit a budget (the spec: one short form, a live line).
 ///
@@ -280,12 +284,14 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     final discard = await ConfirmationDialog.show(
       context: context,
-      title: _isEditing ? 'Discard changes?' : 'Discard this budget?',
+      title: _isEditing
+          ? context.l10n.budgetFormDiscardChanges
+          : context.l10n.budgetFormDiscardNew,
       message: _isEditing
-          ? "Your changes haven't been saved."
-          : "What you entered hasn't been saved.",
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+          ? context.l10n.budgetFormChangesNotSaved
+          : context.l10n.budgetFormEntryNotSaved,
+      confirmLabel: context.l10n.commonDiscard,
+      cancelLabel: context.l10n.commonKeepEditing,
       isDestructive: true,
     );
     if (discard && mounted) context.pop();
@@ -481,13 +487,9 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   /// same numbers in another currency: nothing is converted.
   String get _relabelSentence {
     final count = _expenseCount;
-    final what = count == null
-        ? 'The expenses in this budget'
-        : count == 1
-        ? 'The 1 expense in this budget'
-        : 'The $count expenses in this budget';
-    return '$what keep their amounts and will be counted in $_currency. '
-        'Nothing is converted.';
+    return count == null
+        ? L10n.current.budgetFormRelabelAll(_currency)
+        : L10n.current.budgetFormRelabel(count, _currency);
   }
 
   /// Asked before saving a currency change that relabels expenses. Never
@@ -500,13 +502,16 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     final after = CurrencyFormatter.format(500, code: _currency);
     return ConfirmationDialog.show(
       context: context,
-      title: 'Change currency to $_currency?',
-      message:
-          '$_relabelSentence An expense of $example will read $after. To '
-          'keep these amounts in $from, start a new budget in $_currency '
-          'instead.',
-      confirmLabel: 'Change currency',
-      cancelLabel: 'Keep $from',
+      title: context.l10n.budgetFormChangeCurrencyTitle(_currency),
+      message: context.l10n.budgetFormChangeCurrencyMessage(
+        _relabelSentence,
+        example,
+        after,
+        from,
+        _currency,
+      ),
+      confirmLabel: context.l10n.budgetFormChangeCurrency,
+      cancelLabel: context.l10n.budgetFormKeepCurrency(from),
     );
   }
 
@@ -573,9 +578,9 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     final savings = _parseOptional(_savingsController.text) ?? 0;
     String m(double v) => AppMoney.format(v, currency: _currency);
     final sum = [
-      '${m(daily)} a day × $_dayCount ${_dayCount == 1 ? 'day' : 'days'}',
-      if (kept > 0) '${m(kept)} kept aside',
-      if (savings > 0) '${m(savings)} savings',
+      context.l10n.budgetFormSumDaily(_dayCount, m(daily)),
+      if (kept > 0) context.l10n.budgetFormSumKept(m(kept)),
+      if (savings > 0) context.l10n.budgetFormSumSavings(m(savings)),
     ].join(' + ');
     return Padding(
       key: const ValueKey('budgetByDaySum'),
@@ -629,9 +634,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       return day.isBefore(start) || day.isAfter(end);
     }).length;
     if (count == 0) return null;
-    return count == 1
-        ? '1 expense falls outside these dates'
-        : '$count expenses fall outside these dates';
+    return L10n.current.budgetFormOutsideDates(count);
   }
 
   /// Whether the edit stops the active budget running today.
@@ -668,8 +671,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     ).toAmount(MoneyMath.forCurrency(_currency).sumUnits([reserve, savings]));
     final total = CurrencyFormatter.format(sum, code: _currency);
     final of = CurrencyFormatter.format(budgetAmount, code: _currency);
-    return 'Together these set aside $total of $of, so nothing will be free '
-        'to spend.';
+    return L10n.current.budgetFormSetAsideAll(total, of);
   }
 
   /// Warning when the currency changes while bills in the old currency are
@@ -680,9 +682,10 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     final affected = _linkedBills.where((b) => b.currency != _currency);
     if (affected.isEmpty) return null;
     final count = affected.length;
-    final codes = affected.map((b) => b.currency).toSet().join(' and ');
-    return '$count linked ${count == 1 ? 'bill is' : 'bills are'} in $codes '
-        "and won't be counted until you update ${count == 1 ? 'it' : 'them'}.";
+    final codes = NotRunningCopy.andList(
+      affected.map((b) => b.currency).toSet().toList(),
+    );
+    return L10n.current.budgetFormBillsOtherCurrency(count, codes);
   }
 
   /// Every saved decimal, so an OMR amount keeps its fils when edited.
@@ -712,7 +715,9 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
           ? DateTime(2000)
           : (current.isBefore(earliestEnd) ? current : earliestEnd),
       lastDate: DateTime(2100),
-      helpText: isStart ? 'Budget start date' : 'Budget end date',
+      helpText: isStart
+          ? context.l10n.budgetFormStartDateHelp
+          : context.l10n.budgetFormEndDateHelp,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -801,7 +806,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     if (_tabCurrencyBlock != null) {
       _scrollTo(_amountRowKey.currentContext);
       return _showSaveError(
-        'Keep this budget in ${_budget!.currency} to save.',
+        context.l10n.budgetFormKeepCurrencyToSave(_budget!.currency),
       );
     }
     if (_isEditing && !await _confirmCurrencyChange()) return;
@@ -817,6 +822,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     try {
       Object result = true;
       var activated = false;
+      BudgetEntity? handover;
       if (_isEditing) {
         // Built in full rather than with copyWith, whose nulls mean
         // "unchanged": a cleared colour, icon or note must save as cleared.
@@ -872,18 +878,49 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         activated = created.isActiveOn(today) || !activeRunning;
         if (activated) await _manageBudget.setActive(created.id);
         result = created.id;
+        // Opened from Home's ending and starting today: Home hands the
+        // ended period over to it, and lands the confirmation and the
+        // notice as its platform settles (the spec's "one line, handed
+        // over").
+        final ended = _source;
+        if (activated &&
+            created.isActiveOn(today) &&
+            ended != null &&
+            StartNextPeriod.returnsHome(widget.nextAfterId)) {
+          handover = ended;
+          EndingStore.fold(ended.id, today);
+        }
       }
       RefreshBuses.budgets.notifyChanged();
       if (!mounted) return;
-      AppHaptics.confirm();
       setState(() => _justSaved = true);
       final messenger = ScaffoldMessenger.of(context);
+      if (handover != null) {
+        final id = result as String;
+        StartNextPeriod.handedOver(id);
+        NewPeriodHandover.request(
+          budgetId: id,
+          endedName: handover.name,
+          endedStart: handover.startDate,
+          endedEnd: handover.endDate,
+          start: _startDate,
+          today: BudgetFormScreen.clock(),
+          onConfirm: AppHaptics.confirm,
+          onNotice: () => AppSnack.present(
+            messenger,
+            AppSnack.bar(L10n.current.budgetFormCreatedActive),
+          ),
+        );
+        context.pop(result);
+        return;
+      }
+      AppHaptics.confirm();
       AppSnack.present(
         messenger,
         _isEditing
-            ? AppSnack.bar('Budget updated')
+            ? AppSnack.bar(context.l10n.budgetFormUpdated)
             : activated
-            ? AppSnack.bar('Budget created and made active')
+            ? AppSnack.bar(context.l10n.budgetFormCreatedActive)
             : _makeActiveSnackBar(
                 messenger,
                 id: result as String,
@@ -900,15 +937,15 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         _tabPurchaseCount = e.tabPurchases;
       });
       _scrollTo(_amountRowKey.currentContext);
-      _showSaveError('Keep this budget in ${e.currency} to save.');
+      _showSaveError(context.l10n.budgetFormKeepCurrencyToSave(e.currency));
     } catch (e) {
       debugPrint('[error] Saving budget: $e');
       if (!mounted) return;
       setState(() => _saving = false);
       _showSaveError(
         _isEditing
-            ? "Couldn't save your changes. Try again."
-            : "Couldn't create the budget. Try again.",
+            ? context.l10n.budgetFormSaveFailed
+            : context.l10n.budgetFormCreateFailed,
       );
     }
   }
@@ -922,7 +959,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   }) {
     final manageBudget = _manageBudget;
     return AppSnack.bar(
-      'Budget created',
+      L10n.current.budgetFormCreated,
       actionLabel: AppTerms.makeActive,
       onAction: () async {
         String message;
@@ -930,10 +967,10 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
           await manageBudget.setActive(id);
           RefreshBuses.budgets.notifyChanged();
           AppHaptics.confirm();
-          message = '$name is now your active budget';
+          message = L10n.current.budgetNowActive(name);
         } catch (e) {
           debugPrint('[error] Making a new budget active: $e');
-          message = "Couldn't make $name active. Try again from its details.";
+          message = L10n.current.budgetFormActivateFailed(name);
         }
         AppSnack.showOn(messenger, message);
       },
@@ -962,8 +999,8 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       return Scaffold(
         appBar: AppBar(title: Text(title)),
         body: ErrorState(
-          title: "Couldn't open this budget",
-          message: "It's still on this device. Try again in a moment.",
+          title: context.l10n.budgetFormOpenFailed,
+          message: context.l10n.budgetStillOnDevice,
           onRetry: _loadBudget,
         ),
       );
@@ -974,9 +1011,9 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         appBar: AppBar(title: Text(title)),
         body: EmptyState(
           icon: Icons.search_off_rounded,
-          title: 'Budget not found',
-          message: 'It may have been deleted.',
-          actionLabel: 'Back to budgets',
+          title: context.l10n.budgetNotFound,
+          message: context.l10n.budgetNotFoundMessage,
+          actionLabel: context.l10n.budgetBackToBudgets,
           actionIcon: Icons.arrow_back_rounded,
           onAction: () =>
               context.canPop() ? context.pop() : context.go('/app/budgets'),
@@ -990,7 +1027,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       appBar: AppBar(
         title: Text(title),
         leading: IconButton(
-          tooltip: 'Close',
+          tooltip: context.l10n.commonClose,
           icon: const Icon(Icons.close_rounded),
           onPressed: _requestClose,
         ),
@@ -1105,7 +1142,11 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
                     isLoading: _saving,
                     icon: _isEditing ? Icons.check_rounded : Icons.add_rounded,
                     label: widget.nextAfterId != null && !_isEditing
-                        ? 'Start ${_nameController.text.trim().isEmpty ? 'budget' : _nameController.text.trim()}'
+                        ? (_nameController.text.trim().isEmpty
+                              ? context.l10n.budgetFormStartBudget
+                              : context.l10n.budgetFormStartNamed(
+                                  _nameController.text.trim(),
+                                ))
                         : _isEditing
                         ? BudgetFormCopy.save
                         : BudgetFormCopy.create,
@@ -1122,7 +1163,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     focusNode: _nameFocus,
     textInputAction: TextInputAction.next,
     textCapitalization: TextCapitalization.words,
-    decoration: const InputDecoration(
+    decoration: InputDecoration(
       labelText: BudgetFormCopy.name,
       hintText: BudgetFormCopy.nameHint,
     ),
@@ -1163,7 +1204,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
     final currency = CurrencyPickerField(
       value: _selectedCurrencyCode,
       currencies: _currencies,
-      sheetSubtitle: 'The currency of this budget',
+      sheetSubtitle: context.l10n.budgetFormCurrencySheet,
       onChanged: (code) => setState(() {
         _currency = code;
         _showNow();
@@ -1238,8 +1279,8 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       ),
     if (_stopsRunningToday)
       _noticeSlot(
-        const BudgetFormNotice(
-          key: ValueKey('budgetDatesNotToday'),
+        BudgetFormNotice(
+          key: const ValueKey('budgetDatesNotToday'),
           icon: Icons.wb_sunny_outlined,
           title: BudgetFormCopy.notTodayTitle,
           message: BudgetFormCopy.notTodayBody,
@@ -1448,7 +1489,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
               Expanded(child: savings),
             ],
           ),
-        const BudgetHint(BudgetFormCopy.setAsideHint),
+        BudgetHint(BudgetFormCopy.setAsideHint),
         AppFadeSwap(
           child: warning == null
               ? const SizedBox(width: double.infinity)
@@ -1456,7 +1497,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
                   BudgetFormNotice(
                     key: const ValueKey('budgetSetAsideWarning'),
                     icon: Icons.info_outline_rounded,
-                    title: 'Nothing free to spend',
+                    title: context.l10n.budgetFormNothingFree,
                     message: warning,
                   ),
                 ),
@@ -1469,12 +1510,16 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   Widget _look(BuildContext context) {
     final theme = Theme.of(context);
     String? iconName;
-    for (final (id, label, _) in BudgetVisuals.iconOptions) {
-      if (id == _icon) iconName = '$label icon';
+    for (final (id, _, _) in BudgetVisuals.iconOptions) {
+      if (id == _icon) {
+        iconName = BudgetFormCopy.iconName(BudgetVisuals.iconLabel(id));
+      }
     }
     String? colourName;
-    for (final (hex, name) in BudgetVisuals.colorOptions) {
-      if (hex == _color) colourName = '$name colour';
+    for (final (hex, _) in BudgetVisuals.colorOptions) {
+      if (hex == _color) {
+        colourName = BudgetFormCopy.colourName(BudgetVisuals.colorName(hex));
+      }
     }
     final source = _source;
     final note = _notesController.text.trim();
@@ -1517,7 +1562,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
             minLines: 1,
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: BudgetFormCopy.notes,
               hintText: BudgetFormCopy.notesHint,
               alignLabelWithHint: true,
@@ -1551,7 +1596,7 @@ class _IconAndColorPicker extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final (id, label, icon) in BudgetVisuals.iconOptions)
+            for (final (id, _, icon) in BudgetVisuals.iconOptions)
               ChoiceChip(
                 avatar: Icon(
                   icon,
@@ -1561,7 +1606,7 @@ class _IconAndColorPicker extends StatelessWidget {
                     selected: selectedIcon == id,
                   ),
                 ),
-                label: Text(label),
+                label: Text(BudgetVisuals.iconLabel(id)),
                 selected: selectedIcon == id,
                 onSelected: (_) => onIconSelected(id),
               ),
@@ -1572,10 +1617,10 @@ class _IconAndColorPicker extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final (hex, name) in BudgetVisuals.colorOptions)
+            for (final (hex, _) in BudgetVisuals.colorOptions)
               AppColorSwatch(
                 color: BudgetVisuals.rawColor(hex),
-                name: name,
+                name: BudgetVisuals.colorName(hex),
                 selected: selectedColor == hex,
                 onTap: () => onColorSelected(hex),
               ),

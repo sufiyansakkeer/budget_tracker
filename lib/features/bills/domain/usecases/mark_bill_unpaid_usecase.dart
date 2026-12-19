@@ -3,6 +3,7 @@ import '../../../expenses/domain/repository/expense_repository.dart';
 import '../entities/bill_entity.dart';
 import '../entities/bill_failure.dart';
 import '../repository/bill_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Marks a paid bill as unpaid, restoring its reminder schedule.
 ///
@@ -35,8 +36,11 @@ class MarkBillUnpaidUseCase {
     try {
       final bill = await repository.getBillById(billId);
       if (bill == null) {
-        return const BillError(
-          BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
+        return BillError(
+          BillFailure(
+            type: BillErrorType.notFound,
+            message: L10n.current.billNotFound,
+          ),
         );
       }
 
@@ -81,8 +85,11 @@ class MarkBillUnpaidUseCase {
     try {
       final bill = await repository.getBillById(billId);
       if (bill == null) {
-        return const BillError(
-          BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
+        return BillError(
+          BillFailure(
+            type: BillErrorType.notFound,
+            message: L10n.current.billNotFound,
+          ),
         );
       }
       if (!bill.isPaid) return const BillSuccess([]);

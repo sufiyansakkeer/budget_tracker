@@ -16,6 +16,7 @@ import '../bloc/theme/theme_bloc.dart';
 import '../bloc/theme/theme_event.dart';
 import '../widgets/palette_preview.dart';
 import '../widgets/theme_selector.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Theme and palette (spec): the page is Today itself, at full size, in
 /// the palette and theme being tried, with a chooser docked under it (six
@@ -35,7 +36,7 @@ class PaletteSelectionScreen extends StatefulWidget {
   const PaletteSelectionScreen({super.key, this.clock = DateTime.now});
 
   /// The page's title.
-  static const String title = 'Colour palette';
+  static String get title => L10n.current.paletteTitle;
 
   static const Key useKey = Key('paletteUse');
 
@@ -49,10 +50,10 @@ class PaletteSelectionScreen extends StatefulWidget {
     required bool paletteChanged,
     required bool themeChanged,
   }) => paletteChanged
-      ? 'Use this palette'
+      ? L10n.current.paletteUsePalette
       : themeChanged
-      ? 'Use this theme'
-      : 'Done';
+      ? L10n.current.paletteUseTheme
+      : L10n.current.commonDone;
 
   @override
   State<PaletteSelectionScreen> createState() => _PaletteSelectionScreenState();
@@ -90,16 +91,24 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
     final e = _world.entity;
     String a(double v) => LineCopy.amount(v, e.currency);
     final name = paletteOptions.firstWhere((o) => o.palette == _palette).label;
-    final mode = brightness == Brightness.light ? 'light' : 'dark';
+    final t = L10n.current;
+    final mode = brightness == Brightness.light
+        ? t.themeLightWord
+        : t.themeDarkWord;
     final bill = _world.bill;
-    final text =
-        'Preview of Today in $name, $mode: ${a(e.dailySafeToSpend)} today, '
-        '${a(e.todaySpent)} spent and ${a(e.remainingToday)} left on the '
-        'line, ${bill.title} ${a(bill.amount!)} set aside, and This budget: '
-        '${a(e.periodSpent)} spent, bills ${a(e.upcomingCommitments)}, kept '
-        'aside ${a(e.reservedAmount ?? 0)}, savings goal '
-        '${a(e.remainingSavingsTarget ?? 0)}. Nothing changes until you tap '
-        'Use';
+    final text = t.palettePreviewSpoken(
+      name,
+      mode,
+      a(e.dailySafeToSpend),
+      a(e.todaySpent),
+      a(e.remainingToday),
+      bill.title,
+      a(bill.amount!),
+      a(e.periodSpent),
+      a(e.upcomingCommitments),
+      a(e.reservedAmount ?? 0),
+      a(e.remainingSavingsTarget ?? 0),
+    );
     return CurrencyFormatter.forSpeech(text);
   }
 
@@ -117,7 +126,7 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
 
     return Scaffold(
       backgroundColor: surface,
-      appBar: AppBar(title: const Text(PaletteSelectionScreen.title)),
+      appBar: AppBar(title: Text(PaletteSelectionScreen.title)),
       body: AppPageBody(
         padding: EdgeInsets.zero,
         builder: (context, padding) {
@@ -258,7 +267,10 @@ class _Chooser extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(header: true, child: Text('Palette', style: label)),
+            Semantics(
+              header: true,
+              child: Text(context.l10n.paletteHeading, style: label),
+            ),
             const SizedBox(height: 6),
             for (final (r, row) in rows.indexed) ...[
               if (r > 0) const SizedBox(height: 6),
@@ -287,15 +299,21 @@ class _Chooser extends StatelessWidget {
               ),
             ],
             SizedBox(height: large ? 48 : 34),
-            Semantics(header: true, child: Text('Theme', style: label)),
+            Semantics(
+              header: true,
+              child: Text(context.l10n.themeHeading, style: label),
+            ),
             const SizedBox(height: 6),
             ThemeSelector(selectedMode: mode, onChanged: onMode),
             if (mode == AppThemeMode.system)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  'Follows your phone, '
-                  '${platform == Brightness.light ? 'light' : 'dark'} now.',
+                  context.l10n.themeFollowsPhone(
+                    platform == Brightness.light
+                        ? context.l10n.themeLightWord
+                        : context.l10n.themeDarkWord,
+                  ),
                   style: LineType.meta.copyWith(color: muted),
                 ),
               ),
@@ -340,7 +358,7 @@ class _PaletteChip extends StatelessWidget {
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: '${option.label} palette, ${option.description}',
+      label: context.l10n.paletteChipSpoken(option.label, option.description),
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
@@ -386,8 +404,8 @@ class _PaletteChip extends StatelessWidget {
                           ),
                         ),
                         if (selected)
-                          Positioned(
-                            right: -6,
+                          PositionedDirectional(
+                            end: -6,
                             bottom: -4,
                             child: _Badge(ring: line.raised),
                           ),

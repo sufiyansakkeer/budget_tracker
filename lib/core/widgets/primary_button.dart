@@ -5,6 +5,7 @@ import '../constants/app_spacing.dart';
 import '../currency/currency_formatter.dart';
 import '../theme/line_tokens.dart';
 import 'pressable.dart';
+import '../../l10n/l10n.dart';
 
 /// The app's one primary action, and every form's and sheet's Save
 /// (UX-110). Wraps a [FilledButton]; the icon, when there is one, comes
@@ -26,7 +27,7 @@ class PrimaryButton extends StatelessWidget {
 
   /// Saved: a check mark and [doneLabel], still primary and inert.
   final bool isDone;
-  final String doneLabel;
+  final String? doneLabel;
 
   /// The key of the [FilledButton] itself, for finders that read it.
   final Key? buttonKey;
@@ -43,7 +44,7 @@ class PrimaryButton extends StatelessWidget {
     this.isLoading = false,
     this.isExpanded = true,
     this.isDone = false,
-    this.doneLabel = 'Saved',
+    this.doneLabel,
     this.buttonKey,
     this.pressedScale = AppMotion.buttonPressedScale,
   });
@@ -80,9 +81,9 @@ class PrimaryButton extends StatelessWidget {
                 ],
                 Flexible(
                   child: Text(
-                    isDone ? doneLabel : label,
+                    isDone ? doneLabel ?? L10n.current.coreSaved : label,
                     semanticsLabel: CurrencyFormatter.speechLabel(
-                      isDone ? doneLabel : label,
+                      isDone ? doneLabel ?? L10n.current.coreSaved : label,
                     ),
                     textAlign: TextAlign.center,
                   ),

@@ -34,8 +34,10 @@ class RecordAgain extends StatelessWidget {
   final SafeToSpendEntity entity;
   final List<RepeatPurchase> items;
 
-  /// Records one; true once it is saved.
-  final Future<bool> Function(RepeatPurchase) onRecord;
+  /// Records one; true once it is saved. The callback puts focus back on
+  /// its button (after Undo).
+  final Future<bool> Function(RepeatPurchase item, VoidCallback refocus)
+  onRecord;
 
   const RecordAgain({
     super.key,
@@ -56,12 +58,14 @@ class RecordAgain extends StatelessWidget {
   static const Duration lockFor = Duration(seconds: 1);
 
   /// Records [p] in [e]'s budget, now, on its tab, then says so with Undo.
-  /// True once it is saved.
+  /// True once it is saved. After Undo, [refocus] puts focus back on the
+  /// button that recorded it (the spec), not on the page.
   static Future<bool> record(
     BuildContext context,
     RepeatPurchase p,
-    SafeToSpendEntity e,
-  ) async {
+    SafeToSpendEntity e, {
+    VoidCallback? refocus,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
     final now = clock();
     final day = DateTime(now.year, now.month, now.day);
@@ -96,6 +100,7 @@ class RecordAgain extends StatelessWidget {
         title: p.title,
         currency: e.currency,
         after: after,
+        onUndone: refocus,
       );
     } else {
       AppSnack.showOn(messenger, HomeCopy.recordAgainFailedFor(p.title));
@@ -112,33 +117,18 @@ class RecordAgain extends StatelessWidget {
       key: const Key('recordAgain'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // The Undo notice comes with each tap, so the heading needs no
+        // "One tap, with Undo" beside it.
         Padding(
           padding: const EdgeInsets.only(top: 18),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 12,
-            runSpacing: 2,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  HomeCopy.recordAgainTitle,
-                  style: LineType.action.copyWith(
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
+          child: Semantics(
+            header: true,
+            child: Text(
+              HomeCopy.recordAgainTitle,
+              style: LineType.action.copyWith(
+                color: theme.colorScheme.onSurface,
               ),
-              ExcludeSemantics(
-                child: Text(
-                  HomeCopy.recordAgainAside,
-                  style: LineType.meta.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -150,7 +140,10 @@ class RecordAgain extends StatelessWidget {
                 ((constraints.maxWidth + _gap) / (_minWidth * scale + _gap))
                     .floor()
                     .clamp(1, RepeatPurchase.most);
-            final perRow = fit < items.length ? fit : items.length;
+            // At 200 % text, one to a row however wide the column (a
+            // tablet's), so no name is squeezed (the spec).
+            final most = scale >= 2 ? 1 : fit;
+            final perRow = most < items.length ? most : items.length;
             final rows = <List<RepeatPurchase>>[
               for (var i = 0; i < items.length; i += perRow)
                 items.sublist(
@@ -175,7 +168,8 @@ class RecordAgain extends StatelessWidget {
                                     key: Key('recordAgain_${row[i].title}'),
                                     item: row[i],
                                     currency: entity.currency,
-                                    onTap: () => onRecord(row[i]),
+                                    onTap: (refocus) =>
+                                        onRecord(row[i], refocus),
                                   )
                                 : const SizedBox.shrink(),
                           ),
@@ -198,7 +192,7 @@ class RecordAgain extends StatelessWidget {
 class _RecordButton extends StatefulWidget {
   final RepeatPurchase item;
   final String currency;
-  final Future<bool> Function() onTap;
+  final Future<bool> Function(VoidCallback refocus) onTap;
 
   const _RecordButton({
     super.key,
@@ -214,6 +208,7 @@ class _RecordButton extends StatefulWidget {
 class _RecordButtonState extends State<_RecordButton>
     with SingleTickerProviderStateMixin {
   bool _pressed = false;
+  final FocusNode _focus = FocusNode(debugLabel: 'record again');
 
   /// Taps are ignored while this is set: from the tap until the save is
   /// done and [RecordAgain.lockFor] has passed.
@@ -250,6 +245,7 @@ class _RecordButtonState extends State<_RecordButton>
   void dispose() {
     _tickTimer?.cancel();
     _pop.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -268,7 +264,7 @@ class _RecordButtonState extends State<_RecordButton>
       Directionality.maybeOf(context) ?? TextDirection.ltr,
     );
     final results = await Future.wait([
-      widget.onTap(),
+      widget.onTap(_refocus),
       Future<bool>.delayed(RecordAgain.lockFor, () => true),
     ]);
     if (!mounted) return;
@@ -285,6 +281,11 @@ class _RecordButtonState extends State<_RecordButton>
         if (mounted) setState(() => _ticked = false);
       });
     }
+  }
+
+  /// After Undo: focus back here, while the button is still on Home.
+  void _refocus() {
+    if (mounted && _focus.canRequestFocus) _focus.requestFocus();
   }
 
   @override
@@ -321,6 +322,7 @@ class _RecordButtonState extends State<_RecordButton>
           color: dark ? Colors.transparent : theme.colorScheme.surface,
           shape: shape,
           child: InkWell(
+            focusNode: _focus,
             onTap: _tap,
             onHighlightChanged: (v) => setState(() => _pressed = v),
             customBorder: shape,

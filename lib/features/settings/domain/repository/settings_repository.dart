@@ -1,3 +1,4 @@
+import '../entities/app_language.dart';
 import '../entities/app_settings.dart';
 import '../entities/color_palette_entity.dart';
 import '../entities/notification_settings.dart';
@@ -13,6 +14,9 @@ abstract class SettingsRepository {
 
   /// Persists the selected color palette.
   Future<void> setPalette(ColorPalette palette);
+
+  /// Persists the app's language.
+  Future<void> setLanguage(AppLanguage language);
 
   /// Persists the selected currency code.
   Future<void> setCurrency(String code, String symbol);

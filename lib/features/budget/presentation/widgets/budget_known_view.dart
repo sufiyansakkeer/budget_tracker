@@ -17,46 +17,51 @@ import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/monthly_statistics_entity.dart';
 import 'budget_not_running_view.dart';
 import 'budget_track.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The words of a budget's page when it is archived or its figures can't
 /// be worked out (the spec).
 abstract final class KnownViewCopy {
-  static const String archived = 'Archived';
-  static const String cantWorkOut = 'Can’t be worked out';
-  static const String someCant = 'Some figures can’t be worked out';
-  static const String tryAgain = 'Try again';
-  static const String tryingAgain = 'Trying again…';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get archived => _t.budgetArchivedLabel;
+  static String get cantWorkOut => _t.budgetCantWorkOut;
+  static String get someCant => _t.budgetSomeCant;
+  static String get tryAgain => _t.commonTryAgain;
+  static String get tryingAgain => _t.budgetTryingAgain;
 
   /// "Tried again at 2:05 PM. Still can’t be worked out."
-  static String triedAt(String time) =>
-      'Tried again at $time. Still can’t be worked out.';
+  static String triedAt(String time) => _t.budgetTriedAt(time);
 
   /// Why the gaps are there, and that the rest is real.
   static String why(String name) =>
-      'Bills due, Free to spend and Today’s Safe Spending need '
-      '${LineCopy.possessive(name)} figures, and they couldn’t be read. The '
-      'rest is what was recorded.';
+      _t.budgetCantWorkOutWhy(LineCopy.possessive(name), name);
 
   /// "Ran Thu 1 Oct to Sat 31 Oct", or "Runs …" while its dates last.
-  static String dates(DateTime start, DateTime end, {required bool ended}) =>
-      '${ended ? 'Ran' : 'Runs'} ${AppDates.weekdayMonth(start)} to '
-      '${AppDates.weekdayMonth(end)}';
+  static String dates(DateTime start, DateTime end, {required bool ended}) {
+    final from = AppDates.weekdayMonth(start);
+    final to = AppDates.weekdayMonth(end);
+    return ended ? _t.budgetRanFromTo(from, to) : _t.budgetRunsFromTo(from, to);
+  }
 
   /// "Active budget, 1 Dec to 30 Dec", or the dates alone.
-  static String range(DateTime start, DateTime end, {required bool active}) =>
-      '${active ? 'Active budget, ' : ''}${AppDates.dayMonth(start)} to '
-      '${AppDates.dayMonth(end)}';
+  static String range(DateTime start, DateTime end, {required bool active}) {
+    final from = AppDates.dayMonth(start);
+    final to = AppDates.dayMonth(end);
+    return active ? _t.planActiveRange(from, to) : _t.budgetFromTo(from, to);
+  }
 
-  static String expenses(int n) => n == 1 ? '1 expense' : '$n expenses';
+  static String expenses(int n) => _t.budgetExpenseCount(n);
 
   /// What archiving means for it, and where Reports keeps it.
-  static String archivedNote({required int expenses, required bool ended}) =>
-      '${expenses == 0 ? 'Nothing is set aside from it.' : 'Its ${KnownViewCopy.expenses(expenses)} ${expenses == 1 ? 'is' : 'are'} kept and nothing is set aside from it.'} '
-      'Unarchive it to record expenses again.'
-      '${ended ? ' Reports keeps it under Earlier budgets.' : ''}';
+  static String archivedNote({required int expenses, required bool ended}) => [
+    expenses == 0 ? _t.budgetNothingSetAside : _t.budgetExpensesKept(expenses),
+    _t.budgetUnarchiveToRecord,
+    if (ended) _t.budgetReportsKeepsIt,
+  ].join(' ');
 
-  static String restore(String name) => 'Unarchive $name';
-  static String seeInReports(String name) => 'See $name in Reports';
+  static String restore(String name) => _t.budgetUnarchiveName(name);
+  static String seeInReports(String name) => _t.budgetSeeInReports(name);
 }
 
 /// A key value for a set-aside the budget may not have: "Not set" (never
@@ -217,10 +222,30 @@ class BudgetArchivedView extends StatelessWidget {
               ? NotRunningPlanCopy.overAtClose
               : NotRunningPlanCopy.underAtClose,
           drawIn: true,
-          semanticsLabel:
-              'Of ${LineCopy.amount(budget.monthlyAmount, c)}: spent '
-              '$spentText, then $leftText ${over ? 'over' : 'left'}'
-              '${ended ? ' when ${budget.name} closed' : ''}',
+          semanticsLabel: switch ((over, ended)) {
+            (true, true) => context.l10n.budgetClosedTrackOver(
+              LineCopy.amount(budget.monthlyAmount, c),
+              spentText,
+              leftText,
+              budget.name,
+            ),
+            (false, true) => context.l10n.budgetClosedTrackLeft(
+              LineCopy.amount(budget.monthlyAmount, c),
+              spentText,
+              leftText,
+              budget.name,
+            ),
+            (true, false) => context.l10n.budgetTrackOver(
+              LineCopy.amount(budget.monthlyAmount, c),
+              spentText,
+              leftText,
+            ),
+            (false, false) => context.l10n.budgetTrackLeft(
+              LineCopy.amount(budget.monthlyAmount, c),
+              spentText,
+              leftText,
+            ),
+          },
         ),
         const SizedBox(height: 12),
         BudgetKey(
@@ -398,10 +423,12 @@ class BudgetNoFiguresView extends StatelessWidget {
           billsAvailable: false,
           currency: c,
           left: left,
-          semanticsLabel:
-              'Of ${amt(budget.monthlyAmount)}: spent ${amt(spent)}, kept '
-              'aside ${amt(kept)}, savings goal ${amt(savings)}. Bills due '
-              'and free to spend can’t be worked out',
+          semanticsLabel: context.l10n.budgetUnknownTrack(
+            amt(budget.monthlyAmount),
+            amt(spent),
+            amt(kept),
+            amt(savings),
+          ),
         ),
         const SizedBox(height: 12),
         BudgetKey(
@@ -433,7 +460,7 @@ class BudgetNoFiguresView extends StatelessWidget {
               c,
               onTap: onChangeTarget,
             ),
-            const BudgetKeyEntry(
+            BudgetKeyEntry(
               shape: MoneyShapeKind.unknown,
               label: PlanCopy.freeToSpend,
               value: KnownViewCopy.cantWorkOut,
@@ -514,7 +541,7 @@ class BudgetNoFiguresView extends StatelessWidget {
                       key: const Key('budgetMakeActive'),
                       label: AppTerms.makeActive,
                       icon: Icons.check_rounded,
-                      semanticLabel: 'Make this the active budget',
+                      semanticLabel: context.l10n.budgetMakeActiveSpoken,
                       onPressed: onMakeActive,
                     ),
                   if (onEdit != null)

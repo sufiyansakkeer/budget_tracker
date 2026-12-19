@@ -4,6 +4,7 @@ import '../entities/bill_entity.dart';
 import '../entities/bill_failure.dart';
 import '../entities/bill_snapshot.dart';
 import '../repository/bill_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Undo for a bill change: puts the bill and its payment history back as a
 /// [BillSnapshot] captured before the change, and deletes the expense the
@@ -37,8 +38,11 @@ class RestoreBillSnapshotUseCase {
     try {
       final bill = await repository.getBillById(billId);
       if (bill == null) {
-        return const BillError(
-          BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
+        return BillError(
+          BillFailure(
+            type: BillErrorType.notFound,
+            message: L10n.current.billNotFound,
+          ),
         );
       }
       final payments = await repository.getBillPayments(billId);

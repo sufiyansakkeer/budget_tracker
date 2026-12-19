@@ -17,28 +17,37 @@ import '../../domain/services/budget_names.dart';
 import '../start_next_period.dart';
 import 'budget_list_items.dart' show BudgetPeriodCopy;
 import 'budget_track.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The words of Plan → Budget when the budget isn't running.
 abstract final class NotRunningPlanCopy {
-  static const String startNew = PlanCopy.startNewPeriod;
-  static const String startTodayInstead = 'Start it today instead';
-  static const String underAtClose = ' under at the close';
-  static const String overAtClose = ' over at the close';
-  static const String averageADay = 'Average a day';
-  static const String billsDue = 'Bills due';
-  static const String notLinked = 'Not linked';
-  static const String firstDay = 'Today’s Safe Spending';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get startNew => PlanCopy.startNewPeriod;
+  static String get startTodayInstead => _t.budgetStartTodayInstead;
+
+  /// "₹1,240 under at the close".
+  static String underAtClose(String amount) => _t.budgetUnderAtClose(amount);
+
+  /// "₹300 over at the close".
+  static String overAtClose(String amount) => _t.budgetOverAtClose(amount);
+  static String get averageADay => _t.budgetAverageADay;
+  static String get billsDue => PlanCopy.billsDue;
+  static String get notLinked => _t.budgetNotLinked;
+  static String get firstDay => _t.budgetTodaysSafe;
 
   /// "Ran 1 – 30 Nov."
   static String ran(DateTime start, DateTime end) =>
-      'Ran ${AppDates.span(start, end)}.';
+      _t.budgetRan(AppDates.span(start, end));
 
   /// "Starts in 3 days. Runs 31 Dec to 29 Jan."
   static String startsIn(int days, DateTime start, DateTime end) =>
-      'Starts ${NotRunningCopy.whenIn(days)}. '
-      'Runs ${NotRunningCopy.range(start, end)}.';
+      _t.budgetStartsIn(
+        NotRunningCopy.whenIn(days),
+        NotRunningCopy.range(start, end),
+      );
 
-  static String overDays(int n) => 'over its ${NotRunningCopy.days(n)}';
+  static String overDays(int n) => _t.budgetOverIts(NotRunningCopy.days(n));
 
   /// "December: ₹30,000, with November’s set-asides and unpaid bills.
   /// Starts today unless you pick another day."
@@ -48,15 +57,23 @@ abstract final class NotRunningPlanCopy {
     required String name,
     required bool setAsides,
     required bool startsToday,
-  }) =>
-      '$next: $amount, with ${LineCopy.possessive(name)} '
-      '${setAsides ? 'set-asides and unpaid bills' : 'unpaid bills'}. '
-      '${startsToday ? 'Starts today unless you pick another day.' : 'You pick when it starts.'}';
+  }) {
+    final owner = LineCopy.possessive(name);
+    final what = setAsides
+        ? _t.budgetNextWithSetAsides(next, amount, owner, name)
+        : _t.budgetNextWithBills(next, amount, owner, name);
+    final when = startsToday
+        ? _t.budgetStartsTodayUnless
+        : _t.budgetYouPickStart;
+    return '$what $when';
+  }
 
   /// "₹12,800 free to spend from 31 Dec".
-  static String freeFrom(DateTime start) =>
-      ' free to spend from ${AppDates.dayMonth(start)}';
-  static const String short = ' short';
+  static String Function(String amount) freeFrom(DateTime start) =>
+      (amount) => _t.budgetFreeFrom(amount, AppDates.dayMonth(start));
+
+  /// "₹3,000 short".
+  static String short(String amount) => _t.planShort(amount);
 
   /// "December stays active until it ends. Home follows January from Thu
   /// 31 Dec."
@@ -68,25 +85,22 @@ abstract final class NotRunningPlanCopy {
     required bool successor,
   }) {
     final day = AppDates.weekdayMonth(start);
-    if (isActive) return 'Today follows $name from $day.';
-    if (activeName == null) return '$name starts $day.';
-    if (successor) {
-      return '$activeName stays active until it ends. Today follows $name '
-          'from $day.';
-    }
-    return '$activeName stays your active budget.';
+    if (isActive) return _t.budgetTodayFollows(name, day);
+    if (activeName == null) return _t.budgetStartsOn(name, day);
+    if (successor) return _t.budgetStaysUntilEnds(activeName, name, day);
+    return _t.budgetStaysActive(activeName);
   }
 
   static String billsSub(SafeToSpendEntity e) => NotRunningCopy.andList([
-    for (final c in e.commitments) '${c.title} ${AppDates.dayMonth(c.dueDate)}',
+    for (final c in e.commitments)
+      _t.budgetBillOnDate(c.title, AppDates.dayMonth(c.dueDate)),
   ]);
 
-  static String notLinkedSub(int count) =>
-      '${count == 1 ? '1 bill' : '$count bills'}, not set aside';
+  static String notLinkedSub(int count) => _t.budgetNotLinkedSub(count);
 
   /// "on Thu 31 Dec, if nothing changes before then".
   static String firstDaySub(DateTime start) =>
-      'on ${AppDates.weekdayMonth(start)}, if nothing changes before then';
+      _t.budgetFirstDaySub(AppDates.weekdayMonth(start));
 }
 
 /// A budget's total: "₹28,000 budget" (spec §3.5).
@@ -103,10 +117,12 @@ class BudgetTotalFigure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final text = '${LineCopy.amount(amount, currency)}${PlanCopy.budgetWord}';
+    final text = PlanCopy.budgetAmount(LineCopy.amount(amount, currency));
+    final around = PlanCopy.around(PlanCopy.budgetAmount);
     return Text.rich(
       TextSpan(
         children: [
+          if (around.before.isNotEmpty) TextSpan(text: around.before),
           TextSpan(
             text: LineCopy.amount(amount, currency),
             style: context.appTypography.sheetFigure.copyWith(
@@ -114,7 +130,7 @@ class BudgetTotalFigure extends StatelessWidget {
               letterSpacing: -0.96,
             ),
           ),
-          const TextSpan(text: PlanCopy.budgetWord),
+          TextSpan(text: around.after),
         ],
       ),
       style: TextStyle(fontSize: 15, color: theme.colorScheme.onSurfaceVariant),
@@ -213,10 +229,19 @@ class BudgetEndedView extends StatelessWidget {
           words: over
               ? NotRunningPlanCopy.overAtClose
               : NotRunningPlanCopy.underAtClose,
-          semanticsLabel:
-              'Of ${LineCopy.amount(e.budgetAmount, c)}: spent $spent, then '
-              '$leftText ${over ? 'over' : 'left'} when ${e.budgetName} '
-              'closed',
+          semanticsLabel: over
+              ? context.l10n.budgetClosedTrackOver(
+                  LineCopy.amount(e.budgetAmount, c),
+                  spent,
+                  leftText,
+                  e.budgetName,
+                )
+              : context.l10n.budgetClosedTrackLeft(
+                  LineCopy.amount(e.budgetAmount, c),
+                  spent,
+                  leftText,
+                  e.budgetName,
+                ),
         ),
         if (carriedOnBy case final next?) ...[
           const SizedBox(height: 20),
@@ -372,13 +397,14 @@ class BudgetNotStartedView extends StatelessWidget {
           words: short
               ? NotRunningPlanCopy.short
               : NotRunningPlanCopy.freeFrom(e.startDate),
-          semanticsLabel:
-              'Of ${amt(e.budgetAmount)}, from '
-              '${AppDates.dayMonth(e.startDate)}: bills due '
-              '${amt(e.upcomingCommitments)}, kept aside ${amt(kept)}, '
-              'savings goal ${amt(savings)}, then '
-              '${LineCopy.safeShort(e.freeToSpend, c)} free to spend, drawn '
-              'dashed because it has not started',
+          semanticsLabel: context.l10n.budgetNotStartedTrack(
+            amt(e.budgetAmount),
+            AppDates.dayMonth(e.startDate),
+            amt(e.upcomingCommitments),
+            amt(kept),
+            amt(savings),
+            LineCopy.safeShort(e.freeToSpend, c),
+          ),
         ),
         const SizedBox(height: 10),
         _measure(

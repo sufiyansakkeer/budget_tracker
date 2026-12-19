@@ -8,6 +8,8 @@ import '../../../../../core/feedback/app_haptics.dart';
 import '../../../../../core/theme/line_type.dart';
 import '../../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../../core/widgets/loading_skeleton.dart';
+import '../../../../../l10n/l10n.dart';
+import '../activity_copy.dart';
 
 /// What the budget menu was closed with.
 enum BudgetMenuAction {
@@ -103,25 +105,27 @@ class BudgetMenuSheet extends StatefulWidget {
   /// A row's line under the name: "Day 2 of 31, ends 9 Jan" while it runs,
   /// "Starts 18 Dec, runs 7 days" before, "Ended 9 Dec" after.
   static String describe(BudgetEntity b, DateTime today) {
-    if (b.isArchived) return 'Archived';
+    final t = L10n.current;
+    if (b.isArchived) return t.activityMenuArchived;
     final n = b.totalDays;
     if (b.isActiveOn(today)) {
-      return 'Day ${b.daysElapsed(today)} of $n, '
-          'ends ${AppDates.dayMonth(b.endDate)}';
+      return t.activityMenuDayOf(
+        '${b.daysElapsed(today)}',
+        '$n',
+        AppDates.dayMonth(b.endDate),
+      );
     }
     if (_day(today).isBefore(_day(b.startDate))) {
-      return 'Starts ${AppDates.dayMonth(b.startDate)}, '
-          'runs $n ${n == 1 ? 'day' : 'days'}';
+      return t.activityMenuStarts(n, AppDates.dayMonth(b.startDate));
     }
-    return 'Ended ${AppDates.dayMonth(b.endDate)}';
+    return t.activityMenuEnded(AppDates.dayMonth(b.endDate));
   }
 
   static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
   /// "Dec–Jan and Household"; "A, B and C".
-  static String names(List<String> names) => names.length < 2
-      ? names.join()
-      : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  static String names(List<String> names) =>
+      names.length < 2 ? names.join() : ActivityCopy.and(names);
 
   @override
   State<BudgetMenuSheet> createState() => _BudgetMenuSheetState();
@@ -312,7 +316,7 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
         trailing: _mode == _Mode.pick
             ? IconButton(
                 key: const Key('budgetMenuAbout'),
-                tooltip: 'About budgets and this list',
+                tooltip: context.l10n.activityMenuAbout,
                 constraints: const BoxConstraints(
                   minWidth: AppSizes.touchTarget,
                   minHeight: AppSizes.touchTarget,
@@ -326,11 +330,13 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
   Widget _pickBody(BuildContext context) {
     final theme = Theme.of(context);
     final shownTogether = widget.combined ?? const <String>[];
-    final title = _combined ? 'Shown on Spending' : 'Active budget';
+    final t = context.l10n;
+    final title = _combined
+        ? t.activityMenuShownTitle
+        : t.activityMenuActiveTitle;
     final subtitle = _combined && _activeId != null && !_loading
-        ? 'Spending shows ${shownTogether.length == 2 ? 'both' : 'all ${shownTogether.length}'}. '
-              'Today follows ${_name(_activeId!)}.'
-        : 'Today and Spending follow it.';
+        ? t.activityMenuShowsAll(shownTogether.length, _name(_activeId!))
+        : t.activityMenuFollowIt;
 
     Widget list;
     if (_loading) {
@@ -343,7 +349,7 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
       String line(BudgetEntity b) => [
         BudgetMenuSheet.describe(b, _today),
         if (mixed) b.currency,
-      ].join(', ');
+      ].join(t.commonListSeparator);
       _placeMark();
       list = Stack(
         key: _stackKey,
@@ -360,7 +366,7 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
                   title: BudgetMenuSheet.names([
                     for (final id in shownTogether) _name(id),
                   ]),
-                  line: 'One list on Spending',
+                  line: t.activityMenuOneList,
                   selected: _marked == _pairId,
                   onTap: () => _pick(_pairId),
                 ),
@@ -374,7 +380,7 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
                   child: Semantics(
                     header: true,
                     child: Text(
-                      'Show one only. Today follows that one.',
+                      t.activityMenuShowOne,
                       style: LineType.caption.copyWith(
                         fontWeight: FontWeight.w700,
                         color: theme.colorScheme.onSurfaceVariant,
@@ -419,9 +425,9 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
     }
 
     final blocked = _loading
-        ? 'Loading your budgets…'
+        ? t.activityMenuLoading
         : _failed
-        ? 'Needs your budgets loaded'
+        ? t.activityMenuNeedsBudgets
         : null;
     final oneBudget =
         !_loading &&
@@ -449,29 +455,29 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
                     key: const Key('combineBudgets'),
                     icon: Icons.layers_outlined,
                     title: _combined
-                        ? 'Change budgets'
-                        : 'View budgets together',
+                        ? t.activityMenuChange
+                        : t.activityMenuTogether,
                     line:
                         blocked ??
                         (_combined
-                            ? 'Add or remove a budget'
-                            : 'One list from two or more'),
+                            ? t.activityMenuAddRemove
+                            : t.activityMenuTwoOrMore),
                     onTap: blocked == null ? _startTogether : null,
                   ),
                 if (widget.showPeriods)
                   _ActionRow(
                     key: const Key('spendingFullReport'),
                     icon: Icons.history_rounded,
-                    title: 'Earlier periods and other dates',
-                    line: 'Look back without changing Today',
+                    title: t.activityMenuPeriods,
+                    line: t.activityMenuPeriodsLine,
                     onTap: () => _close(const BudgetMenuChoice.periods()),
                   ),
                 if (!_failed)
                   _ActionRow(
                     key: const Key('manageBudgets'),
                     icon: Icons.tune_rounded,
-                    title: 'Manage budgets',
-                    line: 'Add, edit or archive',
+                    title: t.activityMenuManage,
+                    line: t.activityMenuManageLine,
                     onTap: () => _close(const BudgetMenuChoice.manage()),
                   ),
                 const SizedBox(height: AppSpacing.sm),
@@ -489,13 +495,14 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
     final shown = widget.combined;
     final same =
         shown != null && shown.length == n && shown.every(_ticked.contains);
+    final t = context.l10n;
     final String go;
     if (n < 2) {
-      go = 'Tick one more budget';
+      go = t.activityMenuTickOne;
     } else if (same) {
-      go = 'Showing these $n now';
+      go = t.activityMenuShowingThese(n);
     } else {
-      go = 'Show $n budgets together';
+      go = t.activityMenuShowTogether(n);
     }
     final ready = n >= 2 && !same;
 
@@ -505,8 +512,8 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
       children: [
         _header(
           context,
-          'View together',
-          'Tick two or more. Each budget keeps its own amount and dates.',
+          t.activityMenuTogetherTitle,
+          t.activityMenuTogetherSub,
         ),
         Flexible(
           child: SingleChildScrollView(
@@ -554,7 +561,7 @@ class _BudgetMenuSheetState extends State<BudgetMenuSheet> {
               const SizedBox(height: AppSpacing.xs),
               TextButton(
                 onPressed: () => setState(() => _mode = _Mode.pick),
-                child: const Text('Cancel'),
+                child: Text(t.commonCancel),
               ),
             ],
           ),
@@ -618,7 +625,7 @@ class _BudgetRow extends StatelessWidget {
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: '$title, $line',
+      label: [title, line].join(context.l10n.commonListSeparator),
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(
@@ -699,7 +706,7 @@ class _CheckRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const EdgeInsetsDirectional.fromSTEB(
               AppSpacing.sm,
               AppSpacing.xxs,
               AppSpacing.lg,
@@ -766,7 +773,7 @@ class _ActionRow extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: '$title, $line',
+      label: [title, line].join(context.l10n.commonListSeparator),
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(
@@ -774,7 +781,7 @@ class _ActionRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const EdgeInsetsDirectional.fromSTEB(
               AppSpacing.lg,
               AppSpacing.sm,
               AppSpacing.md,
@@ -823,7 +830,7 @@ class _Skeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Shimmer(
-    semanticsLabel: 'Loading budgets',
+    semanticsLabel: context.l10n.activityMenuLoadingBudgets,
     child: Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
@@ -869,7 +876,7 @@ class _LoadError extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "Couldn't load your budgets. Nothing has changed.",
+                  context.l10n.activityMenuLoadFailed,
                   style: LineType.body.copyWith(color: scheme.onSurface),
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -877,7 +884,7 @@ class _LoadError extends StatelessWidget {
                   key: const Key('budgetMenuRetry'),
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Try again'),
+                  label: Text(context.l10n.commonTryAgain),
                 ),
               ],
             ),

@@ -5,7 +5,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/events/refresh_bus.dart';
@@ -25,6 +24,7 @@ import 'end_ruler.dart';
 import 'onboarding_continue_button.dart';
 import 'payday_sheet.dart';
 import 'start_date_sheet.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Dates, step 2 ("2 of 3"; the spec,
 /// `design-artifacts/onboarding/HANDOVER.md` §2.3): when the budget ends,
@@ -80,10 +80,10 @@ class DatesStepWidget extends StatefulWidget {
   });
 
   /// Said under the start when midnight moved the start and its end.
-  static const String movedBoth = 'Start and end moved a day at midnight.';
+  static String get movedBoth => L10n.current.onboardingDatesMovedBoth;
 
   /// Said when midnight moved the start alone (a named end stayed).
-  static const String movedStart = 'Start moved a day at midnight.';
+  static String get movedStart => L10n.current.onboardingDatesMovedStart;
 
   /// "Now", for today's date; tests replace it.
   @visibleForTesting
@@ -145,6 +145,8 @@ class _DatesResult {
 
 class _DatesStepWidgetState extends State<DatesStepWidget>
     with TickerProviderStateMixin {
+  static AppLocalizations get _t => L10n.current;
+
   /// A new key after the start sheet, so the ruler starts again at rest.
   GlobalKey<EndRulerState> _ruler = GlobalKey();
 
@@ -205,7 +207,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
 
   _DatesResult _resultOf(OnboardingState s) {
     if (!s.isBudgetValid) {
-      return const _DatesResult(error: 'Go back and set an amount first.');
+      return _DatesResult(error: _t.onboardingDatesSetAmountFirst);
     }
     final preview = s.safeToSpendPreview(_today);
     if (preview == null) {
@@ -229,17 +231,20 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
       final described = AppMoney.describe(total, currency: code);
       final per = AppMoney.format(s.parsedBudget!, currency: code);
       final sub = past
-          ? '$per a day for ${DateWords.days(days)}. With '
-                '${DateWords.days(left)} left, that’s $dailyText a day '
-                'from today.'
-          : '$per a day for ${DateWords.days(days)}';
+          ? _t.onboardingDatesByDayPast(
+              per,
+              DateWords.days(days),
+              DateWords.days(left),
+              dailyText,
+            )
+          : _t.onboardingDatesByDay(per, DateWords.days(days));
       return _DatesResult(
         parts: described.parts,
         value: total,
-        word: 'in total',
+        word: _t.onboardingInTotal,
         sub: sub,
         spokenFigure: described.spoken,
-        speech: '${described.spoken} in total. $range.',
+        speech: _t.onboardingDatesSpeechTotal(described.spoken, range),
       );
     }
     final described = AppMoney.describe(
@@ -249,27 +254,29 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     );
     final total = AppMoney.format(s.budgetAmount!, currency: code);
     final sub = notStarted
-        ? '$total spread over ${DateWords.days(days)} from '
-              '${DateWords.day(s.startDate, _today)}'
+        ? _t.onboardingDatesSpreadFrom(
+            total,
+            DateWords.days(days),
+            DateWords.day(s.startDate, _today),
+          )
         : past
-        ? '$total spread over the ${DateWords.days(left)} left, today '
-              'included'
-        : '$total spread over ${DateWords.days(days)}, today included';
+        ? _t.onboardingDatesSpreadLeft(total, DateWords.days(left))
+        : _t.onboardingDatesSpread(total, DateWords.days(days));
     // Late in a budget that started earlier, say how little time is left.
     final warn = past && left <= 3
         ? (left == 1
-              ? 'Only today is left, so all of it is today’s.'
-              : 'Only ${DateWords.days(left)} of $days are left.')
+              ? _t.onboardingDatesOnlyToday
+              : _t.onboardingDatesOnlyLeft(DateWords.days(left), days))
         : null;
+    final speech = _t.onboardingDatesSpeechDay(described.spoken, range);
     return _DatesResult(
       parts: described.parts,
       value: preview.dailySafeToSpend,
-      word: 'a day',
+      word: _t.onboardingADay,
       sub: sub,
       warn: warn,
       spokenFigure: described.spoken,
-      speech:
-          '${described.spoken} a day. $range.${warn == null ? '' : ' $warn'}',
+      speech: warn == null ? speech : '$speech $warn',
     );
   }
 
@@ -291,8 +298,6 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     return null;
   }
 
-  static final DateFormat _monthName = DateFormat('MMMM');
-
   /// Between − and +: a limit, a catch (a month end, whole weeks), or the
   /// length in weeks and days.
   String _note(OnboardingState s) {
@@ -300,23 +305,32 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     final limit = _limitText(n, s);
     if (limit != null) return limit;
     final end = s.endDate;
-    if (end.addDays(1).day == 1) return 'End of ${_monthName.format(end)}';
+    if (end.addDays(1).day == 1) {
+      return _t.onboardingEndOfMonth(EndPicks.monthName(end));
+    }
     final weeks = n ~/ 7;
     final rest = n % 7;
-    final w = '$weeks week${weeks == 1 ? '' : 's'}';
-    if (rest == 0) return '$w exactly';
+    if (rest == 0) return _t.onboardingWeeksExactly(weeks);
     if (weeks == 0) return DateWords.days(n, nb: false);
-    return '$w and ${DateWords.days(rest, nb: false)}';
+    return _t.onboardingWeeksAndDays(weeks, DateWords.days(rest, nb: false));
   }
 
-  ({String lead, String date}) _startWords(OnboardingState s) {
+  /// The start's lead words and date; [relative] when the lead names the
+  /// day ("Starts today"), so a comma comes before the date.
+  ({String lead, String date, bool relative}) _startWords(OnboardingState s) {
     final k = calendarDaysBetween(_today, s.startDate);
     final date = DateWords.day(s.startDate, _today);
-    if (k == 0) return (lead: 'Starts today', date: date);
-    if (k == 1) return (lead: 'Starts tomorrow', date: date);
-    if (k > 1) return (lead: 'Starts', date: date);
-    if (k == -1) return (lead: 'Started yesterday', date: date);
-    return (lead: 'Started', date: date);
+    if (k == 0) {
+      return (lead: _t.onboardingStartsToday, date: date, relative: true);
+    }
+    if (k == 1) {
+      return (lead: _t.onboardingStartsTomorrow, date: date, relative: true);
+    }
+    if (k > 1) return (lead: _t.onboardingStarts, date: date, relative: false);
+    if (k == -1) {
+      return (lead: _t.onboardingStartedYesterday, date: date, relative: true);
+    }
+    return (lead: _t.onboardingStarted, date: date, relative: false);
   }
 
   // ---------------------------------------------------------------- actions
@@ -549,7 +563,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
                                   child: Semantics(
                                     header: true,
                                     child: Text(
-                                      'When does it end?',
+                                      context.l10n.onboardingDatesHeading,
                                       style: theme.textTheme.headlineSmall,
                                     ),
                                   ),
@@ -639,7 +653,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
                       onBlockedTap: () => _explainBlocked(
                         result.error ?? OnboardingDateCopy.endTooSoon,
                       ),
-                      label: widget.detour ? 'Done' : 'Continue',
+                      label: widget.detour ? context.l10n.commonDone : null,
                       onPressed: widget.onContinue,
                     ),
                   ),
@@ -657,12 +671,14 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
     final fg = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final words = _startWords(state);
-    final comma =
-        words.lead.endsWith('today') ||
-            words.lead.endsWith('tomorrow') ||
-            words.lead.endsWith('yesterday')
-        ? ','
-        : '';
+    // The lead before the date, as the sentence has it: "Starts today, ".
+    const mark = '\u0000';
+    final shown = words.relative
+        ? _t.onboardingStartLineRelative(words.lead, mark)
+        : _t.onboardingStartLine(words.lead, mark);
+    final cut = shown.indexOf(mark);
+    final before = shown.substring(0, cut);
+    final after = shown.substring(cut + mark.length);
     final spokenDate = DateWords.day(state.startDate, _today, nb: false);
     final moved = switch (state.startMoved) {
       OnboardingStartMoved.startAndEnd => DatesStepWidget.movedBoth,
@@ -677,19 +693,18 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
         Text.rich(
           TextSpan(
             children: [
-              TextSpan(text: '${words.lead}$comma '),
+              TextSpan(text: before),
               TextSpan(
                 text: words.date,
                 style: TextStyle(color: fg, fontWeight: FontWeight.w600),
               ),
+              if (after.isNotEmpty) TextSpan(text: after),
             ],
           ),
           style: LineType.bodyLarge.copyWith(color: muted),
         ),
         _ChangeLink(
-          label:
-              'Change the start date, ${words.lead.toLowerCase()} '
-              '$spokenDate',
+          label: _t.onboardingChangeStart(words.lead.toLowerCase(), spokenDate),
           onTap: _openStart,
         ),
       ],
@@ -736,7 +751,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
             _StepButton(
               key: const Key('datesEarlier'),
               icon: Icons.remove_rounded,
-              label: 'A day earlier',
+              label: context.l10n.onboardingDayEarlier,
               atLimit: atMin,
               onStep: (repeat) => _step(-_holdStep(repeat)),
             ),
@@ -760,7 +775,7 @@ class _DatesStepWidgetState extends State<DatesStepWidget>
             _StepButton(
               key: const Key('datesLater'),
               icon: Icons.add_rounded,
-              label: 'A day later',
+              label: context.l10n.onboardingDayLater,
               atLimit: atMax,
               onStep: (repeat) => _step(_holdStep(repeat)),
             ),
@@ -808,7 +823,7 @@ class _ChangeLink extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Text(
-                    'Change',
+                    context.l10n.commonChange,
                     style: LineType.action.copyWith(
                       color: theme.colorScheme.onSurface,
                     ),
@@ -1051,7 +1066,7 @@ class _ResultBlockState extends State<_ResultBlock>
     final cur = _cur;
     final label = cur.ok
         ? [
-            '${cur.spokenFigure} ${cur.word}.',
+            L10n.current.onboardingSentence('${cur.spokenFigure} ${cur.word}'),
             CurrencyFormatter.forSpeech(cur.sub),
             ?cur.warn,
           ].join(' ')
@@ -1207,6 +1222,8 @@ class _ResultBlockState extends State<_ResultBlock>
       maxLines: 1,
       softWrap: false,
       textScaler: TextScaler.noScaling,
+      // The sign stays before the digits in every language.
+      textDirection: TextDirection.ltr,
     );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,

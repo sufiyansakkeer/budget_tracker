@@ -7,6 +7,7 @@ import '../../domain/usecases/export_csv_usecase.dart';
 import '../../domain/usecases/export_pdf_usecase.dart';
 import '../../../../core/files/file_delivery_service.dart';
 import '../../../../core/errors/user_facing_error.dart';
+import 'report_copy.dart';
 
 /// Shares the report as CSV or PDF through the system sheet, from the
 /// Reports menu, and says how it went. [shareOrigin] is the menu button's
@@ -49,24 +50,23 @@ abstract final class ReportExport {
       switch (result) {
         case ReportSuccess(:final data):
           say(switch (data) {
-            FileDeliveryOutcome.shared => '$kind report shared.',
-            FileDeliveryOutcome.saved => '$kind report saved.',
-            FileDeliveryOutcome.handedOff =>
-              '$kind report sent to the share sheet.',
-            FileDeliveryOutcome.cancelled => '$kind report not shared.',
+            FileDeliveryOutcome.shared => ReportCopy.exportShared(kind),
+            FileDeliveryOutcome.saved => ReportCopy.exportSaved(kind),
+            FileDeliveryOutcome.handedOff => ReportCopy.exportHandedOff(kind),
+            FileDeliveryOutcome.cancelled => ReportCopy.exportCancelled(kind),
           });
         case ReportError(:final failure):
           say(
             userFacingError(
               failure.message,
               forPeople: false,
-              fallback: "Couldn't export the $kind report. Try again.",
+              fallback: ReportCopy.exportFailed(kind),
             ),
           );
       }
     } catch (e) {
       debugPrint('[error] Exporting the $kind report: $e');
-      say("Couldn't export the $kind report. Try again.");
+      say(ReportCopy.exportFailed(kind));
     }
   }
 }

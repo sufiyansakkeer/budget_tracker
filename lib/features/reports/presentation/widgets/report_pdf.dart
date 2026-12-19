@@ -1,6 +1,7 @@
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/report_data.dart';
 import '../../domain/entities/report_pdf_content.dart';
@@ -12,7 +13,9 @@ import 'report_copy.dart';
 import 'report_headline.dart';
 
 /// The PDF's content, mirroring the page on screen (R-03): the same
-/// sections in the same order and words. An ended budget: its outcome and
+/// sections in the same order and words, in English whatever the app's
+/// language: the PDF's fonts (Bricolage and the currency signs) have no
+/// Arabic or Devanagari, and the pdf package can't shape Devanagari. An ended budget: its outcome and
 /// facts, every day, Where it went. A running one: the money so far, the
 /// forecast and the change, every day, Where it went. Other dates: the
 /// headline, the days, Where it went.
@@ -39,6 +42,20 @@ abstract final class ReportPdf {
   }
 
   static ReportPdfContent content(
+    ReportsState state,
+    ReportData data,
+    PdfMoney money,
+  ) {
+    final shown = L10n.current;
+    L10n.current = L10n.english;
+    try {
+      return _content(state, data, money);
+    } finally {
+      L10n.current = shown;
+    }
+  }
+
+  static ReportPdfContent _content(
     ReportsState state,
     ReportData data,
     PdfMoney money,
@@ -86,9 +103,11 @@ abstract final class ReportPdf {
         blocks
           ..add(
             ReportPdfHeading(
-              '${ReportCopy.closed(name ?? '')}'
-              '${money(e.availableBalance.abs())}'
-              '${ReportCopy.closedWord(over: over)}',
+              ReportCopy.closed(
+                name ?? '',
+                money(e.availableBalance.abs()),
+                over: over,
+              ),
               lead: true,
             ),
           )
@@ -107,7 +126,7 @@ abstract final class ReportPdf {
           )
           ..add(
             ReportPdfLine(
-              '${ReportCopy.dailyAverage.trim()}: '
+              '${ReportCopy.dailyAverage}: '
               '${money(days.days.isEmpty ? 0 : discretionary / days.days.length)}'
               '${bills > 0 ? ' (${ReportCopy.averageWithoutBills(money(bills))})' : ''}',
             ),
@@ -120,8 +139,10 @@ abstract final class ReportPdf {
         blocks
           ..add(
             ReportPdfHeading(
-              '${money(e.periodSpent)}'
-              '${ReportCopy.spentOfSoFar(money(e.budgetAmount))}',
+              ReportCopy.spentOfSoFar(
+                money(e.periodSpent),
+                money(e.budgetAmount),
+              ),
               lead: true,
             ),
           )
@@ -154,8 +175,11 @@ abstract final class ReportPdf {
           blocks
             ..add(
               ReportPdfLine(
-                '${ReportCopy.about}${money(margin.abs())}'
-                '${ReportCopy.freeOn(e.endDate, short: margin < 0)}.',
+                ReportCopy.about(
+                  money(margin.abs()),
+                  e.endDate,
+                  short: margin < 0,
+                ),
                 strong: true,
               ),
             )
@@ -173,16 +197,20 @@ abstract final class ReportPdf {
         blocks
           ..add(
             ReportPdfHeading(
-              '${money(data.overview.totalSpending)}'
-              '${ReportCopy.spentIn(range.start, range.end)}',
+              ReportCopy.spentIn(
+                money(data.overview.totalSpending),
+                range.start,
+                range.end,
+              ),
               lead: true,
             ),
           )
           ..add(
             ReportPdfLine(
-              '${ReportCopy.dailyAverage}'
-              '${money(data.overview.averageDailySpending)}'
-              '${ReportCopy.overDays(range.dayCount, withToday: false)}',
+              ReportCopy.average(
+                money(data.overview.averageDailySpending),
+                days: range.dayCount,
+              ),
             ),
           )
           ..add(
@@ -199,10 +227,10 @@ abstract final class ReportPdf {
           blocks.addAll(_dayTable(_figures(inRange, data, days!.today), money));
         } else {
           blocks
-            ..add(const ReportPdfHeading(ReportCopy.dayByDay))
+            ..add(ReportPdfHeading(ReportCopy.dayByDay))
             ..add(
               ReportPdfTable(
-                headers: const [ReportCopy.tableDay, 'Spent'],
+                headers: [ReportCopy.tableDay, 'Spent'],
                 rows: [
                   for (final p in data.dailySpending.reversed)
                     if (p.amount > 0)
@@ -215,7 +243,7 @@ abstract final class ReportPdf {
 
     // Where it went (spec §3.4 item 8), as the ranking lists it.
     blocks
-      ..add(const ReportPdfHeading(ReportCopy.whereItWent))
+      ..add(ReportPdfHeading(ReportCopy.whereItWent))
       ..add(
         ReportPdfTable(
           headers: [
@@ -257,9 +285,9 @@ abstract final class ReportPdf {
     List<DayFigures> days,
     PdfMoney money,
   ) => [
-    const ReportPdfHeading(ReportCopy.dayByDay),
+    ReportPdfHeading(ReportCopy.dayByDay),
     ReportPdfTable(
-      headers: const [
+      headers: [
         ReportCopy.tableDay,
         ReportCopy.tableSpentOf,
         ReportCopy.tableResult,
@@ -268,9 +296,12 @@ abstract final class ReportPdf {
         for (final d in days.reversed)
           [
             '${ReportCopy.rowDay(d.date)} ${AppDates.dayMonth(d.date).split(' ').last}',
-            '${money(d.spent)}${ReportCopy.of}${money(d.shownTarget)}',
-            '${money(d.difference.abs())} '
-                '${d.over ? ReportCopy.over : (d.isToday ? ReportCopy.left : ReportCopy.under)}',
+            ReportCopy.amountOf(money(d.spent), money(d.shownTarget)),
+            ReportCopy.result(
+              money(d.difference.abs()),
+              over: d.over,
+              today: d.isToday,
+            ),
           ],
       ],
     ),

@@ -104,6 +104,9 @@ class HomeFigure extends StatelessWidget {
                       TextSpan(text: ' $suffix', style: paise),
                   ],
                 ),
+                // An amount reads left to right in every language: the
+                // sign stays before the digits.
+                textDirection: TextDirection.ltr,
                 softWrap: false,
                 maxLines: 1,
                 textScaler: TextScaler.noScaling,

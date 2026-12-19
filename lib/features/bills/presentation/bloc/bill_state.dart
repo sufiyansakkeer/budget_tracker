@@ -21,10 +21,49 @@ class BillPaidNotice extends Equatable {
   final String figure;
   final String words;
 
-  const BillPaidNotice({required this.figure, required this.words});
+  /// Whether the payment changed today at all: a payment from what its
+  /// budget set aside leaves today as it was, so the notice names no
+  /// effect ("Electricity paid, ₹1,850.").
+  final bool changesToday;
+
+  /// Today's amount ("₹868.18") when the payment left it as it was; null
+  /// when it changed or isn't known.
+  final String? todayAmount;
+
+  const BillPaidNotice({
+    required this.figure,
+    required this.words,
+    this.changesToday = true,
+    this.todayAmount,
+  });
 
   @override
-  List<Object?> get props => [figure, words];
+  List<Object?> get props => [figure, words, changesToday, todayAmount];
+}
+
+/// What a payment did to its bill: the bill as it now stands (a recurring
+/// one on its next date, a one-time one paid), the day it was paid, and
+/// the budget it came from when it was recorded as an expense.
+class BillSettled extends Equatable {
+  final BillEntity bill;
+  final DateTime paidOn;
+
+  /// What was paid, in the bill's currency: the amount recorded, which the
+  /// pay sheet lets the person change.
+  final double amount;
+  final String? budgetId;
+  final String? budgetName;
+
+  const BillSettled({
+    required this.bill,
+    required this.paidOn,
+    required this.amount,
+    this.budgetId,
+    this.budgetName,
+  });
+
+  @override
+  List<Object?> get props => [bill, paidOn, amount, budgetId, budgetName];
 }
 
 /// What Undo takes back after a bill change: the bill as it was before
@@ -43,15 +82,26 @@ class BillUndo extends Equatable {
   /// payment.
   final bool deleted;
 
+  /// A payment that settled the bill's occurrence; null for a delete or a
+  /// payment recorded as a plain expense (the bill stays as it was).
+  final BillSettled? settled;
+
   const BillUndo({
     required this.before,
     this.recordedExpenseId,
     this.deleted = false,
     this.notice,
+    this.settled,
   });
 
   @override
-  List<Object?> get props => [before, recordedExpenseId, deleted, notice];
+  List<Object?> get props => [
+    before,
+    recordedExpenseId,
+    deleted,
+    notice,
+    settled,
+  ];
 }
 
 class BillState extends Equatable {

@@ -12,6 +12,7 @@ import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/splash/splash_host.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
+import '../../../../core/widgets/app_window.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/currency/money_math.dart';
@@ -39,6 +40,7 @@ import '../line/coming_up_pay.dart';
 import '../line/home_copy.dart';
 import '../line/day_close.dart';
 import '../line/home_day_hold.dart';
+import '../line/home_details_pane.dart';
 import '../line/home_sheets.dart';
 import '../line/line_labels.dart';
 import '../line/line_stop.dart';
@@ -49,12 +51,14 @@ import '../line/record_again.dart';
 import '../line/home_title_bar.dart';
 import '../line/home_ended.dart';
 import '../line/home_ending.dart';
+import '../line/new_period_handover.dart';
 import '../line/home_no_budget.dart';
 import '../line/home_not_started.dart';
 import '../line/not_running_copy.dart';
 import '../line/running_today.dart';
 import '../line/today_pin.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Home (Today): what can I spend today, and what is coming.
 ///
@@ -88,6 +92,15 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  /// What a tablet's details pane shows (the spec's tablet Home).
+  final HomeDetailsController _details = HomeDetailsController();
+
+  @override
+  void dispose() {
+    _details.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -103,45 +116,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: BlocBuilder<DashboardBloc, DashboardState>(
-          // DashboardBloc re-emits on every expense, budget and bill change
-          // from any tab. Equatable states mean an unchanged refresh is a
-          // no-op here rather than a full-page rebuild.
-          buildWhen: (prev, curr) => prev != curr,
-          builder: (context, state) {
-            if (state is! DashboardInitial && state is! DashboardLoading) {
-              DashboardScreen._signalLoaded();
-            }
-            final child = switch (state) {
-              DashboardInitial() || DashboardLoading() =>
-                const DashboardSkeleton(key: ValueKey('loading')),
-              // Day close and midnight (spec §5 demo 7): the day that
-              // ended is held for its close before the new one arrives.
-              DashboardLoaded() => HomeDayHold(
-                key: const ValueKey('loaded'),
-                state: state,
-                builder: (context, shown, closing, look) => _DashboardContent(
-                  state: shown,
-                  closing: closing,
-                  look: look,
+        child: HomeDetailsScope(
+          controller: _details,
+          child: BlocBuilder<DashboardBloc, DashboardState>(
+            // DashboardBloc re-emits on every expense, budget and bill change
+            // from any tab. Equatable states mean an unchanged refresh is a
+            // no-op here rather than a full-page rebuild.
+            buildWhen: (prev, curr) => prev != curr,
+            builder: (context, state) {
+              if (state is! DashboardInitial && state is! DashboardLoading) {
+                DashboardScreen._signalLoaded();
+              }
+              final child = switch (state) {
+                DashboardInitial() || DashboardLoading() =>
+                  AppWindow.listAndDetails(context)
+                      ? const HomeSplitSkeleton(key: ValueKey('loading'))
+                      : const DashboardSkeleton(key: ValueKey('loading')),
+                // Day close and midnight (spec §5 demo 7): the day that
+                // ended is held for its close before the new one arrives.
+                DashboardLoaded() => HomeDayHold(
+                  key: const ValueKey('loaded'),
+                  state: state,
+                  builder: (context, shown, closing, look) => _DashboardContent(
+                    state: shown,
+                    closing: closing,
+                    look: look,
+                  ),
                 ),
-              ),
-              DashboardNotRunning() => _NotRunningContent(
-                key: const ValueKey('not_running'),
-                state: state,
-              ),
-              DashboardEmpty() => _NoBudgetState(
-                key: const ValueKey('empty'),
-                state: state,
-              ),
-              DashboardError(:final message) => _DashboardError(
-                key: const ValueKey('error'),
-                details: message,
-              ),
-              _ => const SizedBox.shrink(key: ValueKey('unknown')),
-            };
-            return AppStateSwitcher(child: child);
-          },
+                DashboardNotRunning() => _NotRunningContent(
+                  // Another ended budget is another first look: its own
+                  // held day.
+                  key: ValueKey('not_running_${state.activeBudgetId}'),
+                  state: state,
+                ),
+                DashboardEmpty() => _NoBudgetState(
+                  key: const ValueKey('empty'),
+                  state: state,
+                ),
+                DashboardError(:final message) => _DashboardError(
+                  key: const ValueKey('error'),
+                  details: message,
+                ),
+                _ => const SizedBox.shrink(key: ValueKey('unknown')),
+              };
+              return AppStateSwitcher(child: child);
+            },
+          ),
         ),
       ),
       // Adding is the bar's + (AppShell).
@@ -209,8 +229,14 @@ class _DashboardContent extends StatelessWidget {
             currency: e.currency,
           );
 
-    void showWorking() =>
-        SafeToSpendWorkingSheet.show(context, e, note: changeLine, map: true);
+    // On a tablet the working is in the pane: the figure header opens it
+    // there with the budget's map (the spec's tablet Home).
+    final details = HomeDetailsScope.of(context);
+    void showWorking() {
+      final pane = HomeDetailsController.paneOf(context);
+      if (pane != null) return pane.openWorking();
+      SafeToSpendWorkingSheet.show(context, e, note: changeLine, map: true);
+    }
 
     // The days that closed since the last look (the spec's "closed at
     // midnight"): rows under the map until today's first expense.
@@ -230,164 +256,201 @@ class _DashboardContent extends StatelessWidget {
             ),
           );
 
-    return _DashboardScroll(
-      padding: _linePadding,
-      // Recording an expense or a new day: what sits under a block that
-      // changed height glides to its place (spec §5 demo 1).
-      glideToken: state,
-      pinned: (shown) => TodayPin(entity: e, shown: shown),
-      primary: [
-        HomeTitleBar(
-          budgetName: e.budgetName,
-          budgetCount: state.budgetDailyLimits.length,
-          today: e.today,
-          onOpen: () => ActiveBudgetSelector.open(context),
+    // A period started from Home plays its handover once it shows here
+    // (the spec's "one line, handed over").
+    return NewPeriodHandoverHost(
+      entity: e,
+      stops: stops,
+      child: _DashboardScroll(
+        padding: _linePadding,
+        // Recording an expense or a new day: what sits under a block that
+        // changed height glides to its place (spec §5 demo 1).
+        glideToken: state,
+        pinned: (shown) => TodayPin(entity: e, shown: shown),
+        details: details,
+        pane: (context) => HomeDetailsPane(
+          controller: details!,
+          isLive: (pick) =>
+              _livePicks(context, state, e, stops, expenses).contains(pick),
+          working: (context, view) => HomeWorkingColumn(
+            entity: e,
+            changeLine: changeLine,
+            mapOpen: view.mapOpen,
+            focusHeading: view.focus && view.pick == HomePick.working,
+            after: _notices(e),
+          ),
         ),
-        _PinAnchor(
-          // Figures that come back land where "can't be worked out" was.
-          child: TodaySlot(
-            child: _BudgetAxis(
-              budgetId: e.budgetId,
-              order: order,
-              child: TodayBlock(
-                key: ValueKey('hero_${e.budgetId}'),
-                entity: e,
-                expenses: expenses,
-                closing: closing,
-                look: lookView,
-                onWorking: showWorking,
-                // Bills couldn't load: said right under the figure it
-                // changes.
-                notice: e.commitmentsAvailable
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 6, bottom: 8),
-                        child: BillsUnavailableNotice(
-                          onRetry: () => _refresh(context),
+        band: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HomeWorkingBand(entity: e, changeLine: changeLine),
+            ..._notices(e),
+          ],
+        ),
+        primary: [
+          HandoverTitle(
+            name: e.budgetName,
+            builder: (name) => HomeTitleBar(
+              budgetName: name,
+              budgetCount: state.budgetDailyLimits.length,
+              today: e.today,
+              onOpen: () => ActiveBudgetSelector.open(context),
+            ),
+          ),
+          _PinAnchor(
+            // Figures that come back land where "can't be worked out" was.
+            child: TodaySlot(
+              child: _BudgetAxis(
+                budgetId: e.budgetId,
+                order: order,
+                child: TodayBlock(
+                  key: ValueKey('hero_${e.budgetId}'),
+                  entity: e,
+                  expenses: expenses,
+                  closing: closing,
+                  look: lookView,
+                  onWorking: showWorking,
+                  // Bills couldn't load: said right under the figure it
+                  // changes.
+                  notice: e.commitmentsAvailable
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 8),
+                          child: BillsUnavailableNotice(
+                            onRetry: () => _refresh(context),
+                          ),
                         ),
-                      ),
-                onExpense: (id) {
-                  final t = byId[id];
-                  if (t != null) _openExpense(context, t, e.currency);
-                },
+                  onExpense: (id) {
+                    final t = byId[id];
+                    if (t != null) {
+                      _openExpense(context, t, e.currency, fromMap: true);
+                    }
+                  },
+                ),
               ),
             ),
           ),
-        ),
-        // The period before ended and was started today: its ending,
-        // folded into one row, until midnight (the spec).
-        ?EndingFoldRow.forHome(state.activeBudgetId, e.today),
-        // Under the answer it changes: one tap records something bought
-        // again and again.
-        RecordAgain(
-          entity: e,
-          items: state.repeatPurchases,
-          onRecord: (p) => RecordAgain.record(context, p, e),
-        ),
-        // The map's key (spec §3.1): what was spent today, each expense
-        // a row with the platform's spent dot.
-        SpentTodayHeading(entity: e),
-        // The rows fade in when they change (160 ms, spec §5 demo 1).
-        _BudgetAxis(
-          budgetId: e.budgetId,
-          order: order,
-          child: expenses.isEmpty
-              ? const SizedBox.shrink()
-              : FadeOnChange(
-                  changeKey: Object.hashAll([
-                    for (final t in expenses)
-                      (t.expense.id, t.expense.amount, t.expense.note),
-                  ]),
-                  child: TodayRows(
-                    expenses: expenses,
-                    currency: e.currency,
-                    onExpense: (t) => _openExpense(context, t, e.currency),
-                    onEarlier: (earlier) => HomeSheets.earlier(
-                      context,
-                      expenses: earlier,
+          // The period before ended and was started today: its ending,
+          // folded into one row, until midnight (the spec).
+          if (EndingFoldRow.forHome(state.activeBudgetId, e.today)
+              case final row?)
+            HandoverReveal(part: HandoverPart.foldRow, child: row),
+          // Under the answer it changes: one tap records something bought
+          // again and again.
+          RecordAgain(
+            entity: e,
+            items: state.repeatPurchases,
+            onRecord: (p, refocus) =>
+                RecordAgain.record(context, p, e, refocus: refocus),
+          ),
+          // The map's key (spec §3.1): what was spent today, each expense
+          // a row with the platform's spent dot.
+          SpentTodayHeading(entity: e),
+          // The rows fade in when they change (160 ms, spec §5 demo 1).
+          _BudgetAxis(
+            budgetId: e.budgetId,
+            order: order,
+            child: expenses.isEmpty
+                ? const SizedBox.shrink()
+                : FadeOnChange(
+                    changeKey: Object.hashAll([
+                      for (final t in expenses)
+                        (t.expense.id, t.expense.amount, t.expense.note),
+                    ]),
+                    child: TodayRows(
+                      expenses: expenses,
                       currency: e.currency,
                       onExpense: (t) => _openExpense(context, t, e.currency),
+                      onEarlier: (earlier) => HomeSheets.earlier(
+                        context,
+                        expenses: earlier,
+                        currency: e.currency,
+                        onExpense: (t) => _openExpense(context, t, e.currency),
+                      ),
                     ),
                   ),
-                ),
-        ),
-        if (e.committedSpentToday > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
-              SafeToSpendCopy.billPaymentsToday(e),
-              semanticsLabel: CurrencyFormatter.speechLabel(
+          ),
+          if (e.committedSpentToday > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(
                 SafeToSpendCopy.billPaymentsToday(e),
+                semanticsLabel: CurrencyFormatter.speechLabel(
+                  SafeToSpendCopy.billPaymentsToday(e),
+                ),
+                style: LineType.meta.copyWith(color: muted),
               ),
-              style: LineType.meta.copyWith(color: muted),
             ),
-          ),
-        // Coming up lists each tab with what it owes, so it follows the
-        // Pay later summary; only this section rebuilds when that loads.
-        Builder(
-          builder: (context) => ComingUpSection(
-            entity: e,
-            items: comingUpItems(
-              e,
-              stops,
-              tabs: _tabs(context),
-              unlinkedBeforeLine: state.unlinkedToday,
-            ),
-            notice: !e.commitmentsAvailable
-                // The notice itself is under the figure; here, why the list
-                // holds tabs only.
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.sm,
-                    ),
-                    child: Text(
-                      HomeCopy.billsMissingHere,
-                      style: LineType.body.copyWith(color: muted),
-                    ),
-                  )
-                : _notLinkedAllListed(e, [...state.unlinkedToday, ...stops])
-                ? null
-                : NotLinkedNotice(
-                    message: SafeToSpendCopy.notLinked(e.unlinked, e.currency),
-                    onLinkBills: () =>
-                        LinkBillsSheet.open(context, budgetId: e.budgetId),
-                  ),
-            onOpen: (item) => HomeSheets.comingUp(
-              context,
-              item: item,
+          // Coming up lists each tab with what it owes, so it follows the
+          // Pay later summary; only this section rebuilds when that loads.
+          Builder(
+            builder: (context) => ComingUpSection(
               entity: e,
-              onOpenBill: item.id == null
+              items: comingUpItems(
+                e,
+                stops,
+                tabs: _tabs(context),
+                unlinkedBeforeLine: state.unlinkedToday,
+              ),
+              notice: !e.commitmentsAvailable
+                  // The notice itself is under the figure; here, why the list
+                  // holds tabs only.
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.sm,
+                      ),
+                      child: Text(
+                        HomeCopy.billsMissingHere,
+                        style: LineType.body.copyWith(color: muted),
+                      ),
+                    )
+                  : _notLinkedAllListed(e, [...state.unlinkedToday, ...stops])
                   ? null
-                  : () => context.pushUnique('/app/bills/${item.id}'),
-              onOpenTab: item.id == null
-                  ? null
-                  : () => context.pushUnique('/app/pay-later/${item.id}'),
-              onLinkBills: _linkFrom(context, e, item),
-              pay: ComingUpPay.instance,
+                  : NotLinkedNotice(
+                      message: SafeToSpendCopy.notLinked(
+                        e.unlinked,
+                        e.currency,
+                      ),
+                      onLinkBills: () =>
+                          LinkBillsSheet.open(context, budgetId: e.budgetId),
+                    ),
+              onOpen: (item) => HomeSheets.comingUp(
+                context,
+                item: item,
+                entity: e,
+                onOpenBill: item.id == null
+                    ? null
+                    : () => context.pushUnique('/app/bills/${item.id}'),
+                onOpenTab: item.id == null
+                    ? null
+                    : () => context.pushUnique('/app/pay-later/${item.id}'),
+                onLinkBills: _linkFrom(context, e, item),
+                pay: ComingUpPay.instance,
+              ),
             ),
-          ),
-        ),
-      ],
-      secondary: [
-        // The page's ending: tomorrow, then how it's worked out. The
-        // budget's map lives in that sheet, so Home has one map.
-        TheSum(entity: e, onWorking: showWorking),
-        if (SafeToSpendNotices.hasNotices(
-          e,
-          includeBillsUnavailable: false,
-          includeNotLinked: false,
-        )) ...[
-          const SizedBox(height: AppSpacing.sm),
-          SafeToSpendNotices(
-            safeToSpend: e,
-            includeBillsUnavailable: false,
-            includeNotLinked: false,
           ),
         ],
-        // Pay later lives in Coming up here: each tab with what it owes,
-        // so there's no separate section to repeat it.
-        const NotificationPrimingCard(),
-      ],
+        secondary: [
+          // The page's ending: tomorrow, then how it's worked out. The
+          // budget's map lives in that sheet, so Home has one map.
+          TheSum(entity: e, onWorking: showWorking),
+          if (SafeToSpendNotices.hasNotices(
+            e,
+            includeBillsUnavailable: false,
+            includeNotLinked: false,
+          )) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SafeToSpendNotices(
+              safeToSpend: e,
+              includeBillsUnavailable: false,
+              includeNotLinked: false,
+            ),
+          ],
+          // Pay later lives in Coming up here: each tab with what it owes,
+          // so there's no separate section to repeat it.
+          const NotificationPrimingCard(),
+        ],
+      ),
     );
   }
 
@@ -432,13 +495,55 @@ class _DashboardContent extends StatelessWidget {
   static void _openExpense(
     BuildContext context,
     TodayExpense t,
-    String currency,
-  ) => HomeSheets.expense(
+    String currency, {
+    bool fromMap = false,
+  }) => HomeSheets.expense(
     context,
     expense: t,
     currency: currency,
+    fromMap: fromMap,
     onEdit: () => context.pushUnique('/app/expenses/edit/${t.expense.id}'),
   );
+
+  /// Home's notices and the notification offer, after the working.
+  static List<Widget> _notices(SafeToSpendEntity e) => [
+    if (SafeToSpendNotices.hasNotices(
+      e,
+      includeBillsUnavailable: false,
+      includeNotLinked: false,
+    )) ...[
+      const SizedBox(height: AppSpacing.sm),
+      SafeToSpendNotices(
+        safeToSpend: e,
+        includeBillsUnavailable: false,
+        includeNotLinked: false,
+      ),
+    ],
+    const NotificationPrimingCard(),
+  ];
+
+  /// What the details pane may still show: the expenses and Coming up rows
+  /// on Home now, and the earlier expenses' row as it stands.
+  static Set<Object> _livePicks(
+    BuildContext context,
+    DashboardLoaded state,
+    SafeToSpendEntity e,
+    List<LineStop> stops,
+    List<TodayExpense> expenses,
+  ) {
+    final earlier = HomePick.earlierOf(expenses);
+    return {
+      for (final t in expenses) HomePick.expense(t.expense.id),
+      if (earlier.isNotEmpty) HomePick.earlier(earlier),
+      for (final item in comingUpItems(
+        e,
+        stops,
+        tabs: _tabs(context),
+        unlinkedBeforeLine: state.unlinkedToday,
+      ))
+        HomePick.comingUp(item),
+    };
+  }
 
   /// Every tab's ledger from the Pay later summary, watched so Coming up
   /// rebuilds when it loads or changes; empty while it is loading or could
@@ -510,52 +615,60 @@ class _DashboardContent extends StatelessWidget {
       for (final l in state.budgetDailyLimits) l.budgetId,
       ?state.activeBudgetId,
     }.length;
-    return _DashboardScroll(
-      padding: _linePadding,
-      glideToken: state,
-      primary: [
-        if (name != null)
-          HomeTitleBar(
-            budgetName: name,
-            budgetCount: count,
-            today: today,
-            onOpen: () => ActiveBudgetSelector.open(context),
-          ),
-        _PinAnchor(
-          child: TodaySlot(
-            child: TodayBlockUnavailable(
-              key: ValueKey('paused_${state.activeBudgetId}'),
-              budgetName: name,
-              onRetry: () => _reload(context),
+    // The same tree as with figures, so what comes back lands in place.
+    return NewPeriodHandoverHost(
+      entity: null,
+      stops: const [],
+      child: _DashboardScroll(
+        padding: _linePadding,
+        glideToken: state,
+        primary: [
+          if (name != null)
+            HandoverTitle(
+              name: name,
+              builder: (name) => HomeTitleBar(
+                budgetName: name,
+                budgetCount: count,
+                today: today,
+                onOpen: () => ActiveBudgetSelector.open(context),
+              ),
+            ),
+          _PinAnchor(
+            child: TodaySlot(
+              child: TodayBlockUnavailable(
+                key: ValueKey('paused_${state.activeBudgetId}'),
+                budgetName: name,
+                onRetry: () => _reload(context),
+              ),
             ),
           ),
-        ),
-        // Where Record again sits once the figures are back, so the
-        // sections below glide by the height the figure adds.
-        const _EmptySection(),
-        // The bloc's figure (plain spending, bills left out), as the
-        // engine's would be: the screen sums nothing.
-        SpentTodayHeading.amount(
-          spentToday: state.spentToday ?? 0,
-          currency: currency,
-        ),
-        if (expenses.isEmpty)
-          const _EmptySection()
-        else
-          TodayRows(
-            expenses: expenses,
+          // Where Record again sits once the figures are back, so the
+          // sections below glide by the height the figure adds.
+          const _EmptySection(),
+          // The bloc's figure (plain spending, bills left out), as the
+          // engine's would be: the screen sums nothing.
+          SpentTodayHeading.amount(
+            spentToday: state.spentToday ?? 0,
             currency: currency,
-            onExpense: (t) => _openExpense(context, t, currency),
-            onEarlier: (earlier) => HomeSheets.earlier(
-              context,
-              expenses: earlier,
+          ),
+          if (expenses.isEmpty)
+            const _EmptySection()
+          else
+            TodayRows(
+              expenses: expenses,
               currency: currency,
               onExpense: (t) => _openExpense(context, t, currency),
+              onEarlier: (earlier) => HomeSheets.earlier(
+                context,
+                expenses: earlier,
+                currency: currency,
+                onExpense: (t) => _openExpense(context, t, currency),
+              ),
             ),
-          ),
-        const PayLaterHomeRow(),
-      ],
-      secondary: const [NotificationPrimingCard()],
+          const PayLaterHomeRow(),
+        ],
+        secondary: const [NotificationPrimingCard()],
+      ),
     );
   }
 }
@@ -589,13 +702,45 @@ class _EmptySection extends StatelessWidget {
 /// (the spec's "Preview the first day"). Once it has ended: how it went,
 /// then the next period ready to start in one tap ("Same again"). Either
 /// way, the budgets running today.
-class _NotRunningContent extends StatelessWidget {
+class _NotRunningContent extends StatefulWidget {
   final DashboardNotRunning state;
 
   const _NotRunningContent({super.key, required this.state});
 
   @override
+  State<_NotRunningContent> createState() => _NotRunningContentState();
+}
+
+class _NotRunningContentState extends State<_NotRunningContent> {
+  /// The ended period's last day, held in the title while it closes into
+  /// the month (the spec's month close); null once the month shows.
+  late final ValueNotifier<DateTime?> _heldDay = ValueNotifier(_held());
+
+  DateTime? _held() {
+    final s = widget.state;
+    final e = s.safeToSpend;
+    if (e.status != SafeToSpendStatus.periodEnded) return null;
+    return EndedHomeEnding.playsDay(e, s.lastDay) ? e.endDate.dateOnly : null;
+  }
+
+  @override
+  void dispose() {
+    _heldDay.dispose();
+    super.dispose();
+  }
+
+  /// The period that sets [state]'s unpaid bills aside now: the next
+  /// period, when its plan links them.
+  static String? _nextFor(DashboardNotRunning state) {
+    final plan = state.nextPeriod;
+    if (plan == null) return null;
+    final ids = {for (final o in state.endedUnpaid) o.billId};
+    return plan.links.keys.any(ids.contains) ? plan.budget.name : null;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     final e = state.safeToSpend;
     final ended = e.status == SafeToSpendStatus.periodEnded;
     final plan = state.nextPeriod;
@@ -603,11 +748,17 @@ class _NotRunningContent extends StatelessWidget {
     return _DashboardScroll(
       padding: _linePadding,
       primary: [
-        HomeTitleBar(
-          budgetName: e.budgetName,
-          budgetCount: others.length + 1,
-          today: e.today,
-          onOpen: () => ActiveBudgetSelector.open(context),
+        ValueListenableBuilder<DateTime?>(
+          valueListenable: _heldDay,
+          builder: (context, held, _) => FadeSwap(
+            swapKey: held,
+            child: HomeTitleBar(
+              budgetName: e.budgetName,
+              budgetCount: others.length + 1,
+              today: held ?? e.today,
+              onOpen: () => ActiveBudgetSelector.open(context),
+            ),
+          ),
         ),
         if (ended) ...[
           // The ending leads Home until it is started or its days are
@@ -616,6 +767,12 @@ class _NotRunningContent extends StatelessWidget {
           EndedHomeEnding(
             key: ValueKey('ended_${state.activeBudgetId}'),
             entity: e,
+            lastDay: state.lastDay,
+            unpaid: state.endedUnpaid,
+            nextName: _nextFor(state),
+            onMonth: () {
+              if (mounted) _heldDay.value = null;
+            },
             child: plan != null
                 ? NextPeriodReady(ended: e, plan: plan, stops: state.nextStops)
                 : NextPeriodFallback(ended: e),
@@ -681,18 +838,34 @@ class _DashboardScroll extends StatefulWidget {
   /// of view (today's figure: [TodayPin]); given whether it shows.
   final Widget Function(bool shown)? pinned;
 
+  /// The tablet layout (the spec's tablet Home), for a running budget. In
+  /// an expanded window under 1.5× text ([AppWindow.listAndDetails]) the
+  /// [primary] sections are the list and [pane] is beside it, in place of
+  /// [secondary]. In a medium window [band] follows them in one column of
+  /// [_bandMaxWidth]. At large text on a wide window, one column, as on a
+  /// phone.
+  final Widget Function(BuildContext context)? pane;
+  final Widget? band;
+  final HomeDetailsController? details;
+
   const _DashboardScroll({
     required this.primary,
     required this.secondary,
     this.padding = AppSpacing.pagePadding,
     this.glideToken,
     this.pinned,
+    this.pane,
+    this.band,
+    this.details,
   });
 
   /// The Material "expanded" window width: tablets in landscape, large
   /// tablets and foldables open.
   static const double _twoColumnWidth = 840;
   static const double _twoColumnMaxWidth = 1120;
+
+  /// A portrait tablet's one column, Tomorrow beside the working at its end.
+  static const double _bandMaxWidth = 680;
 
   @override
   State<_DashboardScroll> createState() => _DashboardScrollState();
@@ -765,29 +938,111 @@ class _DashboardScrollState extends State<_DashboardScroll> {
     );
   }
 
+  /// Which tablet layout applies; null: the phone's, or the two columns
+  /// of a page without a pane.
+  _Tablet? _tablet(BuildContext context) {
+    if (widget.pane == null || widget.details == null) return null;
+    final window = AppWindow.widthOf(context);
+    if (window == WindowWidth.compact) return null;
+    if (AppWindow.listAndDetails(context)) return _Tablet.split;
+    if (window == WindowWidth.medium &&
+        !AppWindow.largeText(context) &&
+        widget.band != null) {
+      return _Tablet.band;
+    }
+    return _Tablet.column;
+  }
+
   @override
   Widget build(BuildContext context) {
     final pinned = widget.pinned;
-    final list = _PinScope(
+    final tablet = _tablet(context);
+    Widget list = _PinScope(
       anchor: _anchor,
       child: NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: ValueListenableBuilder<int>(
           valueListenable: ComingUpSection.closed,
-          builder: (context, _, _) => _list(context),
+          builder: (context, _, _) => _list(context, tablet),
         ),
       ),
     );
-    if (pinned == null) return list;
-    return Stack(
-      children: [
-        list,
-        Positioned(top: 0, left: 0, right: 0, child: pinned(_pinShown)),
-      ],
+    if (pinned != null) {
+      list = Stack(
+        children: [
+          list,
+          Positioned(top: 0, left: 0, right: 0, child: pinned(_pinShown)),
+        ],
+      );
+    }
+    if (tablet != _Tablet.split) return list;
+    return HomeSplit(
+      controller: widget.details!,
+      list: list,
+      pane: widget.pane!(context),
     );
   }
 
-  Widget _list(BuildContext context) {
+  /// The sections inside the page's width, for [tablet].
+  Widget _body(BuildContext context, _Tablet? tablet) {
+    switch (tablet) {
+      case _Tablet.split:
+        // The list: today and what it depends on; the rest is the pane's.
+        return HomePickBar(
+          controller: widget.details!,
+          child: _column(primary),
+        );
+      case _Tablet.band:
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: _DashboardScroll._bandMaxWidth,
+            ),
+            child: _column([...primary, widget.band!]),
+          ),
+        );
+      case _Tablet.column:
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.contentMaxWidth,
+            ),
+            child: _column([...primary, ...secondary]),
+          ),
+        );
+      case null:
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final twoColumns =
+                constraints.maxWidth >= _DashboardScroll._twoColumnWidth;
+            // The second column starts level with the first, without the
+            // gap that separates it from the sections above on a phone.
+            final side = secondary.skipWhile((w) => w is SizedBox).toList();
+            return Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: twoColumns
+                      ? _DashboardScroll._twoColumnMaxWidth
+                      : AppSizes.contentMaxWidth,
+                ),
+                child: twoColumns
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _column(primary)),
+                          const SizedBox(width: AppSpacing.xl),
+                          Expanded(child: _column(side)),
+                        ],
+                      )
+                    : _column([...primary, ...secondary]),
+              ),
+            );
+          },
+        );
+    }
+  }
+
+  Widget _list(BuildContext context, _Tablet? tablet) {
     return RefreshIndicator(
       onRefresh: () {
         // Resolves when the reload finishes, even when nothing changed (an
@@ -799,43 +1054,17 @@ class _DashboardScrollState extends State<_DashboardScroll> {
         );
         return completion.future;
       },
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final twoColumns =
-              constraints.maxWidth >= _DashboardScroll._twoColumnWidth;
-          // The second column starts level with the first, without the gap
-          // that separates it from the sections above on a phone.
-          final side = secondary.skipWhile((w) => w is SizedBox).toList();
-          return ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: padding,
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: twoColumns
-                        ? _DashboardScroll._twoColumnMaxWidth
-                        : AppSizes.contentMaxWidth,
-                  ),
-                  child: twoColumns
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: _column(primary)),
-                            const SizedBox(width: AppSpacing.xl),
-                            Expanded(child: _column(side)),
-                          ],
-                        )
-                      : _column([...primary, ...secondary]),
-                ),
-              ),
-            ],
-          );
-        },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: padding,
+        children: [_body(context, tablet)],
       ),
     );
   }
 }
+
+/// The tablet layouts of a running budget's Home ([_DashboardScroll.pane]).
+enum _Tablet { split, band, column }
 
 /// Hands [_DashboardScroll]'s anchor key down to the [_PinAnchor] in it.
 class _PinScope extends InheritedWidget {
@@ -897,7 +1126,11 @@ class _NoBudgetState extends StatelessWidget {
         ),
       ],
       secondary: [
-        RunningToday(limits: others, title: NotRunningCopy.useOne, aside: null),
+        RunningToday(
+          limits: others,
+          title: NotRunningCopy.useOne,
+          withAside: false,
+        ),
       ],
     );
   }
@@ -926,15 +1159,17 @@ class _DashboardErrorState extends State<_DashboardError> {
         children: [
           const SizedBox(height: AppSpacing.xxl),
           ErrorState(
-            title: 'Couldn’t load Today',
-            message:
-                'Your budgets and expenses are still on this device. '
-                'Try again in a moment.',
+            title: context.l10n.homeLoadFailedTitle,
+            message: context.l10n.homeLoadFailedMessage,
             onRetry: () => _refresh(context),
           ),
           TextButton(
             onPressed: () => setState(() => _showDetails = !_showDetails),
-            child: Text(_showDetails ? 'Hide details' : 'Show details'),
+            child: Text(
+              _showDetails
+                  ? context.l10n.homeHideDetails
+                  : context.l10n.homeShowDetails,
+            ),
           ),
           if (_showDetails)
             SelectableText(

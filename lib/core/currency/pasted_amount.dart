@@ -1,4 +1,5 @@
 import 'currency_formatter.dart';
+import '../../l10n/l10n.dart';
 
 /// What a paste into a money field holds, read before the separator rules
 /// (a bank SMS, "Rs. 1,200.50", "OMR 7.125", "$12.50").
@@ -147,11 +148,11 @@ sealed class PastedAmount {
 
   /// "dollars" for $, "USD" for a code.
   static String _nameOf(String mark) => switch (mark) {
-    r'$' || r'US$' => 'dollars',
-    '€' => 'euros',
-    '£' => 'pounds',
-    '¥' => 'yen',
-    '₹' || 'Rs' || 'Rs.' => 'rupees',
+    r'$' || r'US$' => L10n.current.coreCurrencyDollars,
+    '€' => L10n.current.coreCurrencyEuros,
+    '£' => L10n.current.coreCurrencyPounds,
+    '¥' => L10n.current.coreCurrencyYen,
+    '₹' || 'Rs' || 'Rs.' => L10n.current.coreCurrencyRupees,
     _ => mark.toUpperCase(),
   };
 

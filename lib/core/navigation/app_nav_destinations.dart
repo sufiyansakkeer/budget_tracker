@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'nav_destination.dart';
+import '../../l10n/l10n.dart';
 
 /// The four dock tabs, in bar order (spec §3). The add button sits
 /// between Spending and Plan; it is an action, not a tab.
@@ -15,25 +16,25 @@ import 'nav_destination.dart';
 const List<AppNavDestination> appNavDestinations = [
   AppNavDestination(
     id: 'today',
-    label: 'Today',
+    labelOf: _today,
     icon: Icons.route_outlined,
     selectedIcon: Icons.route,
   ),
   AppNavDestination(
     id: 'spending',
-    label: 'Spending',
+    labelOf: _spending,
     icon: Icons.receipt_long_outlined,
     selectedIcon: Icons.receipt_long,
   ),
   AppNavDestination(
     id: 'plan',
-    label: 'Plan',
+    labelOf: _plan,
     icon: Icons.map_outlined,
     selectedIcon: Icons.map,
   ),
   AppNavDestination(
     id: 'settings',
-    label: 'Settings',
+    labelOf: _settings,
     icon: Icons.settings_outlined,
     selectedIcon: Icons.settings,
   ),
@@ -47,3 +48,8 @@ abstract final class AppShellBranch {
   static const int plan = 2;
   static const int settings = 3;
 }
+
+String _today() => L10n.current.commonToday;
+String _spending() => L10n.current.commonSpending;
+String _plan() => L10n.current.commonPlan;
+String _settings() => L10n.current.commonSettings;

@@ -4,6 +4,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../categories/presentation/widgets/category_ink_row.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/entities/expense_category.dart';
 
 /// "Choose a category": every category that can be picked, as Activity
@@ -15,18 +16,19 @@ import '../../domain/entities/expense_category.dart';
 /// with its id. The Add sheet's More, the full form's More and Sort and
 /// filter open it.
 abstract final class CategoryChooserSheet {
-  static const String title = 'Choose a category';
-  static const String findHint = 'Find a category';
-  static const String notUsedYet = 'Not used yet';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get title => _t.expenseChooseCategory;
+  static String get findHint => _t.expenseFindCategory;
+  static String get notUsedYet => _t.expenseNotUsedYet;
 
   /// "13 categories, most used first" (or without the order when nothing
   /// has been used).
   static String count(int n, {required bool ranked}) =>
-      '$n ${n == 1 ? 'category' : 'categories'}'
-      '${ranked ? ', most used first' : ''}';
+      ranked ? _t.expenseCategoryCountRanked(n) : _t.expenseCategoryCount(n);
 
   /// Nothing matches what was typed.
-  static String noMatch(String query) => 'No category matches “$query”';
+  static String noMatch(String query) => _t.expenseNoCategoryMatch(query);
 
   static Future<String?> show(
     BuildContext context, {
@@ -142,15 +144,15 @@ class _ChooserState extends State<_Chooser> {
               controller: _find,
               textInputAction: TextInputAction.search,
               onChanged: (v) => setState(() => _query = v),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: CategoryChooserSheet.findHint,
-                prefixIcon: Icon(Icons.search_rounded),
+                prefixIcon: const Icon(Icons.search_rounded),
               ),
             ),
           ),
           Flexible(
             child: Semantics(
-              label: 'Category',
+              label: context.l10n.commonCategory,
               explicitChildNodes: true,
               child: ListView(
                 shrinkWrap: true,

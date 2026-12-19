@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/currency/currency_formatter.dart';
-import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
@@ -137,11 +136,12 @@ class NotStartedHero extends StatelessWidget {
           start: e.startDate,
           end: e.endDate,
           stops: stops,
-          semanticsLabel:
-              '${e.budgetName} runs '
-              '${AppDates.longWeekday(e.startDate)} to '
-              '${AppDates.longWeekday(e.endDate)}, starting '
-              '${NotRunningCopy.whenIn(e.daysUntilStart)}.',
+          semanticsLabel: NotRunningCopy.runsStarting(
+            e.budgetName,
+            e.startDate,
+            e.endDate,
+            e.daysUntilStart,
+          ),
         ),
         const SizedBox(height: 6),
         LayoutBuilder(
@@ -167,7 +167,7 @@ class NotStartedHero extends StatelessWidget {
                         weight: FontWeight.w700,
                       ).copyWith(color: ink),
                     ),
-                    const TextSpan(text: ' ${NotRunningCopy.freeToSpend}'),
+                    TextSpan(text: ' ${NotRunningCopy.freeToSpend}'),
                   ],
                 ),
                 semanticsLabel: CurrencyFormatter.speechLabel(
@@ -287,7 +287,7 @@ class StartTodayEnding extends StatelessWidget {
             child: TextButton(
               key: const Key('seeWhatChanges'),
               onPressed: () => StartTodaySheet.show(context, e),
-              child: const Text(NotRunningCopy.seeWhatChanges),
+              child: Text(NotRunningCopy.seeWhatChanges),
             ),
           ),
         ],

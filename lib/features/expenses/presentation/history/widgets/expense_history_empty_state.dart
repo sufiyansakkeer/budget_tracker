@@ -53,24 +53,22 @@ class ExpenseHistoryEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!hasAnyExpenses) {
       return _DayLineEmpty(
-        title: 'No expenses yet',
-        message:
-            'Record what you spend and it will show up here, grouped '
-            'by day.',
+        title: ActivityCopy.noExpensesTitle,
+        message: ActivityCopy.noExpensesMessage,
         action: onAddFirst == null
             ? null
             : LineOutlineButton(
                 key: const Key('emptyAddFirst'),
-                label: 'Add your first expense',
+                label: ActivityCopy.addFirst,
                 icon: Icons.add_rounded,
                 onPressed: onAddFirst,
               ),
       );
     }
     if (!hasSearchQuery && !hasActiveFilters) {
-      return const _DayLineEmpty(
-        title: 'Nothing to show',
-        message: 'Your expenses will appear here.',
+      return _DayLineEmpty(
+        title: ActivityCopy.nothingToShow,
+        message: ActivityCopy.nothingToShowMessage,
       );
     }
 

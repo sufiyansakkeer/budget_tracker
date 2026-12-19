@@ -45,6 +45,7 @@ Future<StaticDashboardBloc> pumpHome(
   double textScale = 1,
   Brightness brightness = Brightness.light,
   bool settle = true,
+  TextDirection textDirection = TextDirection.ltr,
 }) async {
   await loadAppFonts();
   await getIt.reset();
@@ -67,12 +68,15 @@ Future<StaticDashboardBloc> pumpHome(
           data: MediaQuery.of(
             context,
           ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<DashboardBloc>.value(value: bloc),
-              BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
-            ],
-            child: const DashboardScreen(),
+          child: Directionality(
+            textDirection: textDirection,
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<DashboardBloc>.value(value: bloc),
+                BlocProvider<PayLaterSummaryCubit>.value(value: payLater),
+              ],
+              child: const DashboardScreen(),
+            ),
           ),
         ),
       ),

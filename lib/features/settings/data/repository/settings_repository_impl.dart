@@ -1,3 +1,4 @@
+import '../../domain/entities/app_language.dart';
 import '../../domain/entities/app_settings.dart';
 import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/notification_settings.dart';
@@ -21,6 +22,10 @@ class SettingsRepositoryImpl implements SettingsRepository {
   @override
   Future<void> setPalette(ColorPalette palette) =>
       localDataSource.setPalette(palette);
+
+  @override
+  Future<void> setLanguage(AppLanguage language) =>
+      localDataSource.setLanguage(language);
 
   @override
   Future<void> setCurrency(String code, String symbol) =>

@@ -6,6 +6,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/change_motion.dart';
+import '../../../../core/widgets/money_shape.dart';
 import 'day_figures.dart';
 import 'mini_platform.dart';
 import 'report_copy.dart';
@@ -238,21 +239,19 @@ class _DayRow extends StatelessWidget {
       size: 14,
       weight: FontWeight.w500,
     ).copyWith(color: ink, height: 1.3, letterSpacing: 0);
+    final figures = [
+      AppMoney.format(day.spent, currency: currency),
+      AppMoney.format(day.shownTarget, currency: currency, floored: true),
+    ];
+    // "₹300 of ₹868.18", both figures in their own style.
     final amountsSpan = TextSpan(
       children: [
-        TextSpan(
-          text: AppMoney.format(day.spent, currency: currency),
-          style: figure,
-        ),
-        const TextSpan(text: ReportCopy.of),
-        TextSpan(
-          text: AppMoney.format(
-            day.shownTarget,
-            currency: currency,
-            floored: true,
-          ),
-          style: figure,
-        ),
+        for (final part in ReportCopy.figureParts(
+          ReportCopy.amountOf(ReportCopy.slot(0), ReportCopy.slot(1)),
+        ))
+          part.figure == null
+              ? TextSpan(text: part.text)
+              : TextSpan(text: figures[part.figure!], style: figure),
       ],
     );
     final amounts = Text.rich(
@@ -266,16 +265,22 @@ class _DayRow extends StatelessWidget {
     final amount = over
         ? AppMoney.format(-day.difference, currency: currency)
         : AppMoney.format(day.difference, currency: currency, floored: true);
-    final word = over
-        ? ReportCopy.over
-        : (day.isToday ? ReportCopy.left : ReportCopy.under);
-    final icon = over
-        ? Icons.error_rounded
-        : (day.isToday ? null : Icons.check_rounded);
+    // "₹568.18 left", "₹285.21 under", "₹93.34 over".
+    final resultText = ReportCopy.result(
+      ReportCopy.slot(0),
+      over: over,
+      today: day.isToday,
+    );
+    // An over day carries the over mark, the crossed ring the chart and
+    // its key use, so the row reads as over at a glance.
+    final icon = over ? null : (day.isToday ? null : Icons.check_rounded);
     final result = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[
+        if (over) ...[
+          const MoneyShape(kind: MoneyShapeKind.over, size: 15),
+          const SizedBox(width: 4),
+        ] else if (icon != null) ...[
           Icon(icon, size: 15, color: tone),
           const SizedBox(width: 4),
         ],
@@ -283,18 +288,22 @@ class _DayRow extends StatelessWidget {
           child: Text.rich(
             TextSpan(
               children: [
-                TextSpan(
-                  text: amount,
-                  style: AppTypography.figureAt(
-                    type.moneyCaption,
-                    size: 13,
-                    weight: FontWeight.w700,
-                  ).copyWith(color: tone, height: 1.3),
-                ),
-                TextSpan(text: ' $word'),
+                for (final part in ReportCopy.figureParts(resultText))
+                  part.figure == null
+                      ? TextSpan(text: part.text)
+                      : TextSpan(
+                          text: amount,
+                          style: AppTypography.figureAt(
+                            type.moneyCaption,
+                            size: 13,
+                            weight: FontWeight.w700,
+                          ).copyWith(color: tone, height: 1.3),
+                        ),
               ],
             ),
-            semanticsLabel: CurrencyFormatter.speechLabel('$amount $word'),
+            semanticsLabel: CurrencyFormatter.speechLabel(
+              ReportCopy.result(amount, over: over, today: day.isToday),
+            ),
             style: TextStyle(
               fontFamily: AppTypography.fontFamily,
               fontFamilyFallback: AppTypography.fontFamilyFallback,
@@ -399,6 +408,71 @@ class _DayRow extends StatelessWidget {
                 child: padded,
               ),
             ),
+    );
+  }
+}
+
+/// The table's key, above it (the spec): its two marks named, "[end mark]
+/// That day’s amount" and "[over piece] Past it: over", drawn as the rows
+/// draw them. Each item is one phrase to a screen reader.
+class DayByDayTableKey extends StatelessWidget {
+  const DayByDayTableKey({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    final ink = theme.colorScheme.onSurface;
+    final style = TextStyle(
+      fontFamily: AppTypography.fontFamily,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+      color: ink,
+    );
+    Widget item(Widget mark, String text) => MergeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 24),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(child: mark),
+            const SizedBox(width: 6),
+            Flexible(child: Text(text, style: style)),
+          ],
+        ),
+      ),
+    );
+    return Wrap(
+      key: const Key('dayByDayTableKey'),
+      spacing: 16,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        item(
+          Container(
+            width: 3,
+            height: 14,
+            decoration: BoxDecoration(
+              color: ink,
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+          ReportCopy.thatDaysAmount,
+        ),
+        item(
+          Container(
+            width: 14,
+            height: 8,
+            decoration: BoxDecoration(
+              color: line.over,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          ReportCopy.tableKeyOver,
+        ),
+      ],
     );
   }
 }

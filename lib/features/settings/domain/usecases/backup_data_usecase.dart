@@ -4,6 +4,7 @@ import 'dart:ui' show Rect;
 import '../entities/settings_failure.dart';
 import '../services/backup_service.dart';
 import '../../../../core/files/file_delivery_service.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Creates a full backup and delivers it where the user chose: saved to a
 /// folder on the device or shared to another app.
@@ -35,7 +36,7 @@ class BackupDataUseCase {
         mimeType: 'application/json',
         extension: 'json',
         destination: destination,
-        shareText: 'Monivo backup',
+        shareText: L10n.current.backupShareText,
         shareOrigin: shareOrigin,
       );
       return SettingsSuccess(outcome);

@@ -11,6 +11,7 @@ import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/fact_rows.dart';
 import '../../domain/entities/app_update_result.dart';
+import '../../../../l10n/l10n.dart';
 import 'update_prompt_policy.dart';
 
 /// The dialog offering a newer release.
@@ -31,12 +32,11 @@ class UpdateDialog extends StatefulWidget {
 
   const UpdateDialog({super.key, required this.result});
 
-  static const String openFailed =
-      "Couldn't open the release page. Tap Update to try again.";
-  static const String noReleasePage = 'This update has no release page.';
-  static const String invalidLink = "This update's link isn't valid.";
-  static const String copyLink = 'Copy link';
-  static const String linkCopied = 'Link copied';
+  static String get openFailed => L10n.current.updateOpenFailed;
+  static String get noReleasePage => L10n.current.settingsNoReleasePage;
+  static String get invalidLink => L10n.current.updateInvalidLink;
+  static String get copyLink => L10n.current.updateCopyLink;
+  static String get linkCopied => L10n.current.updateLinkCopied;
 
   /// Opens the release page in the browser; replaced in tests.
   @visibleForTesting
@@ -171,28 +171,23 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     Semantics(
                       header: true,
                       child: Text(
-                        'Update available',
+                        context.l10n.updateAvailableTitle,
                         style:
                             DialogTheme.of(context).titleTextStyle ??
                             theme.textTheme.titleLarge,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.smd),
-                    Text(
-                      'A newer release is on GitHub. Update opens its page in '
-                      'your browser, where you can download and install it. '
-                      'Nothing is installed automatically.',
-                      style: body,
-                    ),
+                    Text(context.l10n.updateAvailableBody, style: body),
                     const SizedBox(height: AppSpacing.sm),
                     FactRows(
                       rows: [
                         FactRow(
-                          label: 'Current version',
+                          label: context.l10n.updateCurrentVersion,
                           value: 'v${widget.result.currentVersion}',
                         ),
                         FactRow(
-                          label: 'Latest version',
+                          label: context.l10n.updateLatestVersion,
                           value: 'v${widget.result.latestVersion}',
                         ),
                       ],
@@ -202,7 +197,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                       Semantics(
                         header: true,
                         child: Text(
-                          "What's new",
+                          context.l10n.updateWhatsNew,
                           style: theme.textTheme.titleSmall?.copyWith(
                             color: ink,
                             fontWeight: FontWeight.w700,
@@ -256,7 +251,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     key: const Key('updateLater'),
                     autofocus: true,
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Later'),
+                    child: Text(context.l10n.commonLater),
                   ),
                   FilledButton(
                     key: const Key('updateOpen'),
@@ -271,7 +266,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Update'),
+                        : Text(context.l10n.updateUpdate),
                   ),
                 ],
               ),
@@ -291,7 +286,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     _skipped = true;
                     Navigator.of(context).pop();
                   },
-                  child: const Text('Skip this version'),
+                  child: Text(context.l10n.updateSkipVersion),
                 ),
               ),
             ),
@@ -406,18 +401,18 @@ class _CopyLinkButton extends StatelessWidget {
       ),
       onPressed: onPressed,
       child: copied
-          ? const Row(
+          ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.check_rounded, size: 18),
-                SizedBox(width: 6),
+                const Icon(Icons.check_rounded, size: 18),
+                const SizedBox(width: 6),
                 Text(
                   UpdateDialog.linkCopied,
-                  style: TextStyle(decoration: TextDecoration.none),
+                  style: const TextStyle(decoration: TextDecoration.none),
                 ),
               ],
             )
-          : const Text(UpdateDialog.copyLink),
+          : Text(UpdateDialog.copyLink),
     );
   }
 }

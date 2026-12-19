@@ -4,6 +4,7 @@ import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../domain/entities/theme_mode_entity.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../../core/feedback/app_haptics.dart';
 
 /// The theme mode as one segmented control (spec §1.4): System, Light and
@@ -127,7 +128,10 @@ class _Segment extends StatelessWidget {
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: '${option.label}, ${option.description}',
+      label: [
+        option.label,
+        option.description,
+      ].join(context.l10n.commonListSeparator),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(

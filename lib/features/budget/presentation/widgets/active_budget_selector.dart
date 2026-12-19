@@ -18,6 +18,7 @@ import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
 import '../../../../core/widgets/app_surface.dart';
+import '../../../../l10n/l10n.dart';
 
 /// A tappable control that shows the active budget's name and period and
 /// opens the budget switcher.
@@ -48,8 +49,8 @@ class ActiveBudgetSelector extends StatefulWidget {
         BudgetPickerSheet.describe(b, showCurrency: showCurrency, today: today);
     final action = await BudgetPickerSheet.show<BudgetAction>(
       context,
-      title: 'Switch budget',
-      subtitle: 'Today and Spending follow the active budget.',
+      title: context.l10n.budgetSwitchTitle,
+      subtitle: context.l10n.budgetSwitchSubtitle,
       // Archived budgets stay hidden, except the active one.
       budgets: [
         for (final b in budgets)
@@ -66,13 +67,13 @@ class ActiveBudgetSelector extends StatefulWidget {
           onPressed: () =>
               Navigator.of(sheetContext).pop(const BudgetAction.create()),
           icon: const Icon(Icons.add_rounded),
-          label: const Text('New budget'),
+          label: Text(context.l10n.budgetFormNewTitle),
         ),
         OutlinedButton.icon(
           onPressed: () =>
               Navigator.of(sheetContext).pop(const BudgetAction.manage()),
           icon: const Icon(Icons.tune_rounded),
-          label: const Text('Manage'),
+          label: Text(context.l10n.budgetManage),
         ),
       ],
     );
@@ -145,9 +146,9 @@ class _ActiveBudgetSelectorState extends State<ActiveBudgetSelector> {
     return AppStateSwitcher(
       duration: AppMotion.standard,
       child: _loading
-          ? const Shimmer(
-              key: ValueKey('loading'),
-              semanticsLabel: 'Loading budgets',
+          ? Shimmer(
+              key: const ValueKey('loading'),
+              semanticsLabel: context.l10n.budgetLoading,
               child: SkeletonBox(height: 56, radius: AppSpacing.radiusMd),
             )
           : KeyedSubtree(
@@ -170,12 +171,13 @@ class _ActiveBudgetSelectorState extends State<ActiveBudgetSelector> {
     return Semantics(
       button: true,
       label: unreadable
-          ? "Couldn't load your budget. Tap to try again"
+          ? context.l10n.budgetSelectorFailedSpoken
           : budget == null
-          ? 'Choose a budget'
-          : 'Active budget ${budget.name}, '
-                '${AppDates.range(budget.startDate, budget.endDate)}. '
-                'Tap to switch budget',
+          ? context.l10n.budgetChoose
+          : context.l10n.budgetSelectorSpoken(
+              budget.name,
+              AppDates.range(budget.startDate, budget.endDate),
+            ),
       onTap: onTap,
       excludeSemantics: true,
       // A quiet, borderless row: a control, not a card among cards.
@@ -225,17 +227,17 @@ class _ActiveBudgetSelectorState extends State<ActiveBudgetSelector> {
                   children: [
                     Text(
                       unreadable
-                          ? "Couldn't load your budget"
-                          : budget?.name ?? 'Choose a budget',
+                          ? context.l10n.budgetSelectorFailed
+                          : budget?.name ?? context.l10n.budgetChoose,
                       style: theme.textTheme.titleSmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
                       unreadable
-                          ? 'Tap to try again'
+                          ? context.l10n.budgetTapToRetry
                           : budget == null
-                          ? 'No active budget selected'
+                          ? context.l10n.budgetNoneSelected
                           : AppDates.range(budget.startDate, budget.endDate),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,

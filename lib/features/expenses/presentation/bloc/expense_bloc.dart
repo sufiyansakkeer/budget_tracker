@@ -10,6 +10,7 @@ import '../../../budget/domain/repository/budget_repository.dart';
 import '../../../dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import '../../../pay_later/domain/entities/purchase_change_impact.dart';
 import '../../../pay_later/domain/usecases/tab_purchase_usecase.dart';
+import '../expense_copy.dart';
 import '../expense_failure_copy.dart';
 import '../../domain/entities/expense_entity.dart';
 import '../../domain/entities/expense_failure.dart';
@@ -27,7 +28,7 @@ import 'expense_state.dart';
 
 class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   /// Shown when an expense can't be read (not when it no longer exists).
-  static const openFailedMessage = "Couldn't open this expense. Try again.";
+  static String get openFailedMessage => ExpenseCopy.openFailed;
 
   final CreateExpenseUseCase createExpenseUseCase;
   final UpdateExpenseUseCase updateExpenseUseCase;
@@ -334,7 +335,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       emit(
         state.copyWith(
           status: ExpenseBlocStatus.error,
-          message: 'Choose a budget for this expense first.',
+          message: ExpenseCopy.chooseBudgetFirst,
         ),
       );
       return;
@@ -367,7 +368,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
           state.copyWith(
             status: ExpenseBlocStatus.success,
             expense: event.expense,
-            message: 'Expense added',
+            message: ExpenseCopy.added,
             lastAction: ExpenseAction.created,
             clearLastDeleted: true,
             afterAdd: after,
@@ -378,7 +379,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.error,
-            message: failure.shown("Couldn't save the expense. Try again."),
+            message: failure.shown(ExpenseCopy.saveFailed),
           ),
         );
     }
@@ -406,7 +407,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
           state.copyWith(
             status: ExpenseBlocStatus.success,
             expense: event.expense,
-            message: 'Expense updated',
+            message: ExpenseCopy.updated,
             lastAction: ExpenseAction.updated,
             clearLastDeleted: true,
             afterAdd: after,
@@ -417,7 +418,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.error,
-            message: failure.shown("Couldn't save your changes. Try again."),
+            message: failure.shown(ExpenseCopy.changesFailed),
           ),
         );
     }
@@ -438,7 +439,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   ) async {
     emit(state.copyWith(status: ExpenseBlocStatus.deleting));
 
-    const failed = "Couldn't delete the expense. Try again.";
+    final failed = ExpenseCopy.deleteFailed;
     final String? tabId;
     try {
       tabId = await tabPurchases.tabIdFor(event.id);
@@ -469,7 +470,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.success,
-            message: 'Expense deleted',
+            message: ExpenseCopy.deleted,
             lastAction: ExpenseAction.deleted,
             lastDeleted: deleted,
             clearLastDeleted: deleted == null,
@@ -504,7 +505,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.success,
-            message: 'Expense is back',
+            message: ExpenseCopy.back,
             lastAction: ExpenseAction.restored,
             clearLastDeleted: true,
           ),
@@ -513,7 +514,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         emit(
           state.copyWith(
             status: ExpenseBlocStatus.error,
-            message: failure.shown("Couldn't restore the expense. Try again."),
+            message: failure.shown(ExpenseCopy.restoreFailed),
           ),
         );
     }

@@ -21,12 +21,41 @@ abstract final class StartNextPeriod {
   /// new budget's id, or null when the form was left without creating one.
   /// [context] must be under the app's router and outlive the form (a
   /// screen, not a sheet that closes).
-  static Future<String?> open(BuildContext context, String budgetId) async {
-    final created = await context.pushUnique<Object?>(location(budgetId));
+  ///
+  /// [toHome] (opened from Home's ending): a period that starts today goes
+  /// back to Home, which hands the ended period over to it (the spec's
+  /// "one line, handed over"), instead of opening its details.
+  static Future<String?> open(
+    BuildContext context,
+    String budgetId, {
+    bool toHome = false,
+  }) async {
+    _toHome = toHome ? budgetId : null;
+    final Object? created;
+    try {
+      created = await context.pushUnique<Object?>(location(budgetId));
+    } finally {
+      if (_toHome == budgetId) _toHome = null;
+    }
+    final handed = _handedOver;
+    _handedOver = null;
     if (created is! String || !context.mounted) return null;
-    unawaited(context.pushUnique('/app/budgets/$created'));
+    if (handed != created) {
+      unawaited(context.pushUnique('/app/budgets/$created'));
+    }
     return created;
   }
+
+  static String? _toHome;
+  static String? _handedOver;
+
+  /// Whether the form for the period after [endedId] was opened from Home
+  /// ([open]'s `toHome`).
+  static bool returnsHome(String? endedId) =>
+      endedId != null && _toHome == endedId;
+
+  /// The form handed [id] over to Home: [open] doesn't open its details.
+  static void handedOver(String id) => _handedOver = id;
 
   /// The period after [budget]'s ([NextPeriodDates.after]).
   static ({DateTime start, DateTime end}) datesAfter(BudgetEntity budget) =>

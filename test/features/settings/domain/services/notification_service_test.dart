@@ -22,6 +22,13 @@ import 'package:monivo/features/settings/domain/entities/app_settings.dart';
 import 'package:monivo/features/settings/domain/entities/notification_settings.dart';
 
 import 'package:monivo/features/settings/domain/services/notification_service.dart';
+import 'package:monivo/features/outside/domain/outside_snapshot.dart';
+import 'package:monivo/features/outside/notification/today_post.dart';
+// outside: P7
+import 'dart:convert';
+import 'package:monivo/features/outside/notification/android_today.dart';
+import 'package:monivo/features/outside/notification/today_notification.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 @GenerateMocks([FlutterLocalNotificationsPlugin, BudgetRepository])
 import '../../../../helpers/safe_to_spend_fakes.dart';
@@ -142,6 +149,9 @@ void main() {
         onDidReceiveNotificationResponse: anyNamed(
           'onDidReceiveNotificationResponse',
         ),
+        onDidReceiveBackgroundNotificationResponse: anyNamed(
+          'onDidReceiveBackgroundNotificationResponse',
+        ),
       ),
     ).thenAnswer((_) async => true);
     when(
@@ -167,6 +177,9 @@ void main() {
             onDidReceiveNotificationResponse: anyNamed(
               'onDidReceiveNotificationResponse',
             ),
+            onDidReceiveBackgroundNotificationResponse: anyNamed(
+              'onDidReceiveBackgroundNotificationResponse',
+            ),
           ),
         ).thenAnswer((_) async => true);
 
@@ -180,6 +193,9 @@ void main() {
             onDidReceiveNotificationResponse: anyNamed(
               'onDidReceiveNotificationResponse',
             ),
+            onDidReceiveBackgroundNotificationResponse: anyNamed(
+              'onDidReceiveBackgroundNotificationResponse',
+            ),
           ),
         ).called(1);
       });
@@ -190,6 +206,9 @@ void main() {
             any,
             onDidReceiveNotificationResponse: anyNamed(
               'onDidReceiveNotificationResponse',
+            ),
+            onDidReceiveBackgroundNotificationResponse: anyNamed(
+              'onDidReceiveBackgroundNotificationResponse',
             ),
           ),
         ).thenAnswer((_) async => false);
@@ -209,6 +228,9 @@ void main() {
             any,
             onDidReceiveNotificationResponse: anyNamed(
               'onDidReceiveNotificationResponse',
+            ),
+            onDidReceiveBackgroundNotificationResponse: anyNamed(
+              'onDidReceiveBackgroundNotificationResponse',
             ),
           ),
         ).thenAnswer((_) async => true);
@@ -238,6 +260,9 @@ void main() {
             onDidReceiveNotificationResponse: anyNamed(
               'onDidReceiveNotificationResponse',
             ),
+            onDidReceiveBackgroundNotificationResponse: anyNamed(
+              'onDidReceiveBackgroundNotificationResponse',
+            ),
           ),
         ).thenAnswer((_) async => true);
 
@@ -256,6 +281,9 @@ void main() {
           any,
           onDidReceiveNotificationResponse: anyNamed(
             'onDidReceiveNotificationResponse',
+          ),
+          onDidReceiveBackgroundNotificationResponse: anyNamed(
+            'onDidReceiveBackgroundNotificationResponse',
           ),
         ),
       ).thenAnswer((_) async => true);
@@ -1115,6 +1143,9 @@ void main() {
             onDidReceiveNotificationResponse: anyNamed(
               'onDidReceiveNotificationResponse',
             ),
+            onDidReceiveBackgroundNotificationResponse: anyNamed(
+              'onDidReceiveBackgroundNotificationResponse',
+            ),
           ),
         ).thenAnswer((invocation) async {
           handler =
@@ -1263,6 +1294,9 @@ void main() {
             onDidReceiveNotificationResponse: anyNamed(
               'onDidReceiveNotificationResponse',
             ),
+            onDidReceiveBackgroundNotificationResponse: anyNamed(
+              'onDidReceiveBackgroundNotificationResponse',
+            ),
           ),
         ).thenAnswer((invocation) async {
           handler =
@@ -1397,6 +1431,9 @@ void main() {
               onDidReceiveNotificationResponse: anyNamed(
                 'onDidReceiveNotificationResponse',
               ),
+              onDidReceiveBackgroundNotificationResponse: anyNamed(
+                'onDidReceiveBackgroundNotificationResponse',
+              ),
             ),
           ).thenAnswer((invocation) async {
             passed.add(
@@ -1427,6 +1464,324 @@ void main() {
       });
     });
   });
+
+  // outside: P6 – the today post (notification B, step 1).
+  group('today post', () {
+    test('id 1300 collides with no other notification', () {
+      const today = NotificationService.todayNotificationId;
+      for (var i = 0; i < NotificationService.morningReminderDays; i++) {
+        expect(NotificationService.morningReminderIdFor(i), isNot(today));
+        expect(NotificationService.eveningSummaryIdFor(i), isNot(today));
+      }
+      expect(NotificationService.isMorningId(today), isFalse);
+      expect(today, isNot(NotificationService.testNotificationId));
+      expect(BillEntity.isReminderId(today), isFalse);
+      expect(today, lessThan(80000000));
+    });
+
+    test('initialize passes the background handler, so actions run with '
+        'the app closed', () async {
+      stubPluginInitialization();
+      await notificationService.initialize();
+      final call = verify(
+        mockPlugin.initialize(
+          any,
+          onDidReceiveNotificationResponse: anyNamed(
+            'onDidReceiveNotificationResponse',
+          ),
+          onDidReceiveBackgroundNotificationResponse: captureAnyNamed(
+            'onDidReceiveBackgroundNotificationResponse',
+          ),
+        ),
+      )..called(1);
+      expect(call.captured.single, isNotNull);
+    });
+
+    test('without the outside graph the mornings stay plain and nothing is '
+        're-posted', () async {
+      expect(
+        await notificationService.repostToday(
+          OutsideSnapshot(
+            now: DateTime(2026, 12, 9),
+            day: DateTime(2026, 12, 9),
+            state: OutsideState.noBudget,
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    group('a tap or an app-opening action on a today post', () {
+      late int mornings;
+      late List<TodayOpen> opens;
+      late NotificationService service;
+      final payload = TodayPayload(
+        nonce: 'n',
+        day: DateTime(2026, 12, 9),
+        currency: 'INR',
+      ).encode();
+
+      NotificationResponse tap(String? action) => NotificationResponse(
+        notificationResponseType: action == null
+            ? NotificationResponseType.selectedNotification
+            : NotificationResponseType.selectedNotificationAction,
+        id: NotificationService.todayNotificationId,
+        actionId: action,
+        payload: payload,
+      );
+
+      setUp(() {
+        mornings = 0;
+        opens = [];
+        service = NotificationService(
+          plugin: mockPlugin,
+          spendingTargetsUseCase: fakeSpendingTargetsUseCase,
+          rescheduleTabReminders: () async {},
+          onPayLaterTap: (_) {},
+          onMorningTap: () => mornings++,
+          onTodayOpen: opens.add,
+        );
+      });
+
+      test('a tap opens Today', () {
+        service.handleNotificationResponse(tap(null));
+        expect(mornings, 1);
+        expect(opens, isEmpty);
+      });
+
+      test('Add expense (locked), Other and Check open Quick add; Convert '
+          'the converter', () {
+        for (final id in [
+          TodayIds.lockAdd,
+          TodayIds.other,
+          TodayIds.check,
+          TodayIds.convert,
+        ]) {
+          service.handleNotificationResponse(tap(id));
+        }
+        expect(opens, [
+          TodayOpen.quickAdd,
+          TodayOpen.quickAdd,
+          TodayOpen.quickAdd,
+          TodayOpen.converter,
+        ]);
+        expect(mornings, 0);
+      });
+
+      test('with no opener, an app-opening action opens Today', () {
+        final plain = NotificationService(
+          plugin: mockPlugin,
+          spendingTargetsUseCase: fakeSpendingTargetsUseCase,
+          rescheduleTabReminders: () async {},
+          onPayLaterTap: (_) {},
+          onMorningTap: () => mornings++,
+        );
+        plain.handleNotificationResponse(tap(TodayIds.lockAdd));
+        expect(mornings, 1);
+      });
+    });
+  });
+
+  // outside: P7 – notification B, step 2: on Android the mornings and
+  // evenings are drawn and scheduled natively.
+  group('Android branch of the scheduler', () {
+    late List<Map> schedules;
+    late NotificationService service;
+    late Future<OutsideSnapshot> Function() snapshot;
+
+    OutsideSnapshot plainSnapshot({bool locked = false}) {
+      final now = DateTime.now();
+      return OutsideSnapshot(
+        now: now,
+        day: DateTime(now.year, now.month, now.day),
+        state: OutsideState.noBudget,
+        locked: locked,
+      );
+    }
+
+    setUp(() async {
+      stubPluginInitialization();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      schedules = [];
+      snapshot = () async => plainSnapshot();
+      final today = TodayNotification(
+        plugin: mockPlugin,
+        prefs: prefs,
+        snapshot: () => snapshot(),
+        ready: () async {},
+        permitted: () async => true,
+        ios: false,
+        android: AndroidTodayBridge(
+          save: (key, json) async {
+            if (key == AndroidTodayBridge.scheduleKey) {
+              schedules.add(jsonDecode(json) as Map);
+            }
+          },
+          poke: () async {},
+        ),
+      );
+      service = NotificationService(
+        plugin: mockPlugin,
+        spendingTargetsUseCase: fakeSpendingTargetsUseCase,
+        rescheduleTabReminders: () async {},
+        onPayLaterTap: (_) {},
+        today: () => today,
+      );
+    });
+
+    List<Map> entries() =>
+        (schedules.single['entries'] as List).cast<Map>().toList();
+
+    AppSettings settings({
+      bool enabled = true,
+      bool morning = true,
+      bool evening = true,
+    }) => AppSettings(
+      notifications: NotificationSettings(
+        notificationsEnabled: enabled,
+        morningReminderEnabled: morning,
+        eveningSummaryEnabled: evening,
+      ),
+    );
+
+    void verifyNothingOnThePlugin() => verifyNever(
+      mockPlugin.zonedSchedule(
+        any,
+        any,
+        any,
+        any,
+        any,
+        androidScheduleMode: anyNamed('androidScheduleMode'),
+        payload: anyNamed('payload'),
+        matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
+      ),
+    );
+
+    test('seven mornings and seven evenings go to Kotlin as one set, none '
+        'to the plugin', () async {
+      await service.scheduleAll(settings());
+      verify(mockPlugin.cancelAllPendingNotifications()).called(1);
+      verifyNothingOnThePlugin();
+      final all = entries();
+      expect(all, hasLength(2 * NotificationService.morningReminderDays));
+      final kinds = all.map((e) => e['kind']).toList();
+      expect(kinds.where((k) => k == 'morning'), hasLength(7));
+      expect(kinds.where((k) => k == 'evening'), hasLength(7));
+      for (final kind in ['morning', 'evening']) {
+        final times = [
+          for (final e in all)
+            if (e['kind'] == kind) e['at'] as int,
+        ];
+        expect(times, orderedEquals([...times]..sort()));
+        expect(times.toSet(), hasLength(7));
+      }
+    });
+
+    test('each morning: its own words, sounding, a tap opens Today', () async {
+      await service.scheduleAll(settings());
+      final first = entries().firstWhere((e) => e['kind'] == 'morning');
+      final spec = first['spec'] as Map;
+      expect(spec['kind'], 'morning');
+      expect(spec['alert'], isTrue);
+      expect(spec['title'], startsWith('Today you can spend'));
+      expect(spec['publicTitle'], spec['title']);
+      expect(TodayPayload.decode(spec['tap'] as String)!.morning, isTrue);
+      // A new person (nothing to Record again): Add expense, the typed
+      // reply.
+      expect((spec['plain'] as List).map((a) => (a as Map)['id']), ['new']);
+      // In the scheduler's time zone (tz.local).
+      final at = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.local,
+        first['at'] as int,
+      );
+      expect((at.hour, at.minute), (9, 0));
+    });
+
+    test('each evening: replaces the today post, keeps the typed reply, '
+        'opens the evening review', () async {
+      await service.scheduleAll(settings());
+      final first = entries().firstWhere((e) => e['kind'] == 'evening');
+      final spec = first['spec'] as Map;
+      expect(spec['kind'], 'evening');
+      expect(spec['alert'], isTrue);
+      expect(spec['tap'], NotificationService.eveningPayload);
+      expect((spec['actions'] as List).map((a) => (a as Map)['id']), ['new']);
+      // In the scheduler's time zone (tz.local).
+      final at = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.local,
+        first['at'] as int,
+      );
+      expect((at.hour, at.minute), (20, 0));
+    });
+
+    test(
+      'App lock on: the evening’s one action opens Monivo behind its lock',
+      () async {
+        snapshot = () async => plainSnapshot(locked: true);
+        await service.scheduleAll(settings(morning: false));
+        final spec = entries().first['spec'] as Map;
+        expect((spec['actions'] as List).map((a) => (a as Map)['id']), [
+          'lockadd',
+        ]);
+      },
+    );
+
+    test('Record again unreadable: the mornings go plain and the evening '
+        'counts the lock as on', () async {
+      snapshot = () async => throw StateError('no database');
+      await service.scheduleAll(settings());
+      final morning = entries().firstWhere((e) => e['kind'] == 'morning');
+      final spec = morning['spec'] as Map;
+      expect(spec['rows'], isEmpty);
+      expect(spec['actions'], isEmpty);
+      expect(spec['tap'], NotificationService.morningPayload);
+      final evening = entries().firstWhere((e) => e['kind'] == 'evening');
+      expect(
+        ((evening['spec'] as Map)['actions'] as List).map(
+          (a) => (a as Map)['id'],
+        ),
+        ['lockadd'],
+      );
+    });
+
+    test('notifications off: the native set is replaced by nothing', () async {
+      await service.scheduleAll(settings(enabled: false));
+      expect(entries(), isEmpty);
+      verifyNothingOnThePlugin();
+    });
+
+    test('only the evening on: seven evenings, no mornings', () async {
+      await service.scheduleAll(settings(morning: false));
+      expect(entries().map((e) => e['kind']).toSet(), {'evening'});
+      expect(entries(), hasLength(7));
+    });
+
+    test('without the native side (iOS, no outside graph) the plugin '
+        'schedules as before', () async {
+      final plain = NotificationService(
+        plugin: mockPlugin,
+        spendingTargetsUseCase: fakeSpendingTargetsUseCase,
+        rescheduleTabReminders: () async {},
+        onPayLaterTap: (_) {},
+      );
+      await plain.scheduleAll(settings());
+      expect(schedules, isEmpty);
+      verify(
+        mockPlugin.zonedSchedule(
+          NotificationService.morningReminderId,
+          any,
+          any,
+          any,
+          any,
+          androidScheduleMode: anyNamed('androidScheduleMode'),
+          payload: anyNamed('payload'),
+          matchDateTimeComponents: anyNamed('matchDateTimeComponents'),
+        ),
+      ).called(1);
+    });
+  });
+  // end outside: P7
 }
 
 class FakeAndroidFlutterLocalNotificationsPlugin extends Fake

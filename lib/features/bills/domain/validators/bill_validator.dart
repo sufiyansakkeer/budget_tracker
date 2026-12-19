@@ -2,6 +2,7 @@ import '../../../../core/currency/money_input.dart';
 import '../../../../core/currency/money_math.dart';
 import '../entities/bill_entity.dart';
 import '../../../../core/constants/app_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Reusable, pure validation logic for bill inputs.
 /// Kept outside the UI so it can be unit-tested independently.
@@ -65,7 +66,7 @@ class BillValidator {
   /// then overdue.
   static String? validateDueDate(DateTime? date) {
     if (date == null) {
-      return 'Choose a due date.';
+      return L10n.current.billDueDateRequired;
     }
     return null;
   }
@@ -86,7 +87,7 @@ class BillValidator {
   }) {
     if (!isRecurring) return null;
     if (recurrenceInterval < 1) {
-      return 'Recurrence interval must be at least 1';
+      return L10n.current.billIntervalTooSmall;
     }
     return null;
   }
@@ -106,7 +107,7 @@ class BillValidator {
   /// Validates reminder offset.
   static String? validateReminderOffset(int offsetDays) {
     if (offsetDays < 0) {
-      return 'Reminder offset cannot be negative';
+      return L10n.current.billReminderOffsetNegative;
     }
     return null;
   }

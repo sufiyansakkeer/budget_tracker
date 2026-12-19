@@ -9,11 +9,13 @@ import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../bills/domain/repository/bill_repository.dart';
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/services/new_period_undo.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
 import '../../../expenses/domain/repository/expense_repository.dart';
 import '../../domain/services/next_period_planner.dart';
 import 'home_ending.dart';
+import 'new_period_handover.dart';
 import 'not_running_copy.dart';
 
 /// What Home's budget screens do without the budget form: create a budget
@@ -229,6 +231,7 @@ abstract final class HomeBudgetActions {
     BuildContext context,
     NextPeriodPlan plan, {
     required String endedId,
+    SafeToSpendEntity? ended,
   }) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final manage = getIt<ManageBudgetUseCase>();
@@ -260,19 +263,34 @@ abstract final class HomeBudgetActions {
     // The ended period's ending folds into one row on the new period's
     // Home until midnight (the spec).
     EndingStore.fold(endedId, clock());
-    AppHaptics.confirm();
+    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
+    void notice() {
+      if (messenger == null || !messenger.mounted) return;
+      bar = AppSnack.showOn(
+        messenger,
+        NotRunningCopy.started(plan.budget.name),
+        actionLabel: NotRunningCopy.undo,
+        actionKey: const Key('undoStartNext'),
+        onAction: () =>
+            _undoNext(messenger, plan, bar.closed, id: id, endedId: endedId),
+      );
+    }
+
+    // Home hands the ended period over to the new one and lands the
+    // confirmation and the notice as its platform settles (the spec's
+    // "one line, handed over"); they land at once if Home never shows it.
+    NewPeriodHandover.request(
+      budgetId: id,
+      endedName: ended?.budgetName ?? '',
+      endedStart: ended?.startDate,
+      endedEnd: ended?.endDate,
+      start: plan.budget.startDate,
+      today: clock(),
+      onConfirm: AppHaptics.confirm,
+      onNotice: notice,
+    );
     RefreshBuses.budgets.notifyChanged();
     if (plan.links.isNotEmpty) RefreshBuses.bills.notifyChanged();
-    if (messenger == null) return true;
-    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
-    bar = AppSnack.showOn(
-      messenger,
-      NotRunningCopy.started(plan.budget.name),
-      actionLabel: NotRunningCopy.undo,
-      actionKey: const Key('undoStartNext'),
-      onAction: () =>
-          _undoNext(messenger, plan, bar.closed, id: id, endedId: endedId),
-    );
     return true;
   }
 

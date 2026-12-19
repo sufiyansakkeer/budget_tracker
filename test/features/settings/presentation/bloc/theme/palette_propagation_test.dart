@@ -1,5 +1,6 @@
 import 'package:monivo/core/theme/app_colors_extension.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/settings/domain/entities/app_language.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
 import 'package:monivo/features/settings/domain/entities/theme_mode_entity.dart';
 import 'package:monivo/features/settings/domain/repository/theme_repository.dart';
@@ -26,6 +27,15 @@ class _FakeThemeRepository implements ThemeRepository {
   @override
   Future<void> savePalette(ColorPalette palette) async =>
       storedPalette = palette;
+
+  AppLanguage storedLanguage = AppLanguage.system;
+
+  @override
+  Future<AppLanguage> getLanguage() async => storedLanguage;
+
+  @override
+  Future<void> saveLanguage(AppLanguage language) async =>
+      storedLanguage = language;
 }
 
 /// Displays the current Theme primary color so we can verify propagation.

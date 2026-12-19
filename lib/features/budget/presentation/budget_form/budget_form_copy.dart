@@ -1,47 +1,46 @@
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../dashboard/presentation/line/not_running_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The budget form's words (the spec, PRODUCT terms).
 abstract final class BudgetFormCopy {
-  static const String newTitle = 'New budget';
-  static const String editTitle = 'Edit budget';
-  static const String nextTitle = 'Next period';
+  static AppLocalizations get _t => L10n.current;
 
-  static const String name = 'Name';
-  static const String nameHint = 'e.g. Personal, Trip, Wedding';
-  static const String total = 'Total amount';
-  static const String daily = 'Amount a day';
-  static const String byDay = 'Work it out from a daily amount';
-  static const String byTotal = 'Enter the total instead';
-  static const String savedAsTotal = 'Saved as the budget amount';
+  static String get newTitle => _t.budgetFormNewTitle;
+  static String get editTitle => _t.planEditBudget;
+  static String get nextTitle => _t.budgetFormNextTitle;
 
-  static const String dates = 'Dates';
-  static const String starts = 'Starts';
-  static const String ends = 'Ends';
-  static const String to = 'to';
+  static String get name => _t.budgetFormName;
+  static String get nameHint => _t.budgetFormNameHint;
+  static String get total => _t.budgetFormTotal;
+  static String get daily => _t.budgetFormDaily;
+  static String get byDay => _t.budgetFormByDay;
+  static String get byTotal => _t.budgetFormByTotal;
+  static String get savedAsTotal => _t.budgetFormSavedAsTotal;
 
-  static const String keptAside = 'Kept aside';
-  static const String savingsGoal = 'Savings goal';
-  static const String notSet = 'Not set';
-  static const String setAsideHint =
-      'Both optional. Set aside first, so they aren’t in the daily amount.';
+  static String get dates => _t.budgetFormDates;
+  static String get starts => _t.budgetFormStarts;
+  static String get ends => _t.budgetFormEnds;
+  static String get to => _t.budgetFormTo;
 
-  static const String look = 'Look and notes';
-  static const String lookHint =
-      'Optional. Helps you tell budgets apart in lists.';
-  static const String notes = 'Notes';
-  static const String notesHint = 'Anything to remember about this budget';
+  static String get keptAside => _t.planKeptAside;
+  static String get savingsGoal => _t.planSavingsGoal;
+  static String get notSet => _t.planNotSet;
+  static String get setAsideHint => _t.budgetFormSetAsideHint;
 
-  static const String create = 'Create budget';
-  static const String save = 'Save changes';
+  static String get look => _t.budgetFormLook;
+  static String get lookHint => _t.budgetFormLookHint;
+  static String get notes => _t.budgetFormNotes;
+  static String get notesHint => _t.budgetFormNotesHint;
+
+  static String get create => _t.budgetFormCreate;
+  static String get save => _t.budgetFormSave;
 
   /// "10 days, the first and last included"; "30 days, like December".
   static String days(int n, {String? like}) => like != null
-      ? '${NotRunningCopy.days(n)}, like $like'
-      : n == 1
-      ? '1 day'
-      : '$n days, the first and last included';
+      ? _t.budgetFormDaysLike(NotRunningCopy.days(n), like)
+      : _t.budgetFormDays(n);
 
   /// Under the dates of a next period whose own dates have passed: "From
   /// today, as long as Summer 2026: 92 days. Its next dates, 1 Sep – 1 Dec,
@@ -51,15 +50,21 @@ abstract final class BudgetFormCopy {
     required int days,
     required bool sameLength,
     required String passed,
-  }) =>
-      '${sameLength ? 'From today, as long as $name: $days days.' : 'From today, a month, like $name.'} '
-      'Its next dates, $passed, have passed.';
+  }) => sameLength
+      ? _t.budgetFormRestartedSame(days, name, passed)
+      : _t.budgetFormRestartedMonth(name, passed);
 
   /// "Copied from December: the amount, currency, set-asides and look. The
   /// dates carry on from its end."
-  static String copiedFrom(String name, {bool fromToday = false}) =>
-      'Copied from $name: the amount, currency, set-asides and look. The '
-      '${fromToday ? 'dates start today.' : 'dates carry on from its end.'}';
+  static String copiedFrom(String name, {bool fromToday = false}) => fromToday
+      ? _t.budgetFormCopiedFromToday(name)
+      : _t.budgetFormCopiedFrom(name);
+
+  /// "Wallet icon".
+  static String iconName(String label) => _t.budgetFormIconName(label);
+
+  /// "Teal colour".
+  static String colourName(String name) => _t.budgetFormColourName(name);
 
   /// What's folded under "Look and notes".
   static String lookSummary({
@@ -68,51 +73,58 @@ abstract final class BudgetFormCopy {
     required bool note,
     String? sameAs,
   }) {
-    final parts = [?icon, ?colour, if (note) 'a note'];
+    final parts = [?icon, ?colour, if (note) _t.budgetFormANote];
     final what = parts.isEmpty
-        ? 'No icon, colour or note'
+        ? _t.budgetFormLookNothing
         : NotRunningCopy.andList(parts);
     final cap = '${what[0].toUpperCase()}${what.substring(1)}';
     return sameAs == null
         ? cap
-        : 'Same as $sameAs: ${cap[0].toLowerCase()}'
-              '${cap.substring(1)}';
+        : _t.budgetFormSameAs(
+            sameAs,
+            '${cap[0].toLowerCase()}${cap.substring(1)}',
+          );
   }
 
   // The preview card.
-  static const String regionLabel = 'What this budget gives';
-  static const String kickerToday = 'Today’s Safe Spending';
-  static const String kickerAfter = 'Today’s Safe Spending after saving';
-  static const String kickerFirstDay = 'Its first day’s Safe Spending';
-  static const String today = 'today';
-  static const String aDay = 'a day';
-  static const String leftToday = 'Left today';
-  static const String tomorrow = 'Tomorrow';
-  static String about(String v) => 'About $v';
-  static String was(String v) => 'was $v';
-  static const String waitAmount =
-      'Add the amount to see what this budget gives a day.';
-  static const String waitDates = 'Pick an end after the start to see it.';
-  static const String waitCurrency = 'Shown once the currency can be saved.';
-  static const String cantWorkOut =
-      'Today’s Safe Spending can’t be worked out for this budget right now.';
-  static const String billsUnavailable =
-      'Bills couldn’t be read, so none are set aside here yet.';
+  static String get regionLabel => _t.budgetFormRegionLabel;
+  static String get kickerToday => _t.budgetTodaysSafe;
+  static String get kickerAfter => _t.budgetFormKickerAfter;
+  static String get kickerFirstDay => _t.budgetFormKickerFirstDay;
+  static String get today => _t.budgetFormTodayWord;
+  static String get aDay => _t.planADay;
 
-  /// "₹13,000 free to spend over 10 days" (after the figure).
-  static String freeOver(int days) =>
-      ' free to spend over ${NotRunningCopy.days(days)}';
-  static const String setAsidesTakeAll = ' short';
+  /// "₹868.18 today", "₹868.18 a day": the figure as said.
+  static String figureToday(String v) => _t.budgetFormFigureToday(v);
+  static String figureADay(String v) => _t.planAmountADay(v);
+  static String get leftToday => _t.budgetFormLeftToday;
+  static String get tomorrow => _t.commonTomorrow;
+  static String about(String v) => _t.budgetFormAbout(v);
+  static String was(String v) => _t.budgetFormWas(v);
+  static String get waitAmount => _t.budgetFormWaitAmount;
+  static String get waitDates => _t.budgetFormWaitDates;
+  static String get waitCurrency => _t.budgetFormWaitCurrency;
+  static String get cantWorkOut => _t.budgetFormCantWorkOut;
+  static String get billsUnavailable => _t.budgetFormBillsUnavailable;
+
+  /// "₹13,000 free to spend over 10 days".
+  static String Function(String amount) freeOver(int days) =>
+      (amount) => _t.budgetFormFreeOver(amount, NotRunningCopy.days(days));
+
+  /// "₹3,000 short".
+  static String setAsidesTakeAll(String amount) => _t.planShort(amount);
+
+  /// The draft track as said: "Of ₹30,000: …, over 10 days, one mark a
+  /// day".
+  static String draftTrack(String track, int days) =>
+      _t.budgetFormDraftTrack(track, NotRunningCopy.days(days));
 
   /// An archived budget's preview: as its page, no engine figures.
-  static const String archived =
-      'Archived, so it has no Today’s Safe Spending. Unarchive it to record '
-      'expenses again.';
+  static String get archived => _t.budgetFormArchived;
 
   /// "Ended Mon 30 Nov. It has no Today’s Safe Spending."
   static String ended(DateTime end) =>
-      'Ended ${AppDates.weekdayMonth(end)}, so it has no Today’s Safe '
-      'Spending.';
+      _t.budgetFormEnded(AppDates.weekdayMonth(end));
 
   /// The bills in the dates no budget sets aside: disclosed, not deducted.
   static String notLinked(
@@ -120,26 +132,26 @@ abstract final class BudgetFormCopy {
   ) {
     if (b.length == 1) {
       final one = b.single;
-      return '${one.title} ${one.due}, due ${AppDates.weekdayMonth(one.first)}, '
-          'isn’t set aside by any budget. Link it in Plan → Bills if this '
-          'budget should pay it.';
+      return _t.budgetFormNotLinkedOne(
+        notLinkedLead(b),
+        AppDates.weekdayMonth(one.first),
+      );
     }
-    return '${NotRunningCopy.andList([for (final x in b) '${x.title} ${x.due}'])} '
-        'fall in its dates. No budget sets them aside yet, so they aren’t '
-        'taken from this amount.';
+    return _t.budgetFormNotLinkedMany(notLinkedLead(b));
   }
 
   /// The bold part of [notLinked]: the bills and what falls due.
   static String notLinkedLead(
     List<({String title, String due, DateTime first})> b,
-  ) => NotRunningCopy.andList([for (final x in b) '${x.title} ${x.due}']);
+  ) => NotRunningCopy.andList([
+    for (final x in b) _t.budgetBillOnDate(x.title, x.due),
+  ]);
 
   // Whether a new budget will be the active one, said before saving.
   static String becomesActive({required bool startsToday}) => startsToday
-      ? 'Starts today, so it becomes your active budget.'
-      : 'Runs today, so it becomes your active budget.';
-  static const String becomesActiveNoneRuns =
-      'No budget runs today, so it becomes your active budget.';
+      ? _t.budgetFormStartsTodayActive
+      : _t.budgetFormRunsTodayActive;
+  static String get becomesActiveNoneRuns => _t.budgetFormNoneRunsActive;
 
   /// "Starts Fri 18 Dec, so December stays your active budget. You can make
   /// Trip to Goa active then."
@@ -150,26 +162,22 @@ abstract final class BudgetFormCopy {
     required String name,
     required bool next,
   }) {
-    if (!future) return '$active stays your active budget.';
-    final lead =
-        'Starts ${AppDates.weekdayMonth(start)}, so $active stays '
-        'your active budget';
-    if (next) return '$lead for now.';
-    final who = name.trim().isEmpty ? 'this budget' : name.trim();
-    return '$lead. You can make $who active then.';
+    if (!future) return _t.budgetStaysActive(active);
+    final day = AppDates.weekdayMonth(start);
+    if (next) return _t.budgetFormStaysForNow(day, active);
+    final who = name.trim();
+    return who.isEmpty
+        ? _t.budgetFormStaysThisBudget(day, active)
+        : _t.budgetFormStaysMakeActive(day, active, who);
   }
 
   // Notices, each under the field it is about.
-  static const String currencyLocked = 'Currency can’t change';
-  static const String relabelTitle = 'Expenses keep their amounts';
-  static const String billsLeftOut = 'Some bills left out';
-  static const String notTodayTitle = 'This budget won’t run today';
-  static const String notTodayBody =
-      'It’s your active budget, so Home will have no Today’s Safe Spending '
-      'until a budget runs today.';
-  static const String excludedBody =
-      'They stay in this budget but won’t count toward Spent, Left in this '
-      'budget or Today’s Safe Spending.';
+  static String get currencyLocked => _t.budgetFormCurrencyLocked;
+  static String get relabelTitle => _t.budgetFormRelabelTitle;
+  static String get billsLeftOut => _t.budgetFormBillsLeftOut;
+  static String get notTodayTitle => _t.budgetFormNotTodayTitle;
+  static String get notTodayBody => _t.budgetFormNotTodayBody;
+  static String get excludedBody => _t.budgetFormExcludedBody;
 
   /// Spoken figures, with the currency said in words.
   static String spoken(String s) => CurrencyFormatter.forSpeech(s);

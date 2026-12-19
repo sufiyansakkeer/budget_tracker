@@ -31,9 +31,14 @@ import '../../../../core/widgets/loading_skeleton.dart';
 import '../../domain/entities/pay_later_failure.dart';
 import '../../domain/entities/pay_later_tab.dart';
 import '../../domain/entities/tab_ledger.dart';
+import '../../domain/usecases/tab_payment_usecase.dart';
 import '../bloc/tab_detail_bloc.dart';
 import '../bloc/tab_detail_event.dart';
 import '../bloc/tab_detail_state.dart';
+import '../../domain/usecases/tab_charge_usecase.dart';
+import '../tab_charge_copy.dart';
+import '../widgets/already_counted_label.dart';
+import '../widgets/check_total_sheet.dart';
 import '../widgets/payment_sheet.dart';
 import '../widgets/settle_up.dart';
 import '../widgets/tab_tile.dart';
@@ -42,6 +47,7 @@ import '../../../../core/widgets/line_outline_button.dart';
 import '../../../dashboard/presentation/line/the_sum.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../widgets/tab_branch_line.dart';
+import '../../../../l10n/l10n.dart';
 
 enum _MenuAction { archive, unarchive, delete }
 
@@ -69,6 +75,11 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
   /// ledger, settled or not (a purchase may have landed meanwhile, or Undo
   /// come quickly), so the rows and the button show the ledger again.
   bool _recorded = false;
+
+  /// A payment from the sheet has paid the tab off and its ending waits
+  /// for the sheet to drop: the ledger on screen is already out of date,
+  /// so Settle up and Record a part payment wait too.
+  bool _clearing = false;
 
   DateTime get _today => _bloc.clock().dateOnly;
 
@@ -111,8 +122,8 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
         AppSnack.showOn(
           messenger,
           result is PayLaterSuccess
-              ? '${tab.name} unarchived'
-              : "Couldn't unarchive the tab. Try again.",
+              ? _t.payLaterTabUnarchived(tab.name)
+              : _t.payLaterCouldntUnarchive,
         );
       },
     );
@@ -159,9 +170,9 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
           body = EmptyState(
             key: const ValueKey('missing'),
             icon: Icons.receipt_long_outlined,
-            title: 'Tab not found',
-            message: 'It may have been deleted.',
-            actionLabel: 'Back to Pay later',
+            title: _t.payLaterTabNotFound,
+            message: _t.payLaterMayBeDeleted,
+            actionLabel: _t.payLaterBackToPayLater,
             actionIcon: Icons.arrow_back_rounded,
             onAction: _close,
           );
@@ -182,13 +193,13 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
         }
         return Scaffold(
           appBar: AppBar(
-            title: Text(ledger?.tab.name ?? 'Tab'),
+            title: Text(ledger?.tab.name ?? _t.payLaterTab),
             actions: [
               if (ledger != null &&
                   state.status != TabDetailStatus.notFound) ...[
                 IconButton(
                   icon: const Icon(Icons.edit_outlined),
-                  tooltip: 'Edit tab',
+                  tooltip: _t.payLaterEditTab,
                   onPressed: state.busy ? null : () => _edit(ledger),
                 ),
                 _menu(state, ledger),
@@ -205,7 +216,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     final unused = ledger.purchases.isEmpty && ledger.payments.isEmpty;
     return PopupMenuButton<_MenuAction>(
       key: const Key('tabMoreMenu'),
-      tooltip: 'More',
+      tooltip: _t.payLaterMore,
       enabled: !state.busy,
       popUpAnimationStyle: AppMotion.menuStyle(context),
       onSelected: (action) => switch (action) {
@@ -215,20 +226,20 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
       },
       itemBuilder: (_) => [
         if (ledger.tab.isArchived)
-          const PopupMenuItem(
+          PopupMenuItem(
             value: _MenuAction.unarchive,
-            child: Text('Unarchive'),
+            child: Text(_t.payLaterUnarchive),
           )
         else
-          const PopupMenuItem(
+          PopupMenuItem(
             value: _MenuAction.archive,
-            child: Text('Archive'),
+            child: Text(_t.payLaterArchive),
           ),
         // A used tab is archived instead: its history stays.
         if (unused)
-          const PopupMenuItem(
+          PopupMenuItem(
             value: _MenuAction.delete,
-            child: Text('Delete tab'),
+            child: Text(_t.payLaterDeleteTab),
           ),
       ],
     );
@@ -244,7 +255,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     final tab = ledger.tab;
     final today = _today;
     final owes = ledger.owed > 0;
-    final busy = state.busy;
+    final busy = state.busy || _clearing;
     final contact = tab.contact?.trim();
     List<BranchRow> rowsOf({required bool settling}) => TabBranchLine.rows(
       ledger,
@@ -268,13 +279,11 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
             AppNotice(
               tone: AppTone.caution,
               icon: Icons.event_outlined,
-              title: 'Set your next settle-up date',
-              message:
-                  'The last settle-up date has passed. Purchases since then '
-                  "aren't part of any settle-up until you pick the next date.",
+              title: _t.planSetDate,
+              message: _t.payLaterSettleDatePassed,
               action: TextButton(
                 onPressed: () => _edit(ledger),
-                child: const Text('Set date'),
+                child: Text(_t.payLaterSetDate),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -283,20 +292,19 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
             AppNotice(
               tone: AppTone.info,
               icon: Icons.inventory_2_outlined,
-              title: 'Archived',
+              title: _t.payLaterArchived,
               message: owes
-                  ? 'This tab is archived but still owes money. It counts in '
-                        'your totals until settled.'
+                  ? _t.payLaterArchivedOwes
                   : ledger.credit > 0
-                  ? 'This tab is archived but holds credit.'
-                  : "Archived tabs can't take new purchases.",
+                  ? _t.payLaterArchivedCredit
+                  : _t.payLaterArchivedNoPurchases,
               // The way back stays in view after the Undo notice has gone.
               action: TextButton(
                 key: const Key('tabNoticeUnarchive'),
                 onPressed: busy
                     ? null
                     : () => _bloc.add(const TabDetailUnarchiveRequested()),
-                child: const Text('Unarchive'),
+                child: Text(_t.payLaterUnarchive),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -310,15 +318,17 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
             swapKey: (ledger.owed, ledger.credit, ledger.purchases.isEmpty),
             child: _Balance(key: const Key('tabBalance'), ledger: ledger),
           ),
+          // Stays through a settle-up (the label never moves): what was
+          // bought was counted when it was bought.
           if (ledger.purchases.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 34 * 15),
-              child: Text(_alreadyCounted, style: mutedBody),
-            ),
+            const SizedBox(height: 4),
+            const AlreadyCountedLabel(key: Key('tabAlreadyCounted')),
           ],
           const SizedBox(height: 20),
           TabBranch(
+            // Keeps its state (and sees its own settle-up) as what's
+            // above it changes.
+            key: const Key('tabBranch'),
             name: tab.name,
             rows: rows,
             arm: false,
@@ -334,6 +344,9 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
                         PlanCopy.settleUpForAmount(tab.name, owedText),
                       ),
                       icon: Icons.payments_outlined,
+                      // A part payment changes what it settles: the figure
+                      // cross-fades.
+                      fadeLabel: true,
                       onPressed: busy ? null : () => _settleAll(ledger),
                     ),
                   )
@@ -346,7 +359,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
               alignment: AlignmentDirectional.centerStart,
               child: LineOutlineButton(
                 key: const Key('tabAddButton'),
-                label: 'Add to tab',
+                label: _t.payLaterAddToTab,
                 icon: Icons.add_rounded,
                 onPressed: busy
                     ? null
@@ -359,8 +372,21 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
               alignment: AlignmentDirectional.centerStart,
               child: LineTextLink(
                 key: const Key('tabRecordPaymentButton'),
-                label: 'Record a part payment',
+                label: _t.payLaterRecordPartPayment,
                 onTap: busy ? null : () => _recordPayment(state, ledger),
+              ),
+            ),
+          // Their total doesn't match the tab: add the difference, or find
+          // what's wrong. Archived tabs can't take a charge.
+          if (_bloc.charges != null &&
+              !tab.isArchived &&
+              ledger.purchases.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineTextLink(
+                key: const Key('tabCheckTotalLink'),
+                label: TabChargeCopy.link,
+                onTap: busy ? null : () => _checkTotal(state, ledger),
               ),
             ),
           const SizedBox(height: AppSpacing.lg),
@@ -390,7 +416,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
 
   /// "Settle up ₹1,240": the whole amount, today, in one tap ([SettleUp]).
   Future<void> _settleAll(TabLedger ledger) async {
-    if (_settling) return;
+    if (_settling || _clearing) return;
     final rows = TabBranchLine.rows(ledger, today: _today, wholeHistory: true);
     setState(() => _settling = true);
     final settled = await SettleUp.settle(
@@ -413,20 +439,175 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     TabDetailState state,
     TabLedger ledger, {
     PaymentLine? editing,
+    double? amount,
   }) async {
-    final message = await PaymentSheet.show(
+    final messenger = ScaffoldMessenger.of(context);
+    final payments = _bloc.payments;
+    final today = _today;
+    final reduced = AppMotion.isReduced(context);
+    double? chargeTotal;
+    final saved = await PaymentSheet.show(
       context,
       ledger: ledger,
-      payments: _bloc.payments,
+      payments: payments,
       editing: editing,
       categories: state.categories,
       clock: _bloc.clock,
+      initialAmount: amount,
+      onAddCharge: _bloc.charges == null || ledger.tab.isArchived
+          ? null
+          : (total) => chargeTotal = total,
     );
-    if (message != null && mounted) {
-      // A recorded payment confirms like a recorded expense.
-      AppHaptics.confirm();
-      _show(message);
+    // Paying more than the tab owes: the extra is added as a charge first.
+    if (chargeTotal case final total? when mounted) {
+      await _checkTotal(state, ledger, total: total, settleFirst: true);
+      return;
     }
+    if (saved == null) return;
+    // A recorded payment confirms like a recorded expense.
+    AppHaptics.confirm();
+    if (saved.clearedPaymentId case final paymentId?) {
+      if (mounted) setState(() => _clearing = true);
+      _endCleared(
+        ledger,
+        paymentId: paymentId,
+        messenger: messenger,
+        payments: payments,
+        today: today,
+        reduced: reduced,
+      );
+      return;
+    }
+    if (mounted) _show(saved.message);
+  }
+
+  /// "Total is different?": their total against the tab ([CheckTotalSheet]).
+  /// A charge lands once the sheet has dropped (160 ms): the new row's dot
+  /// pops in on the branch, what it owes changes, and Undo rises. With
+  /// "Add and settle up" the rows tick paid in the same move. Reduced
+  /// motion: at once.
+  Future<void> _checkTotal(
+    TabDetailState state,
+    TabLedger ledger, {
+    double? total,
+    bool settleFirst = false,
+  }) async {
+    final charges = _bloc.charges;
+    if (charges == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final reduced = AppMotion.isReduced(context);
+    final outcome = await CheckTotalSheet.show(
+      context,
+      ledger: ledger,
+      charges: charges,
+      categories: state.categories,
+      clock: _bloc.clock,
+      initialTotal: total,
+      settleFirst: settleFirst,
+    );
+    switch (outcome) {
+      case null:
+        return;
+      case ChargeAdded():
+        AppHaptics.confirm();
+        if (!reduced) MotionHold.hold(AppMotion.sheetExit);
+        MotionHold.after(
+          () =>
+              _charged(outcome, ledger, charges: charges, messenger: messenger),
+        );
+      case PaymentInstead(:final amount):
+        if (mounted) await _recordPayment(state, ledger, amount: amount);
+      case OpenPurchase(:final expenseId):
+        if (mounted) context.pushUnique('/app/expenses/$expenseId');
+    }
+  }
+
+  /// Every screen hears of the charge, then the notice with Undo, which
+  /// takes back the charge and any payment made with it. Not tied to this
+  /// screen: the charge is saved even if it has gone.
+  static void _charged(
+    ChargeAdded added,
+    TabLedger ledger, {
+    required TabChargeUseCase charges,
+    required ScaffoldMessengerState messenger,
+  }) {
+    RefreshBuses.expenses.notifyChanged();
+    RefreshBuses.payLater.notifyChanged();
+    if (!messenger.mounted) return;
+    final tab = ledger.tab;
+    final charge = added.charge;
+    final note = charge.note ?? TabChargeCopy.extraCharge;
+    final money = MoneyMath.forCurrency(tab.currency);
+    final owedAfter = math.max(
+      0,
+      money.toUnits(ledger.owed) -
+          money.toUnits(ledger.credit) +
+          money.toUnits(charge.amount),
+    );
+    String format(double amount) =>
+        AppMoney.format(amount, currency: tab.currency);
+    final paid = added.paid;
+    final text = added.settleFailed
+        ? TabChargeCopy.settleFailed(note)
+        : paid != null
+        ? TabChargeCopy.addedAndSettled(note, tab.name, format(paid))
+        : TabChargeCopy.added(
+            note,
+            tab.name,
+            format(money.toAmount(owedAfter)),
+          );
+    AppSnack.presentUndo(
+      messenger,
+      key: const Key('tabChargeSnackBar'),
+      actionKey: const Key('tabChargeUndo'),
+      message: TextSpan(text: text),
+      onUndo: () async {
+        final undone = await charges.undo(
+          expenseId: charge.id,
+          paymentId: added.paymentId,
+        );
+        if (undone) {
+          RefreshBuses.expenses.notifyChanged();
+          RefreshBuses.payLater.notifyChanged();
+        } else if (messenger.mounted) {
+          AppSnack.showOn(messenger, TabChargeCopy.undoFailed);
+        }
+      },
+    );
+  }
+
+  /// A payment from the sheet that paid the tab off ends as "Settle up"
+  /// does ([SettleUp.ending]): once the sheet has dropped (160 ms) the
+  /// purchases tick and the button fades, then the branch takes the
+  /// payment, the ring fills and Undo rises. The sheet left the news to
+  /// this, so it runs even if the screen has gone. Reduced motion: all at
+  /// once.
+  void _endCleared(
+    TabLedger ledger, {
+    required String paymentId,
+    required ScaffoldMessengerState messenger,
+    required TabPaymentUseCase payments,
+    required DateTime today,
+    required bool reduced,
+  }) {
+    final rows = TabBranchLine.rows(ledger, today: today, wholeHistory: true);
+    if (!reduced) MotionHold.hold(AppMotion.sheetExit);
+    MotionHold.after(() {
+      SettleUp.ending(
+        messenger: messenger,
+        payments: payments,
+        ledger: ledger,
+        paymentId: paymentId,
+        rows: rows,
+        reduced: reduced,
+      );
+      if (!mounted) return;
+      setState(() {
+        _clearing = false;
+        _settling = true;
+        _recorded = true;
+      });
+    });
   }
 
   Future<void> _paymentActions(
@@ -443,11 +624,12 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppSheetHeader(
-            title:
-                'Payment of '
-                '${AppMoney.format(line.payment.amount, currency: currency)}',
-            subtitle:
-                'Paid ${TabTile.formatDay(line.payment.paidDate, today: _today)}',
+            title: _t.payLaterPaymentOf(
+              AppMoney.format(line.payment.amount, currency: currency),
+            ),
+            subtitle: _t.payLaterPaidOn(
+              TabTile.formatDay(line.payment.paidDate, today: _today),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -455,7 +637,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
               children: [
                 AppListRow(
                   leading: const Icon(Icons.edit_outlined),
-                  title: 'Edit payment',
+                  title: _t.payLaterEditPayment,
                   onTap: () => Navigator.of(sheetContext).pop('edit'),
                 ),
                 AppListRow(
@@ -463,7 +645,7 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
                     Icons.delete_outline_rounded,
                     color: context.tone(AppTone.critical).accent,
                   ),
-                  title: 'Delete payment',
+                  title: _t.payLaterDeletePayment,
                   titleColor: context.tone(AppTone.critical).accent,
                   onTap: () => Navigator.of(sheetContext).pop('delete'),
                 ),
@@ -499,15 +681,15 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
 
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Delete this payment?',
+      title: _t.payLaterDeletePaymentTitle,
       message: [
         owedAgain > 0
-            ? '${format(owedAgain)} will be owed again on ${tab.name}.'
-            : 'Nothing will be owed again.',
+            ? _t.payLaterOwedAgain(format(owedAgain), tab.name)
+            : _t.payLaterNothingOwedAgain,
         if (creditLost > 0)
-          "${tab.name}'s credit goes down by ${format(creditLost)}.",
+          _t.payLaterCreditGoesDown(tab.name, format(creditLost)),
       ].join(' '),
-      confirmLabel: 'Delete',
+      confirmLabel: _t.commonDelete,
       isDestructive: true,
     );
     if (confirmed && mounted) {
@@ -520,16 +702,15 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     final tab = ledger.tab;
     final String? reason;
     if (ledger.owed > 0) {
-      reason =
-          '${tab.name} still owes '
-          '${AppMoney.format(ledger.owed, currency: tab.currency)}. '
-          'Settle it first, then archive it.';
+      reason = _t.payLaterStillOwes(
+        tab.name,
+        AppMoney.format(ledger.owed, currency: tab.currency),
+      );
     } else if (ledger.credit > 0) {
-      reason =
-          '${tab.name} holds '
-          '${AppMoney.format(ledger.credit, currency: tab.currency)} in '
-          'credit. Add a purchase to use it, or lower the payment that left '
-          'it, then archive the tab.';
+      reason = _t.payLaterHoldsCredit(
+        tab.name,
+        AppMoney.format(ledger.credit, currency: tab.currency),
+      );
     } else {
       reason = null;
     }
@@ -541,12 +722,12 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         icon: const Icon(Icons.inventory_2_outlined),
-        title: const Text("Can't archive yet", textAlign: TextAlign.center),
+        title: Text(_t.payLaterCantArchiveYet, textAlign: TextAlign.center),
         content: Text(reason!, textAlign: TextAlign.center),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('OK'),
+            child: Text(_t.commonOk),
           ),
         ],
       ),
@@ -556,19 +737,14 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
   Future<void> _deleteTab(TabLedger ledger) async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Delete this tab?',
-      message:
-          '"${ledger.tab.name}" has no purchases or payments, so nothing '
-          'else changes.',
-      confirmLabel: 'Delete',
+      title: _t.payLaterDeleteTabTitle,
+      message: _t.payLaterDeleteTabBody(ledger.tab.name),
+      confirmLabel: _t.commonDelete,
       isDestructive: true,
     );
     if (confirmed && mounted) _bloc.add(const TabDetailDeleteRequested());
   }
 }
-
-const String _alreadyCounted =
-    "Already counted: paying it doesn't change today's amount.";
 
 /// What the tab owes as the big figure: "₹1,240 owed", "₹X in credit",
 /// "Settled", or "Nothing yet" before any purchase.
@@ -588,13 +764,13 @@ class _Balance extends StatelessWidget {
     final String word;
     if (ledger.owed > 0) {
       amount = ledger.owed;
-      word = 'owed';
+      word = _t.payLaterOwedWord;
     } else if (ledger.credit > 0) {
       amount = ledger.credit;
-      word = 'in credit';
+      word = _t.payLaterInCreditWord;
     } else {
       return Text(
-        ledger.purchases.isEmpty ? 'Nothing yet' : 'Settled',
+        ledger.purchases.isEmpty ? _t.payLaterNothingYet : _t.planSettled,
         style: AppTypography.figureAt(
           type.bracketFigure,
           size: 26,
@@ -642,14 +818,17 @@ class _LoadError extends StatelessWidget {
         StatusCard(
           color: theme.colorScheme.error,
           icon: Icons.error_outline_rounded,
-          title: "Couldn't open this tab.",
+          title: _t.payLaterCouldntOpenTab,
           message: message,
           trailing: TextButton(
             onPressed: onRetry,
-            child: const Text('Try again'),
+            child: Text(_t.commonTryAgain),
           ),
         ),
       ],
     );
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

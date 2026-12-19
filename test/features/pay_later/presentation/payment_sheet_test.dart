@@ -102,13 +102,13 @@ void main() {
   }
 
   /// Opens the sheet over a page; the sheet's result lands in [results].
-  Future<List<String?>> open(
+  Future<List<PaymentSaved?>> open(
     WidgetTester tester, {
     bool settleAll = false,
     PaymentLine? editing,
   }) async {
     final current = await ledger();
-    final results = <String?>[];
+    final results = <PaymentSaved?>[];
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
@@ -240,7 +240,9 @@ void main() {
     expect(payments.recordedIds, hasLength(1));
     expect(repo.createdPaymentIds, hasLength(1));
     expect(repo.payments.values.single.amount, 4.25);
-    expect(results, ['Tab settled']);
+    // It paid the tab off: the tab's screen ends it as a settle-up, so
+    // the sheet hands back the payment instead of a notice.
+    expect(results.single!.clearedPaymentId, repo.payments.keys.single);
   });
 
   testWidgets('a retry after a failure sends the same payment id', (
@@ -323,7 +325,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(notified, 1);
-    expect(results, ['Payment recorded']);
+    expect(results.single!.message, 'Payment recorded');
+    expect(results.single!.cleared, isFalse);
     final saved = repo.payments.values.single;
     expect(saved.paidDate, DateTime(2026, 11, 2));
   });
@@ -365,7 +368,7 @@ void main() {
     expect(payments.updated.single.amount, 5);
     expect(repo.payments['p1']!.note, 'Cash at the counter');
     expect(repo.payments['p1']!.amount, 5);
-    expect(results, ['Payment updated']);
+    expect(results.single!.message, 'Payment updated');
   });
 
   testWidgets('a payment holding credit saves a date-only edit', (
@@ -383,7 +386,7 @@ void main() {
 
     expect(repo.payments['p1']!.paidDate, DateTime(2026, 10, 27));
     expect(repo.payments['p1']!.amount, 5);
-    expect(results, ['Payment updated']);
+    expect(results.single!.message, 'Payment updated');
   });
 
   testWidgets('a payment holding credit still cannot be raised past owed', (
@@ -434,7 +437,7 @@ void main() {
     expect(payments.updated.single.id, 'p1');
     expect(payments.updated.single.note, 'Cash');
     expect(repo.payments['p1']!.amount, 2);
-    expect(results, ['Payment updated']);
+    expect(results.single!.message, 'Payment updated');
   });
 
   group('closing with something typed', () {

@@ -11,6 +11,7 @@ import '../device_only_settings.dart';
 import 'data_codec.dart';
 import 'file_record_rules.dart';
 import 'json_off_main.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Metadata captured alongside a backup.
 class BackupMetadata {
@@ -82,6 +83,11 @@ class RestorePreview {
       lostBudgets + lostExpenses + lostBills + lostPayLaterTabs > 0;
 }
 
+/// The stages of a restore, each said as it starts: the file is read and
+/// checked, every table is replaced (one transaction), then the budgets'
+/// figures are worked out again from the restored records.
+enum RestoreStage { reading, replacing, figures }
+
 /// The backup was made by a newer Monivo, whose data this app can't read
 /// yet. The file is fine: the app is out of date.
 class NewerBackupException implements Exception {
@@ -98,12 +104,8 @@ class NewerBackupException implements Exception {
   String get message {
     final made = backupVersion;
     final here = appVersion;
-    if (made == null || here == null) {
-      return 'This backup is from a newer version of Monivo. Update Monivo, '
-          'then restore it.';
-    }
-    return 'It was made with Monivo $made. This phone has $here. Update '
-        'Monivo, then restore it.';
+    if (made == null || here == null) return L10n.current.backupNewerPlain;
+    return L10n.current.backupNewerVersions(made, here);
   }
 
   @override
@@ -340,8 +342,12 @@ class BackupService {
   /// Restores the database from a backup file at [path].
   ///
   /// Validates the payload and schema before applying. Returns the metadata
-  /// that was restored.
-  Future<BackupMetadata> restore(String path) async {
+  /// that was restored. [onStage] hears each [RestoreStage] as it starts.
+  Future<BackupMetadata> restore(
+    String path, {
+    void Function(RestoreStage stage)? onStage,
+  }) async {
+    onStage?.call(RestoreStage.reading);
     final payload = await _validatedPayload(path);
     final meta = payload['metadata'] as Map<String, Object?>;
     final data = payload['data'] as Map<String, Object?>;
@@ -352,8 +358,10 @@ class BackupService {
       name: 'Database',
     );
 
+    onStage?.call(RestoreStage.replacing);
     await _replaceAll(data);
 
+    onStage?.call(RestoreStage.figures);
     // The backup's stored remaining amounts may not match its expenses (an
     // older import, or a file edited by hand). The data is committed, so a
     // failure here is logged, not thrown.
@@ -458,6 +466,28 @@ class BackupService {
     );
   }
 
+  /// What this phone holds now, counted as [preview] counts it: after a
+  /// restore, the restored tables, so the ending shows counted figures
+  /// rather than what the file said.
+  Future<BackupSummary> phoneSummary() async {
+    final budgets = await _database.select(_database.budgets).get();
+    final expenses = await _database.select(_database.expenses).get();
+    final bills = await _database.select(_database.bills).get();
+    final tabs = await _database.select(_database.payLaterAccounts).get();
+    DateTime? newest;
+    for (final e in expenses) {
+      if (newest == null || e.date.isAfter(newest)) newest = e.date;
+    }
+    return BackupSummary(
+      createdAt: null,
+      budgets: budgets.length,
+      expenses: expenses.length,
+      bills: bills.length,
+      payLaterTabs: tabs.length,
+      newestExpense: newest,
+    );
+  }
+
   /// The decoded payload at [path] once it is known to be a valid backup.
   /// The file is read and decoded once, off the UI isolate.
   ///
@@ -468,10 +498,7 @@ class BackupService {
   Future<Map<String, Object?>> _validatedPayload(String path) async {
     final (payload, readErrors) = await _read(path);
     if (payload != null && isExport(payload)) {
-      throw const WrongFileKindException(
-        "This is a Monivo export, not a backup, so it can't replace your "
-        'data. To add its records, use Import instead. Nothing was changed.',
-      );
+      throw WrongFileKindException(L10n.current.backupIsExport);
     }
     final meta = payload?['metadata'];
     if (payload?['type'] == 'monivo_backup' &&

@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../../../../core/constants/app_motion.dart';
-import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/widgets/change_motion.dart';
+import '../../../../core/widgets/fade_slide_in.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
@@ -18,15 +19,17 @@ import '../../../dashboard/presentation/line/line_geometry.dart';
 import '../../../dashboard/presentation/line/line_motion.dart';
 import '../../../dashboard/presentation/line/line_row.dart';
 import '../quick_add/add_copy.dart';
+import 'draft_piece_label.dart';
 
 /// What an expense not yet saved does to today (spec §2.11, §3.2): Home's
 /// map (the bar runs to the row's end until it overflows, then the stop
-/// comes in), with this expense as an outlined piece; the bracket's words,
+/// comes in), with this expense as an outlined piece named on the bar,
+/// "this expense", just above it ([DraftPieceLabel]); the bracket's words,
 /// starting where the bracket starts ("₹318.18 left today", small "was
 /// ₹568.18"; over: "₹381.82 over today", "was ₹131.82 over"); "Tomorrow …
-/// About ₹883.33"; and the note "Outlined: this expense. Today’s amount
-/// stays ₹868.18 until midnight.", which gains "The overspend is shared by
-/// the next 21 days." once the draft goes over.
+/// About ₹883.33"; and, once the draft goes over, "The overspend is shared
+/// by the next 21 days.". No key line: the piece names itself, and "fixed
+/// until midnight" is Home's caption.
 ///
 /// Every figure is the engine's: [before] with nothing added, [after] with
 /// this expense counted (both from `SafeToSpendCalculator.preview`).
@@ -372,11 +375,30 @@ class _PreviewState extends State<_Preview> with TickerProviderStateMixin {
 
     final tomorrow = AddCopy.tomorrowFigure(after);
     final spokenTomorrow = AddCopy.spokenTomorrow(after);
-    final note = AddCopy.note(before, after: after);
+    final share = AddCopy.overShare(after);
+    double draftStart() {
+      for (final m in _playback.frameFor(g).pieces) {
+        if (m.isDraft) return m.x;
+      }
+      return g.restStart;
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // The piece's name rides the piece; its row is kept at ₹0 so the
+        // form doesn't jump when the first digit is typed.
+        Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: DraftPieceLabel(
+            text: AddCopy.thisExpense,
+            width: width,
+            startX: draftStart,
+            animation: _move,
+            visible: draft > 0,
+          ),
+        ),
         KeyedSubtree(
           key: widget.mapKey,
           child: LineRow.preview(geometry: g, copy: copy, playback: _playback),
@@ -402,7 +424,7 @@ class _PreviewState extends State<_Preview> with TickerProviderStateMixin {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Padding(
-                            padding: EdgeInsets.only(top: 4, right: 6),
+                            padding: EdgeInsetsDirectional.only(top: 4, end: 6),
                             child: MoneyShape(kind: MoneyShapeKind.over),
                           ),
                           Flexible(child: bracket),
@@ -431,41 +453,45 @@ class _PreviewState extends State<_Preview> with TickerProviderStateMixin {
               ),
             ),
           ),
-        // Space kept while there's nothing outlined, so the form doesn't
-        // jump when the first digit is typed.
-        Visibility(
-          visible: draft > 0,
-          maintainSize: true,
-          maintainAnimation: true,
-          maintainState: true,
-          child: Padding(
-            key: widget.noteKey,
-            padding: const EdgeInsets.only(top: 2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: _DashedKey(color: line.spent),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  // The sentence about the overspend comes and goes with
-                  // a cross-fade (160 ms).
-                  child: FadeSwap(
-                    swapKey: note,
-                    child: Text(
-                      note,
-                      semanticsLabel: CurrencyFormatter.speechLabel(note),
-                      style: small.copyWith(
-                        fontWeight: FontWeight.w400,
-                        height: 1.4,
+        // What going over does: said when it becomes true, with the over
+        // shape. It fades and rises in (200 ms) while the rows make room.
+        KeyedSubtree(
+          key: widget.noteKey,
+          child: AppAnimatedSize(
+            duration: AppMotion.move,
+            alignment: AlignmentDirectional.topStart,
+            child: share == null
+                ? const SizedBox(width: double.infinity)
+                : FadeSlideIn(
+                    key: const Key('todayImpactShare'),
+                    offset: 6,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 2),
+                            child: MoneyShape(
+                              kind: MoneyShapeKind.over,
+                              size: 14,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              share,
+                              style: small.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: ink,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ],
@@ -530,7 +556,7 @@ class _TomorrowRow extends StatelessWidget {
           children: [
             Text(label, style: labelStyle),
             Align(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerEnd,
               child: FittedBox(fit: BoxFit.scaleDown, child: figureText),
             ),
           ],
@@ -538,53 +564,4 @@ class _TomorrowRow extends StatelessWidget {
       },
     );
   }
-}
-
-/// The note's key: an 18 × 10 dashed outline, radius 3, like the draft
-/// piece.
-class _DashedKey extends StatelessWidget {
-  final Color color;
-
-  const _DashedKey({required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 18,
-      height: 10,
-      child: CustomPaint(painter: _DashedKeyPainter(color)),
-    );
-  }
-}
-
-class _DashedKeyPainter extends CustomPainter {
-  final Color color;
-
-  const _DashedKeyPainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(1),
-          const Radius.circular(3),
-        ),
-      );
-    for (final metric in path.computeMetrics()) {
-      var d = 0.0;
-      while (d < metric.length) {
-        final e = math.min(d + 3, metric.length);
-        canvas.drawPath(metric.extractPath(d, e), paint);
-        d = e + 3;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedKeyPainter old) => old.color != color;
 }

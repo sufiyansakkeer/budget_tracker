@@ -17,6 +17,7 @@ import 'line_list_row.dart';
 import 'line_motion.dart';
 import 'line_stop.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One thing due before the budget ends, as Home's Coming up lists it, or
 /// a pay later tab that owes something.
@@ -237,8 +238,11 @@ class HomeSectionHeading extends StatelessWidget {
 }
 
 /// [text], whose changed digits roll when it changes to one of the same
-/// length ([LineMotion.rollPlan]); any other change shows at once. Reduced
-/// motion: at once. Said once, as the new text.
+/// length ([LineMotion.rollPlan]). A figure that changes length rolls whole
+/// ([LineMotion.rollsWhole]): the old one leaves upward as the new one rises
+/// in; a change mid-roll carries on from what is on screen. Any other
+/// change (words) shows at once. Reduced motion: at once. Said once, as the
+/// new text.
 class RollingText extends StatefulWidget {
   final String text;
   final TextStyle style;
@@ -258,11 +262,43 @@ class _RollingTextState extends State<RollingText>
     super.initState();
     _c = AnimationController(vsync: this)
       ..addStatusListener((s) {
-        if (s == AnimationStatus.completed && _plan != null && mounted) {
-          setState(() => _setPlan(null));
+        if (s == AnimationStatus.completed &&
+            (_plan != null || _wholeFrom != null) &&
+            mounted) {
+          setState(() {
+            _setPlan(null);
+            _wholeFrom = null;
+          });
         }
       });
+    final total = LineMotion.rollWholeLength.inMicroseconds;
+    _wholeOut = CurvedAnimation(
+      parent: _c,
+      curve: Interval(
+        0,
+        LineMotion.rollWholeOut.inMicroseconds / total,
+        curve: AppMotion.lineIn,
+      ),
+    );
+    _wholeIn = CurvedAnimation(
+      parent: _c,
+      curve: Interval(
+        LineMotion.rollWholeDelay.inMicroseconds / total,
+        1,
+        curve: AppMotion.lineOut,
+      ),
+    );
   }
+
+  /// The whole-figure roll ([LineMotion.rollsWhole]): the figure leaving,
+  /// while it rolls; null otherwise.
+  String? _wholeFrom;
+  late final CurvedAnimation _wholeOut;
+  late final CurvedAnimation _wholeIn;
+
+  /// The leaving figure's opacity: from what it showed when the roll began
+  /// (a figure still rising in when it changes again leaves from there).
+  Animation<double> _leaving = const AlwaysStoppedAnimation(0);
 
   /// The roll in flight: index → its column; null at rest.
   Map<int, (DigitRoll, CurvedAnimation)>? _plan;
@@ -278,11 +314,21 @@ class _RollingTextState extends State<RollingText>
   void didUpdateWidget(RollingText old) {
     super.didUpdateWidget(old);
     if (old.text == widget.text) return;
-    final plan = AppMotion.isReduced(context)
-        ? null
-        : LineMotion.rollPlan(old.text, widget.text);
+    final reduced = AppMotion.isReduced(context);
+    final plan = reduced ? null : LineMotion.rollPlan(old.text, widget.text);
+    // How much of the old text is on screen: all of it, unless it was
+    // itself still rising in.
+    final shown = _wholeFrom != null && _c.isAnimating ? _wholeIn.value : 1.0;
+    _wholeFrom = null;
     if (plan == null) {
       _setPlan(null);
+      if (!reduced && LineMotion.rollsWhole(old.text, widget.text)) {
+        _wholeFrom = old.text;
+        _leaving = Tween(begin: shown, end: 0.0).animate(_wholeOut);
+        _c.duration = LineMotion.rollWholeLength;
+        _c.forward(from: 0);
+        return;
+      }
       _c.value = 0;
       return;
     }
@@ -310,6 +356,8 @@ class _RollingTextState extends State<RollingText>
   @override
   void dispose() {
     _setPlan(null);
+    _wholeOut.dispose();
+    _wholeIn.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -319,6 +367,7 @@ class _RollingTextState extends State<RollingText>
     final text = widget.text;
     final plan = _plan;
     final spoken = CurrencyFormatter.speechLabel(text);
+    if (_wholeFrom case final from?) return _whole(from, text, spoken);
     if (plan == null) {
       return Text(text, semanticsLabel: spoken, style: widget.style);
     }
@@ -358,6 +407,47 @@ class _RollingTextState extends State<RollingText>
       ),
     );
   }
+
+  /// The new figure rises into its own box as the old one leaves it
+  /// upward; the box is the new figure's, and clips both, so the old one
+  /// never runs over the words beside it. Paint-only moves.
+  Widget _whole(String from, String text, String? spoken) => Semantics(
+    label: spoken ?? text,
+    excludeSemantics: true,
+    child: ClipRect(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          PaintShift(
+            animation: _wholeIn,
+            offset: (size) =>
+                Offset(0, 0.6 * (1 - _wholeIn.value) * size.height),
+            child: FadeTransition(
+              opacity: _wholeIn,
+              child: Text(text, style: widget.style),
+            ),
+          ),
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            child: PaintShift(
+              animation: _wholeOut,
+              offset: (size) => Offset(0, -0.7 * _wholeOut.value * size.height),
+              child: FadeTransition(
+                opacity: _leaving,
+                child: Text(
+                  from,
+                  style: widget.style,
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Home's Coming up: one row per thing due before the budget ends, each
@@ -810,10 +900,11 @@ class ComingUpRow extends StatelessWidget {
     final day = i.day;
     if (day == null) return HomeCopy.anyTime;
     final n = calendarDaysBetween(today, day);
-    if (n == 0) return 'Today';
+    final t = L10n.current;
+    if (n == 0) return t.commonToday;
     final date = AppDates.weekdayMonth(day);
-    if (n < 0) return '$date, ${-n} ${n == -1 ? 'day' : 'days'} ago';
-    return '$date, ${n == 1 ? 'tomorrow' : 'in $n days'}';
+    if (n < 0) return t.homeDaysAgo(-n, date);
+    return n == 1 ? t.homeTomorrowOn(date) : t.homeInDays(n, date);
   }
 
   /// "Set aside", "Settle up", "Owed", "Not set aside", "Overdue",
@@ -848,8 +939,10 @@ class ComingUpRow extends StatelessWidget {
           i.title,
           ?amount,
           when,
-          '${state[0].toLowerCase()}${state.substring(1)}. Open details',
-        ].join(', '),
+          context.l10n.homeOpenDetails(
+            '${state[0].toLowerCase()}${state.substring(1)}',
+          ),
+        ].join(context.l10n.commonListSeparator),
       ),
       leading: done
           ? BranchDot(

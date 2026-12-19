@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_spacing.dart';
 
 import '../../../../core/currency/currency_formatter.dart';
-import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/money_shape.dart';
@@ -233,6 +232,7 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
       context,
       widget.plan,
       endedId: widget.ended.budgetId,
+      ended: widget.ended,
     );
     _busyTimer?.cancel();
     if (!mounted) return;
@@ -256,7 +256,7 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
 
   void _change() {
     if (_starting) return;
-    StartNextPeriod.open(context, widget.ended.budgetId);
+    StartNextPeriod.open(context, widget.ended.budgetId, toHome: true);
   }
 
   @override
@@ -359,7 +359,7 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
       key: const Key('changeNextPeriod'),
       style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
       onPressed: changeOff ? null : _change,
-      child: const Text(NotRunningCopy.changeFirst),
+      child: Text(NotRunningCopy.changeFirst),
     );
     // After an overspend the amount is the first thing to look at.
     final Widget lead = r.over
@@ -369,7 +369,7 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
               minimumSize: const Size.fromHeight(48),
             ),
             onPressed: changeOff ? null : _change,
-            child: const Text(NotRunningCopy.changeAmountFirst),
+            child: Text(NotRunningCopy.changeAmountFirst),
           )
         : start;
     final Widget second = r.over
@@ -460,9 +460,11 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
           start: b.startDate,
           end: b.endDate,
           stops: stops,
-          semanticsLabel:
-              '${b.name}’s line, ${AppDates.longWeekday(b.startDate)} to '
-              '${AppDates.longWeekday(b.endDate)}.',
+          semanticsLabel: NotRunningCopy.nextLine(
+            b.name,
+            b.startDate,
+            b.endDate,
+          ),
         ),
         if (noteText.isNotEmpty) ...[
           const SizedBox(height: 10),
@@ -495,8 +497,9 @@ class NextPeriodFallback extends StatelessWidget {
       child: FilledButton(
         key: const Key('changeNextPeriod'),
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-        onPressed: () => StartNextPeriod.open(context, ended.budgetId),
-        child: const Text('Start new budget period'),
+        onPressed: () =>
+            StartNextPeriod.open(context, ended.budgetId, toHome: true),
+        child: Text(NotRunningCopy.startNewPeriod),
       ),
     );
   }

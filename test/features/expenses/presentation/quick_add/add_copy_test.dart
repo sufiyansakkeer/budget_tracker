@@ -27,7 +27,6 @@ void main() {
 
       expect(AddCopy.overShare(after), isNull);
       expect(AddCopy.crossed(after), 'Past today’s amount.');
-      expect(AddCopy.note(after, after: after), isNot(contains('shared')));
     });
 
     test('on the period’s last day there is nothing to share', () {

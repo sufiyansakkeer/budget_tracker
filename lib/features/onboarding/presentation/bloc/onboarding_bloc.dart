@@ -19,6 +19,7 @@ import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/errors/user_facing_error.dart';
 import '../../../../core/constants/app_copy.dart';
 import '../../../../core/events/refresh_bus.dart';
+import '../../../../l10n/l10n.dart';
 
 class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
   final CreateBudgetUseCase createBudgetUseCase;
@@ -395,7 +396,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
           errorMessage:
               state.budgetValidationError ??
               state.dateValidationError ??
-              'Please complete all budget details',
+              L10n.current.onboardingCompleteDetails,
         ),
       );
       return;
@@ -441,7 +442,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
           errorMessage: userFacingError(
             '$e',
             forPeople: false,
-            fallback: "Couldn't create your budget. Try again.",
+            fallback: L10n.current.onboardingCreateFailed,
           ),
         ),
       );
@@ -465,9 +466,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
           errorMessage: userFacingError(
             '$e',
             forPeople: false,
-            fallback:
-                "Backup restored, but couldn't finish setting up. Try "
-                'again.',
+            fallback: L10n.current.onboardingRestoreFinishFailed,
           ),
         ),
       );

@@ -1,5 +1,6 @@
 import '../entities/expense_entity.dart';
 import '../entities/expense_failure.dart';
+import '../../../../l10n/l10n.dart';
 import '../repository/expense_repository.dart';
 
 /// Loads a single expense by id.
@@ -12,10 +13,10 @@ class GetExpenseByIdUseCase {
     try {
       final expense = await repository.getExpenseById(id);
       if (expense == null) {
-        return const ExpenseError(
+        return ExpenseError(
           ExpenseFailure(
             type: ExpenseErrorType.notFound,
-            message: 'Expense not found',
+            message: L10n.current.expenseNotFound,
           ),
         );
       }

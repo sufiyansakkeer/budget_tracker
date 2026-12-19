@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/entities/expense_tag.dart';
 import '../../domain/validators/expense_validator.dart';
 import '../quick_add/add_parts.dart';
@@ -74,7 +75,7 @@ class TagInputFieldState extends State<TagInputField> {
     if (text.isEmpty) return null;
 
     if (_tags.length >= ExpenseValidator.maxTags) {
-      return _say('You can add up to ${ExpenseValidator.maxTags} tags');
+      return _say(context.l10n.expenseTagLimit(ExpenseValidator.maxTags));
     }
     final existing = _tags.where((t) => ExpenseTag.same(t, text)).firstOrNull;
     if (existing != null) {
@@ -86,7 +87,7 @@ class TagInputFieldState extends State<TagInputField> {
         });
         setState(() => _outlined = existing);
       }
-      return _say('Already added as ${ExpenseTag.label(existing)}');
+      return _say(context.l10n.expenseTagAlready(ExpenseTag.label(existing)));
     }
     final tooLong = ExpenseValidator.validateNewTag(text);
     if (tooLong != null) return _say(tooLong);
@@ -157,7 +158,9 @@ class TagInputFieldState extends State<TagInputField> {
                 AddChip(
                   key: Key('tag_$tag'),
                   label: ExpenseTag.label(tag),
-                  semanticsLabel: 'Remove tag ${ExpenseTag.shown(tag)}',
+                  semanticsLabel: context.l10n.expenseRemoveTag(
+                    ExpenseTag.shown(tag),
+                  ),
                   icon: null,
                   trailingIcon: Icons.close_rounded,
                   outlined: tag == _outlined,
@@ -174,11 +177,11 @@ class TagInputFieldState extends State<TagInputField> {
           textCapitalization: TextCapitalization.none,
           inputFormatters: [TextInputFormatter.withFunction(_capLength)],
           decoration: InputDecoration(
-            hintText: 'Add a tag',
+            hintText: context.l10n.expenseAddTagHint,
             suffixIcon: IconButton(
               icon: const Icon(Icons.add_rounded),
               onPressed: _addTag,
-              tooltip: 'Add tag',
+              tooltip: context.l10n.activityFilterAddTag,
             ),
           ),
           onChanged: _changed,

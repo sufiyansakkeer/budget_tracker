@@ -64,6 +64,19 @@ Future<void> loadAppFonts() async {
   }
   await signs.load();
 
+  // Arabic and Devanagari (Noto Sans), the last fallbacks.
+  for (final (family, file) in const [
+    ('MonivoNotoArabic', 'noto_arabic/NotoSansArabic'),
+    ('MonivoNotoDevanagari', 'noto_devanagari/NotoSansDevanagari'),
+  ]) {
+    final script = FontLoader(family);
+    for (final weight in ['Regular', 'Bold']) {
+      final bytes = File('assets/fonts/$file-$weight.ttf').readAsBytesSync();
+      script.addFont(Future.value(ByteData.sublistView(bytes)));
+    }
+    await script.load();
+  }
+
   final icons = _materialIconsFont();
   if (icons != null) {
     final loader = FontLoader('MaterialIcons')

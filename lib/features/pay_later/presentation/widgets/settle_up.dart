@@ -16,6 +16,7 @@ import '../../domain/entities/tab_ledger.dart';
 import '../../domain/usecases/tab_payment_usecase.dart';
 import '../pay_later_failure_copy.dart';
 import 'tab_branch_line.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Settling a tab in one tap (the spec): the branch's "Settle up ₹1,240"
 /// pays the whole amount the tab owes, today, as one payment, with Undo.
@@ -97,42 +98,65 @@ abstract final class SettleUp {
     switch (result) {
       case PayLaterSuccess():
         AppHaptics.confirm();
-        void offer() {
-          if (!messenger.mounted) return;
-          offerUndo(
-            messenger,
-            tabName: ledger.tab.name,
-            amount: amount,
-            currency: ledger.tab.currency,
-            paymentId: id,
-            payments: payments,
-          );
-        }
-
-        if (noticeAfter != null) {
-          RefreshBuses.payLater.notifyChanged();
-          Timer(noticeAfter, offer);
-        } else if (reduced) {
-          RefreshBuses.payLater.notifyChanged();
-          offer();
-        } else {
-          // Not tied to the screen: the payment is recorded, so every
-          // screen hears of it even if this one has gone.
-          Timer(beforeBranch(ticks(rows)), () {
-            RefreshBuses.payLater.notifyChanged();
-            Timer(beforeNotice, offer);
-          });
-        }
+        ending(
+          messenger: messenger,
+          payments: payments,
+          ledger: ledger,
+          paymentId: id,
+          rows: rows,
+          reduced: reduced,
+          noticeAfter: noticeAfter,
+        );
         return true;
       case PayLaterError(:final failure):
         debugPrint('[error] Settling a tab: ${failure.message}');
         if (messenger.mounted) {
-          AppSnack.showOn(
-            messenger,
-            failure.shown("Couldn't settle up. Try again."),
-          );
+          AppSnack.showOn(messenger, failure.shown(_t.payLaterCouldntSettle));
         }
         return false;
+    }
+  }
+
+  /// What follows a recorded payment ([paymentId]) that cleared [ledger]:
+  /// once the branch has ticked ([rows], [reduced]) every screen hears of
+  /// it ([RefreshBuses.payLater]), then Undo rises on [messenger]. With
+  /// [noticeAfter] every screen hears at once and Undo rises after it.
+  /// The one-tap settle-up ends this way, and so does a payment from the
+  /// payment sheet that pays the tab off.
+  static void ending({
+    required ScaffoldMessengerState messenger,
+    required TabPaymentUseCase payments,
+    required TabLedger ledger,
+    required String paymentId,
+    required List<BranchRow> rows,
+    required bool reduced,
+    Duration? noticeAfter,
+  }) {
+    void offer() {
+      if (!messenger.mounted) return;
+      offerUndo(
+        messenger,
+        tabName: ledger.tab.name,
+        amount: ledger.owed,
+        currency: ledger.tab.currency,
+        paymentId: paymentId,
+        payments: payments,
+      );
+    }
+
+    if (noticeAfter != null) {
+      RefreshBuses.payLater.notifyChanged();
+      Timer(noticeAfter, offer);
+    } else if (reduced) {
+      RefreshBuses.payLater.notifyChanged();
+      offer();
+    } else {
+      // Not tied to the screen: the payment is recorded, so every
+      // screen hears of it even if this one has gone.
+      Timer(beforeBranch(ticks(rows)), () {
+        RefreshBuses.payLater.notifyChanged();
+        Timer(beforeNotice, offer);
+      });
     }
   }
 
@@ -164,10 +188,7 @@ abstract final class SettleUp {
           case PayLaterError(:final failure):
             debugPrint('[error] Undoing a settle-up: ${failure.message}');
             if (messenger.mounted) {
-              AppSnack.showOn(
-                messenger,
-                failure.shown("Couldn't undo. Try again."),
-              );
+              AppSnack.showOn(messenger, failure.shown(_t.payLaterCouldntUndo));
             }
         }
       },
@@ -250,3 +271,6 @@ class _FadeAwayState extends State<FadeAway>
     ),
   );
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

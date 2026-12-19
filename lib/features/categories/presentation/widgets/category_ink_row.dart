@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/category_icons/category_glyph.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
-import '../../../expenses/presentation/widgets/category_visuals.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One category as Activity draws it (spec: categories are ink, colour is
 /// kept for money): the 22 dp ink icon, the name with a "Custom" tag when
@@ -19,7 +20,7 @@ class CategoryInkRow extends StatefulWidget {
   /// The line under the name ("Used by 4 expenses").
   final String? sub;
 
-  /// After the text: a chevron, a tick, or nothing.
+  /// After the text: a pencil ([CategoryEditMark]), a tick, or nothing.
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -49,8 +50,8 @@ class CategoryInkRow extends StatefulWidget {
 
   /// "Used by 4 expenses", "Used by 1 expense", or "Not used yet".
   static String usedBy(int? count) => count == null || count == 0
-      ? 'Not used yet'
-      : 'Used by $count ${count == 1 ? 'expense' : 'expenses'}';
+      ? L10n.current.categoryNotUsedYet
+      : L10n.current.categoryUsedBy(count);
 
   @override
   State<CategoryInkRow> createState() => _CategoryInkRowState();
@@ -73,9 +74,9 @@ class _CategoryInkRowState extends State<CategoryInkRow> {
     final custom = !c.isSystem;
     final label = [
       c.name,
-      if (custom) 'custom',
+      if (custom) context.l10n.categoryCustomSpoken,
       ?widget.sub?.toLowerCase(),
-    ].join(', ');
+    ].join(context.l10n.commonListSeparator);
 
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 60),
@@ -83,10 +84,10 @@ class _CategoryInkRowState extends State<CategoryInkRow> {
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Row(
           children: [
-            Icon(
-              CategoryVisuals.iconFor(c.icon),
-              size: 22,
+            CategoryIcon(
+              c.icon,
               color: widget.quiet ? muted : ink,
+              name: c.name,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -171,6 +172,38 @@ class _CategoryInkRowState extends State<CategoryInkRow> {
   }
 }
 
+/// The end of a row that opens its edit sheet (the spec): a pencil in a
+/// 36 dp `raised` circle, the mark people read as "edit". It presses with
+/// the row. In dark themes a hairline rings it, as the fill sits close to
+/// the ground.
+class CategoryEditMark extends StatelessWidget {
+  const CategoryEditMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final line = context.line;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ExcludeSemantics(
+      child: Container(
+        key: const Key('categoryEditMark'),
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: line.raised,
+          shape: BoxShape.circle,
+          border: dark ? Border.all(color: line.hair) : null,
+        ),
+        child: Icon(
+          Icons.edit_outlined,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
+      ),
+    );
+  }
+}
+
 /// "Custom": a 22 dp outline tag after a name the person made.
 class _CustomTag extends StatelessWidget {
   const _CustomTag();
@@ -191,7 +224,7 @@ class _CustomTag extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Text(
-            'Custom',
+            context.l10n.categoryCustomBadge,
             style: TextStyle(
               fontSize: 12,
               height: 1,

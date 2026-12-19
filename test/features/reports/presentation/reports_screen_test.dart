@@ -666,8 +666,12 @@ void main() {
       expect(find.byType(ReportRunningSummary), findsOneWidget);
       expect(find.textContaining(' so far'), findsWidgets);
       expect(e.isRunning, isTrue);
-      final forecast = find.textContaining('About ₹3,425 free on 30 Dec.');
+      final forecast = find.textContaining('About ₹3,425 free on 30 Dec');
       expect(forecast, findsOneWidget);
+      expect(
+        find.textContaining('if you keep your average of ₹712.50 a day.'),
+        findsOneWidget,
+      );
       expect(find.textContaining('₹780 less than 1 – 9 Nov.'), findsOneWidget);
       double y(String text) => tester.getTopLeft(find.text(text)).dy;
       expect(y('Day by day'), greaterThan(tester.getTopLeft(forecast).dy));

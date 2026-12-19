@@ -7,6 +7,7 @@ import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../budget/domain/entities/budget_error.dart';
+import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/repository/budget_repository.dart';
 import '../../../budget/domain/usecases/get_budget_summary_usecase.dart';
@@ -602,6 +603,13 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
 
         final notStarted = data.status == SafeToSpendStatus.notStarted;
         final next = notStarted ? null : _nextPeriod(data, activeId, inputs);
+        // Ended: its last day (for the close into the month) and the bills
+        // it set aside that were never marked paid.
+        final end = data.endDate.dateOnly;
+        final lastDay = notStarted
+            ? null
+            : (await _dayTargets(activeId, end))[end];
+        if (!isCurrent()) return;
         emit(
           DashboardNotRunning(
             activeBudgetId: activeId,
@@ -619,8 +627,42 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
                 : const [],
             nextPeriod: next?.plan,
             nextStops: next?.stops ?? const [],
+            lastDay: lastDay,
+            endedUnpaid: notStarted
+                ? const []
+                : _endedUnpaid(activeId, inputs, today),
           ),
         );
+    }
+  }
+
+  /// The ended budget [activeId]'s bill occurrences in its period that it
+  /// set aside and were never marked paid; empty when unreadable.
+  List<CommitmentOccurrence> _endedUnpaid(
+    String activeId,
+    _LineInputs inputs,
+    DateTime today,
+  ) {
+    final bills = inputs.bills;
+    final budgets = inputs.budgets;
+    if (bills == null || budgets == null) return const [];
+    try {
+      final budget = budgets.firstWhere((b) => b.id == activeId);
+      return billOccurrenceEnumerator
+          .forBudget(
+            budget: budget,
+            bills: bills,
+            budgetsById: {for (final b in budgets) b.id: b},
+            today: today,
+          )
+          .occurrences;
+    } catch (error, stackTrace) {
+      _logRecovered(
+        'Could not read the ended budget’s bills',
+        error,
+        stackTrace,
+      );
+      return const [];
     }
   }
 

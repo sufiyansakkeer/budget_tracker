@@ -14,6 +14,7 @@ import '../../domain/entities/expense_entity.dart';
 import '../bloc/expense_bloc.dart';
 import '../bloc/expense_event.dart';
 import '../bloc/expense_state.dart';
+import '../expense_copy.dart';
 import '../quick_add/add_copy.dart';
 
 /// "Expense deleted · Undo" for a screen that closes as it deletes, and
@@ -103,13 +104,15 @@ abstract final class ExpenseUndo {
   /// name. [after] is the budget's Today's Safe Spending once it is
   /// counted (`ExpenseState.afterAdd`); without it the note gives the
   /// amount only. Undo deletes the expense (a purchase on a tab comes off
-  /// it too).
+  /// it too); [onUndone] runs right after, to put focus back on what made
+  /// it.
   static void offerAdded(
     ScaffoldMessengerState messenger,
     ExpenseEntity added, {
     required String title,
     required String? currency,
     SafeToSpendEntity? after,
+    VoidCallback? onUndone,
   }) {
     final words = AddCopy.added(
       title: title,
@@ -122,6 +125,7 @@ abstract final class ExpenseUndo {
       final slot = RecordedExpenseSlot.instance;
       if (slot.value?.expenseId == added.id) slot.value = null;
       remove(added.id);
+      onUndone?.call();
     }
 
     final notice = AppSnack.presentUndo(
@@ -323,8 +327,7 @@ final class _DeleteBatch {
       }
       final outcome = await ExpenseUndo.restore(item.expense, link: item.link);
       if (outcome?.status != ExpenseBlocStatus.success) {
-        failed ??=
-            outcome?.message ?? "Couldn't restore the expense. Try again.";
+        failed ??= outcome?.message ?? ExpenseCopy.restoreFailed;
       }
     }
     if (!messenger.mounted) return;

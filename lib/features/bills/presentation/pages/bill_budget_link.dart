@@ -1,4 +1,5 @@
 import '../../../../core/domain/entities/budget_entity.dart';
+import '../../../../l10n/l10n.dart';
 
 /// How the bills screens name and offer the budget a bill is paid from.
 ///
@@ -9,18 +10,17 @@ class BillBudgetLink {
 
   /// "Not linked" is the picker's first item and the label for a bill
   /// without a budget.
-  static const String notLinked = 'Not linked';
+  static String get notLinked => L10n.current.billNotLinked;
 
   /// Helper under the picker.
-  static const String pickerHelper =
-      "Set aside from this budget until it's paid";
+  static String get pickerHelper => L10n.current.billPickerHelper;
 
   /// The budget's name, marked "· archived" or "· ended" when it can no
   /// longer set the bill aside.
   static String budgetLabel(BudgetEntity budget, DateTime today) {
-    if (budget.isArchived) return '${budget.name} · archived';
+    if (budget.isArchived) return L10n.current.billBudgetArchived(budget.name);
     if (_date(budget.endDate).isBefore(_date(today))) {
-      return '${budget.name} · ended';
+      return L10n.current.billBudgetEnded(budget.name);
     }
     return budget.name;
   }

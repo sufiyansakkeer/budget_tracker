@@ -5,6 +5,7 @@ import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../bills/domain/repository/bill_repository.dart';
 import '../../../budget/domain/repository/budget_repository.dart';
 import '../entities/settings_failure.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Budget maintenance actions exposed from Settings: change the active
 /// budget's amount and start a fresh period.
@@ -39,19 +40,20 @@ class ResetBudgetUseCase {
   /// created and made active. Returns the affected budget id.
   Future<SettingsResult<String>> resetBudgetAmount(double newAmount) async {
     if (newAmount <= 0) {
-      return const SettingsError(
+      return SettingsError(
         SettingsFailure(
           type: SettingsErrorType.invalidData,
-          message: 'Budget amount must be greater than zero.',
+          message: L10n.current.settingsBudgetAmountZero,
         ),
       );
     }
     if (!MoneyMath.isWithinLimit(newAmount)) {
-      return const SettingsError(
+      return SettingsError(
         SettingsFailure(
           type: SettingsErrorType.invalidData,
-          message:
-              'Budget amount must be less than ${MoneyMath.maxAmountLabel}.',
+          message: L10n.current.settingsBudgetAmountTooLarge(
+            MoneyMath.maxAmountLabel,
+          ),
         ),
       );
     }

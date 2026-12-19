@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_motion.dart';
+import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/chart_reveal.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../../core/widgets/recorded_note.dart';
@@ -272,6 +274,8 @@ class DayByDay extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 12),
+        const DayByDayTableKey(),
+        const SizedBox(height: 6),
         DayByDayTable(
           days: figures,
           currency: currency,
@@ -393,6 +397,9 @@ class _ChartCard extends StatelessWidget {
         if (!d.isToday) d,
     ];
     final hasToday = days.any((d) => d.isToday);
+    // At large text the labels in the plot would cover its marks: they
+    // move under it, into the full key (the spec).
+    final large = AppSizes.isLargeText(context);
     final largest = days.fold<double>(
       0,
       (m, d) => math.max(m, math.max(d.spent, d.shownTarget)),
@@ -411,6 +418,9 @@ class _ChartCard extends StatelessWidget {
         .map((t) => DayByDayScale.labelWidth(t, labelStyle))
         .fold<double>(0, math.max);
 
+    // Time runs right to left in a right-to-left language: the painters
+    // mirror their geometry, never their glyphs.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final label = ReportCopy.chartLabel(
       overDays: [
         for (final d in finished)
@@ -448,47 +458,81 @@ class _ChartCard extends StatelessWidget {
                       scale: scale,
                       start: start,
                     );
+                    final drawing = Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // A new scale (today's spending passing the
+                        // top) or another period cross-fades the axis and
+                        // bars over 160 ms instead of jumping; today's
+                        // stop moves on its own layer.
+                        FadeSwap(
+                          swapKey: (max, period),
+                          child: CustomPaint(
+                            painter: _DayByDayPainter(
+                              days: days,
+                              max: max,
+                              start: start,
+                              stops: stops,
+                              moneyLabels: moneyLabels,
+                              colors: colors,
+                              labelStyle: labelStyle,
+                              axisLabel: ReportCopy.dayAxis([
+                                for (final d in days) d.date,
+                              ]),
+                              rtl: rtl,
+                            ),
+                          ),
+                        ),
+                        if (hasToday)
+                          // Another period: today's stop fades in with
+                          // the new days rather than appearing.
+                          FadeOnChange(
+                            changeKey: period,
+                            child: _TodayLayer(
+                              days: days,
+                              max: max,
+                              start: start,
+                              stops: stops,
+                              colors: colors,
+                              rtl: rtl,
+                            ),
+                          ),
+                      ],
+                    );
+                    // The drawing sweeps in from the start edge once a
+                    // visit (300 ms lineOut, the lines drawing as they
+                    // go); its two labels fade in after what they name
+                    // (200 ms). Reduced motion: drawn at once.
                     return AspectRatio(
                       key: DayByDay.plotKey,
                       aspectRatio: DayByDayScale.width / DayByDayScale.height,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // A new scale (today's spending passing the
-                          // top) or another period cross-fades the axis and
-                          // bars over 160 ms instead of jumping; today's
-                          // stop moves on its own layer.
-                          FadeSwap(
-                            swapKey: (max, period),
-                            child: CustomPaint(
-                              painter: _DayByDayPainter(
-                                days: days,
-                                max: max,
-                                start: start,
-                                stops: stops,
-                                moneyLabels: moneyLabels,
-                                colors: colors,
-                                labelStyle: labelStyle,
-                                axisLabel: ReportCopy.dayAxis([
-                                  for (final d in days) d.date,
-                                ]),
+                      child: ChartReveal(
+                        builder: (context, t, revealing) => Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ClipRect(
+                              clipper: _SweepClipper(
+                                t: t,
+                                rtl: rtl,
+                                from: (start - 10) * scale,
                               ),
+                              child: drawing,
                             ),
-                          ),
-                          if (hasToday)
-                            // Another period: today's stop fades in with
-                            // the new days rather than appearing.
-                            FadeOnChange(
-                              changeKey: period,
-                              child: _TodayLayer(
-                                days: days,
-                                max: max,
-                                start: start,
-                                stops: stops,
-                                colors: colors,
+                            if (!large)
+                              AnimatedOpacity(
+                                opacity: revealing ? 0 : 1,
+                                duration: AppMotion.standard,
+                                curve: AppMotion.lineOut,
+                                child: _PlotLabels(
+                                  days: days,
+                                  max: max,
+                                  scale: scale,
+                                  stops: stops,
+                                  colors: colors,
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     );
                   },
@@ -497,7 +541,7 @@ class _ChartCard extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: _Legend(colors: colors, showToday: hasToday),
+              child: _Legend(colors: colors, showToday: hasToday, full: large),
             ),
           ],
         ),
@@ -506,13 +550,20 @@ class _ChartCard extends StatelessWidget {
   }
 }
 
-/// The legend: [tangerine bar] That day’s Safe Spending · [dot] Under ·
-/// [crossed ring] Over · [dashed ring] Today, so far.
+/// The legend. With the plot's own labels ([_PlotLabels]) it keeps the two
+/// stop shapes, [dot] Under · [crossed ring] Over; at large text ([full])
+/// the labels move here: [tangerine bar] That day’s Safe Spending · Under ·
+/// Over · [dashed ring] Today, so far.
 class _Legend extends StatelessWidget {
   final _ChartColors colors;
   final bool showToday;
+  final bool full;
 
-  const _Legend({required this.colors, required this.showToday});
+  const _Legend({
+    required this.colors,
+    required this.showToday,
+    required this.full,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -541,17 +592,18 @@ class _Legend extends StatelessWidget {
       runSpacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        item(
-          Container(
-            width: 18,
-            height: 6,
-            decoration: BoxDecoration(
-              color: colors.brand,
-              borderRadius: BorderRadius.circular(3),
+        if (full)
+          item(
+            Container(
+              width: 18,
+              height: 6,
+              decoration: BoxDecoration(
+                color: colors.brand,
+                borderRadius: BorderRadius.circular(3),
+              ),
             ),
+            ReportCopy.legendTarget,
           ),
-          ReportCopy.legendTarget,
-        ),
         item(
           const MoneyShape(kind: MoneyShapeKind.spent, size: 12),
           ReportCopy.legendUnder,
@@ -560,7 +612,7 @@ class _Legend extends StatelessWidget {
           const MoneyShape(kind: MoneyShapeKind.over, size: 15),
           ReportCopy.legendOver,
         ),
-        if (showToday)
+        if (showToday && full)
           item(
             SizedBox.square(
               dimension: 13,
@@ -571,6 +623,124 @@ class _Legend extends StatelessWidget {
             ReportCopy.legendToday,
           ),
       ],
+    );
+  }
+}
+
+/// Reveals the drawing from the start edge: everything before the days
+/// (the money labels) at once, then the plot as [t] runs 0 → 1.
+class _SweepClipper extends CustomClipper<Rect> {
+  final double t;
+  final bool rtl;
+
+  /// Where the days begin, in dp from the start edge.
+  final double from;
+
+  const _SweepClipper({required this.t, required this.rtl, required this.from});
+
+  @override
+  Rect getClip(Size size) {
+    if (t >= 1) return Offset.zero & size;
+    final shown = from + (size.width - from) * t;
+    return rtl
+        ? Rect.fromLTWH(size.width - shown, 0, shown, size.height)
+        : Rect.fromLTWH(0, 0, shown, size.height);
+  }
+
+  @override
+  bool shouldReclip(_SweepClipper old) =>
+      old.t != t || old.rtl != rtl || old.from != from;
+}
+
+/// The chart's two hard-to-read marks, named where they are (the spec):
+/// "That day’s amount" just above the end of the thick line, "Today, so
+/// far" beside today's dashed stop. Both end at the plot's end. Each moves
+/// to the other side of its mark when there's no room or it would meet the
+/// other. A `surface` plate behind each keeps the lines from running
+/// through the words. Fixed 13.5 dp like the chart's other labels; at
+/// large text the legend carries them instead.
+class _PlotLabels extends StatelessWidget {
+  final List<DayFigures> days;
+  final double max;
+  final double scale;
+  final StopSizes stops;
+  final _ChartColors colors;
+
+  const _PlotLabels({
+    required this.days,
+    required this.max,
+    required this.scale,
+    required this.stops,
+    required this.colors,
+  });
+
+  static const double _h = 15;
+  static const double _gap = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    if (days.isEmpty) return const SizedBox.shrink();
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final style = DayByDayScale.labelStyle(ink);
+    final last = days.last;
+    final today = days.where((d) => d.isToday).firstOrNull;
+    final floor = DayByDayScale.bottom * scale;
+    final lineHalf = colors.targetWidth / 2;
+    final targetY = DayByDayScale.y(last.shownTarget, max) * scale;
+
+    // Today's stop over its line: its label goes above it and the line's
+    // label below the line, so the two never meet.
+    final todayOver = today != null && today.spent > today.shownTarget;
+    var targetTop = todayOver
+        ? targetY + lineHalf + _gap
+        : targetY - lineHalf - _gap - _h;
+    if (targetTop < 0) targetTop = targetY + lineHalf + _gap;
+    if (targetTop + _h > floor) targetTop = targetY - lineHalf - _gap - _h;
+
+    double? todayTop;
+    if (today != null) {
+      final y = DayByDayScale.y(today.spent, max) * scale;
+      final r = stops.reachOf(over: false, today: true);
+      final below = y + r + _gap;
+      final above = y - r - _gap - _h;
+      todayTop = todayOver || below + _h > floor ? above : below;
+      if (todayTop < 0) todayTop = below;
+    }
+
+    Widget label(String text, double top, Key key) => PositionedDirectional(
+      key: key,
+      top: top,
+      end: 4 * scale,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+          child: Text(text, style: style, maxLines: 1, softWrap: false),
+        ),
+      ),
+    );
+
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          label(
+            ReportCopy.thatDaysAmount,
+            targetTop,
+            const Key('dayByDayTargetLabel'),
+          ),
+          if (todayTop != null)
+            label(
+              ReportCopy.legendToday,
+              todayTop,
+              const Key('dayByDayTodayLabel'),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -623,6 +793,10 @@ class _DayByDayPainter extends CustomPainter {
   final TextStyle labelStyle;
   final String axisLabel;
 
+  /// Right to left: the first day at the right, the labels at the right
+  /// edge (the drawing mirrors; the words don't).
+  final bool rtl;
+
   const _DayByDayPainter({
     required this.days,
     required this.max,
@@ -632,6 +806,7 @@ class _DayByDayPainter extends CustomPainter {
     required this.colors,
     required this.labelStyle,
     required this.axisLabel,
+    this.rtl = false,
   });
 
   /// What this layer draws from [days]: every finished day, and only
@@ -645,8 +820,10 @@ class _DayByDayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final s = size.width / DayByDayScale.width;
     final count = days.length;
+    // An x from the start edge, mirrored right to left.
+    double mx(double x) => rtl ? size.width - x : x;
     Offset at(int i, double v) => Offset(
-      DayByDayScale.x(i, count, start: start) * s,
+      mx(DayByDayScale.x(i, count, start: start) * s),
       DayByDayScale.y(v, max) * s,
     );
 
@@ -657,11 +834,15 @@ class _DayByDayPainter extends CustomPainter {
     final values = [0.0, max / 2, max];
     for (var k = 0; k < values.length; k++) {
       final y = DayByDayScale.y(values[k], max) * s;
-      canvas.drawLine(Offset((start - 10) * s, y), Offset(size.width, y), grid);
+      canvas.drawLine(
+        Offset(mx((start - 10) * s), y),
+        Offset(mx(size.width), y),
+        grid,
+      );
       _text(
         canvas,
         moneyLabels[k],
-        Offset(0, (DayByDayScale.y(values[k], max) + 4) * s),
+        Offset(mx(0), (DayByDayScale.y(values[k], max) + 4) * s),
       );
     }
     if (count == 0) return;
@@ -719,7 +900,7 @@ class _DayByDayPainter extends CustomPainter {
         canvas,
         '${days[i].date.day}',
         Offset(
-          DayByDayScale.x(i, count, start: start) * s,
+          mx(DayByDayScale.x(i, count, start: start) * s),
           (DayByDayScale.height - 20) * s,
         ),
         center: true,
@@ -728,7 +909,8 @@ class _DayByDayPainter extends CustomPainter {
     _text(
       canvas,
       axisLabel,
-      Offset((start - 10) * s, (DayByDayScale.height - 1) * s),
+      Offset(mx((start - 10) * s), (DayByDayScale.height - 1) * s),
+      words: true,
     );
   }
 
@@ -772,16 +954,19 @@ class _DayByDayPainter extends CustomPainter {
   }
 
   /// [text] with its baseline at [baseline] (as SVG text sits), starting
-  /// at its x or centred on it.
+  /// at its x (ending there, right to left) or centred on it. Figures are
+  /// laid out left to right in every language; [words] follow the reading
+  /// direction.
   void _text(
     Canvas canvas,
     String text,
     Offset baseline, {
     bool center = false,
+    bool words = false,
   }) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: labelStyle),
-      textDirection: TextDirection.ltr,
+      textDirection: rtl && words ? TextDirection.rtl : TextDirection.ltr,
       textScaler: TextScaler.noScaling,
     )..layout();
     final ascent = painter.computeDistanceToActualBaseline(
@@ -790,7 +975,9 @@ class _DayByDayPainter extends CustomPainter {
     painter.paint(
       canvas,
       Offset(
-        center ? baseline.dx - painter.width / 2 : baseline.dx,
+        center
+            ? baseline.dx - painter.width / 2
+            : (rtl ? baseline.dx - painter.width : baseline.dx),
         baseline.dy - ascent,
       ),
     );
@@ -806,7 +993,8 @@ class _DayByDayPainter extends CustomPainter {
       !listEquals(old.moneyLabels, moneyLabels) ||
       old.colors != colors ||
       old.labelStyle != labelStyle ||
-      old.axisLabel != axisLabel;
+      old.axisLabel != axisLabel ||
+      old.rtl != rtl;
 }
 
 /// What today's layer draws now, for tests.
@@ -834,6 +1022,7 @@ class _TodayLayer extends StatefulWidget {
   final double start;
   final StopSizes stops;
   final _ChartColors colors;
+  final bool rtl;
 
   const _TodayLayer({
     required this.days,
@@ -841,6 +1030,7 @@ class _TodayLayer extends StatefulWidget {
     required this.start,
     required this.stops,
     required this.colors,
+    this.rtl = false,
   });
 
   @override
@@ -904,6 +1094,7 @@ class _TodayLayerState extends State<_TodayLayer>
         start: widget.start,
         stops: widget.stops,
         colors: widget.colors,
+        rtl: widget.rtl,
         from: _from,
         motion: _c,
       ),
@@ -927,6 +1118,9 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
   final double start;
   final StopSizes stops;
   final _ChartColors colors;
+
+  /// Right to left: x mirrored, as [_DayByDayPainter] draws the days.
+  final bool rtl;
   final ({List<DayFigures> days, double max, double centreSpent})? from;
   final Animation<double>? motion;
 
@@ -936,6 +1130,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
     required this.start,
     required this.stops,
     required this.colors,
+    this.rtl = false,
     this.from,
     this.motion,
   }) : super(repaint: motion);
@@ -1002,7 +1197,8 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
     final s = size.width / DayByDayScale.width;
     final count = days.length;
     final today = days[i];
-    final x = DayByDayScale.x(i, count, start: start) * s;
+    double mx(double x) => rtl ? size.width - x : x;
+    final x = mx(DayByDayScale.x(i, count, start: start) * s);
     final target = Offset(x, DayByDayScale.y(today.spent, max) * s);
     final c = Offset(x, drawnCenterY(size));
     if (i > 0) {
@@ -1013,7 +1209,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
         _link(
           canvas,
           Offset(
-            DayByDayScale.x(i - 1, count, start: start) * s,
+            mx(DayByDayScale.x(i - 1, count, start: start) * s),
             DayByDayScale.y(before.spent, f.max) * s,
           ),
           Offset(x, DayByDayScale.y(f.centreSpent, f.max) * s),
@@ -1027,7 +1223,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
         _link(
           canvas,
           Offset(
-            DayByDayScale.x(i - 1, count, start: start) * s,
+            mx(DayByDayScale.x(i - 1, count, start: start) * s),
             DayByDayScale.y(before.spent, max) * s,
           ),
           target,
@@ -1092,6 +1288,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
       old.start != start ||
       old.stops != stops ||
       old.colors != colors ||
+      old.rtl != rtl ||
       old.from != from ||
       old.motion != motion;
 }

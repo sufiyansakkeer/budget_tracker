@@ -20,6 +20,7 @@ import '../line/not_running_copy.dart';
 import 'safe_to_spend_copy.dart';
 import '../../../../core/errors/user_facing_error.dart';
 import '../../../bills/presentation/bill_failure_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// "Link bills": links upcoming bills that no budget sets aside to the
 /// active budget, so Today's Safe Spending keeps money for them.
@@ -45,7 +46,7 @@ abstract final class LinkBillsSheet {
               userFacingError(
                 failure.message,
                 forPeople: false,
-                fallback: "Couldn't load this budget. Try again.",
+                fallback: L10n.current.linkBillsLoadBudgetFailed,
               ),
             );
           }
@@ -56,13 +57,13 @@ abstract final class LinkBillsSheet {
     } catch (e) {
       debugPrint('[error] Loading bills to link: $e');
       if (context.mounted) {
-        _snack(context, "Couldn't load your bills. Try again.");
+        _snack(context, L10n.current.linkBillsLoadFailed);
       }
       return;
     }
     if (!context.mounted) return;
     if (bills.linkable.isEmpty && bills.otherCurrency.isEmpty) {
-      _snack(context, 'Every upcoming bill is already set aside.');
+      _snack(context, L10n.current.linkBillsAllSetAside);
       return;
     }
 
@@ -82,11 +83,10 @@ abstract final class LinkBillsSheet {
         RefreshBuses.bills.notifyChanged();
         _snack(
           context,
-          'Linked ${data.length} ${data.length == 1 ? 'bill' : 'bills'} to '
-          '${bills.budget.name}.',
+          L10n.current.linkBillsLinked(data.length, bills.budget.name),
         );
       case BillError(:final failure):
-        _snack(context, failure.shown("Couldn't link the bills. Try again."));
+        _snack(context, failure.shown(L10n.current.linkBillsFailed));
     }
   }
 
@@ -175,9 +175,10 @@ class _LinkBillsSheetContentState extends State<LinkBillsSheetContent> {
     for (final bill in widget.bills.linkable) bill.id,
   };
 
-  String _due(BillEntity bill) =>
-      'Due ${SafeToSpendCopy.date(bill.dueDate)} · '
-      '${SafeToSpendCopy.amount(bill.amount, bill.currency)}';
+  String _due(BillEntity bill) => L10n.current.linkBillsDue(
+    SafeToSpendCopy.date(bill.dueDate),
+    SafeToSpendCopy.amount(bill.amount, bill.currency),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -188,10 +189,8 @@ class _LinkBillsSheetContentState extends State<LinkBillsSheetContent> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppSheetHeader(
-          title: 'Link bills to ${budget.name}',
-          subtitle:
-              "Linked bills are set aside from this budget until they're "
-              'paid.',
+          title: context.l10n.linkBillsTitle(budget.name),
+          subtitle: context.l10n.linkBillsSubtitle,
         ),
         Flexible(
           child: ListView(
@@ -218,8 +217,10 @@ class _LinkBillsSheetContentState extends State<LinkBillsSheetContent> {
                   onChanged: null,
                   title: Text(bill.title),
                   subtitle: Text(
-                    'In ${bill.currency} · this budget uses '
-                    '${budget.currency}',
+                    context.l10n.linkBillsOtherCurrency(
+                      bill.currency,
+                      budget.currency,
+                    ),
                   ),
                 ),
             ],
@@ -238,8 +239,8 @@ class _LinkBillsSheetContentState extends State<LinkBillsSheetContent> {
                 : () => Navigator.of(context).pop(_selected.toList()),
             child: Text(
               count == 0
-                  ? 'Select bills to link'
-                  : 'Link $count ${count == 1 ? 'bill' : 'bills'}',
+                  ? context.l10n.linkBillsSelect
+                  : context.l10n.linkBillsLinkCount(count),
             ),
           ),
         ),

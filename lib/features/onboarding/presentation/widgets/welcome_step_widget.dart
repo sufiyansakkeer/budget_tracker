@@ -16,6 +16,8 @@ import '../bloc/onboarding_bloc.dart';
 import 'day_bar_preview.dart';
 import 'welcome_sample.dart';
 import 'welcome_share_painter.dart';
+import '../../../../l10n/l10n.dart';
+import 'end_ruler.dart';
 
 /// The share's wait before it moves on arrival (no token).
 const Duration _shareDelay = Duration(milliseconds: 120);
@@ -53,11 +55,9 @@ final double _introMs = _footAt + _fadeMs;
 const double _detailsMs = 220;
 
 /// The head's words.
-const String _headline = 'See what you can spend today.';
-const String _description =
-    'Monivo splits your budget evenly across its days. What you don’t spend '
-    'moves on to the days after.';
-const String _private = 'No account needed. It all stays on this phone.';
+String get _headline => L10n.current.onboardingWelcomeHeadline;
+String get _description => L10n.current.onboardingWelcomeDescription;
+String get _private => L10n.current.onboardingWelcomePrivate;
 
 /// Welcome, step 0 (the spec, `design-artifacts/onboarding/HANDOVER.md`
 /// §2.1, with nits N1–N4 of §5): the headline, a sample budget drawn as
@@ -510,7 +510,7 @@ class _WelcomeStepWidgetState extends State<WelcomeStepWidget>
                                     ),
                                   ),
                                 ),
-                                const TextSpan(text: _private),
+                                TextSpan(text: _private),
                               ],
                             ),
                             style: private,
@@ -555,18 +555,18 @@ class _WelcomeStepWidgetState extends State<WelcomeStepWidget>
     final line = context.line;
     final dark = theme.brightness == Brightness.dark;
     const end = EdgeInsetsDirectional.only(end: 4);
-    final days = '${sample.days} days';
-    final imageLabel =
-        'Say you have ${sample.totalText} for $days, drawn as a tangerine '
-        'cut into days. Today’s share is taken out and drawn as today’s '
-        'bar: ${sample.totalText} divided by $days is ${sample.dailyText}, '
-        'all of it left today.';
+    final days = DateWords.days(sample.days);
+    final imageLabel = L10n.current.onboardingWelcomeImage(
+      sample.totalText,
+      days,
+      sample.dailyText,
+    );
 
     return Semantics(
       key: const Key('welcomeSample'),
       container: true,
       explicitChildNodes: true,
-      label: 'Today’s share of a sample budget',
+      label: L10n.current.onboardingWelcomeSampleLabel,
       child: Stack(
         key: _stageKey,
         clipBehavior: Clip.none,
@@ -655,6 +655,12 @@ class _WelcomeStepWidgetState extends State<WelcomeStepWidget>
       ),
     );
 
+    // The sentence around the total, which is set in the figure's type.
+    const mark = '\u0000';
+    final sumText = L10n.current.onboardingWelcomeSum(mark, days);
+    final sumBefore = sumText.substring(0, sumText.indexOf(mark));
+    final sumAfter = sumText.substring(sumText.indexOf(mark) + mark.length);
+
     Widget sum({required bool stacked}) => ExcludeSemantics(
       child: _RiseWith(
         animation: Listenable.merge([_details, _out]),
@@ -664,9 +670,11 @@ class _WelcomeStepWidgetState extends State<WelcomeStepWidget>
           // the bar's words, not repeated here).
           TextSpan(
             children: [
-              TextSpan(text: stacked ? 'Say you have\n' : 'Say you have '),
+              TextSpan(
+                text: stacked ? '${sumBefore.trimRight()}\n' : sumBefore,
+              ),
               TextSpan(text: sample.totalText, style: figure),
-              TextSpan(text: stacked ? '\nfor $days.' : ' for $days.'),
+              TextSpan(text: stacked ? '\n${sumAfter.trimLeft()}' : sumAfter),
             ],
           ),
           style: sentence,
@@ -730,7 +738,10 @@ class _WelcomeStepWidgetState extends State<WelcomeStepWidget>
     child: Padding(
       padding: const EdgeInsetsDirectional.only(end: 8),
       child: ExcludeSemantics(
-        child: DayBarWords(figure: sample.dailyText, words: 'left today'),
+        child: DayBarWords(
+          figure: sample.dailyText,
+          words: L10n.current.onboardingLeftToday,
+        ),
       ),
     ),
     builder: (context, child) =>
@@ -750,10 +761,10 @@ class _WelcomeStepWidgetState extends State<WelcomeStepWidget>
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
-      icon: const Icon(
+      icon: Icon(
         Icons.replay_rounded,
         size: 18,
-        semanticLabel: 'Play again',
+        semanticLabel: context.l10n.onboardingPlayAgain,
       ),
     );
   }
@@ -772,7 +783,7 @@ class _WelcomeStepWidgetState extends State<WelcomeStepWidget>
             constraints: const BoxConstraints(minHeight: 52),
             child: PrimaryButton(
               buttonKey: const Key('welcomeSetUpButton'),
-              label: 'Set up my budget',
+              label: context.l10n.onboardingSetUpMyBudget,
               onPressed: widget.isRestoring
                   ? null
                   : () {
@@ -803,7 +814,9 @@ class _WelcomeStepWidgetState extends State<WelcomeStepWidget>
                   ),
                 ),
                 child: Text(
-                  widget.isRestoring ? 'Restoring…' : 'Restore from backup',
+                  widget.isRestoring
+                      ? context.l10n.onboardingRestoring
+                      : context.l10n.onboardingRestoreFromBackup,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,

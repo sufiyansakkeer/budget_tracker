@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/currency_provider.dart';
 import '../../../../core/di/injection.dart' as di;
@@ -24,27 +28,34 @@ import '../../../expenses/domain/usecases/update_expense_usecase.dart';
 import '../../../expenses/presentation/widgets/move_expense_sheet.dart';
 import '../../../../core/domain/services/database_integrity_service.dart';
 import '../../../../core/events/refresh_bus.dart';
+import '../../domain/entities/app_language.dart';
 import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/settings_failure.dart';
 import '../../domain/entities/theme_mode_entity.dart';
+import '../../domain/usecases/restore_data_usecase.dart';
 import '../bloc/settings_bloc.dart';
 import '../bloc/settings_event.dart';
 import '../bloc/settings_state.dart';
 import '../bloc/theme/theme_bloc.dart';
+import '../bloc/theme/theme_event.dart';
 import '../../../../core/widgets/info_content.dart';
 import '../../../../core/widgets/info_icon.dart';
 import '../widgets/about_section.dart';
 import '../widgets/biometric_tile.dart';
+// outside: P5
+import '../../../outside/presentation/lock_screen_add_tile.dart';
 import '../widgets/currency_selector.dart';
 import '../widgets/data_choice_sheet.dart';
 import '../widgets/data_file_flows.dart';
 import '../widgets/csv_import_sheet.dart';
 import '../widgets/import_result_sheet.dart';
 import '../widgets/integrity_result_sheet.dart';
+import '../widgets/language_sheet.dart';
 import '../widgets/notification_time_tile.dart';
 import '../widgets/notification_toggle.dart';
 import '../widgets/reset_confirmation_dialog.dart';
 import '../widgets/restore_backup_flow.dart';
+import '../widgets/restore_backup_sheet.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/settings_tile.dart';
 import '../widgets/settings_tools_section.dart';
@@ -53,6 +64,7 @@ import '../../../../core/navigation/push_unique.dart';
 import '../../../../core/platform/phone_settings.dart';
 import '../../../../core/platform/system_ui_session.dart';
 import '../../../../core/notifications/notification_permission_notice.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Settings, the dock's fourth tab, in seven groups: Your data, Tools,
 /// Reminders, Look and feel, Money, Privacy and About. Your data comes
@@ -88,18 +100,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (on) AppHaptics.toggle(true);
   }
 
-  static const _privacy = InfoContent(
-    title: 'What stays on this phone',
-    whatIsThis:
-        'Your budgets, expenses, bills and settings are stored only on this '
-        'device, and everything works without an internet connection.',
-    additionalNotes:
-        '• No account is needed\n'
-        '• No personal or financial data is collected or sent anywhere\n'
-        '• The app makes two kinds of network request, and neither carries '
-        'any of your data: each time it opens, and when you tap "Check for '
-        'updates", it asks GitHub for the latest release version; the '
-        'currency converter fetches exchange rates from Frankfurter',
+  static InfoContent _privacy(AppLocalizations l10n) => InfoContent(
+    title: l10n.settingsPrivacyTitle,
+    whatIsThis: l10n.settingsPrivacyWhat,
+    additionalNotes: l10n.settingsPrivacyNotes,
   );
 
   @override
@@ -137,9 +141,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return result?.files.single.path;
   }
 
-  /// What the default currency applies to, said in the picker.
-  static const _currencyScope = 'Default for new budgets and Pay later tabs';
-
   /// Mirrors a saved currency into [CurrencyProvider], which new budgets
   /// and tabs read. Only a saved choice reaches it: a failed save leaves
   /// the old one everywhere.
@@ -161,8 +162,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final bloc = context.read<SettingsBloc>();
     final currency = await CurrencySelector.show(
       context,
-      title: 'Currency',
-      subtitle: _currencyScope,
+      title: context.l10n.settingsCurrencyTitle,
+      // What the default currency applies to.
+      subtitle: context.l10n.settingsCurrencyScope,
       selectedCode: selectedCode,
     );
     if (currency == null) return;
@@ -173,22 +175,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// Restore runs and ends in the sheet that asked (its steps, then the
+  /// phone's counts turning over); Open Today hands over to Today once the
+  /// sheet has dropped.
   Future<void> _pickAndRestore(BuildContext context, SettingsBloc bloc) async {
-    final path = await RestoreBackupFlow.pickAndConfirm(
+    final outcome = await RestoreBackupFlow.pickAndRestore(
       context,
       preview: bloc.restoreDataUseCase.preview,
+      restore: (path, onStage) {
+        final reply = Completer<SettingsResult<RestoredData>>();
+        bloc.add(SettingsRestoreEvent(path, onStage: onStage, reply: reply));
+        return reply.future;
+      },
       backUp: (sheetContext) =>
           DataFileFlows.backUpAndReport(sheetContext, bloc),
       lastBackupAt: bloc.state.lastBackupAt,
     );
-    if (path == null || !context.mounted) return;
-    // The restore's own end: its busy state, then not busy. Subscribed
-    // before the event, so a quick restore can't finish unseen.
-    final done = bloc.stream
-        .skipWhile((s) => !s.isBusy)
-        .firstWhere((s) => !s.isBusy);
-    bloc.add(SettingsRestoreEvent(path));
-    await RestoreBackupFlow.showProgressUntil(context, done);
+    if (outcome != RestoreSheetOutcome.openToday || !context.mounted) return;
+    // The sheet drops first, then the dock's tab change.
+    if (!AppMotion.isReduced(context)) {
+      await Future<void>.delayed(AppMotion.sheetExit);
+    }
+    if (context.mounted) GoRouter.maybeOf(context)?.go(AppRouter.homePath);
   }
 
   /// Opens the phone's screen-lock settings; back in Monivo, App lock
@@ -205,9 +213,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     IntegrityIssue issue,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     final found = await di.getIt<GetExpenseByIdUseCase>()(issue.entityId);
     if (found is! ExpenseSuccess<ExpenseEntity> || !sheetContext.mounted) {
-      AppSnack.showOn(messenger, "Couldn't open this expense. Try again.");
+      AppSnack.showOn(messenger, l10n.settingsOpenExpenseFailed);
       return false;
     }
     final expense = found.data;
@@ -217,7 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       expense.copyWith(budgetId: target.id, updatedAt: DateTime.now()),
     );
     if (saved is! ExpenseSuccess) {
-      AppSnack.showOn(messenger, "Couldn't move this expense. Try again.");
+      AppSnack.showOn(messenger, l10n.settingsMoveExpenseFailed);
       return false;
     }
     RefreshBuses.expenses.notifyChanged();
@@ -232,11 +241,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (json) {
       final confirm = await ResetConfirmationDialog.show(
         context,
-        title: 'Import this data file?',
-        message:
-            'Its records join yours. Where both have a copy, the newer one '
-            'is kept.',
-        confirmLabel: 'Import',
+        title: context.l10n.settingsImportTitle,
+        message: context.l10n.settingsImportMessage,
+        confirmLabel: context.l10n.settingsImport,
         isDestructive: false,
       );
       if (confirm) bloc.add(SettingsImportEvent(path: path, json: true));
@@ -323,7 +330,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Semantics(
           header: true,
           child: Text(
-            'Settings',
+            context.l10n.settingsTitle,
             style: (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
               fontSize: 22,
               fontWeight: FontWeight.w700,
@@ -398,10 +405,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               } else if (state.status == SettingsStatus.error && neverLoaded) {
                 child = ErrorState(
                   key: const ValueKey('error'),
-                  title: "Couldn't load settings",
-                  message:
-                      'Your settings are still on this device. Try again in a '
-                      'moment.',
+                  title: context.l10n.settingsLoadFailedTitle,
+                  message: context.l10n.settingsLoadFailedMessage,
                   onRetry: () => bloc.add(const SettingsLoadEvent()),
                 );
               } else {
@@ -428,6 +433,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// The language sheet; the words (and, for Arabic, the direction)
+  /// change once it has dropped, so it never re-lays out mid-exit.
+  Future<void> _chooseLanguage(
+    BuildContext context,
+    AppLanguage current,
+  ) async {
+    final themes = context.read<ThemeBloc>();
+    final reduced = AppMotion.isReduced(context);
+    final choice = await LanguageSheet.show(context, selected: current);
+    if (choice == null || choice == current) return;
+    if (!reduced) await Future<void>.delayed(AppMotion.sheetExit);
+    themes.add(LanguageChanged(choice));
+  }
+
   Future<void> _openCategories(BuildContext context) async {
     await context.pushUnique(AppRouter.categoriesPath);
     // A category added or archived there changes the count here.
@@ -439,6 +458,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     SettingsState state,
     SettingsBloc bloc,
   ) {
+    final l10n = context.l10n;
     final settings = state.settings;
     final notifications = settings.notifications;
     final themeState = context.watch<ThemeBloc>().state;
@@ -448,12 +468,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           orElse: () => paletteOptions.first,
         )
         .label;
-    final themeLabel = themeOptions
-        .firstWhere(
-          (o) => o.mode == themeState.mode,
-          orElse: () => themeOptions.first,
-        )
-        .label;
+    final themeLabel = switch (themeState.mode) {
+      AppThemeMode.system => l10n.settingsThemeSystem,
+      AppThemeMode.light => l10n.settingsThemeLight,
+      AppThemeMode.dark => l10n.settingsThemeDark,
+    };
     final dataEnabled = !state.isBusy;
     final backedUp = state.lastBackupAt;
 
@@ -463,7 +482,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: padding,
         children: [
           SettingsSection(
-            title: 'Your data',
+            title: l10n.settingsYourData,
             busy: state.isBusy,
             footer: bloc.integrityService == null
                 ? null
@@ -472,19 +491,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onPressed: dataEnabled
                         ? () => bloc.add(const SettingsCheckIntegrityEvent())
                         : null,
-                    child: const Text('Check records for broken links'),
+                    child: Text(l10n.settingsCheckRecords),
                   ),
             children: [
               Builder(
                 builder: (rowContext) => SettingsTile(
                   key: const Key('settingsBackUp'),
                   icon: Icons.cloud_upload_outlined,
-                  title: 'Back up',
+                  title: l10n.settingsBackUp,
                   state: backedUp == null
-                      ? 'Never backed up'
-                      : 'Last backed up '
-                            '${AppDates.weekday(backedUp, now: SettingsScreen.clock())}',
-                  subtitle: 'Everything, in one file you keep',
+                      ? l10n.settingsNeverBackedUp
+                      : l10n.settingsLastBackedUp(
+                          AppDates.weekday(
+                            backedUp,
+                            now: SettingsScreen.clock(),
+                          ),
+                        ),
+                  subtitle: l10n.settingsBackUpSub,
                   trailing: const Icon(Icons.chevron_right),
                   enabled: dataEnabled,
                   onTap: () => DataFileFlows.backUp(rowContext, bloc),
@@ -494,8 +517,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 builder: (rowContext) => SettingsTile(
                   key: const Key('settingsExport'),
                   icon: Icons.upload_outlined,
-                  title: 'Export all data',
-                  subtitle: 'A spreadsheet (CSV) or a data file (JSON)',
+                  title: l10n.settingsExport,
+                  subtitle: l10n.settingsExportSub,
                   trailing: const Icon(Icons.chevron_right),
                   enabled: dataEnabled,
                   onTap: () => DataFileFlows.export(rowContext, bloc),
@@ -504,8 +527,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SettingsTile(
                 key: const Key('settingsImportOrRestore'),
                 icon: Icons.download_rounded,
-                title: 'Import or restore',
-                subtitle: 'Add data from a file, or restore a backup',
+                title: l10n.settingsImportOrRestore,
+                subtitle: l10n.settingsImportOrRestoreSub,
                 trailing: const Icon(Icons.chevron_right),
                 enabled: dataEnabled,
                 onTap: () => _importOrRestore(context, bloc),
@@ -516,15 +539,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SettingsToolsSection(),
 
           SettingsSection(
-            title: 'Reminders',
+            title: l10n.settingsReminders,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   NotificationToggle(
-                    title: 'Morning and evening reminders',
-                    subtitle:
-                        "Today's Safe Spending, then a look back at the day",
+                    title: l10n.settingsRemindersToggle,
+                    subtitle: l10n.settingsRemindersSub,
                     value: notifications.notificationsEnabled,
                     onChanged: (v) => bloc.add(
                       SettingsUpdateNotificationsEvent(
@@ -538,8 +560,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
               NotificationTimeTile(
-                title: 'Morning',
-                subtitle: "Today's Safe Spending for each running budget",
+                title: l10n.settingsMorning,
+                subtitle: l10n.settingsMorningSub,
                 icon: Icons.wb_sunny_outlined,
                 enabled: notifications.notificationsEnabled,
                 time: notifications.morningReminderTime,
@@ -550,8 +572,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               NotificationTimeTile(
-                title: 'Evening',
-                subtitle: 'A nudge to review the day',
+                title: l10n.settingsEvening,
+                subtitle: l10n.settingsEveningSub,
                 icon: Icons.nights_stay_outlined,
                 enabled: notifications.notificationsEnabled,
                 time: notifications.eveningSummaryTime,
@@ -565,25 +587,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           SettingsSection(
-            title: 'Look and feel',
+            title: l10n.settingsLookAndFeel,
             children: [
               // Theme and palette are chosen together, on the page that
               // tries them on Today before Use.
               SettingsTile(
                 key: const Key('settingsLook'),
                 leading: _PaletteSwatch(palette: themeState.palette),
-                title: 'Theme and palette',
-                value: '$themeLabel, $paletteLabel',
+                title: l10n.settingsThemeAndPalette,
+                value: l10n.settingsThemeValue(themeLabel, paletteLabel),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.pushUnique(AppRouter.palettePath),
+              ),
+              SettingsTile(
+                key: const Key('settingsLanguage'),
+                icon: Icons.translate_rounded,
+                title: l10n.settingsLanguage,
+                value:
+                    themeState.language.nativeName ??
+                    l10n.settingsLanguageSystem,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _chooseLanguage(context, themeState.language),
               ),
               NotificationToggle(
                 key: const Key('settingsHaptics'),
                 icon: Icons.vibration,
-                title: 'Vibration',
-                subtitle:
-                    'A light tap when you choose, save or reach '
-                    'the end of a list',
+                title: l10n.settingsVibration,
+                subtitle: l10n.settingsVibrationSub,
                 value: _haptics,
                 onChanged: _setHaptics,
               ),
@@ -591,12 +621,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           SettingsSection(
-            title: 'Money',
+            title: l10n.settingsMoney,
             children: [
               SettingsTile(
                 icon: Icons.payments_outlined,
-                title: 'Currency for new budgets',
-                subtitle: 'And new Pay later tabs',
+                title: l10n.settingsCurrencyRow,
+                subtitle: l10n.settingsCurrencyRowSub,
                 value: '${settings.currencySymbol} ${settings.currencyCode}',
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () =>
@@ -605,8 +635,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SettingsTile(
                 key: const Key('settingsCategories'),
                 icon: Icons.sell_outlined,
-                title: 'Categories',
-                subtitle: 'Add your own, rename or archive',
+                title: l10n.settingsCategories,
+                subtitle: l10n.settingsCategoriesSub,
                 value: _categoryCount?.toString(),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _openCategories(context),
@@ -615,7 +645,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           SettingsSection(
-            title: 'Privacy',
+            title: l10n.settingsPrivacy,
             children: [
               BiometricTile(
                 enabled: settings.biometricEnabled,
@@ -627,12 +657,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ? () => _setUpScreenLock(bloc)
                     : null,
               ),
+              // outside: P5 — the tile's opt-in (Android); rests while App
+              // lock is on.
+              LockScreenAddTile(appLockOn: settings.biometricEnabled),
               SettingsTile(
                 icon: Icons.shield_outlined,
-                title: 'What stays on this phone',
-                subtitle: 'All of it. None of your data is sent anywhere.',
+                title: l10n.settingsPrivacyTitle,
+                subtitle: l10n.settingsPrivacyRowSub,
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => InfoIcon.showSheet(context, _privacy),
+                onTap: () => InfoIcon.showSheet(context, _privacy(l10n)),
               ),
             ],
           ),

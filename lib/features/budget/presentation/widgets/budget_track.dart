@@ -8,10 +8,12 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../plan/presentation/plan_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The kinds of money on the budget track, in their order on it.
 enum BudgetPieceKind { spent, bill, kept, save, free }
@@ -104,10 +106,10 @@ class BudgetTrack extends StatefulWidget {
   /// Running, ended or not started.
   final BudgetTrackMode mode;
 
-  /// After the bracket's figure instead of " left in this budget" (an
-  /// ended or not-started track: " under at the close", " free to spend
-  /// from 31 Dec").
-  final String? words;
+  /// The words around the bracket's figure instead of "₹24,000 left in
+  /// this budget" (an ended or not-started track: "₹900 under at the
+  /// close", "₹13,000 free to spend from 31 Dec"), given the figure.
+  final String Function(String amount)? words;
 
   /// The whole track as one image for screen readers, instead of the
   /// running track's label.
@@ -415,21 +417,27 @@ class _BudgetTrackState extends State<BudgetTrack>
           excludeSemantics: true,
           // Its own layer: the track's motion repaints nothing else.
           child: RepaintBoundary(
-            child: CustomPaint(
-              size: Size(width, BudgetTrack.height),
-              painter: BudgetTrackPainter(
-                pieces: pieces,
-                reached: reached,
-                fromPieces: from?.pieces,
-                fromReached: from?.reached,
-                motion: _c,
-                line: context.line,
-                ground: theme.scaffoldBackgroundColor,
-                ink: ink,
-                muted: theme.colorScheme.onSurfaceVariant,
-                solidKept: theme.brightness == Brightness.light,
-                mode: widget.mode,
-                dayMarks: widget.dayMarks,
+            // Right to left in Arabic, spent first from the right, like the
+            // line on Home (lib/l10n/README.md); it draws no glyphs, so it
+            // flips whole.
+            child: Transform.flip(
+              flipX: Directionality.of(context) == TextDirection.rtl,
+              child: CustomPaint(
+                size: Size(width, BudgetTrack.height),
+                painter: BudgetTrackPainter(
+                  pieces: pieces,
+                  reached: reached,
+                  fromPieces: from?.pieces,
+                  fromReached: from?.reached,
+                  motion: _c,
+                  line: context.line,
+                  ground: theme.scaffoldBackgroundColor,
+                  ink: ink,
+                  muted: theme.colorScheme.onSurfaceVariant,
+                  solidKept: theme.brightness == Brightness.light,
+                  mode: widget.mode,
+                  dayMarks: widget.dayMarks,
+                ),
               ),
             ),
           ),
@@ -471,8 +479,8 @@ class _Bracket extends StatelessWidget {
   final double? start;
   final double left;
 
-  /// After the figure instead of " left in this budget".
-  final String? words;
+  /// The words around the figure instead of "… left in this budget".
+  final String Function(String amount)? words;
   final String currency;
   final double width;
 
@@ -526,14 +534,14 @@ class _Bracket extends StatelessWidget {
       size: 17,
       weight: FontWeight.w800,
     ).copyWith(color: over ? context.line.over : ink);
+    final around = PlanCopy.around(
+      this.words ?? (over ? PlanCopy.overBudget : PlanCopy.leftInBudget),
+    );
     final span = TextSpan(
       children: [
+        if (around.before.isNotEmpty) TextSpan(text: around.before),
         TextSpan(text: LineCopy.amount(left.abs(), currency), style: figure),
-        TextSpan(
-          text:
-              this.words ??
-              (over ? PlanCopy.overBudget : PlanCopy.leftInBudget),
-        ),
+        TextSpan(text: around.after),
       ],
       style: words,
     );
@@ -980,7 +988,11 @@ class BudgetKey extends StatelessWidget {
               child: Semantics(
                 button: e.onTap != null,
                 label: CurrencyFormatter.forSpeech(
-                  '${e.label}, ${e.value}${e.sub == null ? '' : ', ${e.sub}'}',
+                  [
+                    e.label,
+                    e.value,
+                    ?e.sub,
+                  ].join(L10n.current.commonListSeparator),
                 ),
                 excludeSemantics: true,
                 child: InkWell(
@@ -1071,20 +1083,48 @@ class BudgetKey extends StatelessWidget {
 /// One cell per day of the period (spec §3.5 item 7): days gone in
 /// `spent`, today in `brand` outlined 2 dp in `fg`, days to come in
 /// `track`. Read as one image, "Day 9 of 30".
+///
+/// With labels (the spec) the strip says what it shows on itself, so it
+/// needs no caption: [todayLabel] ("Today, day 9") above today's cell, a
+/// 2 dp rule running down to it, and the period's two ends ([startLabel],
+/// [endLabel]: "1 Dec", "30 Dec") under its ends. Today's label starts at
+/// its cell, or ends there when it would run past the strip's end.
 class BudgetDayCells extends StatelessWidget {
   final int totalDays;
 
   /// Today's place in the period, 1-based.
   final int day;
 
-  const BudgetDayCells({super.key, required this.totalDays, required this.day});
+  final String? todayLabel;
+  final String? startLabel;
+  final String? endLabel;
+
+  const BudgetDayCells({
+    super.key,
+    required this.totalDays,
+    required this.day,
+    this.todayLabel,
+    this.startLabel,
+    this.endLabel,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final line = context.line;
     final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
     final n = math.max(1, totalDays);
+    final direction = Directionality.of(context);
+    final todayStyle = LineType.meta.copyWith(
+      fontWeight: FontWeight.w700,
+      height: 1.2,
+      color: ink,
+    );
+    final endStyle = LineType.meta.copyWith(
+      fontWeight: FontWeight.w600,
+      color: muted,
+    );
     return Semantics(
       image: true,
       label: PlanCopy.dayOf(day, totalDays),
@@ -1098,7 +1138,7 @@ class BudgetDayCells extends StatelessWidget {
               : (c.maxWidth - (n - 1)) / n >= 2
               ? 1.0
               : 0.0;
-          return SizedBox(
+          final cells = SizedBox(
             height: 22,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1120,6 +1160,92 @@ class BudgetDayCells extends StatelessWidget {
                 ],
               ],
             ),
+          );
+          final today = todayLabel;
+          final start = startLabel;
+          final end = endLabel;
+          if (today == null && start == null && end == null) return cells;
+
+          Widget? todayRow;
+          if (today != null && day >= 1 && day <= n) {
+            final cell = (c.maxWidth - gap * (n - 1)) / n;
+            final cellStart = (day - 1) * (cell + gap);
+            final painter = TextPainter(
+              text: TextSpan(
+                text: today,
+                style: DefaultTextStyle.of(context).style.merge(todayStyle),
+              ),
+              textDirection: direction,
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout();
+            final width = painter.width + 8;
+            final height = painter.height;
+            painter.dispose();
+            // Past the strip's end, it ends at today's cell instead, its
+            // rule on the end side.
+            final flip = cellStart + width > c.maxWidth;
+            final ruleAt = flip ? cellStart + cell : cellStart;
+            final words = Text(
+              today,
+              key: const Key('budgetDayTodayLabel'),
+              style: todayStyle,
+              maxLines: 1,
+              softWrap: false,
+            );
+            todayRow = SizedBox(
+              height: height + 6,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  PositionedDirectional(
+                    start: flip
+                        ? math.max(0, ruleAt - width).toDouble()
+                        : ruleAt,
+                    top: 0,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: flip ? 0 : 6,
+                        end: flip ? 6 : 0,
+                      ),
+                      child: words,
+                    ),
+                  ),
+                  PositionedDirectional(
+                    start: flip ? ruleAt - 2 : ruleAt,
+                    top: 3,
+                    bottom: -6,
+                    width: 2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: ink,
+                        borderRadius: BorderRadius.circular(1),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ?todayRow,
+              if (todayRow != null) const SizedBox(height: 4),
+              cells,
+              if (start != null || end != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    children: [
+                      if (start != null) Text(start, style: endStyle),
+                      const Spacer(),
+                      if (end != null) Text(end, style: endStyle),
+                    ],
+                  ),
+                ),
+            ],
           );
         },
       ),

@@ -8,6 +8,7 @@ import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../expenses/presentation/widgets/form_field_error.dart';
 import '../../domain/entities/pay_later_tab.dart';
 import 'tab_visuals.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Which tab a "Pay later" purchase goes on (spec §7, Add/Edit Expense).
 ///
@@ -45,6 +46,17 @@ class TabSelector extends StatelessWidget {
     this.errorText,
   });
 
+  /// The id of the one tab that can be chosen (not archived, in
+  /// [currency]), or null when there are none or several to choose from.
+  static String? onlyChoice(List<PayLaterTab>? tabs, String? currency) {
+    final choosable = [
+      for (final tab in tabs ?? const <PayLaterTab>[])
+        if (!tab.isArchived && (currency == null || tab.currency == currency))
+          tab,
+    ];
+    return choosable.length == 1 ? choosable.single.id : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -57,12 +69,12 @@ class TabSelector extends StatelessWidget {
       body = StatusCard(
         color: theme.colorScheme.error,
         icon: Icons.error_outline_rounded,
-        message: "Couldn't load your tabs.",
-        trailing: TextButton(onPressed: onRetry, child: const Text('Retry')),
+        message: _t.payLaterCouldntLoadTabs,
+        trailing: TextButton(onPressed: onRetry, child: Text(_t.commonRetry)),
       );
     } else if (all == null) {
       body = Shimmer(
-        semanticsLabel: 'Loading tabs',
+        semanticsLabel: _t.payLaterLoadingTabs,
         child: Wrap(
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
@@ -81,18 +93,14 @@ class TabSelector extends StatelessWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'A tab keeps track of what you owe a place that lets you '
-                  'pay later.',
-                  style: muted,
-                ),
+                Text(_t.payLaterSelectorEmpty, style: muted),
                 const SizedBox(height: AppSpacing.sm),
                 FilledButton.tonalIcon(
                   style: AppTheme.tonal(context),
                   key: const Key('createFirstTabButton'),
                   onPressed: onCreateTab,
                   icon: const Icon(Icons.add_rounded),
-                  label: const Text('Create your first tab'),
+                  label: Text(_t.payLaterCreateFirstTab),
                 ),
               ],
             )
@@ -108,7 +116,7 @@ class TabSelector extends StatelessWidget {
                   key: const Key('newTabButton'),
                   onPressed: onCreateTab,
                   icon: const Icon(Icons.add_rounded),
-                  label: const Text('New tab'),
+                  label: Text(_t.planNewTab),
                 ),
               ],
             );
@@ -117,7 +125,7 @@ class TabSelector extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Tab', style: theme.textTheme.titleSmall),
+        Text(_t.payLaterTab, style: theme.textTheme.titleSmall),
         const SizedBox(height: AppSpacing.sm),
         body,
         if (errorText != null) FormFieldError(message: errorText!),
@@ -136,8 +144,13 @@ class TabSelector extends StatelessWidget {
         size: AppSizes.iconSm + 2,
         color: AppTheme.chipInk(context, selected: tab.id == selectedTabId),
       ),
-      label: Text(fits ? tab.name : '${tab.name} · In ${tab.currency}'),
+      label: Text(
+        fits ? tab.name : _t.payLaterTabInCurrency(tab.name, tab.currency),
+      ),
       onSelected: fits ? (_) => onSelected(tab.id) : null,
     );
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

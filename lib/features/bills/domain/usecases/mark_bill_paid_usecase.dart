@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../entities/bill_entity.dart';
 import '../entities/bill_failure.dart';
 import '../repository/bill_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Marks a bill as paid.
 ///
@@ -38,8 +39,11 @@ class MarkBillPaidUseCase {
     try {
       final bill = await repository.getBillById(billId);
       if (bill == null) {
-        return const BillError(
-          BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
+        return BillError(
+          BillFailure(
+            type: BillErrorType.notFound,
+            message: L10n.current.billNotFound,
+          ),
         );
       }
 

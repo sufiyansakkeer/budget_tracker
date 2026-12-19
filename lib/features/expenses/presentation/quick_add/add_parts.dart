@@ -2,14 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/category_icons/category_glyph.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/pressable.dart';
 import '../../domain/entities/expense_category.dart';
-import '../widgets/category_visuals.dart';
 import 'add_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 // The parts the New expense sheet and the full expense form share (spec
 // §3.2): the ink chip, the most-used category row with More, and Paid's
@@ -23,6 +24,9 @@ class AddChip extends StatefulWidget {
   final String label;
   final String? semanticsLabel;
   final IconData? icon;
+
+  /// Drawn in place of [icon], in the chip's ink (a category's own icon).
+  final Widget? leading;
 
   /// After the label: the × of a removable chip ("#work ×").
   final IconData? trailingIcon;
@@ -41,6 +45,7 @@ class AddChip extends StatefulWidget {
     required this.label,
     this.semanticsLabel,
     this.icon,
+    this.leading,
     this.trailingIcon,
     this.outlined = false,
     this.selected,
@@ -98,7 +103,7 @@ class _AddChipState extends State<AddChip> {
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
                   padding: EdgeInsetsDirectional.fromSTEB(
-                    widget.icon == null ? 16 : 12,
+                    widget.icon == null && widget.leading == null ? 16 : 12,
                     0,
                     14,
                     0,
@@ -107,7 +112,13 @@ class _AddChipState extends State<AddChip> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (widget.icon != null) ...[
+                        if (widget.leading != null) ...[
+                          IconTheme(
+                            data: IconThemeData(color: ink, size: 18),
+                            child: widget.leading!,
+                          ),
+                          const SizedBox(width: 6),
+                        ] else if (widget.icon != null) ...[
                           Icon(widget.icon, size: 18, color: ink),
                           const SizedBox(width: 6),
                         ],
@@ -189,7 +200,7 @@ class AddCategoryChoice extends StatelessWidget {
       return Padding(
         padding: padding,
         child: Shimmer(
-          semanticsLabel: 'Loading categories',
+          semanticsLabel: context.l10n.addLoadingCategories,
           child: Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
@@ -220,7 +231,13 @@ class AddCategoryChoice extends StatelessWidget {
               AddChip(
                 key: Key('${keyPrefix}Category_${c.id}'),
                 label: c.name,
-                icon: CategoryVisuals.iconFor(c.icon),
+                // The spec's 18 dp; chosen, its solid (spec §1.5).
+                leading: CategoryIcon(
+                  c.icon,
+                  size: CategoryIcon.chip,
+                  selected: c.id == selectedId,
+                  name: c.name,
+                ),
                 selected: c.id == selectedId,
                 onTap: () => onSelected(c.id),
               ),
@@ -409,8 +426,8 @@ class _AddSegment extends StatelessWidget {
     const r = Radius.circular(LineShapes.round);
     final shape = RoundedRectangleBorder(
       borderRadius: first
-          ? const BorderRadius.horizontal(left: r)
-          : const BorderRadius.horizontal(right: r),
+          ? const BorderRadiusDirectional.horizontal(start: r)
+          : const BorderRadiusDirectional.horizontal(end: r),
       side: BorderSide(color: selected ? fg : line.track, width: 1.5),
     );
     return Semantics(

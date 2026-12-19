@@ -467,10 +467,10 @@ void main() {
     });
   });
 
-  group('WidgetRefreshListener', () {
+  group('OutsideRefreshListener', () {
     test('refreshes on expense, budget and bill changes', () async {
       final service = _CountingWidgetService();
-      final listener = WidgetRefreshListener(widgetService: service)
+      final listener = OutsideRefreshListener(refresh: service.updateWidgetData)
         ..startListening();
       addTearDown(listener.stopListening);
 
@@ -495,8 +495,9 @@ void main() {
       'UX-065: buses notified together (an import) update it once',
       () async {
         final service = _CountingWidgetService();
-        final listener = WidgetRefreshListener(widgetService: service)
-          ..startListening();
+        final listener = OutsideRefreshListener(
+          refresh: service.updateWidgetData,
+        )..startListening();
         addTearDown(listener.stopListening);
 
         RefreshBuses.bills.notifyChanged();
@@ -512,8 +513,8 @@ void main() {
       final service = _CountingWidgetService();
       final palettes = StreamController<Object?>();
       addTearDown(palettes.close);
-      final listener = WidgetRefreshListener(
-        widgetService: service,
+      final listener = OutsideRefreshListener(
+        refresh: service.updateWidgetData,
         appearanceChanges: palettes.stream,
       )..startListening();
       addTearDown(listener.stopListening);
@@ -521,6 +522,25 @@ void main() {
       palettes.add(ColorPalette.lagoon);
       await Future<void>.delayed(Duration.zero);
       expect(service.updates, 1);
+    });
+
+    test('refreshes on Pay later and App lock changes', () async {
+      final service = _CountingWidgetService();
+      final locks = StreamController<Object?>();
+      addTearDown(locks.close);
+      final listener = OutsideRefreshListener(
+        refresh: service.updateWidgetData,
+        lockChanges: locks.stream,
+      )..startListening();
+      addTearDown(listener.stopListening);
+
+      RefreshBuses.payLater.notifyChanged();
+      await Future<void>.delayed(Duration.zero);
+      expect(service.updates, 1);
+
+      locks.add(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(service.updates, 2);
     });
   });
 }

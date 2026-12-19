@@ -4,6 +4,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_list.dart';
+import '../../../../l10n/l10n.dart';
 
 /// What Settings' Import or restore sheet offers. Settings acts on the
 /// choice once the sheet has closed, so the next step (a file picker) never
@@ -28,25 +29,19 @@ class DataChoiceSheet extends StatelessWidget {
       choice: DataChoice.import,
       key: Key('settingsSheetImport'),
       icon: Icons.download_rounded,
-      title: 'Import data',
-      detail:
-          'From a spreadsheet (CSV) or data file (JSON). Adds to what is '
-          'here.',
     ),
     DataChoiceOption(
       choice: DataChoice.restore,
       key: Key('settingsSheetRestore'),
       icon: Icons.settings_backup_restore_rounded,
-      title: 'Restore from backup',
-      detail: 'Replaces everything on this phone. You see what is in it first.',
     ),
   ];
 
   static Future<DataChoice?> showIn(BuildContext context) =>
       AppBottomSheet.show<DataChoice>(
         context: context,
-        builder: (_) => const DataChoiceSheet(
-          title: 'Import or restore',
+        builder: (_) => DataChoiceSheet(
+          title: context.l10n.settingsImportOrRestore,
           options: inOptions,
         ),
       );
@@ -106,14 +101,21 @@ class DataChoiceOption {
   final DataChoice choice;
   final Key key;
   final IconData icon;
-  final String title;
-  final String detail;
 
   const DataChoiceOption({
     required this.choice,
     required this.key,
     required this.icon,
-    required this.title,
-    required this.detail,
   });
+
+  /// The row's title and the sentence under it, in the app's language.
+  String get title => switch (choice) {
+    DataChoice.import => L10n.current.settingsImportData,
+    DataChoice.restore => L10n.current.restoreFromBackup,
+  };
+
+  String get detail => switch (choice) {
+    DataChoice.import => L10n.current.settingsImportDataDetail,
+    DataChoice.restore => L10n.current.restoreFromBackupDetail,
+  };
 }

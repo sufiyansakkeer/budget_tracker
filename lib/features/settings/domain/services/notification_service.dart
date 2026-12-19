@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -17,12 +19,27 @@ import '../../../dashboard/domain/entities/budget_daily_limit_entity.dart';
 import '../../../dashboard/domain/services/period_ending.dart';
 import '../../../dashboard/domain/usecases/get_spending_targets_usecase.dart';
 import '../usecases/get_today_safe_spending_usecase.dart';
+// outside: P6
+import '../../../outside/domain/outside_snapshot.dart';
+import '../../../outside/notification/today_actions.dart';
+import '../../../outside/notification/today_notification.dart';
+import '../../../outside/notification/today_post.dart';
+// outside: P7
+import '../../../outside/notification/android_today.dart';
+// l10n
+import '../../../../l10n/l10n.dart';
+import '../../../outside/outside_strings.dart';
 
 /// Manages local notification scheduling for reminders, summaries and alerts.
 ///
 /// Uses [flutter_local_notifications] with timezone-aware daily scheduling.
 /// Notification bodies are budget-aware and use the centralized currency formatter.
 class NotificationService {
+  /// The strings in the app's language (lib/l10n/). Where no screen keeps
+  /// it (a background engine, the app before its first frame) the
+  /// schedule reads the stored language first ([OutsideStrings.prepare]).
+  static AppLocalizations get _t => L10n.current;
+
   static const MethodChannel _recoveryChannel = MethodChannel(
     'monivo/notifications',
   );
@@ -42,10 +59,16 @@ class NotificationService {
   /// next one (0 = the next one, which keeps [morningReminderId]).
   static int morningReminderIdFor(int dayOffset) =>
       dayOffset == 0 ? morningReminderId : 1100 + dayOffset;
+
+  /// The today post's fixed id on iOS (outside: P6): once an action is
+  /// used, the morning is removed and every re-post comes under this id.
+  /// Free: mornings use 1001 and 1101–1106, evenings 1002 and 1201–1206,
+  /// the test 1999, bills 80,000,000+, Pay later 90,000,000+.
+  static const int todayNotificationId = 1300;
   static const int testNotificationId = 1999;
 
   static const String channelId = 'budget_reminders';
-  static const String channelName = 'Budget Reminders';
+  static String get channelName => _t.notifyChannelName;
 
   /// Android small-icon resource (android/app/src/main/res/drawable/).
   /// Must be a monochrome, transparent-background drawable.
@@ -54,8 +77,7 @@ class NotificationService {
   /// Brand accent used by Android to tint the small icon in the shade.
   static const Color notificationColor = Color(0xFF0D2477);
 
-  static const String channelDescription =
-      "Daily Today's Safe Spending reminder and evening summary";
+  static String get channelDescription => _t.notifyChannelDescription;
 
   /// Payload of a Pay later reminder: this prefix, then the tab id.
   static const String payLaterPayloadPrefix = 'pay_later:';
@@ -136,11 +158,20 @@ class NotificationService {
   /// is open.
   final VoidCallback? onMorningTap;
 
+  /// The today post (outside: P6): the mornings' Record again and typed
+  /// reply, and the re-post after a save. Resolved on use; null leaves the
+  /// mornings plain.
+  final TodayNotification? Function()? today;
+
+  /// Opens the app where a today post's action points (Quick add, the
+  /// converter); Today when null.
+  final void Function(TodayOpen open)? onTodayOpen;
+
   /// Source of "now" for scheduling. Tests inject a fixed clock.
   final DateTime Function() _clock;
   bool _initialized = false;
   bool _launchTapChecked = false;
-  bool _timeZonesConfigured = false;
+  static bool _timeZonesConfigured = false;
 
   NotificationService({
     FlutterLocalNotificationsPlugin? plugin,
@@ -151,6 +182,8 @@ class NotificationService {
     this.onEveningReviewTap,
     this.onBillTap,
     this.onMorningTap,
+    this.today,
+    this.onTodayOpen,
     DateTime Function()? clock,
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
        _clock = clock ?? DateTime.now;
@@ -161,12 +194,15 @@ class NotificationService {
 
     debugPrint('[Notifications] Initializing');
 
-    await _configureLocalTimeZone();
+    await configureLocalTimeZone();
 
     debugPrint('[Notifications] Timezone initialized');
     final ok = await _plugin.initialize(
       _initializationSettings,
       onDidReceiveNotificationResponse: handleNotificationResponse,
+      // A today post's actions (Record again, Undo, the typed reply) run
+      // with the app in the background or closed.
+      onDidReceiveBackgroundNotificationResponse: notificationBackgroundHandler,
     );
     // Whatever initialize answered: iOS answers false when no permission is
     // requested (never, here), and the launch tap is there all the same.
@@ -273,24 +309,72 @@ class NotificationService {
     await cancelAllPending();
     await _restoreBillReminders();
     await _restoreTabReminders();
-
-    final notifSettings = settings.notifications;
-    if (!notifSettings.notificationsEnabled) return;
-
-    if (notifSettings.morningReminderEnabled) {
-      await _scheduleMorningReminders(
-        hour: notifSettings.morningReminderTime.hour,
-        minute: notifSettings.morningReminderTime.minute,
-      );
-    }
-
-    if (notifSettings.eveningSummaryEnabled) {
-      await _scheduleEveningSummaries(
-        hour: notifSettings.eveningSummaryTime.hour,
-        minute: notifSettings.eveningSummaryTime.minute,
-      );
-    }
+    await _afterTodayReschedule();
+    await _scheduleSummaries(settings);
   }
+
+  /// Rebuilds the scheduled mornings and evening summaries with the
+  /// figures as they are now, clearing nothing else (bill and Pay later
+  /// reminders stay). For an engine that saved alone (a widget button, a
+  /// notification row, a shortcut, a tile): the app's re-schedule never
+  /// sees that save. Each one replaces the pending one under its id; on
+  /// Android Kotlin replaces the whole set. No plugin initialize: that is
+  /// the app's (its tap handler, the launch tap).
+  Future<void> refreshSummaries(AppSettings settings) async {
+    await configureLocalTimeZone();
+    await _scheduleSummaries(settings);
+  }
+
+  /// The mornings and evening summaries of [settings].
+  Future<void> _scheduleSummaries(AppSettings settings) async {
+    // outside: P7 – on Android the mornings and evenings are collected and
+    // handed to Kotlin as one set, which replaces the last one (empty when
+    // they're off). cancelAllPending never touches those alarms.
+    final native = _nativeToday();
+    _nativeEntries = native == null ? null : <AndroidTodayEntry>[];
+    try {
+      // end outside: P7
+      // l10n: the words in the app's language, also with no screen.
+      await OutsideStrings.prepare();
+      final notifSettings = settings.notifications;
+      if (!notifSettings.notificationsEnabled) return;
+
+      if (notifSettings.morningReminderEnabled) {
+        await _scheduleMorningReminders(
+          hour: notifSettings.morningReminderTime.hour,
+          minute: notifSettings.morningReminderTime.minute,
+        );
+      }
+
+      if (notifSettings.eveningSummaryEnabled) {
+        await _scheduleEveningSummaries(
+          hour: notifSettings.eveningSummaryTime.hour,
+          minute: notifSettings.eveningSummaryTime.minute,
+        );
+      }
+      // outside: P7
+    } finally {
+      final entries = _nativeEntries;
+      _nativeEntries = null;
+      if (native != null && entries != null) {
+        await native.scheduleNative(entries);
+      }
+    }
+    // end outside: P7
+  }
+
+  // outside: P7
+  /// The mornings and evenings of the reschedule running now, when Kotlin
+  /// draws them (Android); null: the plugin schedules them.
+  List<AndroidTodayEntry>? _nativeEntries;
+
+  /// The today post when it draws natively (Android with the outside
+  /// graph); null otherwise.
+  TodayNotification? _nativeToday() {
+    final t = today?.call();
+    return t != null && t.drawsNatively ? t : null;
+  }
+  // end outside: P7
 
   /// Payload of the evening summary: a tap opens the evening review.
   static const String eveningPayload = 'evening_summary';
@@ -301,15 +385,14 @@ class NotificationService {
       dayOffset == 0 ? eveningSummaryId : 1200 + dayOffset;
 
   /// The evening title when there is no single result to lead with.
-  static const String eveningDefaultTitle = 'Evening summary';
+  static String get eveningDefaultTitle => _t.notifyEveningTitle;
 
   /// The evening text when the amounts could not be worked out.
-  static const String eveningUnavailableBody = 'Open Monivo to review today.';
+  static String get eveningUnavailableBody => _t.notifyEveningUnavailable;
 
   /// Said after an amount worked out without bills (they couldn't be
   /// read), as Home says it: the amount may be higher than is safe.
-  static const String billsUnavailableNote =
-      'Bills unavailable: amount may be high.';
+  static String get billsUnavailableNote => _t.notifyBillsUnavailable;
 
   /// The evening summary's title: the day's result itself for one budget
   /// ("₹568.18 left today", "₹131.82 over today"), the general title
@@ -318,12 +401,14 @@ class NotificationService {
     if (limits.length != 1) return eveningDefaultTitle;
     final bl = limits.single;
     if (bl.exceededToday > 0) {
-      return '${CurrencyFormatter.format(bl.exceededToday, code: bl.currency)} '
-          'over today';
+      return _t.outsideOverToday(
+        CurrencyFormatter.format(bl.exceededToday, code: bl.currency),
+      );
     }
     if (_nothingFree(bl)) return eveningDefaultTitle;
-    return '${CurrencyFormatter.formatFloored(bl.remainingToday, code: bl.currency)} '
-        'left today';
+    return _t.outsideLeftToday(
+      CurrencyFormatter.formatFloored(bl.remainingToday, code: bl.currency),
+    );
   }
 
   /// The evening summary's text: the day's result for each budget running
@@ -334,7 +419,7 @@ class NotificationService {
   /// One budget: what was spent of today's amount and tomorrow's amount if
   /// nothing more is spent. Several: one line per budget.
   static String eveningBody(List<BudgetDailyLimitEntity> limits) {
-    if (limits.isEmpty) return 'No budget is running today.';
+    if (limits.isEmpty) return _t.notifyNoBudgetToday;
     if (limits.length == 1) {
       final bl = limits.single;
       if (bl.exceededToday <= 0 && _nothingFree(bl)) {
@@ -342,24 +427,26 @@ class NotificationService {
       }
       final out = StringBuffer(
         bl.spentToday > 0
-            ? '${bl.budgetName}: spent '
-                  '${CurrencyFormatter.format(bl.spentToday, code: bl.currency)}'
-                  ' of '
-                  '${CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency)}'
-                  '.'
-            : '${bl.budgetName}: nothing spent today.',
+            ? _t.notifyEveningSpent(
+                bl.budgetName,
+                CurrencyFormatter.format(bl.spentToday, code: bl.currency),
+                CurrencyFormatter.formatFloored(
+                  bl.dailyLimit,
+                  code: bl.currency,
+                ),
+              )
+            : _t.notifyEveningNothing(bl.budgetName),
       );
       final tomorrow = bl.safeToSpend?.tomorrowIfNoMoreSpending;
       if (tomorrow != null) {
         out.write(
-          ' Tomorrow about '
-          '${CurrencyFormatter.formatFloored(tomorrow, code: bl.currency)}.',
+          ' ${_t.notifyTomorrowAbout(CurrencyFormatter.formatFloored(tomorrow, code: bl.currency))}',
         );
       }
       // The period's last day: when it ends (the spec's period end).
       final e = bl.safeToSpend;
       if (e != null && e.remainingDays == 1) {
-        out.write(' ${bl.budgetName} ends at midnight.');
+        out.write(' ${_t.notifyEndsAtMidnight(bl.budgetName)}');
       }
       if (_billsUnavailable(bl)) out.write(' $billsUnavailableNote');
       return out.toString();
@@ -367,12 +454,22 @@ class NotificationService {
     return limits
         .map((bl) {
           final result = bl.exceededToday > 0
-              ? '${CurrencyFormatter.format(bl.exceededToday, code: bl.currency)} over today'
+              ? _t.outsideOverToday(
+                  CurrencyFormatter.format(bl.exceededToday, code: bl.currency),
+                )
               : _nothingFree(bl)
               ? _nothingFreeShort(bl)
-              : '${CurrencyFormatter.formatFloored(bl.remainingToday, code: bl.currency)} left today';
-          return '${bl.budgetName}: $result'
-              '${_billsUnavailable(bl) ? ' (may be high)' : ''}';
+              : _t.outsideLeftToday(
+                  CurrencyFormatter.formatFloored(
+                    bl.remainingToday,
+                    code: bl.currency,
+                  ),
+                );
+          return _budgetLine(
+            bl.budgetName,
+            result,
+            high: _billsUnavailable(bl),
+          );
         })
         .join('\n');
   }
@@ -383,8 +480,14 @@ class NotificationService {
 
   /// The morning text when the amounts could not be worked out: the same
   /// neutral line the home-screen widget shows, not "no budget".
-  static const String morningUnavailableBody =
-      "Open Monivo to see today's safe spending.";
+  static String get morningUnavailableBody => _t.outsideOpenToSee;
+
+  /// "December: ₹867" — one budget's line; "(may be high)" after it when
+  /// [high].
+  static String _budgetLine(String name, String value, {bool high = false}) =>
+      high
+      ? _t.notifyBudgetLineMayBeHigh(name, value)
+      : _t.notifyBudgetLine(name, value);
 
   /// The morning notification text for the budgets running today, one line
   /// per budget (never combined).
@@ -401,9 +504,7 @@ class NotificationService {
     List<BudgetDailyLimitEntity> limits, {
     List<BudgetDailyLimitEntity>? yesterday,
   }) {
-    if (limits.isEmpty) {
-      return 'No budget is running today. Open the app to check your budgets.';
-    }
+    if (limits.isEmpty) return _t.notifyNoBudgetBody;
     if (limits.length == 1) {
       final bl = limits.first;
       if (_nothingFree(bl)) return _nothingFreeSentence(bl);
@@ -412,26 +513,35 @@ class NotificationService {
         if (y.budgetId == bl.budgetId) before = y;
       }
       final note = _billsUnavailable(bl) ? ' $billsUnavailableNote' : '';
-      if (before == null) return '${bl.budgetName}.$note';
+      if (before == null) return '${_t.outsideSentenceEnd(bl.budgetName)}$note';
       double shown(double v) =>
           CurrencyFormatter.floorForDisplay(v, code: bl.currency).amount;
       final now = shown(bl.dailyLimit);
       final then = shown(before.dailyLimit);
-      if (now == then) return '${bl.budgetName} · same as yesterday.$note';
-      return '${bl.budgetName} · ${now < then ? 'down' : 'up'} from '
-          '${CurrencyFormatter.formatFloored(before.dailyLimit, code: bl.currency)} '
-          'yesterday.$note';
+      if (now == then) return '${_t.notifyMorningSame(bl.budgetName)}$note';
+      final was = CurrencyFormatter.formatFloored(
+        before.dailyLimit,
+        code: bl.currency,
+      );
+      return '${now < then ? _t.notifyMorningDown(bl.budgetName, was) : _t.notifyMorningUp(bl.budgetName, was)}'
+          '$note';
     }
     // Multiple budgets — one line per budget, never combined.
     final lines = limits
         .map(
-          (bl) =>
-              '${bl.budgetName}: '
-              '${_nothingFree(bl) ? _nothingFreeShort(bl) : CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency)}'
-              '${!_nothingFree(bl) && _billsUnavailable(bl) ? ' (may be high)' : ''}',
+          (bl) => _budgetLine(
+            bl.budgetName,
+            _nothingFree(bl)
+                ? _nothingFreeShort(bl)
+                : CurrencyFormatter.formatFloored(
+                    bl.dailyLimit,
+                    code: bl.currency,
+                  ),
+            high: !_nothingFree(bl) && _billsUnavailable(bl),
+          ),
         )
         .join('\n');
-    return "Today's Safe Spending per budget\n\n$lines";
+    return '${_t.notifyPerBudget}\n\n$lines';
   }
 
   /// The budgets in [yesterday] (the limits of the day before [day]) whose
@@ -501,17 +611,19 @@ class NotificationService {
   /// ended: their names.
   static String endedTitle(List<BudgetDailyLimitEntity> ended) {
     if (ended.length != 1) {
-      return '${ended.map((b) => b.budgetName).join(' and ')} ended';
+      return _t.notifyEndedSeveral(
+        ended.map((b) => b.budgetName).join(_t.notifyAnd),
+      );
     }
     final bl = ended.single;
     final r = PeriodEnding(bl.safeToSpend!);
     final amount = CurrencyFormatter.format(r.verdictAmount, code: bl.currency);
     final name = bl.budgetName;
     return switch (r.verdict) {
-      EndingVerdict.savingsMet => '$name ended: savings goal met',
-      EndingVerdict.savingsShort => '$name ended: savings goal $amount short',
-      EndingVerdict.under => '$name ended $amount under',
-      EndingVerdict.over => '$name ended $amount over',
+      EndingVerdict.savingsMet => _t.notifyEndedSavingsMet(name),
+      EndingVerdict.savingsShort => _t.notifyEndedSavingsShort(name, amount),
+      EndingVerdict.under => _t.notifyEndedUnder(name, amount),
+      EndingVerdict.over => _t.notifyEndedOver(name, amount),
     };
   }
 
@@ -534,18 +646,24 @@ class NotificationService {
         dates.end,
       );
       if (out.isNotEmpty) out.write(' ');
-      out.write('$next is ready to start.');
+      out.write(_t.notifyReadyToStart(next));
     }
-    out.write(' One tap on Today.');
+    out.write(' ${_t.notifyOneTapOnToday}');
     final running = today ?? const <BudgetDailyLimitEntity>[];
     if (running.isNotEmpty) {
       out.write('\n\n');
       out.write(
         running
             .map(
-              (bl) =>
-                  '${bl.budgetName}: '
-                  '${_nothingFree(bl) ? _nothingFreeShort(bl) : CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency)}',
+              (bl) => _budgetLine(
+                bl.budgetName,
+                _nothingFree(bl)
+                    ? _nothingFreeShort(bl)
+                    : CurrencyFormatter.formatFloored(
+                        bl.dailyLimit,
+                        code: bl.currency,
+                      ),
+              ),
             )
             .join('\n'),
       );
@@ -558,11 +676,12 @@ class NotificationService {
   /// number arrives before the app is opened; the general title otherwise.
   static String morningTitle(List<BudgetDailyLimitEntity> limits) {
     if (limits.length != 1 || _nothingFree(limits.single)) {
-      return "Today's Safe Spending";
+      return _t.outsideSafeSpendingTitle;
     }
     final bl = limits.single;
-    return 'Today you can spend '
-        '${CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency)}';
+    return _t.notifyMorningTitle(
+      CurrencyFormatter.formatFloored(bl.dailyLimit, code: bl.currency),
+    );
   }
 
   /// Whether the daily amount shows as zero.
@@ -579,19 +698,17 @@ class NotificationService {
         CurrencyFormatter.format(value, code: bl.currency);
     switch (entity?.status) {
       case SafeToSpendStatus.overBudget:
-        return "${bl.budgetName}: you've spent "
-            '${amount(-entity!.availableBalance)} more than this budget\'s '
-            'amount. Nothing is free to spend today.';
+        return _t.notifyOverBudget(
+          bl.budgetName,
+          amount(-entity!.availableBalance),
+        );
       case SafeToSpendStatus.overcommitted:
-        return '${bl.budgetName}: bills and money set aside are '
-            "${amount(entity!.shortfall)} more than what's left. Nothing is "
-            'free to spend today.';
+        return _t.notifyOvercommitted(bl.budgetName, amount(entity!.shortfall));
       default:
         if (entity != null && entity.totalDeductions > 0) {
-          return '${bl.budgetName}: nothing is free to spend today after '
-              'bills and money set aside.';
+          return _t.notifyNothingFreeAfter(bl.budgetName);
         }
-        return '${bl.budgetName}: nothing is free to spend today.';
+        return _t.notifyNothingFree(bl.budgetName);
     }
   }
 
@@ -600,10 +717,13 @@ class NotificationService {
     String amount(double value) =>
         CurrencyFormatter.format(value, code: bl.currency);
     return switch (entity?.status) {
-      SafeToSpendStatus.overBudget =>
-        '${amount(-entity!.availableBalance)} over budget',
-      SafeToSpendStatus.overcommitted => '${amount(entity!.shortfall)} short',
-      _ => 'nothing free to spend',
+      SafeToSpendStatus.overBudget => _t.notifyOverBudgetShort(
+        amount(-entity!.availableBalance),
+      ),
+      SafeToSpendStatus.overcommitted => _t.notifyShortBy(
+        amount(entity!.shortfall),
+      ),
+      _ => _t.notifyNothingFreeShort,
     };
   }
 
@@ -622,7 +742,7 @@ class NotificationService {
 
     debugPrint('[Notification] Test notification body: $body');
 
-    const androidDetails = AndroidNotificationDetails(
+    final androidDetails = AndroidNotificationDetails(
       channelId,
       channelName,
       channelDescription: channelDescription,
@@ -636,7 +756,7 @@ class NotificationService {
       presentBadge: true,
       presentSound: true,
     );
-    const platformDetails = NotificationDetails(
+    final platformDetails = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -647,7 +767,7 @@ class NotificationService {
 
     await _plugin.zonedSchedule(
       testNotificationId,
-      "Today's Safe Spending",
+      _t.outsideSafeSpendingTitle,
       CurrencyFormatter.forSystemText(body),
       scheduledDate,
       platformDetails,
@@ -665,6 +785,22 @@ class NotificationService {
       debugPrint('[Notification] Could not restore bill reminders: $e');
     }
   }
+
+  /// Puts back the today post's pending end of its Undo window (iOS),
+  /// which [cancelAllPending] clears, and removes yesterday's.
+  Future<void> _afterTodayReschedule() async {
+    try {
+      await today?.call()?.afterReschedule();
+    } catch (e) {
+      debugPrint('[Notification] Could not restore the today post: $e');
+    }
+  }
+
+  /// Re-posts the today notification for [snapshot] when one is showing
+  /// (outside: P6); with [result], always, saying it first.
+  Future<bool> repostToday(OutsideSnapshot snapshot, {TodayResult? result}) =>
+      today?.call()?.repost(snapshot, result: result, force: result != null) ??
+      Future<bool>.value(false);
 
   Future<void> _restoreTabReminders() async {
     try {
@@ -697,6 +833,12 @@ class NotificationService {
     var previous = (await _getPerBudgetSafeSpending(
       referenceDate: DateTime(first.year, first.month, first.day - 1),
     ))?.budgetLimits;
+    // outside: P6 – each morning leads with Record again and the typed
+    // reply.
+    final todayPost = today?.call();
+    final OutsideSnapshot? snapshot = todayPost == null
+        ? null
+        : await _readSnapshot(todayPost);
     for (var i = 0; i < morningReminderDays; i++) {
       // Calendar arithmetic, so a daylight-saving change keeps the time.
       final day = DateTime(first.year, first.month, first.day + i);
@@ -713,19 +855,81 @@ class NotificationService {
       final title = ended.isNotEmpty
           ? endedTitle(ended)
           : limits == null
-          ? "Today's Safe Spending"
+          ? _t.outsideSafeSpendingTitle
           : morningTitle(limits);
       previous = limits;
 
       debugPrint('[Notification] Morning notification for $day: $body');
 
+      final at = tz.TZDateTime(
+        tz.local,
+        day.year,
+        day.month,
+        day.day,
+        hour,
+        minute,
+      );
+      final post = todayPost == null || snapshot == null
+          ? null
+          : todayPost.morning(
+              title: title,
+              body: body,
+              day: day,
+              snapshot: snapshot,
+              currency:
+                  snapshot.today?.currency ??
+                  limits?.firstOrNull?.currency ??
+                  '',
+              // An expense needs a running budget; the ended notice and
+              // "no budget" offer nothing.
+              running: ended.isEmpty && (limits?.isNotEmpty ?? false),
+            );
+      // outside: P7 – Android: Kotlin draws it (rows, public version) and
+      // arms its alarm.
+      final nativeEntries = _nativeEntries;
+      if (nativeEntries != null) {
+        nativeEntries.add(
+          AndroidTodayEntry.morning(
+            at,
+            post != null && snapshot != null && todayPost != null
+                ? todayPost.nativeMorning(post, snapshot)
+                : AndroidTodaySpec.plain(
+                    title: title,
+                    body: body,
+                    day: day,
+                    tap: morningPayload,
+                  ),
+          ),
+        );
+        continue;
+      }
+      // end outside: P7
       await _schedule(
         id: morningReminderIdFor(i),
         title: title,
         body: body,
-        at: tz.TZDateTime(tz.local, day.year, day.month, day.day, hour, minute),
-        payload: morningPayload,
+        at: at,
+        payload: post?.payload.encode() ?? morningPayload,
+        today: post,
       );
+    }
+    if (todayPost != null) {
+      try {
+        await todayPost.commitMornings();
+      } catch (e) {
+        debugPrint('[Notification] Could not register the mornings: $e');
+      }
+    }
+  }
+
+  /// The outside snapshot for the mornings' Record again; null when it
+  /// can't be read (the mornings then go plain).
+  Future<OutsideSnapshot?> _readSnapshot(TodayNotification todayPost) async {
+    try {
+      return await todayPost.snapshot();
+    } catch (e) {
+      debugPrint('[Notification] Could not read Record again: $e');
+      return null;
     }
   }
 
@@ -739,6 +943,13 @@ class NotificationService {
     required int minute,
   }) async {
     final first = _nextInstanceOf(hour, minute);
+    // outside: P7 – Android: whether App lock is on, for the typed reply
+    // (unknown counts as on: Add expense then opens Monivo's lock).
+    final nativeToday = _nativeEntries == null ? null : _nativeToday();
+    final eveningLocked = nativeToday == null
+        ? true
+        : (await _readSnapshot(nativeToday))?.locked ?? true;
+    // end outside: P7
     for (var i = 0; i < morningReminderDays; i++) {
       // Calendar arithmetic, so a daylight-saving change keeps the time.
       final day = DateTime(first.year, first.month, first.day + i);
@@ -752,6 +963,28 @@ class NotificationService {
 
       debugPrint('[Notification] Evening summary for $day: $body');
 
+      // outside: P7 – Android: it replaces the today post under 1300 and
+      // carries the same typed reply.
+      final nativeEntries = _nativeEntries;
+      if (nativeToday != null && nativeEntries != null) {
+        nativeEntries.add(
+          AndroidTodayEntry.evening(
+            tz.TZDateTime(tz.local, day.year, day.month, day.day, hour, minute),
+            nativeToday.nativeEvening(
+              title: title,
+              body: body,
+              day: day,
+              tap: eveningPayload,
+              currency: (limits?.isNotEmpty ?? false)
+                  ? limits!.first.currency
+                  : null,
+              locked: eveningLocked,
+            ),
+          ),
+        );
+        continue;
+      }
+      // end outside: P7
       await _schedule(
         id: eveningSummaryIdFor(i),
         title: title,
@@ -768,8 +1001,23 @@ class NotificationService {
     required String body,
     required tz.TZDateTime at,
     String? payload,
+    TodayPost? today,
   }) async {
-    const androidDetails = AndroidNotificationDetails(
+    final todayPost = this.today?.call();
+    if (today != null && todayPost != null) {
+      // outside: P6 – a morning with actions.
+      await _plugin.zonedSchedule(
+        id,
+        CurrencyFormatter.forSystemText(title),
+        CurrencyFormatter.forSystemText(body),
+        at,
+        todayPost.details(today, passive: false, now: at),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: payload,
+      );
+      return;
+    }
+    final androidDetails = AndroidNotificationDetails(
       channelId,
       channelName,
       channelDescription: channelDescription,
@@ -779,7 +1027,7 @@ class NotificationService {
       priority: Priority.defaultPriority,
     );
     const iosDetails = DarwinNotificationDetails();
-    const platformDetails = NotificationDetails(
+    final platformDetails = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -836,7 +1084,9 @@ class NotificationService {
     }
   }
 
-  Future<void> _configureLocalTimeZone() async {
+  /// Sets `tz.local` to the phone's time zone, once per isolate (a
+  /// background engine schedules too).
+  static Future<void> configureLocalTimeZone() async {
     if (_timeZonesConfigured) return;
 
     try {
@@ -885,6 +1135,20 @@ class NotificationService {
   /// told apart by its id.
   void handleNotificationResponse(NotificationResponse response) {
     final payload = response.payload;
+    // outside: P6 – a today post: a tap opens Today, Other / Check /
+    // Add expense Quick add, Convert the converter. A background action
+    // that reaches here runs as the background handler would.
+    if (TodayPayload.decode(payload) != null) {
+      final open = todayOpenFor(response.actionId);
+      if (open == null) {
+        unawaited(notificationBackgroundHandler(response));
+      } else if (open == TodayOpen.today || onTodayOpen == null) {
+        _open('Today', onMorningTap);
+      } else {
+        _open('the app', () => onTodayOpen?.call(open));
+      }
+      return;
+    }
     if (payload == null || payload.isEmpty) {
       final id = response.id;
       if (id == null) return;
@@ -942,8 +1206,11 @@ class NotificationService {
         >();
     if (android == null) return;
 
+    // The channel's name and description show in the phone's settings, in
+    // the app's language.
+    await OutsideStrings.prepare();
     await android.createNotificationChannel(
-      const AndroidNotificationChannel(
+      AndroidNotificationChannel(
         channelId,
         channelName,
         description: channelDescription,

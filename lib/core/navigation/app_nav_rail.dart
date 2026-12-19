@@ -9,6 +9,7 @@ import '../theme/line_tokens.dart';
 import '../widgets/app_window.dart';
 import 'animated_bottom_navigation.dart';
 import 'nav_destination.dart';
+import '../../l10n/l10n.dart';
 
 /// The navigation rail that takes the dock's place from 600 dp (the spec's
 /// wide layout): the dock turned upright.
@@ -127,7 +128,7 @@ class _AppNavRailState extends State<AppNavRail> {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: 'Main',
+      label: context.l10n.navMain,
       child: Material(
         color: line.navBg,
         child: DecoratedBox(

@@ -6,6 +6,8 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'line_copy.dart';
+import '../../../../l10n/l10n.dart';
+import 'line_direction.dart';
 
 /// Once today's figure has scrolled away, the answer stays: "₹568.18 left
 /// today", "of ₹868.18", and today's platform at 6 dp (spent, the rest in
@@ -105,7 +107,8 @@ class _TodayPinState extends State<TodayPin> {
                                   ).copyWith(color: over ? line.over : ink),
                                 ),
                                 TextSpan(
-                                  text: over ? ' over today' : ' left today',
+                                  text:
+                                      ' ${over ? context.l10n.lineOverToday : context.l10n.lineLeftToday}',
                                 ),
                               ],
                             ),
@@ -116,7 +119,9 @@ class _TodayPinState extends State<TodayPin> {
                         ),
                         const SizedBox(width: 12),
                         Text(
-                          'of ${LineCopy.safeFull(e.dailySafeToSpend, code)}',
+                          context.l10n.lineOfAmount(
+                            LineCopy.safeFull(e.dailySafeToSpend, code),
+                          ),
                           style: AppTypography.figureAt(
                             type.moneyBody,
                             size: 13,
@@ -137,6 +142,7 @@ class _TodayPinState extends State<TodayPin> {
                           overColor: line.over,
                           stopColor: ink,
                           gap: theme.scaffoldBackgroundColor,
+                          direction: Directionality.of(context),
                         ),
                       ),
                     ),
@@ -163,6 +169,8 @@ class _MiniPlatform extends CustomPainter {
   final Color stopColor;
   final Color gap;
 
+  /// Right to left, the drawing is mirrored (paintInDirection).
+  final TextDirection direction;
   const _MiniPlatform({
     required this.spent,
     required this.over,
@@ -171,10 +179,14 @@ class _MiniPlatform extends CustomPainter {
     required this.overColor,
     required this.stopColor,
     required this.gap,
+    this.direction = TextDirection.ltr,
   });
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paintLtr(canvas, size));
+
+  void _paintLtr(Canvas canvas, Size size) {
     const bar = 6.0;
     const stopW = 3.0;
     const overRun = 10.0;
@@ -231,5 +243,6 @@ class _MiniPlatform extends CustomPainter {
       old.restColor != restColor ||
       old.overColor != overColor ||
       old.stopColor != stopColor ||
-      old.gap != gap;
+      old.gap != gap ||
+      old.direction != direction;
 }

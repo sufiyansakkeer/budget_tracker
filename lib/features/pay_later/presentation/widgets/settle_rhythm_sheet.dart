@@ -11,6 +11,7 @@ import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../domain/entities/settle_rhythm.dart';
 import '../bloc/tab_form_rhythms.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The rarer settle-up rhythms, behind "Something else" (spec): every few
 /// days, a day each month, or dates you pick. The sheet states the next
@@ -60,12 +61,15 @@ class SettleRhythmSheet extends StatefulWidget {
 }
 
 enum _Kind {
-  everyDays('Every few days'),
-  monthDay('A day each month'),
-  pickDates('Dates I pick');
+  everyDays,
+  monthDay,
+  pickDates;
 
-  final String label;
-  const _Kind(this.label);
+  String get label => switch (this) {
+    everyDays => _t.payLaterKindEveryFewDays,
+    monthDay => _t.payLaterKindMonthDay,
+    pickDates => _t.payLaterKindPickDates,
+  };
 }
 
 class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
@@ -185,7 +189,7 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Semantics(
-                    label: 'Kind of rhythm',
+                    label: _t.payLaterKindOfRhythm,
                     container: true,
                     explicitChildNodes: true,
                     child: Wrap(
@@ -236,8 +240,8 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
   }
 
   String get _useFallback => switch (_kind) {
-    _Kind.pickDates => 'Use this date',
-    _ => 'Use',
+    _Kind.pickDates => _t.payLaterUseThisDate,
+    _ => _t.payLaterUse,
   };
 
   Widget _fields() {
@@ -245,7 +249,7 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
       case _Kind.everyDays:
         final error =
             _days.text.trim().isNotEmpty && _number(_days, 365) == null
-            ? 'Enter a number of days from 1 to 365.'
+            ? _t.payLaterDaysError
             : null;
         return _Pair(
           first: TextField(
@@ -258,20 +262,20 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
               LengthLimitingTextInputFormatter(3),
             ],
             decoration: InputDecoration(
-              labelText: 'Every',
-              suffixText: 'days',
+              labelText: _t.payLaterEvery,
+              suffixText: _t.payLaterDaysSuffix,
               errorText: error,
             ),
             onChanged: (_) => setState(() {}),
           ),
           second: _DateButton(
             key: const Key('tabAnchorField'),
-            label: 'Starting',
-            value: _start == _today ? 'Today' : _day(_start),
+            label: _t.payLaterStarting,
+            value: _start == _today ? _t.commonToday : _day(_start),
             onTap: () => _pick(
               current: _start,
               first: DateTime(_today.year - 5),
-              help: 'Starting',
+              help: _t.payLaterStarting,
               onPicked: (d) => _start = d,
             ),
           ),
@@ -279,7 +283,7 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
       case _Kind.monthDay:
         final error =
             _monthDay.text.trim().isNotEmpty && _number(_monthDay, 31) == null
-            ? 'Choose a day of the month from 1 to 31.'
+            ? _t.payLaterMonthDayError
             : null;
         return Padding(
           padding: const EdgeInsets.only(top: 14),
@@ -293,7 +297,7 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
               LengthLimitingTextInputFormatter(2),
             ],
             decoration: InputDecoration(
-              labelText: 'Day of the month',
+              labelText: _t.payLaterDayOfMonth,
               errorText: error,
             ),
             onChanged: (_) => setState(() {}),
@@ -310,13 +314,13 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
           padding: const EdgeInsets.only(top: 14),
           child: _DateButton(
             key: const Key('tabSettleDateField'),
-            label: 'Settle-up date',
-            value: _date == null ? 'Pick a date' : _day(_date!),
+            label: _t.payLaterSettleDate,
+            value: _date == null ? _t.payLaterPickADate : _day(_date!),
             placeholder: _date == null,
             onTap: () => _pick(
               current: _date,
               first: first,
-              help: 'Settle-up date',
+              help: _t.payLaterSettleDate,
               onPicked: (d) => _date = d,
             ),
           ),
@@ -329,25 +333,24 @@ class _SettleRhythmSheetState extends State<SettleRhythmSheet> {
   TextSpan _hint(SettleRhythm? rhythm) {
     final ink = Theme.of(context).colorScheme.onSurface;
     final lead = switch (_kind) {
-      _Kind.everyDays => 'From 1 to 365.',
-      _Kind.monthDay =>
-        'From 1 to 31. Days 29 to 31 fall on the last day of shorter months.',
-      _Kind.pickDates => 'Nothing repeats: you pick each settle-up date.',
+      _Kind.everyDays => _t.payLaterHintDays,
+      _Kind.monthDay => _t.payLaterHintMonth,
+      _Kind.pickDates => _t.payLaterHintPick,
     };
     final due = rhythm == null ? null : TabFormRhythms.dueFor(rhythm, _today);
     if (rhythm == null || due == null) return TextSpan(text: lead);
     final then = TabFormRhythms.after(rhythm, due);
     return TextSpan(
       children: [
-        TextSpan(text: '$lead Next settle-up: '),
+        TextSpan(text: _t.payLaterHintNext(lead)),
         TextSpan(
           text: _day(due),
           style: TextStyle(color: ink, fontWeight: FontWeight.w700),
         ),
         TextSpan(
           text:
-              '${then == null ? '' : ', then ${_day(then)}'}. It joins the '
-              'list as “${TabFormRhythms.label(rhythm)}”, selected.',
+              '${then == null ? '' : _t.payLaterHintThen(_day(then))}'
+              '${_t.payLaterHintJoins(TabFormRhythms.label(rhythm))}',
         ),
       ],
     );
@@ -415,7 +418,7 @@ class _DateButton extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       button: true,
-      label: '$label, $value',
+      label: [label, value].join(_t.commonListSeparator),
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(
@@ -444,3 +447,6 @@ class _DateButton extends StatelessWidget {
     );
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

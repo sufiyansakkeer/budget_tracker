@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_copy.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The app's one budget picker (UX-110): a sheet listing budgets, one row
 /// each, for switching the active budget and for moving an expense.
@@ -28,7 +28,7 @@ abstract final class BudgetPickerSheet {
     String Function(BudgetEntity budget)? describe,
     T Function(BudgetEntity budget)? onOpen,
     Key Function(BudgetEntity budget)? rowKey,
-    String emptyText = 'You have no budgets yet.',
+    String? emptyText,
     List<Widget> Function(BuildContext sheetContext)? footer,
   }) => AppBottomSheet.show<T>(
     context: context,
@@ -47,7 +47,7 @@ abstract final class BudgetPickerSheet {
                 vertical: AppSpacing.md,
               ),
               child: Text(
-                emptyText,
+                emptyText ?? sheetContext.l10n.budgetPickerEmpty,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -115,9 +115,11 @@ abstract final class BudgetPickerSheet {
     AppDates.span(budget.startDate, budget.endDate),
     if (showCurrency) budget.currency,
     if (budget.isArchived)
-      'Archived'
+      L10n.current.budgetArchivedLabel
     else if (today != null && !budget.isActiveOn(today))
-      today.isBefore(budget.startDate) ? AppTerms.notStarted : 'Ended',
+      today.isBefore(budget.startDate)
+          ? L10n.current.budgetNotStarted
+          : L10n.current.budgetListEnded,
   ].join(' · ');
 }
 
@@ -174,7 +176,7 @@ class BudgetPickerRow extends StatelessWidget {
       trailing: onOpen == null
           ? null
           : IconButton(
-              tooltip: 'Budget details',
+              tooltip: context.l10n.budgetDetailsTooltip,
               icon: const Icon(Icons.chevron_right_rounded),
               onPressed: onOpen,
             ),

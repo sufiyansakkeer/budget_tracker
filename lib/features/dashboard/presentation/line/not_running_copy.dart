@@ -1,47 +1,58 @@
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 import 'line_copy.dart';
 
 /// The words on Home when no budget is running: none yet, one that hasn't
 /// started, and one that has ended (the spec's empty-state screens).
 abstract final class NotRunningCopy {
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
+
   // ── Shared ───────────────────────────────────────────────────────────────
 
-  static const String undo = 'Undo';
-  static const String createFailed = 'Couldn’t create the budget. Try again.';
-  static const String startFailed = 'Couldn’t start the budget. Try again.';
-  static const String undoFailed = 'Couldn’t undo that. Try again.';
-  static const String runningToday = 'Running today';
-  static const String ownAmount = 'Its own amount';
-  static const String today = 'today';
-  static const String aDay = 'a day';
+  static String get undo => _t.commonUndo;
+  static String get createFailed => _t.homeCreateFailed;
+  static String get startFailed => _t.homeStartFailed;
+  static String get undoFailed => _t.homeUndoFailed;
+  static String get runningToday => _t.homeRunningToday;
+  static String get ownAmount => _t.homeOwnAmount;
+  static String get today => _t.lineToday;
+  static String get aDay => _t.homeADay;
 
   /// "Electricity", "Electricity and Netflix", "Broadband, Electricity and
   /// Netflix".
   static String andList(List<String> names) => switch (names.length) {
     0 => '',
     1 => names.first,
-    _ => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
+    _ => _t.homeListAnd(
+      names.sublist(0, names.length - 1).join(_t.commonListSeparator),
+      names.last,
+    ),
   };
 
   /// "1 to 31 Dec", "15 Nov to 14 Dec".
-  static String range(DateTime start, DateTime end) =>
-      start.month == end.month && start.year == end.year
-      ? '${start.day} to ${AppDates.dayMonth(end)}'
-      : '${AppDates.dayMonth(start)} to ${AppDates.dayMonth(end)}';
+  static String range(DateTime start, DateTime end) => _t.homeRange(
+    start.month == end.month && start.year == end.year
+        ? '${start.day}'
+        : AppDates.dayMonth(start),
+    AppDates.dayMonth(end),
+  );
 
-  static String days(int n) => n == 1 ? '1 day' : '$n days';
+  static String days(int n) => _t.homeDaysValue(n);
 
   /// "today", "tomorrow", "in 3 days".
   static String whenIn(int n) => switch (n) {
-    0 => 'today',
-    1 => 'tomorrow',
-    _ => 'in $n days',
+    0 => _t.lineToday,
+    1 => _t.homeWhenTomorrow,
+    _ => _t.homeInNDays(n),
   };
 
   /// A running budget's row: "1 to 31 Dec, On track".
   static String runningSub(DateTime start, DateTime end, String? status) =>
-      status == null ? range(start, end) : '${range(start, end)}, $status';
+      status == null
+      ? range(start, end)
+      : _t.homeRangeStatus(range(start, end), status);
 
   static String runningSpoken(
     String name,
@@ -49,55 +60,52 @@ abstract final class NotRunningCopy {
     String code,
     String? status, {
     required bool makeActive,
-  }) => CurrencyFormatter.forSpeech(
-    '$name runs today: ${LineCopy.safeFull(daily, code)} safe today'
-    '${status == null ? '' : ', $status'}. '
-    '${makeActive ? 'Make it your active budget' : 'Open budget'}.',
-  );
+  }) {
+    final amount = LineCopy.safeFull(daily, code);
+    final action = makeActive ? _t.homeMakeItActive : _t.homeOpenBudget;
+    return CurrencyFormatter.forSpeech(
+      status == null
+          ? _t.homeRunningSpoken(name, amount, action)
+          : _t.homeRunningSpokenStatus(name, amount, status, action),
+    );
+  }
 
   // ── No budget yet ────────────────────────────────────────────────────────
 
-  static const String noBudget = 'No budget yet';
-  static const String noneActive = 'No active budget';
+  static String get noBudget => _t.homeNoBudget;
+  static String get noneActive => _t.homeNoneActive;
   static String noneActiveSpoken(List<String> running) =>
-      'No active budget. ${andList(running)} '
-      '${running.length == 1 ? 'runs' : 'run'} today. Switch budget';
-  static const String wouldBeKicker = 'Today’s Safe Spending would be';
-  static const String kicker = 'Today’s Safe Spending';
-  static const String enterAmount =
-      'Enter an amount to see Today’s Safe Spending here.';
-  static const String workedOutFrom =
-      'Worked out from what you have and the days until your next pay.';
-  static const String howMuch = 'How much do you have until your next pay?';
-  static const String amountLabel = 'Amount';
-  static const String amountHint = 'Money you have now';
-  static const String addMoneyFirst = 'Add the money you have first';
+      _t.homeNoneActiveSpoken(running.length, andList(running));
+  static String get wouldBeKicker => _t.homeWouldBeKicker;
+  static String get kicker => _t.homeTodaysSafe;
+  static String get enterAmount => _t.homeEnterAmount;
+  static String get workedOutFrom => _t.homeWorkedOutFrom;
+  static String get howMuch => _t.homeHowMuch;
+  static String get amountLabel => _t.commonAmount;
+  static String get amountHint => _t.homeAmountHint;
+  static String get addMoneyFirst => _t.homeAddMoneyFirst;
 
   /// Start with an amount at or over MoneyMath's largest amount.
-  static const String tooMuch = 'That’s more than Monivo can hold';
-  static const String nextPay = 'Next pay arrives';
+  static String get tooMuch => _t.homeTooMuch;
+  static String get nextPay => _t.homeNextPay;
 
   /// Under "Next pay arrives": what the payday picked decides.
-  static const String paydaySetsEnd =
-      'The budget starts today and ends the day before your pay.';
-  static const String pickDate = 'Pick a date';
-  static const String whenPaid = 'When does your next pay arrive?';
-  static const String startBudget = 'Start budget';
-  static const String moreOptions = 'More options';
-  static const String restore = 'Restore from a backup';
-  static const String restoreFailed = 'Couldn’t restore that backup.';
-  static const String useOne = 'Or use a budget you have';
+  static String get paydaySetsEnd => _t.homePaydaySetsEnd;
+  static String get pickDate => _t.homePickDate;
+  static String get whenPaid => _t.homeWhenPaid;
+  static String get startBudget => _t.homeStartBudget;
+  static String get moreOptions => _t.homeMoreOptions;
+  static String get restore => _t.homeRestore;
+  static String get restoreFailed => _t.homeRestoreFailed;
+  static String get useOne => _t.homeUseOne;
 
   /// "₹20,000 over 23 days, today to Thu 31 Dec. Bills, …"
   static String overDays(String total, int days, DateTime end) =>
-      '$total over ${NotRunningCopy.days(days)}, today to '
-      '${AppDates.weekdayMonth(end)}. Bills, money kept aside and a savings '
-      'goal can be added next.';
+      _t.homeOverDays(days, total, AppDates.weekdayMonth(end));
 
   /// "₹28,000 less ₹2,200 of bills, over 23 days, today to Thu 31 Dec."
   static String lessBills(String total, String bills, int days, DateTime end) =>
-      '$total less $bills of bills, over ${NotRunningCopy.days(days)}, today '
-      'to ${AppDates.weekdayMonth(end)}.';
+      _t.homeLessBills(days, total, bills, AppDates.weekdayMonth(end));
 
   /// Under the amount when it comes from an archived budget: the bills
   /// linked to it move over; [notLinked] ones (linked to no budget that
@@ -107,124 +115,139 @@ abstract final class NotRunningCopy {
     List<String> bills, {
     List<String> notLinked = const [],
   }) {
-    final one = notLinked.length == 1;
-    return 'From $name, now archived.'
-        '${bills.isEmpty ? '' : ' Its unpaid bills move to the new budget: ${andList(bills)}.'}'
-        '${notLinked.isEmpty ? '' : ' ${andList(notLinked)} ${one ? 'isn’t' : 'aren’t'} linked, so ${one ? 'it isn’t' : 'they aren’t'} set aside.'}';
+    return [
+      _t.homeFromArchived(name),
+      if (bills.isNotEmpty) _t.homeArchivedBillsMove(andList(bills)),
+      if (notLinked.isNotEmpty)
+        _t.homeNotLinkedNotSetAside(notLinked.length, andList(notLinked)),
+    ].join(' ');
   }
 
-  static String wouldBe(String figure) =>
-      'Today’s Safe Spending would be $figure, fixed until midnight.';
+  static String wouldBe(String figure) => _t.homeWouldBe(figure);
 
   /// After Start: "December budget started."
-  static String budgetStarted(String name) => '$name budget started.';
+  static String budgetStarted(String name) => _t.homeBudgetStarted(name);
 
   // ── Hasn't started ───────────────────────────────────────────────────────
 
-  static const String notStarted = 'Not started';
+  static String get notStarted => _t.statusNotStarted;
   static String startsFrom(DateTime start) =>
-      'From ${AppDates.weekdayMonth(start)}, if nothing changes. Not for '
-      'today.';
+      _t.homeStartsFrom(AppDates.weekdayMonth(start));
   static String firstDaySpoken({
     required String name,
     required DateTime start,
     required int inDays,
     required String figure,
   }) => CurrencyFormatter.forSpeech(
-    'Not started. $name starts ${AppDates.longWeekday(start)}, '
-    '${whenIn(inDays)}. Its first day’s Safe Spending: $figure, if nothing '
-    'changes. Not for today. Show how it’s worked out.',
+    _t.homeFirstDaySpoken(
+      name,
+      AppDates.longWeekday(start),
+      whenIn(inDays),
+      figure,
+    ),
   );
-  static const String freeToSpend = 'free to spend';
-  static const String noneRunsToday = 'No budget runs today.';
+  static String get freeToSpend => _t.homeFreeToSpendLower;
+  static String get noneRunsToday => _t.homeNoneRunsToday;
+
+  /// Follows [noneRunsToday] in one paragraph, so it starts with a space.
   static String notCounted(DateTime start, String name) =>
-      ' What you spend before ${AppDates.weekdayMonth(start)} isn’t counted '
-      'in $name.';
-  static const String startTodayTitle = 'Start it today instead?';
+      ' ${_t.homeNotCounted(AppDates.weekdayMonth(start), name)}';
+  static String get startTodayTitle => _t.homeStartTodayTitle;
   static String startTodayWhy(int days, String daily) =>
-      'From today it runs ${NotRunningCopy.days(days)}, at about $daily a '
-      'day. Spending from today would count in it.';
-  static const String seeWhatChanges = 'See what changes';
-  static String startTodaySheet(String name) => 'Start $name today?';
-  static const String asPlanned = 'As planned';
-  static const String fromToday = 'From today';
-  static String about(String daily) => 'about $daily';
-  static String countsFromToday(String name) =>
-      'What you spend from today counts in $name. The amount stays the '
-      'same, over more days.';
-  static String startNamedToday(String name) => 'Start $name today';
+      _t.homeStartTodayWhy(days, daily);
+  static String get seeWhatChanges => _t.homeSeeWhatChanges;
+  static String startTodaySheet(String name) => _t.homeStartTodaySheet(name);
+  static String get asPlanned => _t.homeAsPlanned;
+  static String get fromToday => _t.homeFromToday;
+  static String about(String daily) => _t.homeAbout(daily);
+  static String countsFromToday(String name) => _t.homeCountsFromToday(name);
+  static String startNamedToday(String name) => _t.homeStartNamedToday(name);
   static String keepStart(DateTime start) =>
-      'Keep ${AppDates.weekdayMonth(start)}';
-  static String startedToday(String name) => '$name starts today.';
+      _t.homeKeepStart(AppDates.weekdayMonth(start));
+  static String startedToday(String name) => _t.homeStartsToday(name);
   static String startsOn(String name, DateTime start) =>
-      '$name starts ${AppDates.weekdayMonth(start)}';
-  static String aDayFromThen(String figure) =>
-      '$figure a day from then, if nothing changes. Not for today.';
+      _t.homeStartsOn(name, AppDates.weekdayMonth(start));
+  static String aDayFromThen(String figure) => _t.homeADayFromThen(figure);
 
   /// Another budget that runs today: "Personal runs today: ₹170.90 safe
   /// today."
   static String runsToday(String name, String figure) =>
-      '$name runs today: $figure safe today.';
+      _t.homeRunsToday(name, figure);
+
+  /// The not-started line, said once: "December runs Tuesday 1 December to
+  /// Thursday 31 December, starting in 3 days."
+  static String runsStarting(
+    String name,
+    DateTime start,
+    DateTime end,
+    int n,
+  ) => _t.homeRunsStarting(
+    name,
+    AppDates.longWeekday(start),
+    AppDates.longWeekday(end),
+    whenIn(n),
+  );
 
   // ── Has ended ────────────────────────────────────────────────────────────
 
   static String endedOn(String name, DateTime end) =>
-      '$name ended ${AppDates.weekdayMonth(end)}';
+      _t.homeEndedOn(name, AppDates.weekdayMonth(end));
   static String endedLeft(String left, {required bool savingsMet}) =>
-      savingsMet ? '$left left, savings goal met' : '$left left';
-  static String endedOver(String over) => '$over over';
+      savingsMet ? _t.homeEndedLeftMet(left) : _t.homeEndedLeft(left);
+  static String endedOver(String over) => _t.homeEndedOver(over);
   static String endedSpoken(String title, String result) =>
-      CurrencyFormatter.forSpeech('$title, $result. Show how it went.');
-  static String howItWent(String name) => 'How $name went';
-  static const String spent = 'Spent';
-  static const String keptAside = 'Kept aside';
-  static const String stillThere = 'Still there';
-  static const String savingsGoal = 'Savings goal';
-  static const String met = 'Met';
-  static const String notSpent = 'Not spent';
-  static const String over = 'Over';
-  static const String overWhy =
-      'Kept aside and the savings goal were spent too';
-  static String readyToStart(String name) => '$name is ready to start';
-  static String sameAgain(String ended) =>
-      '$ended again, from the day after it ended. One tap starts it, with '
-      'Undo.';
+      CurrencyFormatter.forSpeech(_t.homeEndedSpoken(title, result));
+  static String howItWent(String name) => _t.homeHowItWent(name);
+  static String get spent => _t.homeSpent;
+  static String get keptAside => _t.homeKeptAside;
+  static String get stillThere => _t.homeStillThere;
+  static String get savingsGoal => _t.homeSavingsGoal;
+  static String get met => _t.homeMet;
+  static String get notSpent => _t.homeNotSpent;
+  static String get over => _t.homeOver;
+  static String get overWhy => _t.homeOverWhy;
+  static String readyToStart(String name) => _t.homeReadyToStart(name);
+  static String sameAgain(String ended) => _t.homeSameAgain(ended);
   static String sameAgainOver(String ended, String over) =>
-      '$ended ran $over over. This is $ended again; change the amount first '
-      'if you need to.';
-  static const String amount = 'Amount';
-  static const String dates = 'Dates';
-  static const String billsSetAside = 'Bills set aside';
-  static const String keptAndSavings = 'Kept aside, savings goal';
-  static String wouldStart(
-    String name,
-    String figure,
-    int bills,
-  ) => CurrencyFormatter.forSpeech(
-    '$name would start at $figure a day'
-    '${bills == 0 ? '' : ', with its ${bills == 1 ? 'bill' : '$bills bills'} set aside'}.',
-  );
+      _t.homeSameAgainOver(ended, over);
+  static String get amount => _t.commonAmount;
+  static String get dates => _t.homeDates;
+  static String get billsSetAside => _t.homeBillsSetAside;
+  static String get keptAndSavings => _t.homeKeptAndSavings;
+  static String wouldStart(String name, String figure, int bills) =>
+      CurrencyFormatter.forSpeech(
+        bills == 0
+            ? _t.homeWouldStart(name, figure)
+            : _t.homeWouldStartBills(bills, name, figure),
+      );
   static String billsFirst(List<String> names, String sum, String month) =>
-      '${andList(names)} ($sum) ${names.length == 1 ? 'is' : 'are'} due in '
-      '$month, so ${names.length == 1 ? 'it’s' : 'they’re'} set aside first.';
+      _t.homeBillsFirst(names.length, andList(names), sum, month);
 
   /// After the bills it sets aside: the ones linked to no budget, which
   /// the next period leaves alone. "Netflix isn’t linked, so it isn’t set
-  /// aside."
-  static String notSetAside(List<String> names) {
-    final one = names.length == 1;
-    return ' ${andList(names)} ${one ? 'isn’t' : 'aren’t'} linked, so '
-        '${one ? 'it isn’t' : 'they aren’t'} set aside.';
-  }
+  /// aside." Follows another sentence, so it starts with a space.
+  static String notSetAside(List<String> names) =>
+      ' ${_t.homeNotLinkedNotSetAside(names.length, andList(names))}';
 
+  /// Follows another sentence, so it starts with a space.
   static String tabCounted(String tab, DateTime day) =>
-      ' $tab settles up ${AppDates.dayMonth(day)} and is already counted.';
-  static String start(String name) => 'Start $name';
-  static String startAsItIs(String name) => 'Start $name as it is';
+      ' ${_t.homeTabCounted(tab, AppDates.dayMonth(day))}';
+  static String start(String name) => _t.homeStart(name);
+  static String startAsItIs(String name) => _t.homeStartAsItIs(name);
 
   /// The start button while the start runs: "Starting December…".
-  static String starting(String name) => 'Starting $name…';
-  static const String changeFirst = 'Change something first';
-  static const String changeAmountFirst = 'Change the amount first';
-  static String started(String name) => '$name started.';
+  static String starting(String name) => _t.homeStarting(name);
+  static String get changeFirst => _t.homeChangeFirst;
+  static String get changeAmountFirst => _t.homeChangeAmountFirst;
+  static String started(String name) => _t.homeStarted(name);
+
+  /// The ended budget's next period on its line, said once: "December’s
+  /// line, Tuesday 1 December to Thursday 31 December."
+  static String nextLine(String name, DateTime start, DateTime end) =>
+      _t.homeNextLineSemantics(
+        name,
+        AppDates.longWeekday(start),
+        AppDates.longWeekday(end),
+      );
+  static String get startNewPeriod => _t.homeStartNewPeriod;
 }

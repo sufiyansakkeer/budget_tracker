@@ -1,6 +1,10 @@
+import 'dart:ui' show SemanticsFlag;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/category_icons/category_glyph.dart';
 import 'package:monivo/core/database/default_categories.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/categories/domain/entities/category_catalog.dart';
@@ -11,6 +15,7 @@ import 'package:monivo/features/categories/domain/usecases/save_category_usecase
 import 'package:monivo/features/categories/presentation/bloc/category_bloc.dart';
 import 'package:monivo/features/categories/presentation/pages/category_management_screen.dart';
 import 'package:monivo/features/categories/presentation/widgets/category_form_sheet.dart';
+import 'package:monivo/features/categories/presentation/widgets/category_ink_row.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_category.dart';
 
 import '../../domain/usecases/category_usecases_test.dart'
@@ -115,14 +120,14 @@ void main() {
       expect(draft.colorHex, fallbackCategoryColorHex);
     });
 
-    testWidgets('Show all icons opens every catalogue icon, by theme', (
+    testWidgets('every icon once: the ones that fit the name, then kinds', (
       tester,
     ) async {
       await openSheet(tester);
-      expect(find.byKey(const Key('categoryIcon_pets')), findsNothing);
-      final all = find.byKey(const Key('showAllIcons'));
-      await tester.ensureVisible(all);
-      await tester.tap(all);
+      await tester.enterText(
+        find.byKey(const Key('categoryNameField')),
+        'Commute',
+      );
       await tester.pumpAndSettle();
       for (final name in CategoryCatalog.iconNames) {
         expect(
@@ -131,15 +136,153 @@ void main() {
           reason: name,
         );
       }
+      expect(find.text('Fits “Commute”'), findsOneWidget);
       expect(find.text('Getting around'), findsOneWidget);
+      // The fits lead, best first: a journey, then the rides.
+      double x(String key) =>
+          tester.getTopLeft(find.byKey(Key('categoryIcon_$key'))).dx;
+      double y(String key) =>
+          tester.getTopLeft(find.byKey(Key('categoryIcon_$key'))).dy;
+      final fits = [
+        'route',
+        'auto_rickshaw',
+        'directions_car',
+        'directions_bus',
+      ];
+      for (final key in fits) {
+        expect(y(key), y('route'), reason: key);
+      }
+      expect(x('route'), lessThan(x('auto_rickshaw')));
+      expect(x('directions_car'), lessThan(x('directions_bus')));
+      expect(y('train'), greaterThan(y('route')));
     });
 
-    test('every catalogue icon is in exactly one group', () {
+    testWidgets('the first letter stands in until an icon is chosen', (
+      tester,
+    ) async {
+      final result = await openSheet(tester);
+      expect(
+        find.text('Type a name and icons that fit it come first.'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('categoryNameField')),
+        'zumba class',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('categoryIconPreview')),
+          matching: find.text('Z'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Until you choose an icon, it shows the first letter.'),
+        findsOneWidget,
+      );
+      // Nothing is chosen for the person.
+      expect(find.textContaining('Fits'), findsNothing);
+      await tapSave(tester);
+      final draft = result() as CategoryDraft?;
+      expect(draft!.icon, CategoryCatalog.noIcon);
+    });
+
+    testWidgets('choosing an icon says so and draws it in the preview', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      await tester.enterText(
+        find.byKey(const Key('categoryNameField')),
+        'Commute',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('categoryIcon_auto_rickshaw')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Auto-rickshaw chosen. Pick another to change it.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('categoryIcon_auto_rickshaw')))
+            .hasFlag(SemanticsFlag.isChecked),
+        isTrue,
+      );
+    });
+
+    testWidgets('one tab stop; arrow keys move along the group and check', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      FocusNode node(String key) => tester
+          .widget<Focus>(
+            find
+                .descendant(
+                  of: find.byKey(Key('categoryIcon_$key')),
+                  matching: find.byType(Focus),
+                )
+                .first,
+          )
+          .focusNode!;
+      final traversable = [
+        for (final key in CategoryCatalog.iconNames)
+          if (!node(key).skipTraversal) key,
+      ];
+      expect(traversable, ['route']);
+
+      node('route').requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(node('auto_rickshaw').hasPrimaryFocus, isTrue);
+      expect(
+        find.text('Auto-rickshaw chosen. Pick another to change it.'),
+        findsOneWidget,
+      );
+      // The checked icon is now the group's one tab stop.
+      expect(
+        [
+          for (final key in CategoryCatalog.iconNames)
+            if (!node(key).skipTraversal) key,
+        ],
+        ['auto_rickshaw'],
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      expect(node('category').hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('Find narrows to icons by name or by the words they fit', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      final findField = find.byKey(const Key('categoryIconFind'));
+      await tester.ensureVisible(findField);
+      await tester.enterText(findField, 'gym');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('categoryIcon_fitness_center')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('categoryIcon_pets')), findsNothing);
+      expect(find.text('1 of 45'), findsOneWidget);
+
+      await tester.enterText(findField, 'xyzzy');
+      await tester.pumpAndSettle();
+      expect(find.text('No icon for “xyzzy”'), findsOneWidget);
+    });
+
+    test('every catalogue icon is drawn, and in exactly one kind', () {
       final grouped = [
-        for (final (_, names) in CategoryIconGroups.groups) ...names,
+        for (final (_, names) in CategoryCatalog.iconKinds) ...names,
       ];
       expect(grouped.toSet().length, grouped.length);
       expect(grouped.toSet(), CategoryCatalog.iconNames.toSet());
+      for (final name in CategoryCatalog.iconNames) {
+        expect(CategoryIcon.has(name), isTrue, reason: name);
+      }
+      expect(CategoryIcon.keys.toSet(), CategoryCatalog.iconNames.toSet());
     });
 
     testWidgets('editing pre-fills, keeps the id and the stored colour', (
@@ -476,6 +619,47 @@ void main() {
       );
     });
 
+    testWidgets('each available row ends in a pencil and opens its own edit '
+        'sheet; archived rows keep Unarchive', (tester) async {
+      final handle = tester.ensureSemantics();
+      repo.usage['food'] = 4;
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
+
+      // No sentence above the list: the pencil says what a tap does.
+      expect(find.textContaining('Tap a category'), findsNothing);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+      Finder pencil(String id) => find.descendant(
+        of: find.byKey(Key('category_row_$id')),
+        matching: find.byKey(const Key('categoryEditMark')),
+      );
+      expect(pencil('food'), findsOneWidget);
+      expect(pencil('custom'), findsOneWidget);
+      expect(pencil('old'), findsNothing);
+      expect(find.byKey(const Key('restore_old')), findsOneWidget);
+
+      // Said in words: the row, then what the tap does.
+      final food = tester
+          .getSemantics(find.byKey(const Key('category_row_food')))
+          .getSemanticsData();
+      expect(food.label, 'Food, used by 4 expenses');
+      expect(food.hint, 'Edit name and icon');
+
+      await tester.tap(pencil('custom'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit category'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('categoryNameField')))
+            .controller!
+            .text,
+        'Coffee',
+      );
+      // The name field says whose name it is.
+      expect(find.bySemanticsLabel(RegExp('Name of Coffee')), findsOneWidget);
+      handle.dispose();
+    });
+
     testWidgets('every row says how many expenses use it', (tester) async {
       repo.usage['custom'] = 3;
       repo.usage['food'] = 1;
@@ -506,6 +690,120 @@ void main() {
         find.text('${repo.store['old']!.name} unarchived'),
         findsOneWidget,
       );
+    });
+
+    group('a row moving between the lists', () {
+      Finder row(String id) => find.byKey(Key('category_row_$id'));
+
+      double opacityOf(WidgetTester tester, Finder finder) => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(of: finder, matching: find.byType(FadeTransition))
+                .first,
+          )
+          .opacity
+          .value;
+
+      /// The counts at the end of [title]'s heading, old and new while they
+      /// cross-fade.
+      List<String> counts(WidgetTester tester, String title) => [
+        for (final text in tester.widgetList<Text>(
+          find.descendant(
+            of: find.ancestor(of: find.text(title), matching: find.byType(Row)),
+            matching: find.byType(Text),
+          ),
+        ))
+          if (text.data != title) text.data!,
+      ];
+
+      testWidgets('fades out, the lists close and open, it fades in', (
+        tester,
+      ) async {
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        expect(counts(tester, 'Available'), ['2']);
+
+        await tester.tap(find.byKey(const Key('restore_old')));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 60));
+
+        // Fading out where it was, out of reach; the counts cross-fade.
+        expect(repo.store['old']!.isArchived, isFalse);
+        expect(tester.widget(row('old')), isA<Row>());
+        expect(opacityOf(tester, row('old')), inExclusiveRange(0, 1));
+        expect(counts(tester, 'Available'), unorderedEquals(['2', '3']));
+
+        // Then it fades in under Available as Archived closes.
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(tester.widget(row('old')), isA<CategoryInkRow>());
+        expect(opacityOf(tester, row('old')), inExclusiveRange(0, 1));
+        expect(find.text('Archived'), findsNothing);
+        expect(find.byKey(const Key('restore_old')), findsNothing);
+
+        await tester.pumpAndSettle();
+        expect(opacityOf(tester, row('old')), 1);
+        expect(counts(tester, 'Available'), ['3']);
+      });
+
+      testWidgets('Archived fades in with its first row', (tester) async {
+        repo.store.remove('old');
+        repo.usage['custom'] = 3;
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        expect(find.text('Archived'), findsNothing);
+
+        await tester.tap(row('custom'));
+        await tester.pumpAndSettle();
+        final archive = find.text('Archive Coffee');
+        await tester.ensureVisible(archive);
+        await tester.tap(archive);
+        await tester.pump();
+        await tester.pump();
+        // The sheet drops while the row fades out where it was.
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.store['custom']!.isArchived, isTrue);
+        expect(find.text('Archived'), findsNothing);
+
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(find.text('Archived'), findsOneWidget);
+        expect(
+          opacityOf(tester, find.text('Archived')),
+          inExclusiveRange(0, 1),
+        );
+        expect(opacityOf(tester, row('custom')), inExclusiveRange(0, 1));
+
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(opacityOf(tester, find.text('Archived')), 1);
+        expect(opacityOf(tester, row('custom')), 1);
+        expect(find.byKey(const Key('restore_custom')), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      testWidgets('with reduced motion it moves at once', (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('restore_old')));
+        await tester.pump();
+        await tester.pump();
+
+        expect(tester.widget(row('old')), isA<CategoryInkRow>());
+        expect(opacityOf(tester, row('old')), 1);
+        expect(find.text('Archived'), findsNothing);
+        expect(counts(tester, 'Available'), ['3']);
+        await tester.pump(const Duration(seconds: 5));
+      });
     });
 
     testWidgets('an error uses the default snackbar', (tester) async {

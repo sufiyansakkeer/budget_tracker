@@ -11,6 +11,7 @@ import '../../../../core/widgets/app_fade_swap.dart';
 import '../../domain/entities/pay_later_tab.dart';
 import 'tab_branch_line.dart';
 import 'tab_visuals.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One answer in the tab form's Settle up list (spec: the common rhythms,
 /// each with its next date): a radio, the rhythm and the date it gives.
@@ -161,9 +162,16 @@ class TabBranchPreview extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final line = context.line;
     final type = context.appTypography;
-    final value = end.value.isEmpty ? '' : ', ${end.value}';
     final label = CurrencyFormatter.forSpeech(
-      'Preview: $name, $kind. ${end.title}, ${end.subtitle}$value',
+      end.value.isEmpty
+          ? _t.payLaterPreview(name, kind, end.title, end.subtitle)
+          : _t.payLaterPreviewValue(
+              name,
+              kind,
+              end.title,
+              end.subtitle,
+              end.value,
+            ),
     );
     return Semantics(
       container: true,
@@ -418,7 +426,7 @@ class TabReminderRow extends StatelessWidget {
             key: const Key('tabReminderSwitch'),
             contentPadding: EdgeInsets.zero,
             title: Text(
-              'Remind me',
+              _t.payLaterRemindMe,
               style: LineType.rowTitle.copyWith(
                 fontWeight: FontWeight.w700,
                 color: theme.colorScheme.onSurface,
@@ -578,3 +586,6 @@ class _TabTypeChipsState extends State<TabTypeChips> {
     );
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

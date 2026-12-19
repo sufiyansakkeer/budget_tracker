@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Monivo's privacy manifest (docs/store/app-store-privacy.md).
+  No tracking and no data collected: everything stays on the device, and the
+  converter's request to Frankfurter is answered in real time, not kept.
+  Required-reason APIs:
+  - UserDefaults: CA92.1 for UserDefaults.standard (NotificationCategories.swift),
+    1C8F.1 for the App Group suite shared with the widget (RecordAgainIntent.swift,
+    and home_widget, which ships no manifest of its own).
+  - File timestamp: C617.1, metadata of files in the app container (the SQLite
+    database through the sqlite3 pod, which ships no manifest; receipts, backups
+    and exports checked from Dart).
+  - System boot time: 35F9.1, elapsed time between events in the app (Dart's
+    Stopwatch).
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+				<string>1C8F.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

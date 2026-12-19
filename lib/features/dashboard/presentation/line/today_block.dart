@@ -19,9 +19,11 @@ import 'line_copy.dart';
 import 'line_geometry.dart';
 import 'line_labels.dart';
 import 'line_motion.dart';
+import 'new_period_handover.dart';
 import 'the_sum.dart';
 import 'today_rows.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Today on Home (spec §3.1 items 2–4): the figure with "today" and the
 /// status, "fixed until midnight", the map (today's amount drawn as the
@@ -162,19 +164,27 @@ class _TodayBlockState extends State<TodayBlock> {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 12,
               children: [
-                _FigureLine(
-                  copy: copy,
-                  maxWidth: constraints.maxWidth,
-                  roll: _newDay,
-                  rollFrom: rollFrom,
+                // A new period's figure arrives with its platform
+                // ([NewPeriodHandoverHost]); otherwise it is just here.
+                HandoverReveal(
+                  part: HandoverPart.figure,
+                  child: _FigureLine(
+                    copy: copy,
+                    maxWidth: constraints.maxWidth,
+                    roll: _newDay,
+                    rollFrom: rollFrom,
+                  ),
                 ),
                 if (copy.status != null)
-                  // A changed status cross-fades; only the new is said.
-                  FadeSwap(
-                    swapKey: (copy.status, entity.status),
-                    child: LineStatusChip(
-                      label: copy.status!,
-                      status: entity.status,
+                  HandoverReveal(
+                    part: HandoverPart.status,
+                    // A changed status cross-fades; only the new is said.
+                    child: FadeSwap(
+                      swapKey: (copy.status, entity.status),
+                      child: LineStatusChip(
+                        label: copy.status!,
+                        status: entity.status,
+                      ),
                     ),
                   ),
               ],
@@ -234,15 +244,17 @@ class _TodayBlockState extends State<TodayBlock> {
               ),
             ?widget.notice,
             const SizedBox(height: 6),
-            if (look == null)
-              lineRow(false)
-            else
-              DayCloseLook(
-                key: ValueKey(look.look.day),
-                view: look,
-                width: constraints.maxWidth,
-                today: lineRow,
-              ),
+            HandoverLine(
+              width: constraints.maxWidth,
+              child: look == null
+                  ? lineRow(false)
+                  : DayCloseLook(
+                      key: ValueKey(look.look.day),
+                      view: look,
+                      width: constraints.maxWidth,
+                      today: lineRow,
+                    ),
+            ),
             if (copy.shareSentence case final share?)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -506,7 +518,7 @@ class _FigureLineState extends State<_FigureLine>
       child: RepaintBoundary(
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Text.rich(
             TextSpan(
               children: [
@@ -534,6 +546,9 @@ class _FigureLineState extends State<_FigureLine>
                 if (suffix.isNotEmpty) TextSpan(text: ' $suffix', style: paise),
               ],
             ),
+            // An amount reads left to right in every language: the sign
+            // stays before the digits.
+            textDirection: TextDirection.ltr,
             softWrap: false,
             maxLines: 1,
             textScaler: TextScaler.noScaling,
@@ -645,21 +660,21 @@ class LineStatusChip extends StatelessWidget {
 
 /// The words of Today's slot without figures (the spec).
 abstract final class TodayUnavailableCopy {
-  static const String label = 'Today’s Safe Spending';
-  static const String title = 'Can’t be worked out right now';
-  static const String tryAgain = 'Try again';
-  static const String tryingAgain = 'Trying again…';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get label => _t.homeTodaysSafe;
+  static String get title => _t.todayUnavailableTitle;
+  static String get tryAgain => _t.commonTryAgain;
+  static String get tryingAgain => _t.todayUnavailableTryingAgain;
 
   /// "December’s figures couldn’t be read, so there’s no amount for today.
   /// Expenses you add are still saved."
-  static String why(String? name) =>
-      '${name == null ? 'This budget’s' : LineCopy.possessive(name)} '
-      'figures couldn’t be read, so there’s no amount for today. Expenses '
-      'you add are still saved.';
+  static String why(String? name) => name == null
+      ? _t.todayUnavailableWhy
+      : _t.todayUnavailableWhyNamed(LineCopy.possessive(name), name);
 
   /// "Tried again at 2:05 PM. Still can’t be worked out."
-  static String triedAt(String time) =>
-      'Tried again at $time. Still can’t be worked out.';
+  static String triedAt(String time) => _t.todayUnavailableTriedAt(time);
 }
 
 /// Today's slot when the active budget's figures can't be worked out (the

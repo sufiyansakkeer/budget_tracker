@@ -12,14 +12,15 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/line_outline_button.dart';
-import '../../../../core/widgets/money_shape.dart';
 import '../../../dashboard/presentation/line/line_motion.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/pay_later_overview.dart';
 import '../../domain/entities/settle_rhythm.dart';
 import '../../domain/entities/tab_ledger.dart';
+import 'already_counted_label.dart';
 import 'settle_up.dart';
 import 'tab_visuals.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The mark at the left of a row on a tab's branch.
 enum BranchMark {
@@ -97,9 +98,9 @@ class BranchRow {
       (isEnd ? 'end' : (mark == BranchMark.older ? 'older:$title' : title));
 }
 
-/// Plan → Pay later (spec §3.6 item 3): one vertical `spent` line. Its
-/// first stop says the purchases are already counted; each tab then
-/// branches off it, listing what is owed in date order (what was owed when
+/// Plan → Pay later (spec §3.6 item 3): one vertical `spent` line (that
+/// the purchases are already counted is the label under the headline,
+/// [PayLaterHeadline]); each tab branches off it, listing what is owed in date order (what was owed when
 /// the month began, payments and purchases this month) down to its
 /// settle-up, with an outline "Settle up" under it; the line ends at
 /// "New tab".
@@ -195,8 +196,10 @@ class TabBranchLine extends StatelessWidget {
               PlanCopy.paid,
               // The tab's own screen also says where the payment left it.
               wholeHistory
-                  ? '${PlanCopy.day(p.payment.paidDate, today)}. '
-                        '${_balanceLine(p.balanceAfter, code)}'
+                  ? _t.payLaterSentences(
+                      PlanCopy.day(p.payment.paidDate, today),
+                      _balanceLine(p.balanceAfter, code),
+                    )
                   : PlanCopy.day(p.payment.paidDate, today),
               minus(p.payment.amount),
               paymentId: p.payment.id,
@@ -236,13 +239,13 @@ class TabBranchLine extends StatelessWidget {
     final BranchRow end;
     final next = ledger.nextSettleUp;
     if (ledger.owed > 0 && next != null) {
-      final overdue = ledger.overdue > 0
-          ? ' ${PlanCopy.overdue(amt(ledger.overdue))}'
-          : '';
+      final when = PlanCopy.settleWhen(next, today);
       end = BranchRow(
         BranchMark.settle,
         PlanCopy.settleUp,
-        '${PlanCopy.settleWhen(next, today)}${overdue.isEmpty ? '' : '.$overdue'}',
+        ledger.overdue > 0
+            ? _t.payLaterSentences(when, PlanCopy.overdue(amt(ledger.overdue)))
+            : when,
         amt(ledger.owed),
         overdue: ledger.overdue > 0,
       );
@@ -296,8 +299,6 @@ class TabBranchLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
     final line = context.line;
     // Changes when a payment (or a purchase) changes what is listed, so
     // the tabs under a branch that grew or lost its button glide.
@@ -312,33 +313,15 @@ class TabBranchLine extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Stop(
-            key: const Key('payLaterAlreadyCounted'),
-            lineTop: 14,
-            marker: _Halo(child: const MoneyShape(kind: MoneyShapeKind.spent)),
-            markerTop: 3,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 2, bottom: 18),
-              child: _Measure(
-                child: Text.rich(
-                  const TextSpan(
-                    children: [
-                      TextSpan(
-                        text: PlanCopy.alreadyCounted,
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      TextSpan(text: PlanCopy.alreadyCountedBody),
-                    ],
-                  ),
-                  style: TextStyle(fontSize: 15, height: 1.45, color: ink),
-                ),
-              ),
-            ),
-          ),
-          for (final ledger in tabs)
+          for (final (i, ledger) in tabs.indexed)
             Glide(
+              // Keyed by tab, so a tab keeps its branch (and the branch
+              // sees its own settle-up) when the list reorders.
+              key: ValueKey('payLaterStop_${ledger.tab.id}'),
               token: layout,
               child: _Stop(
+                // The line starts a little below the first tab's hairline.
+                lineTop: i == 0 ? 10 : 0,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border(top: BorderSide(color: line.hair)),
@@ -423,24 +406,15 @@ class TabBranchLine extends StatelessWidget {
   }
 }
 
-/// One stop on the main line: the 4 dp `spent` line down its left (from
-/// [lineTop], for [lineHeight] or to the bottom), an optional marker on it
-/// and the stop's words after [TabBranchLine.bodyStart].
+/// One stop on the main line: the 4 dp `spent` line down its start side
+/// (from [lineTop], for [lineHeight] or to the bottom) and the stop's
+/// words after [TabBranchLine.bodyStart].
 class _Stop extends StatelessWidget {
   final double lineTop;
   final double? lineHeight;
-  final Widget? marker;
-  final double markerTop;
   final Widget child;
 
-  const _Stop({
-    super.key,
-    this.lineTop = 0,
-    this.lineHeight,
-    this.marker,
-    this.markerTop = 0,
-    required this.child,
-  });
+  const _Stop({this.lineTop = 0, this.lineHeight, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -457,18 +431,13 @@ class _Stop extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: spent,
-              borderRadius: lineHeight == null
-                  ? null
-                  : const BorderRadius.vertical(bottom: Radius.circular(2)),
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(lineTop > 0 ? 2 : 0),
+                bottom: Radius.circular(lineHeight == null ? 0 : 2),
+              ),
             ),
           ),
         ),
-        if (marker != null)
-          PositionedDirectional(
-            start: TabBranchLine.lineStart + 2 - 11,
-            top: markerTop,
-            child: marker!,
-          ),
         Padding(
           padding: const EdgeInsetsDirectional.only(
             start: TabBranchLine.bodyStart,
@@ -478,26 +447,6 @@ class _Stop extends StatelessWidget {
       ],
     );
   }
-}
-
-/// A 16 dp shape on a 3 dp halo of the ground, so the line seems to pass
-/// behind it.
-class _Halo extends StatelessWidget {
-  final Widget child;
-
-  const _Halo({required this.child});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 22,
-    height: 22,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      shape: BoxShape.circle,
-    ),
-    child: child,
-  );
 }
 
 /// Descriptions are capped at 34 em (spec §1.3).
@@ -530,12 +479,13 @@ class _TabHeader extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final tab = ledger.tab;
-    final kind =
-        '${PlanCopy.tabKind(tab)}${tab.isArchived ? ', archived' : ''}';
+    final kind = tab.isArchived
+        ? _t.payLaterKindArchived(PlanCopy.tabKind(tab))
+        : PlanCopy.tabKind(tab);
     return Semantics(
       key: Key('payLaterTab_${tab.id}'),
       button: true,
-      label: '${tab.name}, $kind',
+      label: [tab.name, kind].join(_t.commonListSeparator),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -624,16 +574,26 @@ class _TabBranchState extends State<TabBranch>
   /// When each row's mark change starts, for the change in flight.
   Map<String, Duration> _delays = const {};
 
-  /// Rows that arrived with the last change: they fade in.
+  /// Rows that arrived with the last change: they fade in and their dot
+  /// lands with a small overshoot (0.4 → 1.12 → 1).
   Set<String> _arriving = const {};
   late final AnimationController _arrive;
   late final Animation<double> _arriveOpacity;
+  late final Animation<double> _arriveScale;
 
   /// 40 ms after the rows start to glide, a 160 ms fade.
   static const Duration _arriveLength = Duration(milliseconds: 200);
 
   /// Changes when the rows change, so the rows under a new one glide.
   int _layout = 0;
+
+  /// The branch's end (the spec): when the tab is settled, its Settle up
+  /// button has gone, so focus moves here, to the stop that names the
+  /// result. Reached only that way, never by Tab.
+  final FocusNode _end = FocusNode(
+    debugLabel: 'Settled stop',
+    skipTraversal: true,
+  );
 
   @override
   void initState() {
@@ -647,6 +607,22 @@ class _TabBranchState extends State<TabBranch>
       parent: _arrive,
       curve: const Interval(40 / 200, 1, curve: AppMotion.lineOut),
     );
+    _arriveScale = TweenSequence([
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 0.4,
+          end: 1.12,
+        ).chain(CurveTween(curve: AppMotion.lineOut)),
+        weight: 60,
+      ),
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 1.12,
+          end: 1.0,
+        ).chain(CurveTween(curve: AppMotion.lineInOut)),
+        weight: 40,
+      ),
+    ]).animate(_arrive);
   }
 
   @override
@@ -674,11 +650,24 @@ class _TabBranchState extends State<TabBranch>
               if (!before.containsKey(id)) id,
           };
     if (_arriving.isNotEmpty) _arrive.forward(from: 0);
+    if (!_settled(old.rows) && _settled(widget.rows) && old.rows.isNotEmpty) {
+      // After the frame the button left in: unless something else has
+      // taken focus since (a field, a sheet), the settled stop takes it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final now = FocusManager.instance.primaryFocus;
+        if (now == null || now is FocusScopeNode) _end.requestFocus();
+      });
+    }
   }
+
+  static bool _settled(List<BranchRow> rows) =>
+      rows.any((r) => r.isEnd && r.mark == BranchMark.settled);
 
   @override
   void dispose() {
     _arrive.dispose();
+    _end.dispose();
     super.dispose();
   }
 
@@ -729,6 +718,7 @@ class _TabBranchState extends State<TabBranch>
                     token: _layout,
                     child: _arrivingRow(
                       row,
+                      focus: row.isEnd ? _end : null,
                       _BranchRowView(
                         key: row.expenseId != null
                             ? Key('tabPurchase_${row.expenseId}')
@@ -740,6 +730,9 @@ class _TabBranchState extends State<TabBranch>
                         raised: raisedEnd && row.isEnd,
                         action: row.isEnd ? widget.endAction : null,
                         markDelay: _delays[row.identity] ?? Duration.zero,
+                        landing: _arriving.contains(row.identity)
+                            ? _arriveScale
+                            : null,
                         onTap:
                             widget.onRow == null ||
                                 (row.expenseId == null && row.paymentId == null)
@@ -756,10 +749,47 @@ class _TabBranchState extends State<TabBranch>
     );
   }
 
-  Widget _arrivingRow(BranchRow row, Widget child) =>
-      _arriving.contains(row.identity)
-      ? FadeTransition(opacity: _arriveOpacity, child: child)
-      : child;
+  Widget _arrivingRow(BranchRow row, Widget child, {FocusNode? focus}) {
+    final shown = focus == null ? child : _FocusRing(node: focus, child: child);
+    return _arriving.contains(row.identity)
+        ? FadeTransition(opacity: _arriveOpacity, child: shown)
+        : shown;
+  }
+}
+
+/// A row that can take focus from code ([_TabBranchState._end]); a 3 dp
+/// `focus` ring shows while it has it and the keyboard is in use.
+class _FocusRing extends StatelessWidget {
+  final FocusNode node;
+  final Widget child;
+
+  const _FocusRing({required this.node, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final ring = context.line.focus;
+    return Focus(
+      focusNode: node,
+      child: ListenableBuilder(
+        listenable: node,
+        builder: (context, child) {
+          final shown =
+              node.hasPrimaryFocus &&
+              FocusManager.instance.highlightMode ==
+                  FocusHighlightMode.traditional;
+          return DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: shown ? Border.all(color: ring, width: 3) : null,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: child,
+          );
+        },
+        child: child,
+      ),
+    );
+  }
 }
 
 class _BranchRowView extends StatelessWidget {
@@ -774,6 +804,9 @@ class _BranchRowView extends StatelessWidget {
   /// When a change of this row's mark starts.
   final Duration markDelay;
 
+  /// A row that has just arrived: its dot's scale as it lands.
+  final Animation<double>? landing;
+
   const _BranchRowView({
     super.key,
     required this.row,
@@ -782,6 +815,7 @@ class _BranchRowView extends StatelessWidget {
     this.action,
     this.onTap,
     this.markDelay = Duration.zero,
+    this.landing,
   });
 
   @override
@@ -856,6 +890,9 @@ class _BranchRowView extends StatelessWidget {
                 Text(
                   row.value,
                   semanticsLabel: CurrencyFormatter.forSpeech(row.value),
+                  // An amount reads left to right in every language: a
+                  // payment's minus stays before the sign.
+                  textDirection: TextDirection.ltr,
                   style: AppTypography.figureAt(
                     type.moneyBody,
                     size: big ? 17 : 15,
@@ -924,12 +961,15 @@ class _BranchRowView extends StatelessWidget {
               height: raised ? 52 : null,
               bottom: raised ? null : 0,
               child: Center(
-                child: _MarkSwap(
-                  mark: row.mark,
-                  paidOff: row.paidOff,
-                  size: dot,
-                  overdue: row.overdue,
-                  delay: markDelay,
+                child: ScaleTransition(
+                  scale: landing ?? kAlwaysCompleteAnimation,
+                  child: _MarkSwap(
+                    mark: row.mark,
+                    paidOff: row.paidOff,
+                    size: dot,
+                    overdue: row.overdue,
+                    delay: markDelay,
+                  ),
                 ),
               ),
             ),
@@ -1306,7 +1346,7 @@ class _PayLaterHeadlineState extends State<PayLaterHeadline>
           )
         : TextSpan(
             text: widget.several
-                ? '${PlanCopy.nothingOwed} in $code'
+                ? _t.payLaterNothingOwedIn(code)
                 : PlanCopy.nothingOwed,
           );
     final plain = headline.toPlainText();
@@ -1329,6 +1369,12 @@ class _PayLaterHeadlineState extends State<PayLaterHeadline>
               ? Text.rich(headline, style: title)
               : _rolling(amt(totals.owed), words, plan, figureStyle, title),
         ),
+        // What's owed was counted when it was bought (the spec): a label
+        // with the spent dot, under the amount owed. It never moves.
+        if (totals.owed > 0) ...[
+          const SizedBox(height: 4),
+          const AlreadyCountedLabel(key: Key('payLaterAlreadyCounted')),
+        ],
         const SizedBox(height: 4),
         _Measure(
           child: FadeSwap(
@@ -1460,7 +1506,12 @@ class _RollColumn extends StatelessWidget {
 /// balance (> 0 owed, < 0 in credit).
 String _balanceLine(double balance, String currency) {
   final units = MoneyMath.forCurrency(currency).toUnits(balance);
-  if (units == 0) return 'Settled';
+  if (units == 0) return _t.planSettled;
   final amount = AppMoney.format(balance.abs(), currency: currency);
-  return units > 0 ? 'Owed after: $amount' : 'In credit after: $amount';
+  return units > 0
+      ? _t.payLaterOwedAfter(amount)
+      : _t.payLaterInCreditAfter(amount);
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

@@ -291,8 +291,28 @@ void main() {
     expect(find.byType(ExpenseFormScreen), findsNothing);
   });
 
+  testWidgets('the only tab that fits is chosen when Pay later is turned on', (
+    tester,
+  ) async {
+    // Deli is in USD and Old shop is archived: Cafeteria is the only choice.
+    getTabs.tabs.addAll([cafeteria, deli, oldShop]);
+    await pumpForm(tester);
+    await choosePayLater(tester);
+
+    expect(tabChip(tester, 't1').selected, isTrue);
+  });
+
+  testWidgets('with two tabs that fit, none is chosen for you', (tester) async {
+    getTabs.tabs.addAll([cafeteria, payLaterTab('t4', name: 'Bakery')]);
+    await pumpForm(tester);
+    await choosePayLater(tester);
+
+    expect(tabChip(tester, 't1').selected, isFalse);
+    expect(tabChip(tester, 't4').selected, isFalse);
+  });
+
   testWidgets('Pay later with no tab chosen asks for one', (tester) async {
-    getTabs.tabs.add(cafeteria);
+    getTabs.tabs.addAll([cafeteria, payLaterTab('t4', name: 'Bakery')]);
     await pumpForm(tester);
     await choosePayLater(tester);
 

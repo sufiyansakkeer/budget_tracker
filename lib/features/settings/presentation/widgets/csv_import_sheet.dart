@@ -11,6 +11,7 @@ import '../../../../core/widgets/app_list.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../domain/entities/csv_import_preview.dart';
 import '../../domain/services/import_today_figures.dart';
+import '../../../../l10n/l10n.dart';
 import 'data_words.dart';
 
 /// "Import this file?": a spreadsheet read and checked before anything is
@@ -35,7 +36,7 @@ class CsvImportSheet extends StatefulWidget {
     this.clock = DateTime.now,
   });
 
-  static const String title = 'Import this file?';
+  static String get title => L10n.current.settingsCsvTitle;
 
   static Future<String?> show(
     BuildContext context, {
@@ -57,21 +58,21 @@ class CsvImportSheet extends StatefulWidget {
     Map<CsvSkip, List<int>> skipped, {
     List<int> otherCurrency = const [],
   }) {
-    String line(List<int> rows, String one, String many) =>
-        '${rows.length} ${rows.length == 1 ? one : many} '
-        '(${DataWords.rows(rows)}).';
+    final t = L10n.current;
+    String line(
+      List<int> rows,
+      String Function(int count, String rows) words,
+    ) => words(rows.length, DataWords.rows(rows));
     final currency = [...?skipped[CsvSkip.otherCurrency], ...otherCurrency]
       ..sort();
     return [
       if (skipped[CsvSkip.alreadyHere] case final rows? when rows.isNotEmpty)
-        line(rows, 'is already in Monivo', 'are already in Monivo'),
+        line(rows, t.settingsCsvSkipAlready),
       if (skipped[CsvSkip.noAmount] case final rows? when rows.isNotEmpty)
-        line(rows, 'has no amount', 'have no amount'),
+        line(rows, t.settingsCsvSkipNoAmount),
       if (skipped[CsvSkip.unreadable] case final rows? when rows.isNotEmpty)
-        line(rows, 'couldn’t be read', 'couldn’t be read'),
-      if (currency.isNotEmpty)
-        '${line(currency, 'is in a currency none of your budgets use', 'are in a currency none of your budgets use')} '
-            'Amounts are never converted.',
+        line(rows, t.settingsCsvSkipUnreadable),
+      if (currency.isNotEmpty) line(currency, t.settingsCsvSkipCurrency),
     ].join(' ');
   }
 
@@ -183,6 +184,9 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
         preview.skipped.values.fold<int>(0, (s, rows) => s + rows.length) +
         plan.otherCurrencyRows.length;
     final fileName = preview.path.split(RegExp(r'[/\\]')).last;
+    final l10n = context.l10n;
+    final days = DataWords.days(dates, now: now);
+    final span = total == null ? days : l10n.settingsCsvSpanTotal(days, total);
 
     return SingleChildScrollView(
       key: const Key('csvImportSheet'),
@@ -191,7 +195,7 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppSheetHeader(title: CsvImportSheet.title),
+          AppSheetHeader(title: CsvImportSheet.title),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: Column(
@@ -213,8 +217,8 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   count == 0
-                      ? 'Nothing new to import'
-                      : DataWords.count(count, 'expense'),
+                      ? l10n.settingsCsvNothingNew
+                      : DataWords.expenses(count),
                   key: const Key('csvImportCount'),
                   style: AppTypography.figureAt(
                     context.appTypography.moneyTitle,
@@ -225,23 +229,18 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
                 if (count > 0) ...[
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
-                    [
-                      DataWords.days(dates, now: now),
-                      if (total != null) '$total in all',
-                    ].join(', '),
+                    span,
                     key: const Key('csvImportSpan'),
-                    semanticsLabel: CurrencyFormatter.speechLabel(
-                      [
-                        DataWords.days(dates, now: now),
-                        if (total != null) '$total in all',
-                      ].join(', '),
-                    ),
+                    semanticsLabel: CurrencyFormatter.speechLabel(span),
                     style: LineType.body.copyWith(color: ink),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.md),
                 if (count > 0) ...[
-                  Text('Into', style: LineType.status.copyWith(color: muted)),
+                  Text(
+                    l10n.settingsCsvInto,
+                    style: LineType.status.copyWith(color: muted),
+                  ),
                   const SizedBox(height: AppSpacing.xxs),
                   _intoRow(context, now: now),
                 ],
@@ -249,9 +248,9 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
                   AppListRow(
                     key: const Key('csvImportSkipped'),
                     leading: Icon(Icons.info_outline_rounded, color: muted),
-                    title:
-                        '${DataWords.count(skippedCount, 'row')} '
-                        '${count == 0 ? 'won’t come in' : 'will be skipped'}',
+                    title: count == 0
+                        ? l10n.settingsCsvRowsWontCome(skippedCount)
+                        : l10n.settingsCsvRowsSkipped(skippedCount),
                     subtitleWidget: Text(
                       CsvImportSheet.skipWords(
                         preview.skipped,
@@ -264,14 +263,12 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
                   AppListRow(
                     key: const Key('csvImportOutside'),
                     leading: Icon(Icons.event_busy_outlined, color: muted),
-                    title:
-                        '${DataWords.count(plan.outsideRows.length, 'row')} '
-                        'outside its budget’s dates',
+                    title: l10n.settingsCsvRowsOutside(plan.outsideRows.length),
                     subtitleWidget: Text(
-                      '${DataWords.rows(plan.outsideRows)[0].toUpperCase()}'
-                      '${DataWords.rows(plan.outsideRows).substring(1)}: '
-                      'kept, but no budget counts '
-                      '${plan.outsideRows.length == 1 ? 'it' : 'them'}.',
+                      l10n.settingsCsvOutsideKept(
+                        plan.outsideRows.length,
+                        _capitalised(DataWords.rows(plan.outsideRows)),
+                      ),
                       style: LineType.body.copyWith(color: muted),
                     ),
                   ),
@@ -293,7 +290,7 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
                 if (count > 0)
                   PrimaryButton(
                     buttonKey: const Key('csvImportConfirm'),
-                    label: 'Import ${DataWords.count(count, 'expense')}',
+                    label: l10n.settingsCsvImportButton(count),
                     onPressed: () => Navigator.of(
                       context,
                     ).pop(plan.target?.id ?? CsvImportPreview.newBudget),
@@ -306,6 +303,10 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
     );
   }
 
+  /// "Row 4": a sentence starts with the row words.
+  static String _capitalised(String words) =>
+      words.isEmpty ? words : '${words[0].toUpperCase()}${words.substring(1)}';
+
   /// "December" / "₹30,000 · 1 to 30 Dec. Its dates cover every row.", with
   /// Change when the free rows have another budget to go into.
   Widget _intoRow(BuildContext context, {required DateTime now}) {
@@ -315,6 +316,7 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
     final plan = _plan;
     final target = plan.target;
     final free = preview.hasFreeRows;
+    final l10n = context.l10n;
 
     // Where the rows go: the free rows' budget, then any the file names.
     final destinations = <String, int>{};
@@ -322,8 +324,8 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
       destinations[id] = (destinations[id] ?? 0) + 1;
     }
     String nameOf(String id) => id == CsvImportPreview.newBudget
-        ? 'A new budget'
-        : (preview.budgetById(id)?.name ?? 'A budget');
+        ? l10n.settingsCsvNewBudget
+        : (preview.budgetById(id)?.name ?? l10n.settingsCsvSomeBudget);
 
     final String title;
     final String detail;
@@ -339,29 +341,32 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
       final why =
           !identical(target, preview.defaultTarget) &&
               target.id != preview.defaultTarget?.id
-          ? ''
+          ? null
           : covered == freeRows
-          ? ' Its dates cover every row.'
-          : ' Its dates cover $covered of $freeRows rows.';
+          ? l10n.settingsCsvCoverAll
+          : l10n.settingsCsvCoverSome(covered, freeRows);
       final others = destinations.keys
           .where((id) => id != target.id)
-          .map((id) => '${destinations[id]} in ${nameOf(id)}')
+          .map((id) => l10n.settingsCsvInBudget(destinations[id]!, nameOf(id)))
           .toList();
-      detail =
-          '${_budgetLine(target, now)}.$why'
-          '${others.isEmpty ? '' : ' ${DataWords.and(others)}, as the file says.'}';
+      detail = [
+        l10n.settingsSentenceEnd(_budgetLine(target, now)),
+        ?why,
+        if (others.isNotEmpty)
+          l10n.settingsCsvAsFileSays(DataWords.and(others)),
+      ].join(' ');
     } else {
       title = DataWords.and([for (final id in destinations.keys) nameOf(id)]);
       detail = destinations.length == 1
           ? (destinations.keys.single == CsvImportPreview.newBudget
-                ? 'Made for these expenses, this month.'
+                ? l10n.settingsCsvMadeForThese
                 : _budgetLine(
                     preview.budgetById(destinations.keys.single)!,
                     now,
                   ))
           : DataWords.and([
               for (final MapEntry(:key, :value) in destinations.entries)
-                '$value in ${nameOf(key)}',
+                l10n.settingsCsvInBudget(value, nameOf(key)),
             ]);
     }
     final canChange = free && preview.targets.length > 1;
@@ -375,16 +380,22 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
         style: LineType.body.copyWith(color: muted),
       ),
       semanticLabel: canChange
-          ? 'Into $title. Change budget'
-          : 'Into $title. $detail',
+          ? l10n.settingsCsvIntoChange(title)
+          : l10n.settingsCsvIntoDetail(title, detail),
       trailing: canChange ? Icon(Icons.chevron_right, color: muted) : null,
       onTap: canChange ? _change : null,
     );
   }
 
   static String _budgetLine(CsvImportBudget b, DateTime now) =>
-      '${CurrencyFormatter.format(b.amount, code: b.currency)} · '
-      '${AppDates.span(b.startDate, b.endDate, now: now).replaceAll(' – ', ' to ')}';
+      L10n.current.settingsCsvBudgetLine(
+        CurrencyFormatter.format(b.amount, code: b.currency),
+        AppDates.span(
+          b.startDate,
+          b.endDate,
+          now: now,
+        ).replaceAll(' – ', L10n.current.settingsCsvDashTo),
+      );
 
   /// "They’re dated before today, so Today’s Safe Spending goes from
   /// ₹868.18 to ₹770.90, leaving ₹470.90 for today." Null when nothing
@@ -409,41 +420,27 @@ class _CsvImportSheetState extends State<CsvImportSheet> {
         safe(before.leftToday) != safe(after.leftToday) ||
         safe(before.overToday) != safe(after.overToday);
     if (!dailyMoves && !leftMoves) return null;
-    final rest = after.overToday > 0
-        ? [
-            const TextSpan(text: ', and today is '),
-            TextSpan(text: safe(after.overToday), style: bold),
-            const TextSpan(text: ' over.'),
-          ]
-        : [
-            const TextSpan(text: ', leaving '),
-            TextSpan(text: safe(after.leftToday), style: bold),
-            const TextSpan(text: ' for today.'),
-          ];
+    final t = L10n.current;
     if (!dailyMoves) {
-      return TextSpan(
-        children: [
-          const TextSpan(text: 'Left today goes from '),
-          TextSpan(text: safe(before.leftToday), style: bold),
-          const TextSpan(text: ' to '),
-          TextSpan(text: safe(after.leftToday), style: bold),
-          const TextSpan(text: '.'),
-        ],
-      );
+      return DataWords.withValues((m) => t.settingsCsvLeftMoves(m[0], m[1]), [
+        safe(before.leftToday),
+        safe(after.leftToday),
+      ], bold);
     }
-    return TextSpan(
-      children: [
-        TextSpan(
-          text: allBefore
-              ? 'They’re dated before today, so Today’s Safe Spending goes '
-                    'from '
-              : 'Today’s Safe Spending goes from ',
-        ),
-        TextSpan(text: safe(before.daily), style: bold),
-        const TextSpan(text: ' to '),
-        TextSpan(text: safe(after.daily), style: bold),
-        ...rest,
+    final over = after.overToday > 0;
+    return DataWords.withValues(
+      (m) => switch ((allBefore, over)) {
+        (true, true) => t.settingsCsvDayBeforeOver(m[0], m[1], m[2]),
+        (true, false) => t.settingsCsvDayBeforeLeft(m[0], m[1], m[2]),
+        (false, true) => t.settingsCsvDayOver(m[0], m[1], m[2]),
+        (false, false) => t.settingsCsvDayLeft(m[0], m[1], m[2]),
+      },
+      [
+        safe(before.daily),
+        safe(after.daily),
+        safe(over ? after.overToday : after.leftToday),
       ],
+      bold,
     );
   }
 }
@@ -472,12 +469,12 @@ class _TargetPicker extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppSheetHeader(
-            title: 'Import into',
-            subtitle: 'Amounts are never converted.',
+          AppSheetHeader(
+            title: context.l10n.settingsCsvImportInto,
+            subtitle: context.l10n.settingsCsvNeverConverted,
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const EdgeInsetsDirectional.fromSTEB(
               AppSpacing.lg,
               0,
               AppSpacing.md,
@@ -490,8 +487,11 @@ class _TargetPicker extends StatelessWidget {
                     key: Key('csvImportTarget_${b.id}'),
                     title: b.name,
                     subtitleWidget: Text(
-                      '${_CsvImportSheetState._budgetLine(b, now)}. '
-                      'Its dates cover ${preview.covered(b)} of $free.',
+                      context.l10n.settingsCsvTargetLine(
+                        _CsvImportSheetState._budgetLine(b, now),
+                        preview.covered(b),
+                        free,
+                      ),
                       style: LineType.body.copyWith(color: muted),
                     ),
                     trailing: b.id == selected

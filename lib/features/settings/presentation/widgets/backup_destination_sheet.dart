@@ -5,6 +5,7 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_list.dart';
 import '../../../../core/files/file_delivery_service.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Asks where a new backup goes: saved to a folder on this device, or
 /// shared to another app. Returns the choice, or null when dismissed.
@@ -21,22 +22,21 @@ class BackupDestinationSheet extends StatelessWidget {
         builder: (_) => const BackupDestinationSheet(),
       );
 
-  static const _options = [
+  static List<
+    ({FileDestination destination, IconData icon, String title, String detail})
+  >
+  get _options => [
     (
       destination: FileDestination.device,
       icon: Icons.save_alt_rounded,
-      title: 'Save to this device',
-      detail:
-          'Choose a folder, such as Downloads or Files. Restore can open '
-          'it from there.',
+      title: L10n.current.backupToDevice,
+      detail: L10n.current.backupToDeviceDetail,
     ),
     (
       destination: FileDestination.share,
       icon: Icons.ios_share_rounded,
-      title: 'Share',
-      detail:
-          'Send it to Google Drive, email or another app, to keep a copy '
-          'off this phone.',
+      title: L10n.current.backupShare,
+      detail: L10n.current.backupShareDetail,
     ),
   ];
 
@@ -51,11 +51,9 @@ class BackupDestinationSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppSheetHeader(
-            title: 'Back up',
-            subtitle:
-                'One file with all your budgets, expenses, bills and '
-                'settings. Keep it somewhere safe.',
+          AppSheetHeader(
+            title: context.l10n.settingsBackUp,
+            subtitle: context.l10n.backupSheetSubtitle,
           ),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(

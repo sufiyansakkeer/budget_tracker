@@ -4,6 +4,7 @@ import '../../../../../core/constants/app_motion.dart';
 import '../../../../../core/currency/currency_formatter.dart';
 import '../../../../../core/theme/line_type.dart';
 import '../../../../dashboard/presentation/line/the_sum.dart' show LineTextLink;
+import '../../../../../l10n/l10n.dart';
 import '../activity_copy.dart';
 import 'activity_chip.dart';
 
@@ -51,7 +52,9 @@ class ActivityStatus extends StatelessWidget {
                   key: const Key('activityStatus'),
                   liveRegion: true,
                   container: true,
-                  label: CurrencyFormatter.speechLabel('$count. $sort'),
+                  label: CurrencyFormatter.speechLabel(
+                    context.l10n.activityStatusLabel(count, sort),
+                  ),
                   excludeSemantics: true,
                   child: AnimatedSwitcher(
                     duration: AppMotion.respectReducedMotion(
@@ -100,7 +103,7 @@ class ActivityStatus extends StatelessWidget {
               child: Semantics(
                 container: true,
                 explicitChildNodes: true,
-                label: 'Filters set in ${ActivityCopy.sortAndFilter}',
+                label: ActivityCopy.filtersSet,
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 8,

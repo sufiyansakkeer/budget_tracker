@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/empty_state.dart';
+import 'report_copy.dart';
 
 /// Friendly error state with a retry action.
 class ReportsErrorWidget extends StatelessWidget {
@@ -16,7 +17,7 @@ class ReportsErrorWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ErrorState(
-      title: "Couldn't build this report",
+      title: ReportCopy.buildFailed,
       message: message,
       onRetry: onRetry,
     );

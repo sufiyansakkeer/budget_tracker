@@ -10,6 +10,7 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/fact_rows.dart';
 import '../../../../core/widgets/money_shape.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/presentation/widgets/budget_track.dart';
@@ -193,7 +194,7 @@ class _CycleChip extends StatelessWidget {
       checked: selected,
       inMutuallyExclusiveGroup: true,
       button: true,
-      label: '${period.name}, ${period.meta}',
+      label: [period.name, period.meta].join(L10n.current.commonListSeparator),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -236,17 +237,16 @@ class _CycleChip extends StatelessWidget {
 }
 
 /// The big line of a budget period: 20 / 700 words around a 30 / 800
-/// figure ("November closed **₹1,240** under").
+/// figure ("November closed **₹1,240** under"). [sentence] holds
+/// `ReportCopy.slot(0)` where [figure] goes, so each language places it.
 class ReportBigLine extends StatelessWidget {
-  final String before;
+  final String sentence;
   final String figure;
-  final String after;
 
   const ReportBigLine({
     super.key,
-    required this.before,
+    required this.sentence,
     required this.figure,
-    required this.after,
   });
 
   @override
@@ -269,9 +269,10 @@ class ReportBigLine extends StatelessWidget {
     ).copyWith(color: ink, letterSpacing: -0.75, height: 1.1);
     final span = TextSpan(
       children: [
-        TextSpan(text: before),
-        TextSpan(text: figure, style: big),
-        TextSpan(text: after),
+        for (final part in ReportCopy.figureParts(sentence))
+          part.figure == null
+              ? TextSpan(text: part.text)
+              : TextSpan(text: figure, style: big),
       ],
     );
     return Semantics(
@@ -392,10 +393,12 @@ class _ReportOutcomeTrackState extends State<ReportOutcomeTrack>
                   height: 14,
                   decoration: BoxDecoration(
                     color: ground,
-                    border: Border(
+                    // The end side: the right, or the left in a
+                    // right-to-left language.
+                    border: BorderDirectional(
                       top: BorderSide(color: ink, width: 2),
                       bottom: BorderSide(color: ink, width: 2),
-                      right: BorderSide(color: ink, width: 2),
+                      end: BorderSide(color: ink, width: 2),
                     ),
                   ),
                 ),
@@ -416,9 +419,9 @@ class _ReportOutcomeTrackState extends State<ReportOutcomeTrack>
                   height: 10,
                   decoration: BoxDecoration(
                     color: line.over,
-                    borderRadius: const BorderRadius.horizontal(
-                      right: Radius.circular(3),
-                    ),
+                    borderRadius: const BorderRadiusDirectional.horizontal(
+                      end: Radius.circular(3),
+                    ).resolve(Directionality.of(context)),
                   ),
                 ),
               ],
@@ -482,22 +485,24 @@ class ReportOutcome extends StatelessWidget {
       color: ink,
       fontWeight: FontWeight.w600,
     );
-    final left = ReportCopy.leftLabel(money(balance.abs()), over: over);
+    final left = ReportCopy.result(money(balance.abs()), over: over);
     return Padding(
       padding: const EdgeInsets.fromLTRB(_side, 8, _side, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ReportBigLine(
-            before: ReportCopy.closed(name),
+            sentence: ReportCopy.closed(name, ReportCopy.slot(0), over: over),
             figure: money(balance.abs()),
-            after: ReportCopy.closedWord(over: over),
           ),
           const SizedBox(height: 16),
           Semantics(
             label: CurrencyFormatter.forSpeech(
-              'Of ${money(result.budgetAmount)}: spent '
-              '${money(result.periodSpent)}, $left',
+              ReportCopy.outcomeSpoken(
+                money(result.budgetAmount),
+                money(result.periodSpent),
+                left,
+              ),
             ),
             excludeSemantics: true,
             child: Column(
@@ -565,7 +570,7 @@ class ReportOutcome extends StatelessWidget {
               ),
               FactRow(
                 key: const ValueKey('outcomeAverage'),
-                label: ReportCopy.dailyAverage.trim(),
+                label: ReportCopy.dailyAverage,
                 value: money(average),
                 sub: bills > 0
                     ? ReportCopy.averageWithoutBills(money(bills))
@@ -719,12 +724,10 @@ class ReportStartsHandOver extends StatelessWidget {
     return ReportSection(
       title: ReportCopy.startsOn(nextName, next.startDate),
       subtitle: ReportCopy.handOverToStart(
-        startsWith: ReportCopy.startsWith(
-          amount: money(next.budgetAmount),
-          end: next.endDate,
-          daily: LineCopy.safeShort(NotStartedFigures.firstDay(next), c),
-          today: today,
-        ),
+        amount: money(next.budgetAmount),
+        end: next.endDate,
+        daily: LineCopy.safeShort(NotStartedFigures.firstDay(next), c),
+        today: today,
         ended: endedName,
         result: money(endedBalance.abs()),
         over: endedBalance < 0,
@@ -762,23 +765,41 @@ class ReportRunningSummary extends StatelessWidget {
     final savings = e.remainingSavingsTarget ?? 0;
     final f = forecast;
     final key = <(MoneyShapeKind, String)>[
-      (MoneyShapeKind.spent, '${PlanCopy.spent} ${money(e.periodSpent)}'),
+      (
+        MoneyShapeKind.spent,
+        ReportCopy.keyEntry(PlanCopy.spent, money(e.periodSpent)),
+      ),
       if (!e.commitmentsAvailable)
-        (MoneyShapeKind.bill, '${PlanCopy.billsDue} ${PlanCopy.unavailable}')
+        (
+          MoneyShapeKind.bill,
+          ReportCopy.keyEntry(PlanCopy.billsDue, PlanCopy.unavailable),
+        )
       else if (e.upcomingCommitments > 0)
         (
           MoneyShapeKind.bill,
-          '${PlanCopy.billsDue} ${money(e.upcomingCommitments)}',
+          ReportCopy.keyEntry(PlanCopy.billsDue, money(e.upcomingCommitments)),
         ),
       if (kept > 0)
-        (MoneyShapeKind.kept, '${PlanCopy.keptAside} ${money(kept)}'),
+        (
+          MoneyShapeKind.kept,
+          ReportCopy.keyEntry(PlanCopy.keptAside, money(kept)),
+        ),
       if (savings > 0)
-        (MoneyShapeKind.save, '${PlanCopy.savingsGoal} ${money(savings)}'),
+        (
+          MoneyShapeKind.save,
+          ReportCopy.keyEntry(PlanCopy.savingsGoal, money(savings)),
+        ),
       (
         MoneyShapeKind.day,
         e.shortfall > 0
-            ? '${PlanCopy.freeToSpend} ${PlanCopy.short(e.shortfall, c)}'
-            : '${PlanCopy.freeToSpend} ${LineCopy.safeShort(e.freeToSpend, c)}',
+            ? ReportCopy.keyEntry(
+                PlanCopy.freeToSpend,
+                PlanCopy.short(e.shortfall, c),
+              )
+            : ReportCopy.keyEntry(
+                PlanCopy.freeToSpend,
+                LineCopy.safeShort(e.freeToSpend, c),
+              ),
       ),
     ];
     final keyStyle = LineType.meta.copyWith(
@@ -789,22 +810,29 @@ class ReportRunningSummary extends StatelessWidget {
     final note = f == null ? null : ReportCopy.forecastNote(money(f.average));
     final lead = f == null
         ? null
-        : '${ReportCopy.about}${money(f.margin.abs())}'
-              '${ReportCopy.freeOn(e.endDate, short: f.margin < 0)}.';
+        : ReportCopy.about(
+            money(f.margin.abs()),
+            e.endDate,
+            short: f.margin < 0,
+          );
     return Padding(
       padding: const EdgeInsets.fromLTRB(_side, 8, _side, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ReportBigLine(
-            before: '',
+            sentence: ReportCopy.spentOfSoFar(
+              ReportCopy.slot(0),
+              money(e.budgetAmount),
+            ),
             figure: money(e.periodSpent),
-            after: ReportCopy.spentOfSoFar(money(e.budgetAmount)),
           ),
           const SizedBox(height: 26),
           Semantics(
             label: CurrencyFormatter.forSpeech(
-              'Of ${money(e.budgetAmount)}: ${key.map((k) => k.$2).join(', ')}',
+              ReportCopy.trackSpoken(money(e.budgetAmount), [
+                for (final k in key) k.$2,
+              ]),
             ),
             excludeSemantics: true,
             child: Column(

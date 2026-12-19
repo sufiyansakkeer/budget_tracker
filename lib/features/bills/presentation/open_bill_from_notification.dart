@@ -10,11 +10,12 @@ import '../../settings/domain/services/notification_service.dart';
 import '../domain/entities/bill_entity.dart';
 import '../domain/repository/bill_repository.dart';
 import 'pages/bill_details_screen.dart';
+import '../../../l10n/l10n.dart';
 
 /// Said on Bills when a reminder's bill was deleted since it was set. The
 /// reminder carries only the bill's id, and a deleted bill's row is gone,
 /// so the notice can't name it.
-const String deletedBillNotice = 'This bill was deleted.';
+String get deletedBillNotice => L10n.current.billDeletedSinceReminder;
 
 /// Opens the bill a reminder is about, for a tap on the reminder: its page
 /// over whatever is open, so Back returns to where the person was, with

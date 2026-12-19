@@ -6,6 +6,7 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../dashboard/presentation/line/today_block.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Plan → Budget's title row (spec §3.5 item 2): the budget's name
 /// (22/700), which switches the active budget, its status chip, and the
@@ -88,7 +89,7 @@ class BudgetTabTitle extends StatelessWidget {
         final switcher = Align(
           alignment: AlignmentDirectional.centerStart,
           child: Tooltip(
-            message: 'Switch budget',
+            message: context.l10n.budgetSwitchTitle,
             child: InkWell(
               onTap: onSwitch,
               borderRadius: AppSpacing.borderRadiusSm,
@@ -178,8 +179,8 @@ class BudgetPhaseChip extends StatelessWidget {
 
   /// "Ended", or "Starts Thu 31 Dec".
   static String labelFor(SafeToSpendEntity e) => e.daysUntilStart > 0
-      ? 'Starts ${AppDates.weekdayMonth(e.startDate)}'
-      : 'Ended';
+      ? L10n.current.budgetStartsDay(AppDates.weekdayMonth(e.startDate))
+      : L10n.current.budgetListEnded;
 
   @override
   Widget build(BuildContext context) {

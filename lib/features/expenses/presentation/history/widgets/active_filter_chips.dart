@@ -68,7 +68,7 @@ class ActiveFilterChips extends StatelessWidget {
     if (filter.kind != ExpenseKind.all) {
       list.add((
         key: 'kind_${filter.kind.label}',
-        label: filter.kind.label,
+        label: ActivityCopy.kindName(filter.kind),
         without: filter.copyWithKind(ExpenseKind.all),
       ));
     }
@@ -76,7 +76,7 @@ class ActiveFilterChips extends StatelessWidget {
     if (preset != null) {
       list.add((
         key: preset.label,
-        label: preset.label,
+        label: ActivityCopy.presetName(preset),
         without: filter.copyWithDateFrom(null).copyWithDateTo(null),
       ));
     } else if (filter.dateFrom != null && filter.dateTo != null) {
@@ -90,14 +90,14 @@ class ActiveFilterChips extends StatelessWidget {
       if (filter.dateFrom != null) {
         list.add((
           key: 'From ${AppDates.day(filter.dateFrom!)}',
-          label: 'From ${AppDates.day(filter.dateFrom!)}',
+          label: ActivityCopy.from(AppDates.day(filter.dateFrom!)),
           without: filter.copyWithDateFrom(null),
         ));
       }
       if (filter.dateTo != null) {
         list.add((
           key: 'To ${AppDates.day(filter.dateTo!)}',
-          label: 'To ${AppDates.day(filter.dateTo!)}',
+          label: ActivityCopy.to(AppDates.day(filter.dateTo!)),
           without: filter.copyWithDateTo(null),
         ));
       }
@@ -105,14 +105,14 @@ class ActiveFilterChips extends StatelessWidget {
     if (filter.minAmount != null) {
       list.add((
         key: 'Min ${amountLabel(filter.minAmount!, currency)}',
-        label: 'Min ${amountLabel(filter.minAmount!, currency)}',
+        label: ActivityCopy.min(amountLabel(filter.minAmount!, currency)),
         without: filter.copyWithMinAmount(null),
       ));
     }
     if (filter.maxAmount != null) {
       list.add((
         key: 'Max ${amountLabel(filter.maxAmount!, currency)}',
-        label: 'Max ${amountLabel(filter.maxAmount!, currency)}',
+        label: ActivityCopy.max(amountLabel(filter.maxAmount!, currency)),
         without: filter.copyWithMaxAmount(null),
       ));
     }
@@ -126,7 +126,7 @@ class ActiveFilterChips extends StatelessWidget {
     if (filter.receiptOnly) {
       list.add((
         key: 'Has receipt',
-        label: 'Has receipt',
+        label: ActivityCopy.hasReceipt,
         without: filter.copyWithReceiptOnly(false),
       ));
     }

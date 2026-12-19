@@ -1,5 +1,6 @@
 import '../entities/expense_entity.dart';
 import '../entities/expense_failure.dart';
+import '../../../../l10n/l10n.dart';
 import '../repository/expense_repository.dart';
 import '../validators/expense_validator.dart';
 
@@ -18,10 +19,10 @@ class UpdateExpenseUseCase {
     try {
       final existing = await repository.getExpenseById(expense.id);
       if (existing == null) {
-        return const ExpenseError(
+        return ExpenseError(
           ExpenseFailure(
             type: ExpenseErrorType.notFound,
-            message: 'Expense not found',
+            message: L10n.current.expenseNotFound,
           ),
         );
       }

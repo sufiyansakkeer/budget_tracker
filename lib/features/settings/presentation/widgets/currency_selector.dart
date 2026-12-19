@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../domain/entities/currency_entity.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The app's one currency picker (UX-110): a searchable list of currencies.
 ///
@@ -91,9 +92,9 @@ class _CurrencySelectorState extends State<CurrencySelector> {
             autofocus: false,
             textInputAction: TextInputAction.search,
             onChanged: (v) => setState(() => _query = v),
-            decoration: const InputDecoration(
-              hintText: 'Search by name or code',
-              prefixIcon: Icon(Icons.search_rounded),
+            decoration: InputDecoration(
+              hintText: context.l10n.currencySearchHint,
+              prefixIcon: const Icon(Icons.search_rounded),
               isDense: true,
             ),
           ),
@@ -104,7 +105,7 @@ class _CurrencySelectorState extends State<CurrencySelector> {
               ? Padding(
                   padding: AppSpacing.paddingLg,
                   child: Text(
-                    'No currency matches "${_query.trim()}"',
+                    context.l10n.currencyNoMatch(_query.trim()),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -213,7 +214,7 @@ class CurrencyPickerField extends StatelessWidget {
     FocusScope.of(context).unfocus();
     final picked = await CurrencySelector.show(
       context,
-      title: 'Currency',
+      title: context.l10n.settingsCurrencyTitle,
       subtitle: sheetSubtitle,
       selectedCode: value,
       currencies: currencies,
@@ -231,18 +232,18 @@ class CurrencyPickerField extends StatelessWidget {
       child: IntrinsicWidth(
         child: Semantics(
           button: true,
-          label: 'Currency',
-          value: value ?? 'Not chosen',
-          hint: 'Change currency',
+          label: context.l10n.settingsCurrencyTitle,
+          value: value ?? context.l10n.currencyNotChosen,
+          hint: context.l10n.currencyChange,
           excludeSemantics: true,
           child: InkWell(
             onTap: () => _pick(context),
             borderRadius: AppSpacing.borderRadiusSm,
             child: InputDecorator(
               isEmpty: value == null,
-              decoration: const InputDecoration(
-                labelText: 'Currency',
-                suffixIcon: Icon(Icons.expand_more_rounded),
+              decoration: InputDecoration(
+                labelText: context.l10n.settingsCurrencyTitle,
+                suffixIcon: const Icon(Icons.expand_more_rounded),
               ),
               // The amount's size, so the two fields line up.
               child: Text(

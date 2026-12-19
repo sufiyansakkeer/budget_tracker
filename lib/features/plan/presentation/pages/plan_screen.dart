@@ -11,6 +11,7 @@ import '../../../bills/presentation/pages/bills_list_screen.dart';
 import '../../../budget/presentation/pages/budget_tab_screen.dart';
 import '../../../pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import '../../../pay_later/presentation/pages/pay_later_overview_screen.dart';
+import '../../../../l10n/l10n.dart';
 import '../plan_tab.dart';
 
 /// Builds the body of one Plan tab.
@@ -44,6 +45,10 @@ class PlanScreen extends StatefulWidget {
   /// How long the tab bar and the pages take to follow a tapped tab:
   /// frequent motion, so 200 ms or less.
   static const Duration tabSwitch = Duration(milliseconds: 200);
+
+  /// How long the Bills explainer in the app bar takes to fade in or out
+  /// as its tab is chosen or left.
+  static const Duration infoFade = AppMotion.micro;
 
   /// Room each side of a tab's label while the tabs share the bar: tight
   /// enough that the labels fit 360 dp at 100 % text.
@@ -162,7 +167,7 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
         title: Semantics(
           header: true,
           child: Text(
-            'Plan',
+            context.l10n.commonPlan,
             style: (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
               fontSize: 22,
               fontWeight: FontWeight.w700,
@@ -173,15 +178,35 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
         ),
         actions: [
           // The bills list's explainer lives in its app bar, which the
-          // embedded list doesn't have: it shows here while Bills is open.
+          // embedded list doesn't have: it shows here while Bills is open,
+          // fading in and out with the tab (120 ms).
           ListenableBuilder(
             listenable: _tabs!,
-            builder: (context, _) => _tabs!.index == PlanTab.bills.index
-                ? const InfoIcon(
-                    key: Key('planBillsInfo'),
-                    content: BillsListScreen.info,
-                  )
-                : const SizedBox.shrink(),
+            builder: (context, _) => AnimatedSwitcher(
+              duration: AppMotion.respectReducedMotion(
+                context,
+                PlanScreen.infoFade,
+              ),
+              switchInCurve: AppMotion.lineOut,
+              switchOutCurve: AppMotion.lineIn,
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
+              // The leaving icon is out of reach and unread as it fades.
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.center,
+                children: [
+                  for (final child in previous)
+                    IgnorePointer(child: ExcludeSemantics(child: child)),
+                  ?current,
+                ],
+              ),
+              child: _tabs!.index == PlanTab.bills.index
+                  ? InfoIcon(
+                      key: const Key('planBillsInfo'),
+                      content: BillsListScreen.info,
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ),
           const SizedBox(width: 8),
         ],

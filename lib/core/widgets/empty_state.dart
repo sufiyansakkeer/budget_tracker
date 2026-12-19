@@ -5,6 +5,7 @@ import 'app_state_switcher.dart';
 import 'fade_slide_in.dart';
 import 'line_outline_button.dart';
 import '../theme/line_type.dart';
+import '../../l10n/l10n.dart';
 
 /// The empty state (spec §3.3, one style everywhere): an icon drawn in
 /// `muted` on no disc, a 20/700 title, a `muted` sentence capped at 34 em
@@ -86,14 +87,14 @@ class EmptyState extends StatelessWidget {
 class ErrorState extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
-  final String retryLabel;
+  final String? retryLabel;
   final String title;
 
   const ErrorState({
     super.key,
     required this.message,
     required this.onRetry,
-    this.retryLabel = 'Try again',
+    this.retryLabel,
     required this.title,
   });
 
@@ -105,7 +106,7 @@ class ErrorState extends StatelessWidget {
       title: title,
       message: message,
       action: LineOutlineButton(
-        label: retryLabel,
+        label: retryLabel ?? context.l10n.commonTryAgain,
         icon: Icons.refresh_rounded,
         onPressed: onRetry,
       ),

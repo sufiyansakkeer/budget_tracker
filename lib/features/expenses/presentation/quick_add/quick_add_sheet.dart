@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/app_copy.dart';
@@ -43,6 +43,7 @@ import '../../../pay_later/domain/entities/pay_later_tab.dart';
 import '../../../pay_later/domain/entities/pay_later_failure.dart';
 import '../../../pay_later/domain/usecases/get_tabs_usecase.dart';
 import '../../../pay_later/presentation/widgets/tab_selector.dart';
+import '../../domain/entities/expense_category.dart';
 import '../../domain/entities/expense_entity.dart';
 import '../../domain/usecases/rank_categories_by_use_usecase.dart';
 import '../../domain/validators/expense_validator.dart';
@@ -58,6 +59,7 @@ import 'add_copy.dart';
 import 'add_description_field.dart';
 import 'add_parts.dart';
 import 'amount_entry.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The New expense (spec §3.2), the sheet the dock's + opens: the amount
 /// on a docked number pad, what it was, one of the most used categories
@@ -89,11 +91,21 @@ class QuickAddSheet extends StatefulWidget {
   /// The currency [initialAmount] is in, for its decimals.
   final String? currency;
 
+  // outside: P5
+  /// Over the lock screen (the tile's opt-in "Add from the lock screen"):
+  /// the sheet shows no more than the widget does. One figure, beside Add;
+  /// no line, no tomorrow, no Used before or Description suggestions (both
+  /// are history), no Pay later, no More details (it opens the app), and
+  /// the categories in a fixed order (A to Z), never ranked by use. What
+  /// it adds is marked "Added while locked".
+  final bool lockedView;
+
   const QuickAddSheet({
     super.key,
     this.initialAmount,
     this.initialNote,
     this.currency,
+    this.lockedView = false, // outside: P5
   });
 
   /// "Now" for the default day and time; replaced in tests.
@@ -195,6 +207,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   late double _spokenDraft = _entry.value;
 
   DateTime get _today => DateTime(_now.year, _now.month, _now.day);
+
+  /// outside: P5 — the category chips over the lock screen, as many as
+  /// the ranked row offers (`RankCategoriesByUseUseCase`'s limit).
+  static const int _lockedShortcuts = 5;
 
   static final _calculator = SafeToSpendCalculator(BudgetCalculationService());
 
@@ -323,6 +339,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       _tabError = null;
     });
     if (payLater && _tabs == null && !_loadingTabs) _loadTabs();
+    _chooseOnlyTab();
+  }
+
+  /// With Pay later on and no tab chosen, a lone tab that fits is chosen.
+  void _chooseOnlyTab() {
+    if (!_payLater || _tabId != null) return;
+    final currency = context.read<ExpenseBloc>().state.quickAddBudget?.currency;
+    final id = TabSelector.onlyChoice(_tabs, currency);
+    if (id != null) setState(() => _tabId = id);
   }
 
   /// The tabs, as the full form reads them.
@@ -339,6 +364,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           _tabs = data;
           _loadingTabs = false;
         });
+        _chooseOnlyTab();
       case PayLaterError(:final failure):
         debugPrint('[error] Loading tabs for quick add: ${failure.message}');
         setState(() {
@@ -376,7 +402,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       initialDate: initial,
       firstDate: firstDate,
       lastDate: lastDate,
-      helpText: 'Expense date',
+      helpText: context.l10n.addDateHelp,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -508,7 +534,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         ? null
         : ExpenseDateRules.outsideBudget(_date, budget);
     final tabError = _payLater && _tabId == null
-        ? 'Choose a tab for this purchase.'
+        ? context.l10n.addChooseTab
         : null;
     setState(() {
       _amountError = amountError;
@@ -547,6 +573,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       hasTime: today,
       createdAt: now,
       updatedAt: now,
+      addedWhileLocked: widget.lockedView, // outside: P5
     );
     context.read<ExpenseBloc>().add(
       ExpenseCreate(expense, tabId: _payLater ? _tabId : null),
@@ -571,10 +598,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   Future<void> _requestClose() async {
     final discard = await ConfirmationDialog.show(
       context: context,
-      title: 'Discard this expense?',
-      message: "What you entered hasn't been saved.",
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+      title: context.l10n.addDiscardTitle,
+      message: context.l10n.addDiscardMessage,
+      confirmLabel: context.l10n.addDiscard,
+      cancelLabel: context.l10n.commonKeepEditing,
       isDestructive: true,
     );
     if (discard && mounted) Navigator.of(context).pop();
@@ -659,7 +686,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               TextButton(
                 key: const Key('quickAddUseOther'),
                 onPressed: () => _chooseBudget(state),
-                child: const Text(AddCopy.addElsewhere),
+                child: Text(AddCopy.addElsewhere),
               ),
           ],
         ),
@@ -676,7 +703,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           TextButton(
             onPressed: () =>
                 Navigator.of(context).pop(StartNextPeriod.location(budget.id)),
-            child: const Text(AddCopy.startNewPeriod),
+            child: Text(AddCopy.startNewPeriod),
           ),
           TextButton(
             onPressed: () => _pickDate(budget),
@@ -716,7 +743,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     );
   }
 
+  // outside: P5
+  /// Every category that isn't archived, A to Z: the lock screen's fixed
+  /// order, which says nothing about what was bought.
+  static List<ExpenseCategory> _fixedOrder(ExpenseState state) =>
+      [...state.categoryRanking.all]
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
   Widget _buildSheet(BuildContext context, ExpenseState state) {
+    final locked = widget.lockedView; // outside: P5
     final budget = state.quickAddBudget;
     final loaded = state.quickAddLoad == QuickAddLoad.loaded;
     final failed = state.quickAddLoad == QuickAddLoad.failed;
@@ -727,6 +762,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         : null;
     final preview = _preview(state);
     final busy = state.isBusy;
+    final fixed = locked ? _fixedOrder(state) : null; // outside: P5
 
     final form = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -763,7 +799,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
           child: AddDescriptionField(
             controller: _note,
-            past: state.pastDescriptions,
+            past: locked ? const [] : state.pastDescriptions, // outside: P5
             loading: !loaded && !failed,
             categories: state.categories,
             categoryId: _categoryId,
@@ -787,15 +823,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             child: AppNotice(
               tone: AppTone.caution,
               icon: Icons.error_outline_rounded,
-              title: "Couldn't load",
-              message:
-                  'Your budget and categories are still on this '
-                  'device. Try again.',
+              title: context.l10n.addLoadFailedTitle,
+              message: context.l10n.addLoadFailedMessage,
               action: TextButton(
                 onPressed: () => context.read<ExpenseBloc>().add(
                   ExpenseLoadQuickAdd(now: _now),
                 ),
-                child: const Text('Try again'),
+                child: Text(context.l10n.commonTryAgain),
               ),
             ),
           )
@@ -813,18 +847,25 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 key: const Key('setUpOnToday'),
                 onPressed: () =>
                     Navigator.of(context).pop(HomeSetUpFocus.route),
-                child: const Text(AddCopy.setUpOnToday),
+                child: Text(AddCopy.setUpOnToday),
               ),
             ),
           )
         else ...[
           AddCategoryChoice(
             loaded: loaded,
-            frequent: state.frequentCategories,
+            // outside: P5 — over the lock screen, A to Z.
+            frequent: fixed == null
+                ? state.frequentCategories
+                : fixed.take(_lockedShortcuts).toList(),
             all: state.categories,
             selectedId: _categoryId,
             onSelected: _pickCategory,
-            onMore: () => _pickFromAll(state.categoryRanking),
+            onMore: () => _pickFromAll(
+              fixed == null
+                  ? state.categoryRanking
+                  : CategoryRanking(notUsed: fixed),
+            ),
           ),
           if (_categoryError != null)
             Padding(
@@ -836,11 +877,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: FormFieldError(message: _dateError!),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: AddPaidChoice(payLater: _payLater, onChanged: _setPayLater),
-          ),
-          if (_payLater)
+          if (!locked) // outside: P5 — no Pay later over the lock screen.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: AddPaidChoice(
+                payLater: _payLater,
+                onChanged: _setPayLater,
+              ),
+            ),
+          if (_payLater && !locked)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: TabSelector(
@@ -871,7 +916,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   : null,
             ),
           ),
-        if (preview != null)
+        // outside: P5 — over the lock screen, the figure beside Add alone.
+        if (preview != null && !locked)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
             child: TodayImpact(
@@ -886,21 +932,24 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               ],
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: _TextLink(
-              key: const Key('quickAddMoreDetails'),
-              label: AddCopy.moreDetails,
-              onPressed: busy
-                  ? null
-                  : () => Navigator.of(
-                      context,
-                    ).pop(_moreDetailsRoute(budget, payLater: _payLater)),
+        if (locked) // outside: P5 — More details would open the app.
+          const SizedBox(height: 12)
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _TextLink(
+                key: const Key('quickAddMoreDetails'),
+                label: AddCopy.moreDetails,
+                onPressed: busy
+                    ? null
+                    : () => Navigator.of(
+                        context,
+                      ).pop(_moreDetailsRoute(budget, payLater: _payLater)),
+              ),
             ),
           ),
-        ),
       ],
     );
 
@@ -927,6 +976,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           },
           error: _saveError,
           typing: _typing,
+          lockedView: locked, // outside: P5
           live: preview == null
               ? null
               : (
@@ -1046,6 +1096,9 @@ class _AmountDisplay extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
+                // An amount reads left to right in every language (its
+                // digits are Western): sign, digits, caret.
+                textDirection: TextDirection.ltr,
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1243,6 +1296,10 @@ class _PadDock extends StatelessWidget {
   /// preview; null when there is no preview (another day).
   final ({String figure, String words, bool over})? live;
 
+  // outside: P5
+  /// Over the lock screen: [live] is the one figure, always beside Add.
+  final bool lockedView;
+
   const _PadDock({
     required this.showDecimal,
     required this.onKey,
@@ -1253,6 +1310,7 @@ class _PadDock extends StatelessWidget {
     required this.onSave,
     this.typing = false,
     this.live,
+    this.lockedView = false, // outside: P5
   });
 
   @override
@@ -1328,8 +1386,8 @@ class _PadDock extends StatelessWidget {
                     duration: AppMotion.standard,
                     curve: AppMotion.lineOut,
                     alignment: AlignmentDirectional.centerStart,
-                    child: typing && live != null
-                        ? _LiveLeft(live: live!)
+                    child: (typing || lockedView) && live != null
+                        ? _LiveLeft(live: live!, crossFade: lockedView)
                         : const SizedBox(height: 52),
                   ),
                   Expanded(
@@ -1356,7 +1414,12 @@ class _PadDock extends StatelessWidget {
 class _LiveLeft extends StatelessWidget {
   final ({String figure, String words, bool over}) live;
 
-  const _LiveLeft({required this.live});
+  // outside: P5
+  /// Over the lock screen this is the sheet's one figure: each new figure
+  /// cross-fades in over 160 ms (in place with reduced motion).
+  final bool crossFade;
+
+  const _LiveLeft({required this.live, this.crossFade = false});
 
   @override
   Widget build(BuildContext context) {
@@ -1376,13 +1439,17 @@ class _LiveLeft extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                live.figure,
-                style: LineType.rowTitle.copyWith(
-                  color: ink,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              _crossFading(
+                context,
+                Text(
+                  live.figure,
+                  key: ValueKey(live.figure),
+                  style: LineType.rowTitle.copyWith(
+                    color: ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
               Text(
@@ -1396,6 +1463,24 @@ class _LiveLeft extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  // outside: P5
+  /// [figure] as it is, or cross-fading from the last one ([crossFade]).
+  Widget _crossFading(BuildContext context, Widget figure) {
+    if (!crossFade) return figure;
+    return AnimatedSwitcher(
+      duration: AppMotion.isReduced(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 160),
+      switchInCurve: AppMotion.lineOut,
+      switchOutCurve: AppMotion.lineOut,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [...previous, ?current],
+      ),
+      child: figure,
     );
   }
 }
@@ -1515,7 +1600,7 @@ class _BudgetChooser extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AppSheetHeader(
+        AppSheetHeader(
           title: AddCopy.budgetSheetTitle,
           subtitle: AddCopy.budgetSheetSub,
         ),
@@ -1673,7 +1758,7 @@ class _WhereSheet extends StatelessWidget {
             key: const Key('quickAddWhereKeep'),
             style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text(AddCopy.keepEditing),
+            child: Text(AddCopy.keepEditing),
           ),
         ),
       ],

@@ -15,4 +15,21 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@color/splash_page</item>
     </style>
+    <!-- outside: P3 -->
+    <!-- Monivo's outside window (OutsideActivity): a see-through window over
+         the launcher or the app you were in. Shortcuts' result card, the
+         tile's and the widget's Quick add and the lock paths draw in it.
+         No window animation: Flutter draws the entrance (the card grows from
+         the tapped row, the sheet rises). -->
+    <style name="OutsideTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+    <!-- /outside: P3 -->
 </resources>

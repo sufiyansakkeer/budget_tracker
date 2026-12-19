@@ -280,7 +280,7 @@ class MockBiometricService extends _i1.Mock implements _i3.BiometricService {
 
   @override
   _i10.Future<bool> authenticate({
-    String? reason = 'Unlock Monivo',
+    String? reason,
     bool? useErrorDialogs = true,
   }) =>
       (super.noSuchMethod(
@@ -513,6 +513,27 @@ class MockRestoreDataUseCase extends _i1.Mock
             ),
           )
           as _i10.Future<_i11.SettingsResult<String>>);
+
+  @override
+  _i10.Future<_i11.SettingsResult<_i25.RestoredData>> restoreInStages(
+    String? path, {
+    required void Function(_i6.RestoreStage)? onStage,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#restoreInStages, [path], {#onStage: onStage}),
+            returnValue:
+                _i10.Future<_i11.SettingsResult<_i25.RestoredData>>.value(
+                  _i13.dummyValue<_i11.SettingsResult<_i25.RestoredData>>(
+                    this,
+                    Invocation.method(
+                      #restoreInStages,
+                      [path],
+                      {#onStage: onStage},
+                    ),
+                  ),
+                ),
+          )
+          as _i10.Future<_i11.SettingsResult<_i25.RestoredData>>);
 
   @override
   _i10.Future<_i11.SettingsResult<_i6.RestorePreview>> preview(String? path) =>

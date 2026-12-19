@@ -65,17 +65,99 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the legend names every shape', (tester) async {
+  testWidgets('the key names Under and Over; labels in the plot name the '
+      'line and today', (tester) async {
     await pump(tester);
-    expect(find.text('That day’s Safe Spending'), findsOneWidget);
     expect(find.text('Under'), findsOneWidget);
     expect(find.text('Over'), findsOneWidget);
-    expect(find.text('Today, so far'), findsOneWidget);
+    // The line and today are labelled where they are drawn, not in the key.
+    expect(find.text('That day’s Safe Spending'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('dayByDayTargetLabel')),
+        matching: find.text('That day’s amount'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('dayByDayTodayLabel')),
+        matching: find.text('Today, so far'),
+      ),
+      findsOneWidget,
+    );
     // Under and over are drawn as the money shapes.
     final kinds = tester
         .widgetList<MoneyShape>(find.byType(MoneyShape))
         .map((s) => s.kind);
     expect(kinds, containsAll([MoneyShapeKind.spent, MoneyShapeKind.over]));
+  });
+
+  testWidgets('at 200% text the full key comes back and the plot labels go', (
+    tester,
+  ) async {
+    await pump(tester, textScale: 2);
+    expect(find.text('That day’s Safe Spending'), findsOneWidget);
+    expect(find.text('Today, so far'), findsOneWidget);
+    expect(find.byKey(const Key('dayByDayTargetLabel')), findsNothing);
+    expect(find.byKey(const Key('dayByDayTodayLabel')), findsNothing);
+  });
+
+  testWidgets('the table has its own key: that day’s amount, then past it', (
+    tester,
+  ) async {
+    await pump(tester);
+    final key = find.byKey(const Key('dayByDayTableKey'));
+    expect(key, findsOneWidget);
+    expect(
+      find.descendant(of: key, matching: find.text('That day’s amount')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: key, matching: find.text('Past it: over')),
+      findsOneWidget,
+    );
+    // Above the table's header.
+    expect(
+      tester.getTopLeft(key).dy,
+      lessThan(tester.getTopLeft(find.text('Day')).dy),
+    );
+  });
+
+  testWidgets('the line draws once, then its labels fade in', (tester) async {
+    tester.view.physicalSize = const Size(360, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: DayByDay(
+              days: ReportsDemo.days(),
+              today: ReportsDemo.today,
+              currency: 'INR',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    double labels() => tester
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('dayByDayTargetLabel')),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+    // Mid-draw the labels wait; once drawn they fade in.
+    expect(labels(), 0);
+    await tester.pumpAndSettle();
+    expect(labels(), 1);
   });
 
   testWidgets('table_rows_newest_first', (tester) async {

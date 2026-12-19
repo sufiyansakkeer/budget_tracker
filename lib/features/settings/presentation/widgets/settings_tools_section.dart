@@ -12,6 +12,7 @@ import '../../../currency_converter/presentation/widgets/convert_sheet.dart';
 import '../../../widgets/home_widget_shortcut.dart';
 import 'settings_section.dart';
 import 'settings_tile.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Reads the active budget's currency; null without a budget.
 typedef BudgetCurrencyReader = Future<String?> Function();
@@ -117,9 +118,11 @@ class _SettingsToolsSectionState extends State<SettingsToolsSection> {
       icon: Icons.currency_exchange_rounded,
       title: ConvertSheet.title,
       state: s != null && s.isRestored
-          ? 'Last used: ${ConvertSheet.nameInText(s.source.name)}'
+          ? context.l10n.settingsConvertLastUsed(
+              ConvertSheet.nameInText(s.source.name),
+            )
           : null,
-      subtitle: 'Any currency, at the day’s reference rate',
+      subtitle: context.l10n.settingsConvertSub,
       trailing: const Icon(Icons.chevron_right),
       onTap: () => ConvertSheet.show(
         context,
@@ -135,7 +138,7 @@ class _SettingsToolsSectionState extends State<SettingsToolsSection> {
     final converter = context.read<CurrencyConverterBloc?>();
     final added = _widgetAdded ?? false;
     return SettingsSection(
-      title: 'Tools',
+      title: context.l10n.settingsTools,
       children: [
         if (converter == null)
           _convertRow(null, null)
@@ -149,13 +152,13 @@ class _SettingsToolsSectionState extends State<SettingsToolsSection> {
         SettingsTile(
           key: const Key('settingsWidget'),
           icon: Icons.widgets_outlined,
-          title: 'Home-screen widget',
+          title: context.l10n.settingsWidget,
           state: _widgetAdded == null
               ? null
               : added
-              ? 'On your home screen'
-              : 'Not added',
-          subtitle: 'Today’s amount without opening Monivo',
+              ? context.l10n.settingsWidgetAdded
+              : context.l10n.settingsWidgetNotAdded,
+          subtitle: context.l10n.settingsWidgetSub,
           trailing: added || _widgetAdded == null
               ? null
               : const Icon(Icons.chevron_right),
@@ -173,13 +176,11 @@ class _WidgetStepsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(bottom: 24),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
       child: AppSheetHeader(
-        title: 'Add the widget',
-        subtitle:
-            'Touch and hold your home screen, tap Add widget (iPhone: +), '
-            'find Monivo.',
+        title: context.l10n.settingsWidgetStepsTitle,
+        subtitle: context.l10n.settingsWidgetSteps,
       ),
     );
   }

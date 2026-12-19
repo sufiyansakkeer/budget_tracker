@@ -9,8 +9,12 @@ class AppNavDestination {
   /// Stable identifier, used for widget keys (`nav_<id>`).
   final String id;
 
+  /// Visible label and tooltip, in the app's language: read when the bar
+  /// builds (a function, so the destinations stay a const list).
+  final String Function() labelOf;
+
   /// Visible label and tooltip.
-  final String label;
+  String get label => labelOf();
 
   /// Outlined icon shown when the tab is not selected.
   final IconData icon;
@@ -20,7 +24,7 @@ class AppNavDestination {
 
   const AppNavDestination({
     required this.id,
-    required this.label,
+    required this.labelOf,
     required this.icon,
     required this.selectedIcon,
   });

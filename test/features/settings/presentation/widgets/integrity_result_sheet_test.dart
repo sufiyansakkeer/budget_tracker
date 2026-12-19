@@ -120,6 +120,70 @@ void main() {
     expect(find.text('Move to a budget'), findsNothing);
   });
 
+  group('a moved row changes in place', () {
+    const moved = 'Moved. A budget counts it now.';
+    const meaning = 'Its budget was deleted, so no budget counts it.';
+
+    Future<void> move(WidgetTester tester) async {
+      await showSheet(tester, [taxi], moveExpense: (_, _) async => true);
+      await tester.tap(find.text('Move to a budget'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    double opacityOf(WidgetTester tester, Finder finder) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(of: finder, matching: find.byType(FadeTransition))
+              .first,
+        )
+        .opacity
+        .value;
+
+    testWidgets('the line cross-fades as the button fades out', (tester) async {
+      await move(tester);
+      await tester.pump(const Duration(milliseconds: 16));
+      final buttonHeight = tester
+          .getSize(find.byKey(const Key('integrityFix_expense-1')))
+          .height;
+      await tester.pump(const Duration(milliseconds: 60));
+
+      // Mid-fade: the old line leaving over the new one, the button fading
+      // and out of reach.
+      expect(find.text(meaning), findsOneWidget);
+      expect(find.text(moved), findsOneWidget);
+      final button = find.byKey(const Key('integrityFix_expense-1'));
+      expect(button, findsOneWidget);
+      final buttonOpacity = opacityOf(tester, button);
+      expect(buttonOpacity, inExclusiveRange(0, 1));
+      expect(opacityOf(tester, find.text(moved)), inExclusiveRange(0, 1));
+      expect(
+        tester.getSize(find.byType(AnimatedSize)).height,
+        inExclusiveRange(0, buttonHeight),
+      );
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text(meaning), findsNothing);
+      expect(find.text(moved), findsOneWidget);
+      expect(button, findsNothing);
+      expect(find.text('Move to a budget'), findsNothing);
+    });
+
+    testWidgets('with reduced motion it changes at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await move(tester);
+
+      expect(find.text(meaning), findsNothing);
+      expect(find.text(moved), findsOneWidget);
+      expect(find.text('Move to a budget'), findsNothing);
+      expect(find.byType(AnimatedSize), findsNothing);
+    });
+  });
+
   testWidgets('Back up now, then says it is backed up', (tester) async {
     var backups = 0;
     await showSheet(

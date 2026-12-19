@@ -1533,6 +1533,21 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _addedWhileLockedMeta = const VerificationMeta(
+    'addedWhileLocked',
+  );
+  @override
+  late final GeneratedColumn<bool> addedWhileLocked = GeneratedColumn<bool>(
+    'added_while_locked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("added_while_locked" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1548,6 +1563,7 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
     updatedAt,
     billId,
     hasTime,
+    addedWhileLocked,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1649,6 +1665,15 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
         hasTime.isAcceptableOrUnknown(data['has_time']!, _hasTimeMeta),
       );
     }
+    if (data.containsKey('added_while_locked')) {
+      context.handle(
+        _addedWhileLockedMeta,
+        addedWhileLocked.isAcceptableOrUnknown(
+          data['added_while_locked']!,
+          _addedWhileLockedMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1710,6 +1735,10 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
         DriftSqlType.bool,
         data['${effectivePrefix}has_time'],
       )!,
+      addedWhileLocked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}added_while_locked'],
+      )!,
     );
   }
 
@@ -1742,6 +1771,11 @@ class Expense extends DataClass implements Insertable<Expense> {
   /// day has a date but no time, and [time] then holds that day's midnight
   /// only so it sorts. True for every row written before v11.
   final bool hasTime;
+
+  /// Added from the tile's Quick add over the lock screen (the opt-in "Add
+  /// from the lock screen"): Activity marks it "Added while locked". False
+  /// for every row written before v13. Never changed by an edit.
+  final bool addedWhileLocked;
   const Expense({
     required this.id,
     required this.budgetId,
@@ -1756,6 +1790,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     required this.updatedAt,
     this.billId,
     required this.hasTime,
+    required this.addedWhileLocked,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1781,6 +1816,7 @@ class Expense extends DataClass implements Insertable<Expense> {
       map['bill_id'] = Variable<String>(billId);
     }
     map['has_time'] = Variable<bool>(hasTime);
+    map['added_while_locked'] = Variable<bool>(addedWhileLocked);
     return map;
   }
 
@@ -1803,6 +1839,7 @@ class Expense extends DataClass implements Insertable<Expense> {
           ? const Value.absent()
           : Value(billId),
       hasTime: Value(hasTime),
+      addedWhileLocked: Value(addedWhileLocked),
     );
   }
 
@@ -1825,6 +1862,7 @@ class Expense extends DataClass implements Insertable<Expense> {
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       billId: serializer.fromJson<String?>(json['billId']),
       hasTime: serializer.fromJson<bool>(json['hasTime']),
+      addedWhileLocked: serializer.fromJson<bool>(json['addedWhileLocked']),
     );
   }
   @override
@@ -1844,6 +1882,7 @@ class Expense extends DataClass implements Insertable<Expense> {
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'billId': serializer.toJson<String?>(billId),
       'hasTime': serializer.toJson<bool>(hasTime),
+      'addedWhileLocked': serializer.toJson<bool>(addedWhileLocked),
     };
   }
 
@@ -1861,6 +1900,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     DateTime? updatedAt,
     Value<String?> billId = const Value.absent(),
     bool? hasTime,
+    bool? addedWhileLocked,
   }) => Expense(
     id: id ?? this.id,
     budgetId: budgetId ?? this.budgetId,
@@ -1877,6 +1917,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     updatedAt: updatedAt ?? this.updatedAt,
     billId: billId.present ? billId.value : this.billId,
     hasTime: hasTime ?? this.hasTime,
+    addedWhileLocked: addedWhileLocked ?? this.addedWhileLocked,
   );
   Expense copyWithCompanion(ExpensesCompanion data) {
     return Expense(
@@ -1897,6 +1938,9 @@ class Expense extends DataClass implements Insertable<Expense> {
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       billId: data.billId.present ? data.billId.value : this.billId,
       hasTime: data.hasTime.present ? data.hasTime.value : this.hasTime,
+      addedWhileLocked: data.addedWhileLocked.present
+          ? data.addedWhileLocked.value
+          : this.addedWhileLocked,
     );
   }
 
@@ -1915,7 +1959,8 @@ class Expense extends DataClass implements Insertable<Expense> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('billId: $billId, ')
-          ..write('hasTime: $hasTime')
+          ..write('hasTime: $hasTime, ')
+          ..write('addedWhileLocked: $addedWhileLocked')
           ..write(')'))
         .toString();
   }
@@ -1935,6 +1980,7 @@ class Expense extends DataClass implements Insertable<Expense> {
     updatedAt,
     billId,
     hasTime,
+    addedWhileLocked,
   );
   @override
   bool operator ==(Object other) =>
@@ -1952,7 +1998,8 @@ class Expense extends DataClass implements Insertable<Expense> {
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.billId == this.billId &&
-          other.hasTime == this.hasTime);
+          other.hasTime == this.hasTime &&
+          other.addedWhileLocked == this.addedWhileLocked);
 }
 
 class ExpensesCompanion extends UpdateCompanion<Expense> {
@@ -1969,6 +2016,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
   final Value<DateTime> updatedAt;
   final Value<String?> billId;
   final Value<bool> hasTime;
+  final Value<bool> addedWhileLocked;
   final Value<int> rowid;
   const ExpensesCompanion({
     this.id = const Value.absent(),
@@ -1984,6 +2032,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     this.updatedAt = const Value.absent(),
     this.billId = const Value.absent(),
     this.hasTime = const Value.absent(),
+    this.addedWhileLocked = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ExpensesCompanion.insert({
@@ -2000,6 +2049,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     this.updatedAt = const Value.absent(),
     this.billId = const Value.absent(),
     this.hasTime = const Value.absent(),
+    this.addedWhileLocked = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        budgetId = Value(budgetId),
@@ -2020,6 +2070,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     Expression<DateTime>? updatedAt,
     Expression<String>? billId,
     Expression<bool>? hasTime,
+    Expression<bool>? addedWhileLocked,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2036,6 +2087,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       if (updatedAt != null) 'updated_at': updatedAt,
       if (billId != null) 'bill_id': billId,
       if (hasTime != null) 'has_time': hasTime,
+      if (addedWhileLocked != null) 'added_while_locked': addedWhileLocked,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2054,6 +2106,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     Value<DateTime>? updatedAt,
     Value<String?>? billId,
     Value<bool>? hasTime,
+    Value<bool>? addedWhileLocked,
     Value<int>? rowid,
   }) {
     return ExpensesCompanion(
@@ -2070,6 +2123,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       updatedAt: updatedAt ?? this.updatedAt,
       billId: billId ?? this.billId,
       hasTime: hasTime ?? this.hasTime,
+      addedWhileLocked: addedWhileLocked ?? this.addedWhileLocked,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2116,6 +2170,9 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     if (hasTime.present) {
       map['has_time'] = Variable<bool>(hasTime.value);
     }
+    if (addedWhileLocked.present) {
+      map['added_while_locked'] = Variable<bool>(addedWhileLocked.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2138,6 +2195,7 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
           ..write('updatedAt: $updatedAt, ')
           ..write('billId: $billId, ')
           ..write('hasTime: $hasTime, ')
+          ..write('addedWhileLocked: $addedWhileLocked, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8711,6 +8769,7 @@ typedef $$ExpensesTableCreateCompanionBuilder =
       Value<DateTime> updatedAt,
       Value<String?> billId,
       Value<bool> hasTime,
+      Value<bool> addedWhileLocked,
       Value<int> rowid,
     });
 typedef $$ExpensesTableUpdateCompanionBuilder =
@@ -8728,6 +8787,7 @@ typedef $$ExpensesTableUpdateCompanionBuilder =
       Value<DateTime> updatedAt,
       Value<String?> billId,
       Value<bool> hasTime,
+      Value<bool> addedWhileLocked,
       Value<int> rowid,
     });
 
@@ -8856,6 +8916,11 @@ class $$ExpensesTableFilterComposer
 
   ColumnFilters<bool> get hasTime => $composableBuilder(
     column: $table.hasTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get addedWhileLocked => $composableBuilder(
+    column: $table.addedWhileLocked,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8995,6 +9060,11 @@ class $$ExpensesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get addedWhileLocked => $composableBuilder(
+    column: $table.addedWhileLocked,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$BudgetsTableOrderingComposer get budgetId {
     final $$BudgetsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -9085,6 +9155,11 @@ class $$ExpensesTableAnnotationComposer
 
   GeneratedColumn<bool> get hasTime =>
       $composableBuilder(column: $table.hasTime, builder: (column) => column);
+
+  GeneratedColumn<bool> get addedWhileLocked => $composableBuilder(
+    column: $table.addedWhileLocked,
+    builder: (column) => column,
+  );
 
   $$BudgetsTableAnnotationComposer get budgetId {
     final $$BudgetsTableAnnotationComposer composer = $composerBuilder(
@@ -9203,6 +9278,7 @@ class $$ExpensesTableTableManager
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String?> billId = const Value.absent(),
                 Value<bool> hasTime = const Value.absent(),
+                Value<bool> addedWhileLocked = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpensesCompanion(
                 id: id,
@@ -9218,6 +9294,7 @@ class $$ExpensesTableTableManager
                 updatedAt: updatedAt,
                 billId: billId,
                 hasTime: hasTime,
+                addedWhileLocked: addedWhileLocked,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9235,6 +9312,7 @@ class $$ExpensesTableTableManager
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String?> billId = const Value.absent(),
                 Value<bool> hasTime = const Value.absent(),
+                Value<bool> addedWhileLocked = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpensesCompanion.insert(
                 id: id,
@@ -9250,6 +9328,7 @@ class $$ExpensesTableTableManager
                 updatedAt: updatedAt,
                 billId: billId,
                 hasTime: hasTime,
+                addedWhileLocked: addedWhileLocked,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

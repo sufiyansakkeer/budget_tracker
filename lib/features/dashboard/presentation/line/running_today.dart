@@ -13,6 +13,7 @@ import 'home_sheets.dart';
 import 'line_copy.dart';
 import 'line_list_row.dart';
 import 'not_running_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The budgets running today when the active one isn't: a heading, then
 /// one row each (its own amount today). A row opens a sheet that makes it
@@ -20,15 +21,18 @@ import 'not_running_copy.dart';
 class RunningToday extends StatelessWidget {
   final List<BudgetDailyLimitEntity> limits;
 
-  /// The heading ("Running today", "Or use a budget you have").
-  final String title;
-  final String? aside;
+  /// The heading: "Running today" when null, or "Or use a budget you
+  /// have".
+  final String? title;
+
+  /// Whether the heading says "Its own amount" beside it.
+  final bool withAside;
 
   const RunningToday({
     super.key,
     required this.limits,
-    this.title = NotRunningCopy.runningToday,
-    this.aside = NotRunningCopy.ownAmount,
+    this.title,
+    this.withAside = true,
   });
 
   @override
@@ -38,7 +42,10 @@ class RunningToday extends StatelessWidget {
       key: const Key('runningToday'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HomeSectionHeading(title: title, aside: aside),
+        HomeSectionHeading(
+          title: title ?? NotRunningCopy.runningToday,
+          aside: withAside ? NotRunningCopy.ownAmount : null,
+        ),
         for (final limit in limits)
           _Row(key: ValueKey('running_${limit.budgetId}'), limit: limit),
       ],
@@ -99,8 +106,9 @@ abstract final class RunningBudgetSheet {
             const SizedBox(height: 8),
             Semantics(
               label: CurrencyFormatter.forSpeech(
-                '${LineCopy.safeFull(limit.dailyLimit, limit.currency)} '
-                'safe today',
+                sheet.l10n.homeSafeToday(
+                  LineCopy.safeFull(limit.dailyLimit, limit.currency),
+                ),
               ),
               child: HomeFigure(
                 figure: LineCopy.safeFull(limit.dailyLimit, limit.currency),
@@ -118,7 +126,7 @@ abstract final class RunningBudgetSheet {
                 Navigator.of(sheet).pop();
                 ActiveBudgetSelector.select(limit.budgetId);
               },
-              child: Text('Make ${limit.budgetName} active'),
+              child: Text(sheet.l10n.homeMakeActive(limit.budgetName)),
             ),
             const SizedBox(height: 8),
             TextButton(
@@ -126,7 +134,7 @@ abstract final class RunningBudgetSheet {
                 Navigator.of(sheet).pop();
                 context.pushUnique('/app/budgets/${limit.budgetId}');
               },
-              child: const Text('Open budget'),
+              child: Text(sheet.l10n.homeOpenBudget),
             ),
           ],
         );

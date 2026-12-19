@@ -21,10 +21,11 @@ import '../../../../core/events/refresh_bus.dart';
 import 'bill_event.dart';
 import 'bill_state.dart';
 import '../bill_failure_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 class BillBloc extends Bloc<BillEvent, BillState> {
   /// Shown when a bill can't be read (not when it no longer exists).
-  static const openFailedMessage = "Couldn't open this bill. Try again.";
+  static String get openFailedMessage => L10n.current.billOpenFailed;
 
   final CreateBillUseCase createBillUseCase;
   final UpdateBillUseCase updateBillUseCase;
@@ -90,7 +91,7 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown("Couldn't load your bills. Try again."),
+            message: failure.shown(L10n.current.billsLoadFailedRetry),
           ),
         );
     }
@@ -125,13 +126,16 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         }
         RefreshBuses.bills.notifyChanged();
         emit(
-          state.copyWith(status: BillBlocStatus.success, message: 'Bill added'),
+          state.copyWith(
+            status: BillBlocStatus.success,
+            message: L10n.current.billAdded,
+          ),
         );
       case BillError(:final failure):
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown("Couldn't save the bill. Try again."),
+            message: failure.shown(L10n.current.billSaveFailed),
           ),
         );
     }
@@ -152,14 +156,14 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.success,
-            message: 'Bill updated',
+            message: L10n.current.billUpdated,
           ),
         );
       case BillError(:final failure):
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown("Couldn't save your changes. Try again."),
+            message: failure.shown(L10n.current.billSaveChangesFailed),
           ),
         );
     }
@@ -180,7 +184,7 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.success,
-            message: 'Bill deleted',
+            message: L10n.current.billDeleted,
             undo: before == null
                 ? null
                 : BillUndo(before: before, deleted: true),
@@ -190,7 +194,7 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown("Couldn't delete the bill. Try again."),
+            message: failure.shown(L10n.current.billDeleteFailed),
           ),
         );
     }
@@ -215,17 +219,24 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.success,
-            message: 'Bill marked as paid',
-            undo: before == null ? null : BillUndo(before: before),
+            message: L10n.current.billMarkedPaid,
+            undo: before == null
+                ? null
+                : BillUndo(
+                    before: before,
+                    settled: BillSettled(
+                      bill: data,
+                      paidOn: DateTime.now(),
+                      amount: before.bill.amount,
+                    ),
+                  ),
           ),
         );
       case BillError(:final failure):
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown(
-              "Couldn't mark the bill as paid. Try again.",
-            ),
+            message: failure.shown(L10n.current.billMarkPaidFailed),
           ),
         );
     }
@@ -274,14 +285,18 @@ class BillBloc extends Bloc<BillEvent, BillState> {
           code: data.bill.currency,
         );
         final notice = event.notice;
+        final t = L10n.current;
         final message = notice == null
             ? event.asExpense
-                  ? '$paid added to ${data.budget.name}. '
-                        '${data.bill.title} stays unpaid.'
-                  : 'Marked paid. Expense added to ${data.budget.name}.'
+                  ? t.billAddedStaysUnpaid(
+                      paid,
+                      data.budget.name,
+                      data.bill.title,
+                    )
+                  : t.billMarkedPaidExpenseAdded(data.budget.name)
             : event.asExpense
-            ? '${data.bill.title} $paid added. '
-            : '${data.bill.title} paid, $paid. ';
+            ? t.billAmountAddedHead(data.bill.title, paid)
+            : t.billPaidHead(data.bill.title, paid);
         emit(
           state.copyWith(
             status: BillBlocStatus.success,
@@ -294,6 +309,15 @@ class BillBloc extends Bloc<BillEvent, BillState> {
                     before: before,
                     recordedExpenseId: data.expense.id,
                     notice: notice,
+                    settled: event.asExpense
+                        ? null
+                        : BillSettled(
+                            bill: data.bill,
+                            paidOn: data.expense.date,
+                            amount: data.expense.amount,
+                            budgetId: data.budget.id,
+                            budgetName: data.budget.name,
+                          ),
                   ),
           ),
         );
@@ -301,7 +325,7 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown("Couldn't pay the bill. Try again."),
+            message: failure.shown(L10n.current.billPayFailed),
           ),
         );
     }
@@ -326,16 +350,14 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.success,
-            message: 'Bill marked as unpaid',
+            message: L10n.current.billMarkedUnpaid,
           ),
         );
       case BillError(:final failure):
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown(
-              "Couldn't mark the bill as unpaid. Try again.",
-            ),
+            message: failure.shown(L10n.current.billMarkUnpaidFailed),
           ),
         );
     }
@@ -365,7 +387,9 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.success,
-            message: undo.deleted ? '${data.title} is back' : 'Payment undone',
+            message: undo.deleted
+                ? L10n.current.billIsBack(data.title)
+                : L10n.current.billPaymentUndone,
             selectedBill: state.selectedBill?.id == data.id ? data : null,
           ),
         );
@@ -373,7 +397,7 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown("Couldn't undo that. Try again."),
+            message: failure.shown(L10n.current.billUndoFailed),
           ),
         );
     }
@@ -424,7 +448,7 @@ class BillBloc extends Bloc<BillEvent, BillState> {
         emit(
           state.copyWith(
             status: BillBlocStatus.error,
-            message: failure.shown("Couldn't load your bills. Try again."),
+            message: failure.shown(L10n.current.billsLoadFailedRetry),
           ),
         );
     }
