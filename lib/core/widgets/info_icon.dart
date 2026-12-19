@@ -4,6 +4,7 @@ import '../constants/app_spacing.dart';
 import '../theme/app_colors_extension.dart';
 import 'app_bottom_sheet.dart';
 import 'info_content.dart';
+import '../../l10n/l10n.dart';
 
 /// A subtle ⓘ button that opens an explanation bottom sheet.
 ///
@@ -33,7 +34,7 @@ class InfoIcon extends StatelessWidget {
     final theme = Theme.of(context);
     return IconButton(
       onPressed: () => showSheet(context, content),
-      tooltip: 'About ${content.title}',
+      tooltip: context.l10n.coreAboutThing(content.title),
       iconSize: AppSizes.iconSm + 2,
       icon: Icon(
         Icons.info_outline_rounded,
@@ -74,12 +75,15 @@ class _ExplanationSheet extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
             ),
 
-            _Section(heading: 'What is this?', body: content.whatIsThis),
+            _Section(
+              heading: context.l10n.coreInfoWhat,
+              body: content.whatIsThis,
+            ),
 
             if (content.howIsItCalculated != null) ...[
               const SizedBox(height: AppSpacing.lg),
               _Section(
-                heading: 'How is it calculated?',
+                heading: context.l10n.coreInfoHow,
                 body: content.howIsItCalculated!,
               ),
             ],
@@ -97,7 +101,7 @@ class _ExplanationSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Example',
+                      context.l10n.coreInfoExample,
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: theme.colorScheme.primary,
                       ),
@@ -117,7 +121,10 @@ class _ExplanationSheet extends StatelessWidget {
 
             if (content.additionalNotes != null) ...[
               const SizedBox(height: AppSpacing.lg),
-              _Section(heading: 'Good to know', body: content.additionalNotes!),
+              _Section(
+                heading: context.l10n.coreInfoGoodToKnow,
+                body: content.additionalNotes!,
+              ),
             ],
 
             if (content.privacyNote != null) ...[

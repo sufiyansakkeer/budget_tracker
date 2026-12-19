@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_spacing.dart';
 import 'app_dialog.dart';
+import '../../l10n/l10n.dart';
 
 /// A consistent confirmation dialog.
 class ConfirmationDialog {
@@ -21,8 +22,8 @@ class ConfirmationDialog {
     required BuildContext context,
     required String title,
     required String message,
-    String confirmLabel = 'Confirm',
-    String cancelLabel = 'Cancel',
+    String? confirmLabel,
+    String? cancelLabel,
     bool isDestructive = false,
     Offset? origin,
   }) async {
@@ -45,7 +46,7 @@ class ConfirmationDialog {
             TextButton(
               autofocus: true,
               onPressed: () => Navigator.of(dc).pop(false),
-              child: Text(cancelLabel),
+              child: Text(cancelLabel ?? dc.l10n.commonCancel),
             ),
             FilledButton(
               style: isDestructive
@@ -55,7 +56,7 @@ class ConfirmationDialog {
                     )
                   : null,
               onPressed: () => Navigator.of(dc).pop(true),
-              child: Text(confirmLabel),
+              child: Text(confirmLabel ?? dc.l10n.commonConfirm),
             ),
           ],
         );

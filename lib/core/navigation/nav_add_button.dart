@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_motion.dart';
 import '../theme/line_tokens.dart';
 import 'add_success_signal.dart';
+import '../../l10n/l10n.dart';
 
 /// The + in the middle slot of the dock: an action, not a tab (spec §3).
 ///
@@ -220,10 +221,10 @@ class _NavAddButtonState extends State<NavAddButton>
     );
     return Semantics(
       button: true,
-      label: 'Add expense',
+      label: context.l10n.navAddExpense,
       onLongPressHint: widget.onLongPress == null ? null : widget.longPressHint,
       child: Tooltip(
-        message: 'Add expense',
+        message: context.l10n.navAddExpense,
         excludeFromSemantics: true,
         child: Listener(
           onPointerDown: _startHold,

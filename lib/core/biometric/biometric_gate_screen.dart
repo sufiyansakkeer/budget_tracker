@@ -21,6 +21,7 @@ import 'app_lock_bloc.dart';
 import 'app_lock_event.dart';
 import 'app_lock_state.dart';
 import 'unlock_method.dart';
+import '../../l10n/l10n.dart';
 
 /// Full-screen gate shown while the application is locked.
 ///
@@ -45,22 +46,22 @@ class BiometricGateScreen extends StatefulWidget {
   static const Duration lockGracePeriod = Duration(seconds: 30);
 
   /// The lock screen's heading.
-  static const String heading = 'Monivo is locked';
+  static String get heading => L10n.current.lockHeading;
 
   /// The lock screen's "how it unlocks" line. With nothing enrolled the
   /// prompt uses the phone's own screen lock, which iOS calls the
   /// passcode.
   static String howItUnlocks(UnlockMethod method, TargetPlatform platform) {
-    final how = switch (method) {
-      UnlockMethod.fingerprint => 'your fingerprint',
-      UnlockMethod.face => 'your face',
-      UnlockMethod.biometrics => 'your fingerprint or face',
+    final t = L10n.current;
+    return switch (method) {
+      UnlockMethod.fingerprint => t.lockWithFingerprint,
+      UnlockMethod.face => t.lockWithFace,
+      UnlockMethod.biometrics => t.lockWithBiometrics,
       UnlockMethod.screenLock =>
         platform == TargetPlatform.iOS
-            ? 'your passcode'
-            : 'your phone’s screen lock (PIN, pattern or password)',
+            ? t.lockWithPasscode
+            : t.lockWithScreenLock,
     };
-    return 'Unlock with $how to see today’s amount.';
   }
 
   @override
@@ -223,6 +224,12 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
                               ThemeMode.system,
                           // Colours change instantly (the spec).
                           themeAnimationDuration: Duration.zero,
+                          // The app's language (Settings → Language), so
+                          // the lock screen reads, and runs right to left,
+                          // like the app it covers.
+                          locale: themeState?.language.locale,
+                          localizationsDelegates: L10n.delegates,
+                          supportedLocales: L10n.supportedLocales,
                           // The lock screen has no AppBar either, so it needs
                           // the same status-bar annotation the main app
                           // applies.
@@ -231,7 +238,9 @@ class _BiometricGateScreenState extends State<BiometricGateScreen>
                                 value: AppTheme.systemOverlayStyle(
                                   Theme.of(context).brightness,
                                 ),
-                                child: child ?? const SizedBox.shrink(),
+                                child: L10nScope(
+                                  child: child ?? const SizedBox.shrink(),
+                                ),
                               ),
                           // Back stays on the gate: the guard sits on the
                           // gate's own route, so the gate's navigator tells
@@ -512,7 +521,7 @@ class _LockScreenBody extends StatelessWidget {
           child: FilledButton.icon(
             onPressed: isAuthenticating ? null : onRetry,
             icon: Icon(_buttonIcon(state.method)),
-            label: const Text('Unlock'),
+            label: Text(L10n.current.lockUnlock),
           ),
         ),
       ),

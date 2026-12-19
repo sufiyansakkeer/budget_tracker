@@ -2,6 +2,7 @@ import 'currency_formatter.dart';
 import 'exact_decimal.dart';
 import 'money_math.dart';
 import '../constants/app_copy.dart';
+import '../../l10n/l10n.dart';
 
 /// How precisely an amount may be typed, shared by every money field and
 /// the validators behind them, so a form never rejects what its field let
@@ -44,8 +45,9 @@ abstract final class MoneyInput {
 
   /// What a currency with no decimals is called in a sentence: "Yen";
   /// another one by its code.
-  static String wholeName(String? currency) =>
-      currency?.toUpperCase() == 'JPY' ? 'Yen' : (currency ?? '');
+  static String wholeName(String? currency) => currency?.toUpperCase() == 'JPY'
+      ? L10n.current.coreCurrencyYenName
+      : (currency ?? '');
 
   /// [amount] as text to edit, with every decimal it has and none it does
   /// not: 250 → "250", 12.5 → "12.5", OMR 7.125 → "7.125". Never rounds a

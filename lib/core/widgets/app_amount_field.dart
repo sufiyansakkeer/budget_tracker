@@ -13,6 +13,7 @@ import '../currency/pasted_amount.dart';
 import '../theme/line_tokens.dart';
 import '../theme/line_type.dart';
 import 'app_money.dart';
+import '../../l10n/l10n.dart';
 
 /// The app's one money input (UX-110): every amount the user types goes
 /// through it.
@@ -58,7 +59,7 @@ class AppAmountField extends StatefulWidget {
   /// [MoneyInput.maxDecimals] for [currency].
   final int? decimals;
 
-  final String label;
+  final String? label;
 
   /// Defaults to zero at the currency's own decimals ("0.00", OMR "0.000",
   /// JPY "0").
@@ -97,7 +98,7 @@ class AppAmountField extends StatefulWidget {
     required this.currency,
     this.symbol,
     this.decimals,
-    this.label = 'Amount',
+    this.label,
     this.hintText,
     this.helperText,
     this.errorText,
@@ -465,7 +466,7 @@ class _AppAmountFieldState extends State<AppAmountField> {
         inputFormatters: [_formatter(decimals)],
         style: style,
         decoration: InputDecoration(
-          labelText: widget.label,
+          labelText: widget.label ?? context.l10n.commonAmount,
           hintText: widget.hintText ?? AppAmountField.zeroFor(widget.currency),
           // A hint still has to be readable; 20% opacity is ~1.5:1. Words
           // are a sentence to read: regular weight at the full text size,
@@ -668,7 +669,7 @@ class _AppAmountFieldState extends State<AppAmountField> {
                 widget.controller.clear();
                 _onChanged('');
               },
-              tooltip: 'Clear amount',
+              tooltip: context.l10n.coreClearAmount,
             ),
     ),
   );

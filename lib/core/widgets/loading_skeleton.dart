@@ -5,6 +5,7 @@ import '../constants/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../theme/line_type.dart';
 import 'delayed_reveal.dart';
+import '../../l10n/l10n.dart';
 
 /// Wraps skeleton placeholders in a single, shared shimmer sweep.
 ///
@@ -22,13 +23,13 @@ class Shimmer extends StatefulWidget {
   final Duration delay;
 
   /// What a screen reader announces for this loading region.
-  final String semanticsLabel;
+  final String? semanticsLabel;
 
   const Shimmer({
     super.key,
     required this.child,
     this.delay = const Duration(milliseconds: 300),
-    this.semanticsLabel = 'Loading',
+    this.semanticsLabel,
   });
 
   @override
@@ -69,7 +70,7 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
     final sweep = Semantics(
       container: true,
       liveRegion: true,
-      label: widget.semanticsLabel,
+      label: widget.semanticsLabel ?? context.l10n.coreLoading,
       excludeSemantics: true,
       child: _sweep(context),
     );
@@ -95,13 +96,14 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
         return ShaderMask(
           blendMode: BlendMode.srcATop,
           shaderCallback: (bounds) {
+            // The sweep runs the way the text reads.
             return LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
               colors: [base, highlight, base],
               stops: const [0.35, 0.5, 0.65],
               transform: _SlideGradientTransform(t * 2 - 1),
-            ).createShader(bounds);
+            ).createShader(bounds, textDirection: Directionality.of(context));
           },
           child: child,
         );
@@ -290,7 +292,7 @@ class DashboardSkeleton extends StatelessWidget {
     );
 
     return Shimmer(
-      semanticsLabel: 'Loading Home',
+      semanticsLabel: L10n.current.coreLoadingHome,
       child: ListView(
         physics: const NeverScrollableScrollPhysics(),
         padding: padding,
@@ -402,7 +404,7 @@ class ExpenseListSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Shimmer(
-      semanticsLabel: 'Loading expenses',
+      semanticsLabel: L10n.current.coreLoadingExpenses,
       child: Padding(
         padding: AppSpacing.pagePadding,
         child: Column(

@@ -4,6 +4,7 @@ import '../constants/app_motion.dart';
 import '../constants/app_spacing.dart';
 import '../currency/currency_formatter.dart';
 import '../theme/line_type.dart';
+import '../../l10n/l10n.dart';
 
 /// Convenience helper for showing a consistent modal bottom sheet.
 ///
@@ -224,7 +225,7 @@ class AppSheetHeader extends StatelessWidget {
             IconButton(
               key: const Key('sheetClose'),
               autofocus: autofocusClose,
-              tooltip: 'Close',
+              tooltip: context.l10n.commonClose,
               constraints: const BoxConstraints(
                 minWidth: AppSizes.touchTarget,
                 minHeight: AppSizes.touchTarget,

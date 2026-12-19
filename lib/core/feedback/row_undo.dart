@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import '../../l10n/l10n.dart';
 
 /// While an Undo notice is on screen, the row it can undo offers "Undo" to
 /// screen readers as a custom action, so Undo is reachable from the row
@@ -9,11 +10,12 @@ import 'package:flutter/semantics.dart';
 /// [current] offer. It ends when its notice closes, however that happens.
 abstract final class RowUndo {
   /// The label screen readers give the action.
-  static const String label = 'Undo';
+  static String get label => L10n.current.commonUndo;
 
-  static const CustomSemanticsAction action = CustomSemanticsAction(
-    label: label,
-  );
+  /// Equal to every other action with the same label, so a new one per
+  /// read is the same action to the semantics tree.
+  static CustomSemanticsAction get action =>
+      CustomSemanticsAction(label: label);
 
   /// The row that can be undone now, and how; null when no notice offers
   /// Undo.
@@ -34,7 +36,10 @@ abstract final class RowUndo {
       if (messenger.mounted) {
         messenger.hideCurrentSnackBar(reason: SnackBarClosedReason.action);
       }
-      SemanticsService.announce('Undone', direction ?? TextDirection.ltr);
+      SemanticsService.announce(
+        L10n.current.coreUndone,
+        direction ?? TextDirection.ltr,
+      );
     });
     current.value = offer;
     notice.closed.whenComplete(() {

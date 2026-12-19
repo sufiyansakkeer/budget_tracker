@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'system_ui_session.dart';
+import '../../l10n/l10n.dart';
 
 /// A page of the phone's own Settings that a notice points to.
 enum PhoneSettingsPage {
@@ -36,14 +37,14 @@ abstract final class PhoneSettings {
 
   /// The button that opens the screen-lock settings: iPhone can only open
   /// Monivo's own page in Settings.
-  static String get screenLockLabel =>
-      canOpenScreenLock ? 'Set up screen lock' : 'Open Settings';
+  static String get screenLockLabel => canOpenScreenLock
+      ? L10n.current.coreSetUpScreenLock
+      : L10n.current.coreOpenSettings;
 
   /// Where to go once there, on a phone that can't link to it; null where
   /// the button lands on the page itself.
-  static String? get screenLockHint => canOpenScreenLock
-      ? null
-      : 'Turn on a passcode in Settings, Face ID & Passcode.';
+  static String? get screenLockHint =>
+      canOpenScreenLock ? null : L10n.current.corePasscodeHint;
 
   /// Opens [page]; true when it opened. Leaving for Settings is a session
   /// the app opened itself ([SystemUiSession]): App lock doesn't lock on

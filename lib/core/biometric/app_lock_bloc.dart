@@ -8,6 +8,7 @@ import 'app_lock_state.dart';
 import 'biometric_initializer.dart';
 import 'lock_auth_result.dart';
 import 'recents_privacy.dart';
+import '../../l10n/l10n.dart';
 
 /// Owns the authoritative application lock state machine.
 ///
@@ -30,22 +31,16 @@ import 'recents_privacy.dart';
 class AppLockBloc extends Bloc<AppLockEvent, AppLockState> {
   /// Shown after a failed or dismissed prompt; dismissing is not an error,
   /// so the copy only says what happened and what to do.
-  static const _notUnlocked = 'Not unlocked. Tap Unlock to try again.';
+  static String get _notUnlocked => L10n.current.lockNotUnlocked;
 
   /// The device has nothing to confirm the user against.
-  static const noScreenLock =
-      "This phone has no screen lock or fingerprint set up, so Monivo can't "
-      "confirm it's you. Set up a screen lock in your phone's settings, then "
-      'tap Unlock.';
+  static String get noScreenLock => L10n.current.lockNoScreenLock;
 
   /// The system paused authentication after too many attempts.
-  static const lockedOutMessage =
-      'Too many attempts. Unlock your phone with its PIN or password, then '
-      'tap Unlock.';
+  static String get lockedOutMessage => L10n.current.lockLockedOut;
 
   /// An unexpected failure; trying again may work.
-  static const checkFailed =
-      "Couldn't confirm it's you. Tap Unlock to try again.";
+  static String get checkFailed => L10n.current.lockCheckFailed;
 
   final BiometricInitializer _biometricInitializer;
 
