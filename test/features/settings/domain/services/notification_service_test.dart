@@ -1715,15 +1715,17 @@ void main() {
       expect((at.hour, at.minute), (20, 0));
     });
 
-    test('App lock on: the evening’s one action opens Monivo behind its lock',
-        () async {
-      snapshot = () async => plainSnapshot(locked: true);
-      await service.scheduleAll(settings(morning: false));
-      final spec = entries().first['spec'] as Map;
-      expect((spec['actions'] as List).map((a) => (a as Map)['id']), [
-        'lockadd',
-      ]);
-    });
+    test(
+      'App lock on: the evening’s one action opens Monivo behind its lock',
+      () async {
+        snapshot = () async => plainSnapshot(locked: true);
+        await service.scheduleAll(settings(morning: false));
+        final spec = entries().first['spec'] as Map;
+        expect((spec['actions'] as List).map((a) => (a as Map)['id']), [
+          'lockadd',
+        ]);
+      },
+    );
 
     test('Record again unreadable: the mornings go plain and the evening '
         'counts the lock as on', () async {

@@ -23,23 +23,22 @@ abstract final class CardWorld {
   static final DateTime today = DateTime(2026, 12, 9);
   static final _calculator = SafeToSpendCalculator(BudgetCalculationService());
 
-  static SafeToSpendEntity figures(double spentToday) =>
-      _calculator.calculate(
-        SafeToSpendInput(
-          budgetId: 'dec',
-          budgetName: 'December',
-          currency: 'INR',
-          startDate: DateTime(2026, 12, 1),
-          endDate: DateTime(2026, 12, 30),
-          today: today,
-          budgetAmount: 30000,
-          periodSpent: 7900 + spentToday,
-          todaySpent: spentToday,
-          commitments: const [],
-          reservedAmount: 1000,
-          savingsTarget: 2000,
-        ),
-      );
+  static SafeToSpendEntity figures(double spentToday) => _calculator.calculate(
+    SafeToSpendInput(
+      budgetId: 'dec',
+      budgetName: 'December',
+      currency: 'INR',
+      startDate: DateTime(2026, 12, 1),
+      endDate: DateTime(2026, 12, 30),
+      today: today,
+      budgetAmount: 30000,
+      periodSpent: 7900 + spentToday,
+      todaySpent: spentToday,
+      commitments: const [],
+      reservedAmount: 1000,
+      savingsTarget: 2000,
+    ),
+  );
 
   /// Chai and samosa ₹60, Auto to office ₹120, Lunch ₹120.
   static const List<LineExpense> pieces = [

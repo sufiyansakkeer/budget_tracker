@@ -73,8 +73,7 @@ void main() {
       amount(eur('12.5 lunch'), 12.5, 'lunch');
     });
 
-    test('more decimals than the currency has is refused, never rounded',
-        () {
+    test('more decimals than the currency has is refused, never rounded', () {
       expect(inr('120.505 lunch'), isA<TypedTooPrecise>());
       final yen = TypedExpenseParser.parse('120.5 ramen', currency: 'JPY');
       expect((yen as TypedTooPrecise).decimals, 0);
@@ -151,16 +150,23 @@ void main() {
   });
 
   group('rule 5: the words, matched without case', () {
-    const food = ExpenseCategory(id: 'food', name: 'Food', icon: 'restaurant', colorHex: '#FF7043');
+    const food = ExpenseCategory(
+      id: 'food',
+      name: 'Food',
+      icon: 'restaurant',
+      colorHex: '#FF7043',
+    );
     const travel = ExpenseCategory(
       id: 'travel',
       name: 'Travel',
-      icon: 'flight', colorHex: '#42A5F5',
+      icon: 'flight',
+      colorHex: '#42A5F5',
     );
     const grocery = ExpenseCategory(
       id: 'grocery',
       name: 'Grocery',
-      icon: 'cart', colorHex: '#66BB6A',
+      icon: 'cart',
+      colorHex: '#66BB6A',
     );
     const past = [
       PastDescription('Lunch', 'food'),
@@ -179,8 +185,10 @@ void main() {
       final r = resolve('120 lunch') as TypedKnown;
       expect(r.title, 'Lunch');
       expect(r.categoryId, 'food');
-      expect((resolve('90 CHAI AND SAMOSA') as TypedKnown).title,
-          'Chai and samosa');
+      expect(
+        (resolve('90 CHAI AND SAMOSA') as TypedKnown).title,
+        'Chai and samosa',
+      );
     });
 
     test('a new word asks once: the two most used, then Other', () {

@@ -73,23 +73,24 @@ void main() {
       expect(p.actions.first.kind, TodayActionKind.background);
     });
 
-    test('iOS: the three with their amounts, then New expense (4 at most)',
-        () async {
-      final p = ios(await snapshot());
-      expect(titles(p), [
-        'Auto to office ₹120',
-        'Lunch ₹120',
-        'Chai and samosa ₹60',
-        'New expense',
-      ]);
-      expect(p.category!.id, 'monivo.p.n1');
-      final typed = p.category!.toMap()['actions'] as List;
-      expect((typed.last as Map)['type'], 'text');
-      expect((typed.last as Map)['placeholder'], 'Amount, then what');
-    });
+    test(
+      'iOS: the three with their amounts, then New expense (4 at most)',
+      () async {
+        final p = ios(await snapshot());
+        expect(titles(p), [
+          'Auto to office ₹120',
+          'Lunch ₹120',
+          'Chai and samosa ₹60',
+          'New expense',
+        ]);
+        expect(p.category!.id, 'monivo.p.n1');
+        final typed = p.category!.toMap()['actions'] as List;
+        expect((typed.last as Map)['type'], 'text');
+        expect((typed.last as Map)['placeholder'], 'Amount, then what');
+      },
+    );
 
-    test('the payload carries what the post showed, in pick’s order',
-        () async {
+    test('the payload carries what the post showed, in pick’s order', () async {
       final p = android(await snapshot());
       final back = TodayPayload.decode(p.payload.encode())!;
       expect(back.nonce, 'n1');
@@ -120,8 +121,7 @@ void main() {
   });
 
   group('recorded, with Undo', () {
-    test('Android: one clause naming the tab; Undo first, then New',
-        () async {
+    test('Android: one clause naming the tab; Undo first, then New', () async {
       final p = android(await snapshot(), lunch());
       expect(p.body, 'Lunch ₹120 added, on Ravi’s canteen tab.');
       expect(titles(p), ['Undo', 'New']);
@@ -172,10 +172,7 @@ void main() {
     });
 
     test('failed: nothing changed, and it says so', () async {
-      final p = android(
-        await snapshot(),
-        TodayFailed(at: at, title: 'Lunch'),
-      );
+      final p = android(await snapshot(), TodayFailed(at: at, title: 'Lunch'));
       expect(
         p.body,
         'Couldn’t record Lunch. Try again. December · ₹300 spent of '
@@ -284,10 +281,8 @@ void main() {
       expect(back.ask!.choices.last.id, 'grocery');
     });
 
-    TodayRefused refused(String text) => TodayRefused.of(
-      TypedExpenseParser.parse(text, currency: 'INR'),
-      at,
-    )!;
+    TodayRefused refused(String text) =>
+        TodayRefused.of(TypedExpenseParser.parse(text, currency: 'INR'), at)!;
 
     test('no amount: nothing added; Retry', () async {
       final p = android(await snapshot(), refused('lunch'));
@@ -409,26 +404,28 @@ void main() {
   });
 
   group('the scheduled mornings', () {
-    test('a running morning leads with Record again; its own words stay',
-        () async {
-      final s = await snapshot();
-      final p = TodayPostBuilder.morning(
-        title: 'Today you can spend ₹868.18',
-        body: 'December · up from ₹858.26 yesterday.',
-        day: OutsideWorld.today,
-        currency: 'INR',
-        items: s.items,
-        locked: false,
-        running: true,
-        nonce: 'm1',
-        ios: true,
-      );
-      expect(p.title, 'Today you can spend ₹868.18');
-      expect(p.category!.id, 'monivo.m.20261209');
-      expect(titles(p), hasLength(4));
-      expect(p.payload.morning, isTrue);
-      expect(TodayPayload.decode(p.payload.encode())!.morning, isTrue);
-    });
+    test(
+      'a running morning leads with Record again; its own words stay',
+      () async {
+        final s = await snapshot();
+        final p = TodayPostBuilder.morning(
+          title: 'Today you can spend ₹868.18',
+          body: 'December · up from ₹858.26 yesterday.',
+          day: OutsideWorld.today,
+          currency: 'INR',
+          items: s.items,
+          locked: false,
+          running: true,
+          nonce: 'm1',
+          ios: true,
+        );
+        expect(p.title, 'Today you can spend ₹868.18');
+        expect(p.category!.id, 'monivo.m.20261209');
+        expect(titles(p), hasLength(4));
+        expect(p.payload.morning, isTrue);
+        expect(TodayPayload.decode(p.payload.encode())!.morning, isTrue);
+      },
+    );
 
     test('no budget running that morning: no actions', () async {
       final p = TodayPostBuilder.morning(

@@ -68,9 +68,7 @@ void main() {
     test('a record that asks for a reply gets its outcome', () async {
       final until = _now.add(const Duration(seconds: 20));
       await homeWidgetCallbackDispatcher(
-        Uri.parse(
-          '$_lunch&reply=t1&until=${until.millisecondsSinceEpoch}',
-        ),
+        Uri.parse('$_lunch&reply=t1&until=${until.millisecondsSinceEpoch}'),
       );
 
       expect(recorder.calls, hasLength(1));
@@ -100,9 +98,7 @@ void main() {
     test('a tap that arrives after its caller gave up is refused', () async {
       final until = _now.subtract(const Duration(milliseconds: 1));
       await homeWidgetCallbackDispatcher(
-        Uri.parse(
-          '$_lunch&reply=t4&until=${until.millisecondsSinceEpoch}',
-        ),
+        Uri.parse('$_lunch&reply=t4&until=${until.millisecondsSinceEpoch}'),
       );
 
       expect(recorder.calls, isEmpty, reason: 'nothing recorded late');
@@ -196,19 +192,19 @@ void main() {
       ]);
       expect(calls[2].arguments, {'name': 'save'});
       expect(calls[3].arguments, {'id': 7});
-      expect(
-        (calls[5].arguments as Map)['items'],
-        hasLength(1),
-      );
+      expect((calls[5].arguments as Map)['items'], hasLength(1));
     });
 
-    test('with no native side (Android, tests) every call is a no-op', () async {
-      expect(await OutsideChannel.isBackgroundLaunch(), isFalse);
-      expect(await OutsideChannel.beginBackgroundTask(), isNull);
-      expect(await OutsideChannel.takeLaunchAction(), isNull);
-      await OutsideChannel.reloadControls();
-      await OutsideChannel.setShortcuts(const []);
-    });
+    test(
+      'with no native side (Android, tests) every call is a no-op',
+      () async {
+        expect(await OutsideChannel.isBackgroundLaunch(), isFalse);
+        expect(await OutsideChannel.beginBackgroundTask(), isNull);
+        expect(await OutsideChannel.takeLaunchAction(), isNull);
+        await OutsideChannel.reloadControls();
+        await OutsideChannel.setShortcuts(const []);
+      },
+    );
 
     test('a native error is logged, not thrown', () async {
       answer((call) => throw PlatformException(code: 'boom'));

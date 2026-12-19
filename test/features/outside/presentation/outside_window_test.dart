@@ -138,10 +138,8 @@ void main() {
   ) async {
     // The sheet's BlocProvider owns and closes it (awaiting close() in a
     // widget test never resolves).
-    ExpenseBloc bloc() => memoryExpenseBloc(
-      MemoryExpenseRepository(),
-      StubBudgetRepository(),
-    );
+    ExpenseBloc bloc() =>
+        memoryExpenseBloc(MemoryExpenseRepository(), StubBudgetRepository());
     final host = await pumpStage(
       tester,
       lock: FakeLock(enabled: false),

@@ -98,7 +98,8 @@ abstract final class TabChargeCopy {
       _t.payLaterChargeAddedAndSettled(note, tab, paid);
 
   /// The charge is in, the payment isn't.
-  static String settleFailed(String note) => _t.payLaterChargeSettleFailed(note);
+  static String settleFailed(String note) =>
+      _t.payLaterChargeSettleFailed(note);
 
   static String get undoFailed => _t.payLaterCouldntUndo;
 

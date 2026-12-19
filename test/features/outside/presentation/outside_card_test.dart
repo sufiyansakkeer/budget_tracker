@@ -55,9 +55,8 @@ void main() {
   String title(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(const Key('outsideCardTitle'))).data!;
 
-  String spoken(WidgetTester tester) => tester
-      .getSemantics(find.byKey(const Key('outsideCardWords')))
-      .label;
+  String spoken(WidgetTester tester) =>
+      tester.getSemantics(find.byKey(const Key('outsideCardWords'))).label;
 
   testWidgets('the world: ₹868.18 a day, ₹568.18 left before Lunch', (
     tester,
@@ -166,7 +165,11 @@ void main() {
       severalRunning: true,
       tabTotal: (name: 'Ravi’s canteen', owed: 1300, currency: 'INR'),
     );
-    await pumpCard(tester, source: source, request: CardWorld.lunch(tabId: 't1'));
+    await pumpCard(
+      tester,
+      source: source,
+      request: CardWorld.lunch(tabId: 't1'),
+    );
 
     final sub = tester
         .widget<Text>(find.byKey(const Key('outsideCardSub')))

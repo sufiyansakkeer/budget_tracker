@@ -176,13 +176,17 @@ abstract final class NotRunningCopy {
 
   /// The not-started line, said once: "December runs Tuesday 1 December to
   /// Thursday 31 December, starting in 3 days."
-  static String runsStarting(String name, DateTime start, DateTime end, int n) =>
-      _t.homeRunsStarting(
-        name,
-        AppDates.longWeekday(start),
-        AppDates.longWeekday(end),
-        whenIn(n),
-      );
+  static String runsStarting(
+    String name,
+    DateTime start,
+    DateTime end,
+    int n,
+  ) => _t.homeRunsStarting(
+    name,
+    AppDates.longWeekday(start),
+    AppDates.longWeekday(end),
+    whenIn(n),
+  );
 
   // ── Has ended ────────────────────────────────────────────────────────────
 

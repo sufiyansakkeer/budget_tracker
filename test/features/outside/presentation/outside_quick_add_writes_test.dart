@@ -52,25 +52,28 @@ void main() {
     recordStatus = OutsideStatus.saved;
   });
 
-  test("today in the active budget: the outside path, keyed by the sheet's id", () async {
-    final p = path();
-    final e = expense();
-    final result = await p.create(e, tabId: 't1', alone: () => writeAlone(e));
+  test(
+    "today in the active budget: the outside path, keyed by the sheet's id",
+    () async {
+      final p = path();
+      final e = expense();
+      final result = await p.create(e, tabId: 't1', alone: () => writeAlone(e));
 
-    expect(result, isA<ExpenseSuccess<ExpenseEntity>>());
-    expect(alone, 0);
-    final r = recorded.single;
-    expect(r.key, 'sheet-1');
-    expect(r.source, OutsideSource.tile);
-    expect(r.amount, 120);
-    expect(r.note, 'Lunch');
-    expect(r.tabId, 't1');
-    expect(p.savedId('sheet-1'), 'v5-sheet-1');
+      expect(result, isA<ExpenseSuccess<ExpenseEntity>>());
+      expect(alone, 0);
+      final r = recorded.single;
+      expect(r.key, 'sheet-1');
+      expect(r.source, OutsideSource.tile);
+      expect(r.amount, 120);
+      expect(r.note, 'Lunch');
+      expect(r.tabId, 't1');
+      expect(p.savedId('sheet-1'), 'v5-sheet-1');
 
-    // The notice's Undo removes the row the path saved.
-    expect(await p.remove('sheet-1'), isTrue);
-    expect(undone.single.expenseId, 'v5-sheet-1');
-  });
+      // The notice's Undo removes the row the path saved.
+      expect(await p.remove('sheet-1'), isTrue);
+      expect(undone.single.expenseId, 'v5-sheet-1');
+    },
+  );
 
   test('another day: written alone (the relay tells the app)', () async {
     final p = path();

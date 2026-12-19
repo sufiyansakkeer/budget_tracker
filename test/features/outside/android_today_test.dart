@@ -107,19 +107,18 @@ void main() {
       expect(titles(s['plain']), [sys('₹120 Auto to office'), 'New']);
     });
 
-    test('the words, the day, gone at midnight; the payload is the post’s',
-        () async {
-      final s = spec(await snapshot());
-      expect(s['title'], sys('₹568.18 left today'));
-      expect(s['day'], '2026-12-09');
-      expect(
-        s['until'],
-        DateTime(2026, 12, 10).millisecondsSinceEpoch,
-      );
-      expect(TodayPayload.decode(s['payload'] as String)!.nonce, 'base');
-      expect(s['tap'], s['payload']);
-      expect(s['alert'], isFalse);
-    });
+    test(
+      'the words, the day, gone at midnight; the payload is the post’s',
+      () async {
+        final s = spec(await snapshot());
+        expect(s['title'], sys('₹568.18 left today'));
+        expect(s['day'], '2026-12-09');
+        expect(s['until'], DateTime(2026, 12, 10).millisecondsSinceEpoch);
+        expect(TodayPayload.decode(s['payload'] as String)!.nonce, 'base');
+        expect(s['tap'], s['payload']);
+        expect(s['alert'], isFalse);
+      },
+    );
 
     test('the lock screen’s public version is the figure only', () async {
       final s = spec(await snapshot());
@@ -140,24 +139,26 @@ void main() {
   });
 
   group('a row’s after spec (the re-post at the tap)', () {
-    test('Lunch: the figure after, the row reads “Lunch again”, Undo first',
-        () async {
-      final after = rows(spec(await snapshot()))[1]['after'] as Map;
-      expect(after['title'], sys('₹448.18 left today'));
-      // Lunch is already in today once (₹300 spent), so the tap is the
-      // second: design B's “added again (2 today)”.
-      expect(after['body'], sys('Lunch ₹120 added again (2 today).'));
-      expect(rows(after).map((r) => r['name']), [
-        'Auto to office',
-        'Lunch again',
-        'Chai and samosa',
-      ]);
-      expect(ids(after['actions']), ['undo', 'new']);
-      expect(ids(after['plain']), ['undo', 'new']);
-      expect(after['publicTitle'], sys('₹448.18 left today'));
-      expect(after['undoFor'], const Duration(minutes: 10).inMilliseconds);
-      expect(after.containsKey('undoEnd'), isFalse);
-    });
+    test(
+      'Lunch: the figure after, the row reads “Lunch again”, Undo first',
+      () async {
+        final after = rows(spec(await snapshot()))[1]['after'] as Map;
+        expect(after['title'], sys('₹448.18 left today'));
+        // Lunch is already in today once (₹300 spent), so the tap is the
+        // second: design B's “added again (2 today)”.
+        expect(after['body'], sys('Lunch ₹120 added again (2 today).'));
+        expect(rows(after).map((r) => r['name']), [
+          'Auto to office',
+          'Lunch again',
+          'Chai and samosa',
+        ]);
+        expect(ids(after['actions']), ['undo', 'new']);
+        expect(ids(after['plain']), ['undo', 'new']);
+        expect(after['publicTitle'], sys('₹448.18 left today'));
+        expect(after['undoFor'], const Duration(minutes: 10).inMilliseconds);
+        expect(after.containsKey('undoEnd'), isFalse);
+      },
+    );
 
     test('its Undo names the id the save will use (the tapped post’s '
         '“<nonce>:ra1”)', () async {
@@ -314,46 +315,52 @@ void main() {
       expect(AndroidTodayUris.handles(refresh), isTrue);
       expect(AndroidTodayUris.isRefresh(refresh), isTrue);
       expect(AndroidTodayUris.responseOf(refresh), isNull);
-      expect(AndroidTodayUris.handles(Uri.parse('monivo://record?k=1')), isFalse);
+      expect(
+        AndroidTodayUris.handles(Uri.parse('monivo://record?k=1')),
+        isFalse,
+      );
       expect(AndroidTodayUris.handles(null), isFalse);
     });
   });
 
   group('the bridge', () {
-    test('stores the command, then asks Kotlin to read it; newer wins',
-        () async {
-      final calls = <String>[];
-      final saved = <String, Map>{};
-      var t = 0;
-      final bridge = AndroidTodayBridge(
-        save: (key, json) async {
-          calls.add('save $key');
-          saved[key] = jsonDecode(json) as Map;
-        },
-        poke: () async => calls.add('poke'),
-        clock: () => DateTime.fromMicrosecondsSinceEpoch(++t),
-      );
-      await bridge.post({'title': 'x'}, force: true);
-      await bridge.schedule([
-        AndroidTodayEntry.morning(DateTime(2026, 12, 10, 8), {'title': 'm'}),
-      ]);
-      expect(calls, [
-        'save ${AndroidTodayBridge.postKey}',
-        'poke',
-        'save ${AndroidTodayBridge.scheduleKey}',
-        'poke',
-      ]);
-      expect(saved[AndroidTodayBridge.postKey]!['force'], isTrue);
-      expect(saved[AndroidTodayBridge.postKey]!['spec'], {'title': 'x'});
-      final entry = (saved[AndroidTodayBridge.scheduleKey]!['entries'] as List)
-          .single as Map;
-      expect(entry['kind'], 'morning');
-      expect(entry['at'], DateTime(2026, 12, 10, 8).millisecondsSinceEpoch);
-      expect(
-        saved[AndroidTodayBridge.scheduleKey]!['seq'] as int,
-        greaterThan(saved[AndroidTodayBridge.postKey]!['seq'] as int),
-      );
-    });
+    test(
+      'stores the command, then asks Kotlin to read it; newer wins',
+      () async {
+        final calls = <String>[];
+        final saved = <String, Map>{};
+        var t = 0;
+        final bridge = AndroidTodayBridge(
+          save: (key, json) async {
+            calls.add('save $key');
+            saved[key] = jsonDecode(json) as Map;
+          },
+          poke: () async => calls.add('poke'),
+          clock: () => DateTime.fromMicrosecondsSinceEpoch(++t),
+        );
+        await bridge.post({'title': 'x'}, force: true);
+        await bridge.schedule([
+          AndroidTodayEntry.morning(DateTime(2026, 12, 10, 8), {'title': 'm'}),
+        ]);
+        expect(calls, [
+          'save ${AndroidTodayBridge.postKey}',
+          'poke',
+          'save ${AndroidTodayBridge.scheduleKey}',
+          'poke',
+        ]);
+        expect(saved[AndroidTodayBridge.postKey]!['force'], isTrue);
+        expect(saved[AndroidTodayBridge.postKey]!['spec'], {'title': 'x'});
+        final entry =
+            (saved[AndroidTodayBridge.scheduleKey]!['entries'] as List).single
+                as Map;
+        expect(entry['kind'], 'morning');
+        expect(entry['at'], DateTime(2026, 12, 10, 8).millisecondsSinceEpoch);
+        expect(
+          saved[AndroidTodayBridge.scheduleKey]!['seq'] as int,
+          greaterThan(saved[AndroidTodayBridge.postKey]!['seq'] as int),
+        );
+      },
+    );
 
     test('never throws (no native side)', () async {
       final bridge = AndroidTodayBridge(
@@ -402,25 +409,27 @@ void main() {
       expect(plugin.shown, 0);
     });
 
-    test('after an action: forced, with the result and when Undo ends',
-        () async {
-      final r = TodayRecorded(
-        at: OutsideWorld.now,
-        expenseId: 'e1',
-        title: 'Lunch',
-        amount: 120,
-        slot: 1,
-      );
-      await today().repost(await snapshot(), result: r, force: true);
-      final command = posts.single;
-      expect(command['force'], isTrue);
-      final spec = command['spec'] as Map;
-      expect(
-        spec['undoEnd'],
-        OutsideWorld.now.add(TodayResult.window).millisecondsSinceEpoch,
-      );
-      expect(ids(spec['actions']), ['undo', 'new']);
-    });
+    test(
+      'after an action: forced, with the result and when Undo ends',
+      () async {
+        final r = TodayRecorded(
+          at: OutsideWorld.now,
+          expenseId: 'e1',
+          title: 'Lunch',
+          amount: 120,
+          slot: 1,
+        );
+        await today().repost(await snapshot(), result: r, force: true);
+        final command = posts.single;
+        expect(command['force'], isTrue);
+        final spec = command['spec'] as Map;
+        expect(
+          spec['undoEnd'],
+          OutsideWorld.now.add(TodayResult.window).millisecondsSinceEpoch,
+        );
+        expect(ids(spec['actions']), ['undo', 'new']);
+      },
+    );
 
     test('a morning spec sounds and carries its own title to the lock '
         'screen', () async {

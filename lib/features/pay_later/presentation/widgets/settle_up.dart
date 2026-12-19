@@ -111,10 +111,7 @@ abstract final class SettleUp {
       case PayLaterError(:final failure):
         debugPrint('[error] Settling a tab: ${failure.message}');
         if (messenger.mounted) {
-          AppSnack.showOn(
-            messenger,
-            failure.shown(_t.payLaterCouldntSettle),
-          );
+          AppSnack.showOn(messenger, failure.shown(_t.payLaterCouldntSettle));
         }
         return false;
     }
@@ -191,10 +188,7 @@ abstract final class SettleUp {
           case PayLaterError(:final failure):
             debugPrint('[error] Undoing a settle-up: ${failure.message}');
             if (messenger.mounted) {
-              AppSnack.showOn(
-                messenger,
-                failure.shown(_t.payLaterCouldntUndo),
-              );
+              AppSnack.showOn(messenger, failure.shown(_t.payLaterCouldntUndo));
             }
         }
       },

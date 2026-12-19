@@ -82,22 +82,23 @@ void main() {
   Future<void> recordFromOutside() async {
     final s = await world.getIt<GetOutsideSnapshotUseCase>()(now: now);
     final item = s.items.first;
-    final outcome = await RecordFromOutsideUseCase(
-      budgetRepository: world.getIt<BudgetRepository>(),
-      expenseRepository: world.getIt<ExpenseRepository>(),
-      safeToSpend: world.getIt<GetSafeToSpendUseCase>(),
-      writer: world.getIt<RecordFromOutsideUseCase>().writer,
-      clock: () => now,
-    ).record(
-      OutsideRequest(
-        source: OutsideSource.widget,
-        key: 'k1',
-        title: item.purchase.title,
-        amount: item.purchase.amount,
-        categoryId: item.purchase.categoryId,
-        day: s.day,
-      ),
-    );
+    final outcome =
+        await RecordFromOutsideUseCase(
+          budgetRepository: world.getIt<BudgetRepository>(),
+          expenseRepository: world.getIt<ExpenseRepository>(),
+          safeToSpend: world.getIt<GetSafeToSpendUseCase>(),
+          writer: world.getIt<RecordFromOutsideUseCase>().writer,
+          clock: () => now,
+        ).record(
+          OutsideRequest(
+            source: OutsideSource.widget,
+            key: 'k1',
+            title: item.purchase.title,
+            amount: item.purchase.amount,
+            categoryId: item.purchase.categoryId,
+            day: s.day,
+          ),
+        );
     expect(outcome.status, OutsideStatus.saved);
   }
 
@@ -116,50 +117,61 @@ void main() {
     expect(before, contains('300'));
 
     await recordFromOutside();
-    await sink.publish(await world.getIt<GetOutsideSnapshotUseCase>()(now: now));
+    await sink.publish(
+      await world.getIt<GetOutsideSnapshotUseCase>()(now: now),
+    );
     final after = plugin.bodies[NotificationService.eveningSummaryId];
     expect(after, isNot(before));
     expect(after, contains('420'));
   });
 
-  test('Android: a save from outside reaches the evening Kotlin draws',
-      () async {
-    final saved = <String, String>{};
-    final prefs = world.getIt<SharedPreferences>();
-    final today = TodayNotification(
-      plugin: plugin,
-      prefs: prefs,
-      snapshot: () => world.getIt<GetOutsideSnapshotUseCase>()(now: now),
-      ready: () async {},
-      permitted: () async => true,
-      ios: false,
-      clock: () => now,
-      android: AndroidTodayBridge(
-        save: (key, json) async => saved[key] = json,
-        poke: () async {},
+  test(
+    'Android: a save from outside reaches the evening Kotlin draws',
+    () async {
+      final saved = <String, String>{};
+      final prefs = world.getIt<SharedPreferences>();
+      final today = TodayNotification(
+        plugin: plugin,
+        prefs: prefs,
+        snapshot: () => world.getIt<GetOutsideSnapshotUseCase>()(now: now),
+        ready: () async {},
+        permitted: () async => true,
+        ios: false,
         clock: () => now,
-      ),
-    );
-    final sink = SummariesRefreshSink(summaries(service(today: today)));
-
-    String evening() {
-      final command = jsonDecode(saved[AndroidTodayBridge.scheduleKey]!) as Map;
-      final entries = (command['entries'] as List).cast<Map>();
-      return jsonEncode(
-        entries.firstWhere((e) => e['kind'] == AndroidTodaySpec.evening)['spec'],
+        android: AndroidTodayBridge(
+          save: (key, json) async => saved[key] = json,
+          poke: () async {},
+          clock: () => now,
+        ),
       );
-    }
+      final sink = SummariesRefreshSink(summaries(service(today: today)));
 
-    await sink.publish(await world.getIt<GetOutsideSnapshotUseCase>()(now: now));
-    final before = evening();
-    expect(before, contains('300'));
+      String evening() {
+        final command =
+            jsonDecode(saved[AndroidTodayBridge.scheduleKey]!) as Map;
+        final entries = (command['entries'] as List).cast<Map>();
+        return jsonEncode(
+          entries.firstWhere(
+            (e) => e['kind'] == AndroidTodaySpec.evening,
+          )['spec'],
+        );
+      }
 
-    await recordFromOutside();
-    await sink.publish(await world.getIt<GetOutsideSnapshotUseCase>()(now: now));
-    final after = evening();
-    expect(after, isNot(before));
-    expect(after, contains('420'));
-    // Nothing went through the plugin: Kotlin arms them.
-    expect(plugin.bodies, isEmpty);
-  });
+      await sink.publish(
+        await world.getIt<GetOutsideSnapshotUseCase>()(now: now),
+      );
+      final before = evening();
+      expect(before, contains('300'));
+
+      await recordFromOutside();
+      await sink.publish(
+        await world.getIt<GetOutsideSnapshotUseCase>()(now: now),
+      );
+      final after = evening();
+      expect(after, isNot(before));
+      expect(after, contains('420'));
+      // Nothing went through the plugin: Kotlin arms them.
+      expect(plugin.bodies, isEmpty);
+    },
+  );
 }

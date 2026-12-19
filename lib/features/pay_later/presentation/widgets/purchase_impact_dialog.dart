@@ -34,7 +34,9 @@ abstract final class PurchaseImpactDialog {
   }) {
     return ConfirmationDialog.show(
       context: context,
-      title: deleting ? _t.payLaterImpactDeleteTitle : _t.payLaterImpactSaveTitle,
+      title: deleting
+          ? _t.payLaterImpactDeleteTitle
+          : _t.payLaterImpactSaveTitle,
       message: message(impact, deleting: deleting),
       confirmLabel: deleting ? _t.commonDelete : _t.commonSave,
       cancelLabel: _t.commonCancel,

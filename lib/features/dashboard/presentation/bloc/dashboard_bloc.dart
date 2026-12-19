@@ -657,7 +657,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           )
           .occurrences;
     } catch (error, stackTrace) {
-      _logRecovered('Could not read the ended budget’s bills', error, stackTrace);
+      _logRecovered(
+        'Could not read the ended budget’s bills',
+        error,
+        stackTrace,
+      );
       return const [];
     }
   }

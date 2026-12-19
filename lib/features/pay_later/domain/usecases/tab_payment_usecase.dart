@@ -259,16 +259,12 @@ class TabPaymentUseCase {
       _fail(PayLaterErrorType.notFound, L10n.current.payLaterTabNotFound);
 
   static PayLaterResult<T> _paymentNotFound<T>() =>
-      _fail(
-        PayLaterErrorType.notFound,
-        L10n.current.payLaterPaymentNotFound,
-      );
+      _fail(PayLaterErrorType.notFound, L10n.current.payLaterPaymentNotFound);
 
-  static PayLaterResult<T> _amountNotPositive<T>() =>
-      _fail(
-        PayLaterErrorType.invalidInput,
-        L10n.current.payLaterEnterAmountAboveZero,
-      );
+  static PayLaterResult<T> _amountNotPositive<T>() => _fail(
+    PayLaterErrorType.invalidInput,
+    L10n.current.payLaterEnterAmountAboveZero,
+  );
 
   static PayLaterResult<T> _futureDate<T>() => _fail(
     PayLaterErrorType.invalidInput,
@@ -276,10 +272,7 @@ class TabPaymentUseCase {
   );
 
   static PayLaterResult<T> _overpay<T>() =>
-      _fail(
-        PayLaterErrorType.invalidInput,
-        L10n.current.payLaterMoreThanOwed,
-      );
+      _fail(PayLaterErrorType.invalidInput, L10n.current.payLaterMoreThanOwed);
 
   static PayLaterResult<T> _fail<T>(PayLaterErrorType type, String message) =>
       PayLaterError(PayLaterFailure(type: type, message: message));
