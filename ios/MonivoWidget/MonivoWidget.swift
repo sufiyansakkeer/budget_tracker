@@ -1107,6 +1107,7 @@ enum CategorySymbol {
         "local_cafe": "cup.and.saucer", "local_grocery_store": "cart", "shopping_cart": "cart",
         "shopping_bag": "bag", "checkroom": "tshirt", "local_gas_station": "fuelpump",
         "directions_car": "car", "directions_bus": "bus", "train": "tram", "flight": "airplane",
+        "route": "mappin.and.ellipse", "auto_rickshaw": "car",
         "hotel": "bed.double", "home": "house", "electric_bolt": "bolt", "water_drop": "drop",
         "wifi": "wifi", "phone_android": "iphone", "laptop": "laptopcomputer",
         "subscriptions": "play.rectangle.on.rectangle", "movie": "film", "music_note": "music.note",

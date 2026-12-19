@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/category_icons/category_glyph.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
@@ -9,10 +10,10 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_track.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
-import '../../../expenses/presentation/widgets/category_visuals.dart';
 import '../../../expenses/presentation/history/widgets/expense_history_item.dart';
 import '../../domain/entities/category_analytics.dart';
 import 'report_copy.dart';
+import 'report_headline.dart';
 
 /// Where the money went (spec §3.4 item 8): every category ranked by
 /// amount, each row its rank, icon, name, amount and share, an 8 dp
@@ -121,8 +122,8 @@ class _CategoryRankingState extends State<CategoryRanking> {
               onPressed: () => setState(() => _all = !_all),
               child: Text(
                 _all
-                    ? 'Show the top ${CategoryRanking.collapsed}'
-                    : 'Show all ${ranked.length} categories',
+                    ? ReportCopy.showTop(CategoryRanking.collapsed)
+                    : ReportCopy.showAllCategories(ranked.length),
               ),
             ),
           ),
@@ -147,8 +148,9 @@ class CategoryRankRow extends StatelessWidget {
   final String? previous;
   final VoidCallback onTap;
 
-  /// What a tap does, said after the row.
-  final String hint;
+  /// What a tap does, said after the row; null says "Shows these
+  /// expenses".
+  final String? hint;
 
   const CategoryRankRow({
     super.key,
@@ -161,7 +163,7 @@ class CategoryRankRow extends StatelessWidget {
     required this.change,
     required this.previous,
     required this.onTap,
-    this.hint = 'Shows these expenses',
+    this.hint,
   });
 
   @override
@@ -203,11 +205,16 @@ class CategoryRankRow extends StatelessWidget {
     return Semantics(
       button: true,
       label: CurrencyFormatter.forSpeech(
-        '$rank, ${analytics.categoryName}, $amount, $percent% of spending, '
-        '$count ${count == 1 ? 'expense' : 'expenses'}'
-        '${changeText == null ? '' : ', $changeText'}',
+        ReportCopy.rankSpoken(
+          rank: rank,
+          name: analytics.categoryName,
+          amount: amount,
+          percent: percent,
+          count: count,
+          change: changeText,
+        ),
       ),
-      hint: hint,
+      hint: hint ?? ReportCopy.showsTheseExpenses,
       excludeSemantics: true,
       onTap: onTap,
       child: DecoratedBox(
@@ -240,10 +247,11 @@ class CategoryRankRow extends StatelessWidget {
                   const SizedBox(width: 12),
                   Padding(
                     padding: const EdgeInsets.only(top: 1),
-                    child: Icon(
-                      CategoryVisuals.iconFor(category?.icon ?? ''),
-                      size: 20,
+                    // The spec's 22 dp, beside the name.
+                    child: CategoryIcon(
+                      category?.icon,
                       color: ink,
+                      name: category?.name,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -307,7 +315,7 @@ class CategoryRankRow extends StatelessWidget {
                           const SizedBox(height: 6),
                           Row(
                             children: [
-                              Icon(
+                              ReportTrendIcon(
                                 less
                                     ? Icons.south_east_rounded
                                     : Icons.north_east_rounded,
@@ -359,9 +367,10 @@ class _CategoryExpensesSheet extends StatelessWidget {
         children: [
           AppSheetHeader(
             title: analytics.categoryName,
-            subtitle:
-                '${AppMoney.format(analytics.totalAmount, currency: currency)}'
-                ' · $count ${count == 1 ? 'expense' : 'expenses'}',
+            subtitle: ReportCopy.categorySheetSub(
+              AppMoney.format(analytics.totalAmount, currency: currency),
+              count,
+            ),
           ),
           // Built lazily: a busy category over a year has hundreds of
           // rows (UX-090).

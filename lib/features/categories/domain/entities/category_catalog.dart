@@ -1,9 +1,13 @@
 /// Icon names and colours a category may use.
 ///
 /// Names are plain strings so the domain can validate them without Flutter;
-/// `CategoryVisuals` (presentation) maps each name to a Material icon and a
-/// test guarantees the two stay in sync.
+/// `CategoryIcon` (lib/core/category_icons) draws each one from the app's
+/// own line set, and a test guarantees the two stay in sync.
 abstract final class CategoryCatalog {
+  /// Stored as a category's icon when none has been chosen: it is drawn as
+  /// the name's first letter until one is.
+  static const String noIcon = '';
+
   static const List<String> iconNames = [
     'restaurant',
     'fastfood',
@@ -48,6 +52,86 @@ abstract final class CategoryCatalog {
     'work',
     'help_outline',
     'category',
+    // Travel's journey (built-in Travel moved here from `flight` in v14)
+    // and the auto-rickshaw, the most frequent ride.
+    'route',
+    'auto_rickshaw',
+  ];
+
+  /// The icon picker's kinds, in order, each icon in exactly one (a test
+  /// checks). Hotel travels; Pets live at home; Subscriptions sit with
+  /// Movies, Music and Games; Charity with money; Education with work.
+  static const List<(CategoryIconKind, List<String>)> iconKinds = [
+    (
+      CategoryIconKind.travel,
+      [
+        'route',
+        'auto_rickshaw',
+        'directions_car',
+        'directions_bus',
+        'train',
+        'flight',
+        'local_gas_station',
+        'hotel',
+      ],
+    ),
+    (
+      CategoryIconKind.food,
+      ['restaurant', 'fastfood', 'local_cafe', 'local_grocery_store'],
+    ),
+    (
+      CategoryIconKind.home,
+      [
+        'home',
+        'payments',
+        'receipt_long',
+        'electric_bolt',
+        'water_drop',
+        'wifi',
+        'phone_android',
+        'construction',
+        'cleaning_services',
+        'pets',
+      ],
+    ),
+    (
+      CategoryIconKind.shopping,
+      [
+        'shopping_bag',
+        'shopping_cart',
+        'checkroom',
+        'laptop',
+        'card_giftcard',
+        'celebration',
+        'movie',
+        'subscriptions',
+        'music_note',
+        'sports_esports',
+      ],
+    ),
+    (
+      CategoryIconKind.health,
+      [
+        'favorite',
+        'local_hospital',
+        'medication',
+        'fitness_center',
+        'spa',
+        'child_care',
+      ],
+    ),
+    (
+      CategoryIconKind.money,
+      [
+        'account_balance_wallet',
+        'savings',
+        'volunteer_activism',
+        'work',
+        'school',
+        'help_outline',
+        'category',
+      ],
+    ),
   ];
 
   /// Hex colours (`#RRGGBB`) offered by the colour picker, each with a name
@@ -89,3 +173,6 @@ abstract final class CategoryCatalog {
 
   static bool isKnownIcon(String name) => iconNames.contains(name);
 }
+
+/// The icon picker's headings.
+enum CategoryIconKind { travel, food, home, shopping, health, money }

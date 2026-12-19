@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/contrast.dart';
+import '../../../../l10n/l10n.dart';
 
-/// Maps category icon names to Material icons, and hex colors to Color.
+/// Names category icons, and maps hex colors to Color.
+///
+/// The app draws category icons with `CategoryIcon` (its own line set).
+/// [iconFor] is only the Material code point the Android widget and
+/// shortcuts fall back to when their copy of the drawn set has no path for
+/// a key (`CategoryGlyphPaths.kt`).
 class CategoryVisuals {
   CategoryVisuals._();
 
-  /// Material icon for a catalog icon name (see `CategoryCatalog.iconNames`).
-  /// Unknown names fall back to a generic category glyph.
+  /// Material icon for a catalog icon name (see `CategoryCatalog.iconNames`):
+  /// native code's fallback only. Unknown names fall back to a generic
+  /// category glyph.
   static IconData iconFor(String iconName) => _icons[iconName] ?? _fallback;
 
   static const IconData _fallback = Icons.category_rounded;
@@ -15,53 +22,61 @@ class CategoryVisuals {
   /// What a screen reader calls a catalog icon: "Groceries", not
   /// "local grocery store".
   static String iconLabel(String iconName) =>
-      _iconLabels[iconName] ?? iconName.replaceAll('_', ' ');
+      _iconLabel(iconName) ?? iconName.replaceAll('_', ' ');
 
-  static const Map<String, String> _iconLabels = {
-    'restaurant': 'Restaurant',
-    'fastfood': 'Fast food',
-    'local_cafe': 'Café',
-    'local_grocery_store': 'Groceries',
-    'shopping_cart': 'Shopping cart',
-    'shopping_bag': 'Shopping bag',
-    'checkroom': 'Clothes',
-    'local_gas_station': 'Fuel',
-    'directions_car': 'Car',
-    'directions_bus': 'Bus',
-    'train': 'Train',
-    'flight': 'Flights',
-    'hotel': 'Hotel',
-    'home': 'Home',
-    'electric_bolt': 'Electricity',
-    'water_drop': 'Water',
-    'wifi': 'Internet',
-    'phone_android': 'Phone',
-    'laptop': 'Laptop',
-    'subscriptions': 'Subscriptions',
-    'movie': 'Movies',
-    'music_note': 'Music',
-    'sports_esports': 'Games',
-    'fitness_center': 'Fitness',
-    'spa': 'Spa',
-    'favorite': 'Heart',
-    'local_hospital': 'Hospital',
-    'medication': 'Medicine',
-    'school': 'Education',
-    'child_care': 'Childcare',
-    'pets': 'Pets',
-    'card_giftcard': 'Gifts',
-    'celebration': 'Celebration',
-    'volunteer_activism': 'Charity',
-    'construction': 'Repairs',
-    'cleaning_services': 'Cleaning',
-    'payments': 'Payments',
-    'receipt_long': 'Receipt',
-    'account_balance_wallet': 'Wallet',
-    'savings': 'Savings',
-    'work': 'Work',
-    'help_outline': 'Other',
-    'category': 'General',
-  };
+  /// The catalog's icon names, said in the app's language.
+  static String? _iconLabel(String iconName) {
+    final t = L10n.current;
+    return switch (iconName) {
+      'restaurant' => t.expenseIconRestaurant,
+      'fastfood' => t.expenseIconFastFood,
+      'local_cafe' => t.expenseIconCafe,
+      'local_grocery_store' => t.expenseIconGroceries,
+      'shopping_cart' => t.expenseIconShoppingCart,
+      'shopping_bag' => t.expenseIconShoppingBag,
+      'checkroom' => t.expenseIconClothes,
+      'local_gas_station' => t.expenseIconFuel,
+      'directions_car' => t.expenseIconCar,
+      'directions_bus' => t.expenseIconBus,
+      'train' => t.expenseIconTrain,
+      'flight' => t.expenseIconFlights,
+      'hotel' => t.expenseIconHotel,
+      'home' => t.expenseIconHome,
+      'electric_bolt' => t.expenseIconElectricity,
+      'water_drop' => t.expenseIconWater,
+      'wifi' => t.expenseIconInternet,
+      'phone_android' => t.expenseIconPhone,
+      'laptop' => t.expenseIconLaptop,
+      'subscriptions' => t.expenseIconSubscriptions,
+      'movie' => t.expenseIconMovies,
+      'music_note' => t.expenseIconMusic,
+      'sports_esports' => t.expenseIconGames,
+      'fitness_center' => t.expenseIconFitness,
+      'spa' => t.expenseIconSpa,
+      // A pulse now, not a "like".
+      'favorite' => t.categoryIconHealth,
+      'local_hospital' => t.expenseIconHospital,
+      'medication' => t.expenseIconMedicine,
+      'school' => t.expenseIconEducation,
+      'child_care' => t.expenseIconChildcare,
+      'pets' => t.expenseIconPets,
+      'card_giftcard' => t.expenseIconGifts,
+      'celebration' => t.expenseIconCelebration,
+      'volunteer_activism' => t.expenseIconCharity,
+      'construction' => t.expenseIconRepairs,
+      'cleaning_services' => t.expenseIconCleaning,
+      'payments' => t.expenseIconPayments,
+      'receipt_long' => t.expenseIconReceipt,
+      'account_balance_wallet' => t.expenseIconWallet,
+      'savings' => t.expenseIconSavings,
+      'work' => t.expenseIconWork,
+      'help_outline' => t.expenseIconOther,
+      'category' => t.expenseIconGeneral,
+      'route' => t.categoryIconRoute,
+      'auto_rickshaw' => t.categoryIconAutoRickshaw,
+      _ => null,
+    };
+  }
 
   static const Map<String, IconData> _icons = {
     'restaurant': Icons.restaurant_rounded,
@@ -108,6 +123,8 @@ class CategoryVisuals {
     'work': Icons.work_rounded,
     'help_outline': Icons.help_outline_rounded,
     'category': Icons.category_rounded,
+    'route': Icons.route_rounded,
+    'auto_rickshaw': Icons.electric_rickshaw_rounded,
   };
 
   /// Parses a stored hex color (`#RRGGBB`, `RRGGBB` or `0xAARRGGBB`).

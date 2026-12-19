@@ -1,5 +1,6 @@
 import '../entities/category_failure.dart';
 import '../repository/category_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Permanently removes a custom category that no expense references.
 ///
@@ -18,18 +19,18 @@ class DeleteCategoryUseCase {
     try {
       final current = await repository.getCategoryById(id);
       if (current == null) {
-        return const CategoryError(
+        return CategoryError(
           CategoryFailure(
             type: CategoryErrorType.notFound,
-            message: 'Category not found',
+            message: L10n.current.categoryNotFound,
           ),
         );
       }
       if (current.isSystem) {
-        return const CategoryError(
+        return CategoryError(
           CategoryFailure(
             type: CategoryErrorType.systemCategory,
-            message: 'Built-in categories can be archived but not deleted',
+            message: L10n.current.categoryBuiltInNoDelete,
           ),
         );
       }
@@ -38,9 +39,7 @@ class DeleteCategoryUseCase {
         return CategoryError(
           CategoryFailure(
             type: CategoryErrorType.inUse,
-            message:
-                '"${current.name}" is used by $count '
-                '${count == 1 ? 'expense' : 'expenses'}. Archive it instead.',
+            message: L10n.current.categoryInUse(count, current.name),
           ),
         );
       }

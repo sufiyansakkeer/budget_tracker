@@ -287,7 +287,7 @@ object ShortcutPublisher {
             .setShortLabel(short)
             .setLongLabel(item.optString("long").ifEmpty { short })
             .setRank(item.optInt("rank"))
-            .setIcon(icon(context, item.optInt("glyph"), plus = true, onBrand = false))
+            .setIcon(icon(context, item.optInt("glyph"), plus = true, onBrand = false, key = item.optString("icon").ifEmpty { null }))
             .setIntent(
                 OutsideActivity.intent(
                     context,
@@ -330,16 +330,28 @@ object ShortcutPublisher {
      * porcelain, with a small tangerine + so even "Lunch ₹120" reads as an
      * action; [onBrand]: ink on tangerine (New expense).
      */
-    private fun icon(context: Context, glyph: Int, plus: Boolean, onBrand: Boolean): IconCompat {
+    private fun icon(
+        context: Context,
+        glyph: Int,
+        plus: Boolean,
+        onBrand: Boolean,
+        key: String? = null,
+    ): IconCompat {
         val density = context.resources.displayMetrics.density
         val size = (108 * density).roundToInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(if (onBrand) TANGERINE else GROUND)
         val centre = size / 2f
-        val face = font(context)
-        val text = if (glyph > 0) String(Character.toChars(glyph)) else null
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK }
+        // A category's own drawn icon, 40 dp in the middle, as the app draws
+        // it; else the glyph from the icon font.
+        val glyphPx = 40 * density
+        val drawnIcon = CategoryGlyphPainter.draw(
+            canvas, key, centre - glyphPx / 2, centre - glyphPx / 2, glyphPx, density, INK,
+        )
+        val face = if (drawnIcon) null else font(context)
+        val text = if (glyph > 0) String(Character.toChars(glyph)) else null
         if (face != null && text != null) {
             paint.typeface = face
             paint.textSize = 40 * density

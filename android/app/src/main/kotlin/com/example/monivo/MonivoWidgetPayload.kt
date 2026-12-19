@@ -360,7 +360,9 @@ internal data class RecordAgainItem(
     val amount: String,
     /** The description, or its category while App lock is on. */
     val name: String,
-    /** The category icon's MaterialIcons code point; 0 when there is none. */
+    /** The category's stored icon key, drawn from [CategoryGlyphPaths]. */
+    val icon: String?,
+    /** The category icon's MaterialIcons code point (the fallback); 0 when there is none. */
     val glyph: Int,
     val spoken: String,
     val undoSpoken: String?,
@@ -377,6 +379,7 @@ internal data class RecordAgainItem(
                 uri = uri,
                 amount = amount,
                 name = json.text("name") ?: "",
+                icon = json.text("icon"),
                 glyph = json.optInt("glyph", 0),
                 spoken = json.text("spoken") ?: amount,
                 undoSpoken = json.text("undoSpoken"),

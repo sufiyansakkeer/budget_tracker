@@ -1,6 +1,10 @@
+import 'dart:ui' show SemanticsFlag;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/category_icons/category_glyph.dart';
 import 'package:monivo/core/database/default_categories.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/categories/domain/entities/category_catalog.dart';
@@ -116,14 +120,14 @@ void main() {
       expect(draft.colorHex, fallbackCategoryColorHex);
     });
 
-    testWidgets('Show all icons opens every catalogue icon, by theme', (
+    testWidgets('every icon once: the ones that fit the name, then kinds', (
       tester,
     ) async {
       await openSheet(tester);
-      expect(find.byKey(const Key('categoryIcon_pets')), findsNothing);
-      final all = find.byKey(const Key('showAllIcons'));
-      await tester.ensureVisible(all);
-      await tester.tap(all);
+      await tester.enterText(
+        find.byKey(const Key('categoryNameField')),
+        'Commute',
+      );
       await tester.pumpAndSettle();
       for (final name in CategoryCatalog.iconNames) {
         expect(
@@ -132,15 +136,153 @@ void main() {
           reason: name,
         );
       }
+      expect(find.text('Fits “Commute”'), findsOneWidget);
       expect(find.text('Getting around'), findsOneWidget);
+      // The fits lead, best first: a journey, then the rides.
+      double x(String key) =>
+          tester.getTopLeft(find.byKey(Key('categoryIcon_$key'))).dx;
+      double y(String key) =>
+          tester.getTopLeft(find.byKey(Key('categoryIcon_$key'))).dy;
+      final fits = [
+        'route',
+        'auto_rickshaw',
+        'directions_car',
+        'directions_bus',
+      ];
+      for (final key in fits) {
+        expect(y(key), y('route'), reason: key);
+      }
+      expect(x('route'), lessThan(x('auto_rickshaw')));
+      expect(x('directions_car'), lessThan(x('directions_bus')));
+      expect(y('train'), greaterThan(y('route')));
     });
 
-    test('every catalogue icon is in exactly one group', () {
+    testWidgets('the first letter stands in until an icon is chosen', (
+      tester,
+    ) async {
+      final result = await openSheet(tester);
+      expect(
+        find.text('Type a name and icons that fit it come first.'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const Key('categoryNameField')),
+        'zumba class',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('categoryIconPreview')),
+          matching: find.text('Z'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Until you choose an icon, it shows the first letter.'),
+        findsOneWidget,
+      );
+      // Nothing is chosen for the person.
+      expect(find.textContaining('Fits'), findsNothing);
+      await tapSave(tester);
+      final draft = result() as CategoryDraft?;
+      expect(draft!.icon, CategoryCatalog.noIcon);
+    });
+
+    testWidgets('choosing an icon says so and draws it in the preview', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      await tester.enterText(
+        find.byKey(const Key('categoryNameField')),
+        'Commute',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('categoryIcon_auto_rickshaw')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Auto-rickshaw chosen. Pick another to change it.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('categoryIcon_auto_rickshaw')))
+            .hasFlag(SemanticsFlag.isChecked),
+        isTrue,
+      );
+    });
+
+    testWidgets('one tab stop; arrow keys move along the group and check', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      FocusNode node(String key) => tester
+          .widget<Focus>(
+            find
+                .descendant(
+                  of: find.byKey(Key('categoryIcon_$key')),
+                  matching: find.byType(Focus),
+                )
+                .first,
+          )
+          .focusNode!;
+      final traversable = [
+        for (final key in CategoryCatalog.iconNames)
+          if (!node(key).skipTraversal) key,
+      ];
+      expect(traversable, ['route']);
+
+      node('route').requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(node('auto_rickshaw').hasPrimaryFocus, isTrue);
+      expect(
+        find.text('Auto-rickshaw chosen. Pick another to change it.'),
+        findsOneWidget,
+      );
+      // The checked icon is now the group's one tab stop.
+      expect(
+        [
+          for (final key in CategoryCatalog.iconNames)
+            if (!node(key).skipTraversal) key,
+        ],
+        ['auto_rickshaw'],
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      expect(node('category').hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('Find narrows to icons by name or by the words they fit', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      final findField = find.byKey(const Key('categoryIconFind'));
+      await tester.ensureVisible(findField);
+      await tester.enterText(findField, 'gym');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('categoryIcon_fitness_center')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('categoryIcon_pets')), findsNothing);
+      expect(find.text('1 of 45'), findsOneWidget);
+
+      await tester.enterText(findField, 'xyzzy');
+      await tester.pumpAndSettle();
+      expect(find.text('No icon for “xyzzy”'), findsOneWidget);
+    });
+
+    test('every catalogue icon is drawn, and in exactly one kind', () {
       final grouped = [
-        for (final (_, names) in CategoryIconGroups.groups) ...names,
+        for (final (_, names) in CategoryCatalog.iconKinds) ...names,
       ];
       expect(grouped.toSet().length, grouped.length);
       expect(grouped.toSet(), CategoryCatalog.iconNames.toSet());
+      for (final name in CategoryCatalog.iconNames) {
+        expect(CategoryIcon.has(name), isTrue, reason: name);
+      }
+      expect(CategoryIcon.keys.toSet(), CategoryCatalog.iconNames.toSet());
     });
 
     testWidgets('editing pre-fills, keeps the id and the stored colour', (

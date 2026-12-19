@@ -16,6 +16,10 @@ class CategoryState extends Equatable {
   /// One-shot failure feedback.
   final String? errorMessage;
 
+  /// The category just made, with [message]: its notice draws its icon in
+  /// and offers Undo. Cleared with the message.
+  final ExpenseCategory? added;
+
   /// How many expenses use each custom category, by id; missing when it
   /// couldn't be read. Built-in ones are never deleted, so never counted.
   final Map<String, int> usage;
@@ -26,6 +30,7 @@ class CategoryState extends Equatable {
     this.message,
     this.errorMessage,
     this.usage = const {},
+    this.added,
   });
 
   List<ExpenseCategory> get active =>
@@ -44,6 +49,7 @@ class CategoryState extends Equatable {
     String? message,
     String? errorMessage,
     Map<String, int>? usage,
+    ExpenseCategory? added,
     bool clearMessages = false,
   }) {
     return CategoryState(
@@ -52,9 +58,17 @@ class CategoryState extends Equatable {
       message: clearMessages ? null : (message ?? this.message),
       errorMessage: clearMessages ? null : (errorMessage ?? this.errorMessage),
       usage: usage ?? this.usage,
+      added: clearMessages ? null : (added ?? this.added),
     );
   }
 
   @override
-  List<Object?> get props => [status, categories, message, errorMessage, usage];
+  List<Object?> get props => [
+    status,
+    categories,
+    message,
+    errorMessage,
+    usage,
+    added,
+  ];
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import '../../../../core/category_icons/category_glyph.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/feedback/app_haptics.dart';
@@ -14,7 +15,6 @@ import '../../../dashboard/presentation/line/the_sum.dart';
 import '../../domain/entities/expense_category.dart';
 import '../../domain/usecases/rank_descriptions_by_use_usecase.dart';
 import '../../domain/validators/expense_validator.dart';
-import '../widgets/category_visuals.dart';
 import 'add_copy.dart';
 
 /// The Description field both ways of adding share (the New expense sheet
@@ -432,7 +432,7 @@ class _AddDescriptionFieldState extends State<AddDescriptionField> {
         if (note != null) note,
         if (left <= 50)
           Padding(
-            padding: const EdgeInsets.only(top: 4, left: 2),
+            padding: const EdgeInsetsDirectional.only(top: 4, start: 2),
             child: Text(
               AddCopy.charactersLeft(left, ExpenseValidator.maxNoteLength),
               style: LineType.meta.copyWith(
@@ -473,7 +473,7 @@ class _AddDescriptionFieldState extends State<AddDescriptionField> {
       liveRegion: true,
       container: true,
       child: Padding(
-        padding: const EdgeInsets.only(top: 4, left: 2),
+        padding: const EdgeInsetsDirectional.only(top: 4, start: 2),
         child: child,
       ),
     );
@@ -548,11 +548,11 @@ class _UsedBefore extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     if (loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Shimmer(
           semanticsLabel: AddCopy.loadingUsedBefore,
-          child: Align(
+          child: const Align(
             alignment: AlignmentDirectional.centerStart,
             child: SkeletonBox(width: 220, height: 20),
           ),
@@ -561,7 +561,7 @@ class _UsedBefore extends StatelessWidget {
     }
     if (items.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(2, 8, 0, 4),
+        padding: const EdgeInsetsDirectional.fromSTEB(2, 8, 0, 4),
         child: Text(
           AddCopy.usedBeforeEmpty,
           style: LineType.meta.copyWith(
@@ -637,7 +637,12 @@ class _QuickPick extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (c != null) ...[
-                  Icon(CategoryVisuals.iconFor(c.icon), size: 18, color: muted),
+                  CategoryIcon(
+                    c.icon,
+                    size: CategoryIcon.chip,
+                    color: muted,
+                    name: c.name,
+                  ),
                   const SizedBox(width: 6),
                 ],
                 Text(
@@ -796,10 +801,11 @@ class _SuggestionRow extends StatelessWidget {
                   ),
                   if (c != null) ...[
                     const SizedBox(width: 12),
-                    Icon(
-                      CategoryVisuals.iconFor(c.icon),
-                      size: 18,
+                    CategoryIcon(
+                      c.icon,
+                      size: CategoryIcon.chip,
                       color: muted,
+                      name: c.name,
                     ),
                     const SizedBox(width: 6),
                     Text(

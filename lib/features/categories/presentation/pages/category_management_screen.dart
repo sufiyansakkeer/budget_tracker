@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/category_icons/category_glyph.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/line_type.dart';
@@ -22,6 +23,7 @@ import '../bloc/category_event.dart';
 import '../bloc/category_state.dart';
 import '../widgets/category_form_sheet.dart';
 import '../widgets/category_ink_row.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Settings → Categories (spec: categories are ink, as Activity draws
 /// them; colour is kept for money). A to Z: Available, then Archived with
@@ -37,21 +39,15 @@ class CategoryManagementScreen extends StatefulWidget {
 }
 
 class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
-  static const _info = InfoContent(
-    title: 'Categories',
-    whatIsThis:
-        'Every expense has one category. The Add sheet and Spending’s By '
-        'category use them.',
-    howIsItCalculated:
-        'Built-in categories come with the app: rename them or change '
-        'their icon, but they can’t be deleted. A category you add can be '
-        'deleted while no expense uses it.',
-    additionalNotes:
-        '• Archiving hides a category when adding. Its expenses keep it '
-        'and still count in Spending\n'
-        '• Unarchive an archived category at any time\n'
-        '• At least one category always stays available',
-  );
+  static InfoContent get _info {
+    final t = L10n.current;
+    return InfoContent(
+      title: t.commonCategories,
+      whatIsThis: t.categoriesInfoWhat,
+      howIsItCalculated: t.categoriesInfoHow,
+      additionalNotes: t.categoriesInfoNotes,
+    );
+  }
 
   /// The category being archived from its sheet, so its notice offers Undo.
   ExpenseCategory? _archiving;
@@ -82,11 +78,12 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
       case CategoryDeleteRequest(category: final c, :final discardsChanges):
         final confirmed = await ConfirmationDialog.show(
           context: context,
-          title: 'Delete ${c.name}?',
-          message:
-              'No expense uses it. This can’t be undone.'
-              '${discardsChanges ? ' Your unsaved changes go with it.' : ''}',
-          confirmLabel: 'Delete',
+          title: context.l10n.categoryDeleteTitle(c.name),
+          message: discardsChanges
+              ? '${context.l10n.categoryDeleteMessage} '
+                    '${context.l10n.categoryDeleteDiscards}'
+              : context.l10n.categoryDeleteMessage,
+          confirmLabel: context.l10n.commonDelete,
         );
         if (confirmed && context.mounted) bloc.add(CategoryDelete(c.id));
     }
@@ -98,11 +95,38 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
     final bloc = context.read<CategoryBloc>();
     // "Coffee archived" with Undo for 4 s and its countdown; the sheet
     // already said its expenses keep it.
-    if (archived != null && state.message != null) {
+    final added = state.added;
+    if (added != null && state.message != null) {
+      // "Commute added. It's now in New expense's categories." with Undo
+      // for 4 s; its icon draws in, the one moment an icon animates.
+      AppSnack.presentUndo(
+        ScaffoldMessenger.of(context),
+        key: const Key('categoryAddedSnack'),
+        message: TextSpan(
+          children: [
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 10),
+                child: Builder(
+                  builder: (context) => CategoryIconDrawIn(
+                    added.icon,
+                    name: added.name,
+                    color: DefaultTextStyle.of(context).style.color,
+                  ),
+                ),
+              ),
+            ),
+            TextSpan(text: context.l10n.categoryIconAdded(added.name)),
+          ],
+        ),
+        onUndo: () => bloc.add(CategoryDelete(added.id)),
+      );
+    } else if (archived != null && state.message != null) {
       AppSnack.presentUndo(
         ScaffoldMessenger.of(context),
         key: const Key('categoryArchivedSnack'),
-        message: TextSpan(text: '${archived.name} archived'),
+        message: TextSpan(text: context.l10n.categoryArchived(archived.name)),
         onUndo: () =>
             bloc.add(CategorySetArchived(archived.id, archived: false)),
       );
@@ -116,8 +140,8 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Categories'),
-        actions: const [InfoIcon(content: _info)],
+        title: Text(context.l10n.commonCategories),
+        actions: [InfoIcon(content: _info)],
       ),
       body: BlocConsumer<CategoryBloc, CategoryState>(
         listenWhen: (prev, curr) =>
@@ -136,12 +160,12 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
           final Widget child;
           if (state.status == CategoryBlocStatus.loading ||
               state.status == CategoryBlocStatus.initial) {
-            child = const Padding(
-              key: ValueKey('loading'),
+            child = Padding(
+              key: const ValueKey('loading'),
               padding: AppSpacing.pagePadding,
               child: Shimmer(
-                semanticsLabel: 'Loading categories',
-                child: Column(
+                semanticsLabel: context.l10n.categoriesLoading,
+                child: const Column(
                   children: [
                     SkeletonListTile(),
                     SkeletonListTile(),
@@ -155,8 +179,8 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
               state.categories.isEmpty) {
             child = ErrorState(
               key: const ValueKey('error'),
-              title: "Couldn't load your categories",
-              message: 'They are still on this device. Try again in a moment.',
+              title: context.l10n.categoriesLoadFailedTitle,
+              message: context.l10n.categoriesLoadFailedMessage,
               onRetry: () =>
                   context.read<CategoryBloc>().add(const CategoryLoad()),
             );
@@ -309,8 +333,7 @@ class _CategoryListState extends State<_CategoryList> {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 34 * 15),
             child: Text(
-              'Every expense has one. Tap a category to rename it or change '
-              'its icon.',
+              context.l10n.categoriesIntro,
               style: LineType.bodyLarge.copyWith(color: muted),
             ),
           ),
@@ -319,13 +342,16 @@ class _CategoryListState extends State<_CategoryList> {
             alignment: AlignmentDirectional.centerStart,
             child: LineOutlineButton(
               key: const Key('newCategoryButton'),
-              label: 'New category',
+              label: context.l10n.categoriesNew,
               icon: Icons.add_rounded,
               onPressed: widget.onNew,
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          _Heading(title: 'Available', count: state.active.length),
+          _Heading(
+            title: context.l10n.categoriesAvailable,
+            count: state.active.length,
+          ),
           const SizedBox(height: AppSpacing.xs),
           AppAnimatedSize(
             duration: _CategoryList.step,
@@ -342,7 +368,7 @@ class _CategoryListState extends State<_CategoryList> {
                       category: c,
                       first: i == 0,
                       sub: CategoryInkRow.usedBy(state.usage[c.id]),
-                      hint: 'Edit',
+                      hint: context.l10n.commonEdit,
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => widget.onEdit(c),
                     ),
@@ -367,11 +393,11 @@ class _CategoryListState extends State<_CategoryList> {
                           children: [
                             const SizedBox(height: AppSpacing.lg),
                             _Heading(
-                              title: 'Archived',
+                              title: context.l10n.categoriesArchived,
                               count: state.archived.length,
                             ),
                             Text(
-                              'Hidden when adding. Past expenses keep them.',
+                              context.l10n.categoriesArchivedNote,
                               style: LineType.body.copyWith(color: muted),
                             ),
                             const SizedBox(height: AppSpacing.xs),
@@ -401,13 +427,13 @@ class _CategoryListState extends State<_CategoryList> {
       ),
       const SizedBox(width: AppSpacing.sm),
       Semantics(
-        label: 'Unarchive ${c.name}',
+        label: context.l10n.categoryUnarchiveNamed(c.name),
         excludeSemantics: true,
         button: true,
         onTap: () => widget.onRestore(c),
         child: LineTextLink(
           key: Key('restore_${c.id}'),
-          label: 'Unarchive',
+          label: context.l10n.categoryUnarchive,
           onTap: () => widget.onRestore(c),
         ),
       ),
@@ -524,7 +550,7 @@ class _Heading extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       header: true,
-      label: '$title, $count',
+      label: '$title${context.l10n.commonListSeparator}$count',
       excludeSemantics: true,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,

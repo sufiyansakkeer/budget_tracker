@@ -387,7 +387,7 @@ internal class WidgetRenderer(
         image(views, slot.background) { it.divider }
         text(views, slot.amount, item.amount) { it.ink }
         text(views, slot.name, item.name) { it.muted }
-        val glyph = CategoryGlyphs.bitmap(context, item.glyph)
+        val glyph = CategoryGlyphs.bitmap(context, item.icon, item.glyph)
         show(views, slot.icon, glyph != null)
         if (glyph != null) {
             views.setImageViewBitmap(slot.icon, glyph)
@@ -711,11 +711,12 @@ internal val SLOTS = listOf(
 )
 
 /**
- * The category icons, as the app draws them: glyphs from the app's own
- * MaterialIcons font (shipped in its Flutter assets), drawn white into small
- * bitmaps and tinted like the text. A launcher can't load an app's font, so
- * the widget draws them itself. One bitmap per glyph, so every layout and
- * size shares it in the update.
+ * The category icons, as the app draws them: the app's own drawn line set
+ * ([CategoryGlyphPaths]), drawn white into small bitmaps and tinted like
+ * the text. A key the set lacks falls back to its glyph from the app's
+ * MaterialIcons font (shipped in its Flutter assets): a launcher can't load
+ * an app's font, so the widget draws them itself. One bitmap per icon, so
+ * every layout and size shares it in the update.
  */
 internal object CategoryGlyphs {
     private const val TAG = "MonivoWidget"
@@ -723,8 +724,24 @@ internal object CategoryGlyphs {
     private const val SIZE_DP = 16f
 
     private val cache = HashMap<Int, Bitmap>()
+    private val drawn = HashMap<String, Bitmap>()
     private var typeface: Typeface? = null
     private var failed = false
+
+    /** [icon]'s drawn outline, else [glyph] from the icon font. */
+    @Synchronized
+    fun bitmap(context: Context, icon: String?, glyph: Int): Bitmap? {
+        if (CategoryGlyphPainter.has(icon)) {
+            drawn[icon!!]?.let { return it }
+            val density = context.resources.displayMetrics.density
+            val size = ceil(SIZE_DP * density).toInt().coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            CategoryGlyphPainter.draw(Canvas(bitmap), icon, 0f, 0f, size.toFloat(), density, Color.WHITE)
+            drawn[icon] = bitmap
+            return bitmap
+        }
+        return bitmap(context, glyph)
+    }
 
     @Synchronized
     fun bitmap(context: Context, glyph: Int): Bitmap? {

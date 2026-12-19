@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/category_icons/category_glyph.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
-import '../../../expenses/presentation/widgets/category_visuals.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One category as Activity draws it (spec: categories are ink, colour is
 /// kept for money): the 22 dp ink icon, the name with a "Custom" tag when
@@ -49,8 +50,8 @@ class CategoryInkRow extends StatefulWidget {
 
   /// "Used by 4 expenses", "Used by 1 expense", or "Not used yet".
   static String usedBy(int? count) => count == null || count == 0
-      ? 'Not used yet'
-      : 'Used by $count ${count == 1 ? 'expense' : 'expenses'}';
+      ? L10n.current.categoryNotUsedYet
+      : L10n.current.categoryUsedBy(count);
 
   @override
   State<CategoryInkRow> createState() => _CategoryInkRowState();
@@ -73,9 +74,9 @@ class _CategoryInkRowState extends State<CategoryInkRow> {
     final custom = !c.isSystem;
     final label = [
       c.name,
-      if (custom) 'custom',
+      if (custom) context.l10n.categoryCustomSpoken,
       ?widget.sub?.toLowerCase(),
-    ].join(', ');
+    ].join(context.l10n.commonListSeparator);
 
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 60),
@@ -83,10 +84,10 @@ class _CategoryInkRowState extends State<CategoryInkRow> {
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Row(
           children: [
-            Icon(
-              CategoryVisuals.iconFor(c.icon),
-              size: 22,
+            CategoryIcon(
+              c.icon,
               color: widget.quiet ? muted : ink,
+              name: c.name,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -191,7 +192,7 @@ class _CustomTag extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Text(
-            'Custom',
+            context.l10n.categoryCustomBadge,
             style: TextStyle(
               fontSize: 12,
               height: 1,
