@@ -131,16 +131,8 @@ abstract final class AddCopy {
     return t == null ? null : _t.addAbout(LineCopy.safeFull(t, after.currency));
   }
 
-  /// "Outlined: this expense. Today’s amount stays ₹868.18 until
-  /// midnight.", and once the draft takes today over ([after]), how the
-  /// overspend is shared ([overShare]).
-  static String note(SafeToSpendEntity before, {SafeToSpendEntity? after}) {
-    final share = after == null ? null : overShare(after);
-    final note = _t.addNote(
-      LineCopy.safeFull(before.dailySafeToSpend, before.currency),
-    );
-    return share == null ? note : '$note $share';
-  }
+  /// The outlined piece's name on the bar: "this expense".
+  static String get thisExpense => _t.addThisExpense;
 
   /// Over today: "The overspend is shared by the next 21 days." ("All of
   /// it comes off tomorrow’s amount." with one day after today); null when

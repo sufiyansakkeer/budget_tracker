@@ -598,13 +598,9 @@ void main() {
       expect(rich('was ₹568.18'), findsOneWidget);
       expect(find.text('Tomorrow'), findsOneWidget);
       expect(find.text('About ₹883.33'), findsOneWidget);
-      expect(
-        find.text(
-          'Outlined: this expense. Today’s amount stays ₹868.18 until '
-          'midnight.',
-        ),
-        findsOneWidget,
-      );
+      // The outlined piece is labelled where it sits, not in a key line.
+      expect(find.text('this expense'), findsOneWidget);
+      expect(find.textContaining('Outlined'), findsNothing);
 
       // Named "What this expense does"; only its words line is a polite
       // live region.
@@ -672,9 +668,8 @@ void main() {
 
     group('the key that crosses today’s amount', () {
       const share = 'The overspend is shared by the next 21 days.';
-      const note =
-          'Outlined: this expense. Today’s amount stays ₹868.18 until '
-          'midnight.';
+      // The label over the outlined piece.
+      const note = 'this expense';
 
       testWidgets('taps once, on that key only', (tester) async {
         final haptics = recordHaptics(tester);
@@ -690,7 +685,7 @@ void main() {
         expect(rich('over today'), findsOneWidget);
         expect(rich('was ₹568.18'), findsOneWidget);
         expect(find.text('About ₹861.90'), findsOneWidget);
-        expect(find.text('$note $share'), findsOneWidget);
+        expect(find.text(share), findsOneWidget);
 
         // More keys past it: no more taps.
         await typeAmount(tester, '0');
@@ -764,7 +759,7 @@ void main() {
         expect(haptics.meanings, [thresholdHaptic]);
         // No cross-fade: one copy of each, straight away.
         expect(rich('over today'), findsOneWidget);
-        expect(find.text('$note $share'), findsOneWidget);
+        expect(find.text(share), findsOneWidget);
         final painter = tester
             .widgetList<CustomPaint>(
               find.descendant(
@@ -778,30 +773,31 @@ void main() {
         expect(painter.playback!.running, isFalse);
       });
 
-      testWidgets('with 200% text the note is in view after the crossing', (
-        tester,
-      ) async {
-        await open(
-          tester,
-          size: const Size(360, 700),
-          textScale: 2,
-          safeToSpend: specDay(),
-        );
-        await typeAmount(tester, '700');
-        await tester.pumpAndSettle();
-        final shared = find.text('$note $share');
-        final view = tester.getRect(
-          find
-              .descendant(
-                of: find.byType(QuickAddSheet),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-        final noteRect = tester.getRect(shared);
-        expect(noteRect.bottom, lessThanOrEqualTo(view.bottom + 0.5));
-        expect(noteRect.top, greaterThanOrEqualTo(view.top - 0.5));
-      });
+      testWidgets(
+        'with 200% text the share line is in view after the crossing',
+        (tester) async {
+          await open(
+            tester,
+            size: const Size(360, 700),
+            textScale: 2,
+            safeToSpend: specDay(),
+          );
+          await typeAmount(tester, '700');
+          await tester.pumpAndSettle();
+          final shared = find.text(share);
+          final view = tester.getRect(
+            find
+                .descendant(
+                  of: find.byType(QuickAddSheet),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          final noteRect = tester.getRect(shared);
+          expect(noteRect.bottom, lessThanOrEqualTo(view.bottom + 0.5));
+          expect(noteRect.top, greaterThanOrEqualTo(view.top - 0.5));
+        },
+      );
     });
 
     testWidgets('an expense on another day leaves today alone', (tester) async {

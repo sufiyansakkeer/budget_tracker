@@ -42,6 +42,7 @@ import '../../../expenses/domain/usecases/get_expenses_usecase.dart';
 import '../../../expenses/domain/usecases/rank_categories_by_use_usecase.dart';
 import '../../../expenses/presentation/quick_add/add_copy.dart';
 import '../../../expenses/presentation/quick_add/amount_entry.dart';
+import '../../../expenses/presentation/widgets/draft_piece_label.dart';
 import '../../domain/entities/bill_entity.dart';
 import '../../domain/entities/bill_failure.dart';
 import '../../domain/usecases/pay_bill_usecase.dart';
@@ -863,10 +864,10 @@ class _BillPaySheetState extends State<BillPaySheet>
       );
     }
     return _asExpense
-        ? t.billNoteOutlinedPlain
+        ? t.billNoteFromTodayPlain
         : _bill.budgetId == null
-        ? t.billNoteOutlinedNotLinked(_bill.title)
-        : t.billNoteOutlinedNotSetAside(name);
+        ? t.billNoteFromTodayNotLinked(_bill.title)
+        : t.billNoteFromTodayNotSetAside(name);
   }
 
   /// One line above the button at large text, so the effect is never out
@@ -1155,8 +1156,9 @@ class BillPayPlatform extends StatelessWidget {
   final double draft;
   final String note;
 
-  /// The note's key: the bill square for a set-aside payment; null for
-  /// the dashed outline of the piece drawn on today.
+  /// The note's key: the bill square for a set-aside payment; null for a
+  /// payment drawn on today, whose piece is named on the bar ("this
+  /// payment", [DraftPieceLabel]), so the note needs no key.
   final MoneyShapeKind? noteShape;
 
   const BillPayPlatform({
@@ -1284,6 +1286,21 @@ class BillPayPlatform extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // A payment drawn on today names its piece on the bar.
+        if (draft > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: DraftPieceLabel(
+              text: context.l10n.billThisPayment,
+              width: width,
+              startX: () {
+                for (final p in g.pieces) {
+                  if (p.isDraft) return p.x;
+                }
+                return g.restStart;
+              },
+            ),
+          ),
         LineRow.preview(geometry: g, copy: copy),
         Padding(
           padding: EdgeInsetsDirectional.only(start: indent),
@@ -1330,13 +1347,13 @@ class BillPayPlatform extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: noteShape == null
-                    ? _DashedKey(color: line.spent)
-                    : MoneyShape(kind: noteShape!, size: 14),
-              ),
-              const SizedBox(width: 8),
+              if (noteShape case final shape?) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: MoneyShape(kind: shape, size: 14),
+                ),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: AppFadeSwap(
                   child: Text(
@@ -1355,47 +1372,6 @@ class BillPayPlatform extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The note's key for a payment drawn on today: an 18 × 10 dashed
-/// outline, radius 3, like the piece itself.
-class _DashedKey extends StatelessWidget {
-  final Color color;
-
-  const _DashedKey({required this.color});
-
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(18, 10), painter: _DashedKeyPainter(color));
-}
-
-class _DashedKeyPainter extends CustomPainter {
-  final Color color;
-
-  _DashedKeyPainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final rect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(3),
-    );
-    final path = Path()..addRRect(rect);
-    for (final metric in path.computeMetrics()) {
-      var d = 0.0;
-      while (d < metric.length) {
-        canvas.drawPath(metric.extractPath(d, d + 3), paint);
-        d += 5;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedKeyPainter old) => old.color != color;
 }
 
 /// "Pay from": the budgets that can take the payment, each saying what

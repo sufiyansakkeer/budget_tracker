@@ -989,13 +989,8 @@ void main() {
       ]);
       // At 1,500 the period's 1,100 is gone and tomorrow is 0: the engine
       // states no spread (CALCULATION_RULES §Tomorrow), so none is said.
-      expect(
-        find.text(
-          'Outlined: this expense. Today’s amount stays ₹100.00 until '
-          'midnight.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('this expense'), findsOneWidget);
+      expect(find.textContaining('shared'), findsNothing);
 
       await tester.enterText(amountField(), '15');
       await tester.pumpAndSettle();
