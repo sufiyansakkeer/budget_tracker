@@ -9,6 +9,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/files/file_delivery_service.dart';
 import 'data_codec.dart';
 import 'json_off_main.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Represents a generated export file and what the share sheet did with it.
 class ExportResult {
@@ -49,6 +50,8 @@ class ExportService {
     'note',
     'tags',
     'receipt',
+    // outside: P5 — true: added from the tile over the lock screen.
+    'addedWhileLocked',
   ];
 
   /// One expense per row with its category and budget resolved to names, so
@@ -80,6 +83,7 @@ class ExportService {
           e.note ?? '',
           e.tags ?? '',
           e.receiptImagePath ?? '',
+          e.addedWhileLocked,
         ],
     ];
   }
@@ -206,7 +210,7 @@ class ExportService {
       mimeType: mimeType,
       extension: extension,
       destination: FileDestination.share,
-      shareText: 'Monivo export',
+      shareText: L10n.current.exportShareText,
       shareOrigin: shareOrigin,
     );
     return ExportResult(filePath: file.path, outcome: outcome);

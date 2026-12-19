@@ -87,6 +87,7 @@ abstract final class DataCodec {
     'updatedAt': e.updatedAt.toIso8601String(),
     'billId': e.billId,
     'hasTime': e.hasTime,
+    'addedWhileLocked': e.addedWhileLocked,
   };
 
   /// [budgetId] is the budget the expense goes to: the caller decides what
@@ -110,6 +111,9 @@ abstract final class DataCodec {
             : const Value.absent(),
         // Older backups have no flag: every expense in them has a time.
         hasTime: Value((map['hasTime'] as bool?) ?? true),
+        // Older backups have no mark: nothing in them was added while
+        // locked. Only a plain true marks one.
+        addedWhileLocked: Value(map['addedWhileLocked'] == true),
       );
 
   static Map<String, Object?> encodeRecurringExpense(RecurringExpense r) => {

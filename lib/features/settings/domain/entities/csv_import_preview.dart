@@ -76,6 +76,9 @@ class CsvImportRow extends Equatable {
   final bool hasTime;
   final String tags;
 
+  /// The export's `addedWhileLocked` cell (outside: P5); false without one.
+  final bool addedWhileLocked;
+
   const CsvImportRow({
     required this.row,
     required this.id,
@@ -88,6 +91,7 @@ class CsvImportRow extends Equatable {
     required this.time,
     required this.hasTime,
     required this.tags,
+    this.addedWhileLocked = false,
   });
 
   /// Free to go into the budget the person picks: it names none.
@@ -106,6 +110,7 @@ class CsvImportRow extends Equatable {
     time,
     hasTime,
     tags,
+    addedWhileLocked,
   ];
 }
 

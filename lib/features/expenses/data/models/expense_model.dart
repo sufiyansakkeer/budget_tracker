@@ -43,6 +43,7 @@ class ExpenseModel {
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       billId: row.billId,
+      addedWhileLocked: row.addedWhileLocked,
     );
   }
 
@@ -64,6 +65,7 @@ class ExpenseModel {
       createdAt: Value(entity.createdAt),
       updatedAt: Value(entity.updatedAt),
       billId: Value(entity.billId),
+      addedWhileLocked: Value(entity.addedWhileLocked),
     );
   }
 }

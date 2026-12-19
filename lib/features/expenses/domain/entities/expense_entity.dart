@@ -28,6 +28,11 @@ class ExpenseEntity extends Equatable {
   /// duplicate and never written by an edit.
   final String? billId;
 
+  /// Added from the tile's Quick add over the lock screen (outside: P5):
+  /// Activity marks it "Added while locked". Kept by an edit and a move;
+  /// never copied by a duplicate.
+  final bool addedWhileLocked;
+
   const ExpenseEntity({
     required this.id,
     required this.budgetId,
@@ -42,6 +47,7 @@ class ExpenseEntity extends Equatable {
     required this.createdAt,
     required this.updatedAt,
     this.billId,
+    this.addedWhileLocked = false,
   });
 
   ExpenseEntity copyWith({
@@ -61,6 +67,7 @@ class ExpenseEntity extends Equatable {
     DateTime? updatedAt,
     String? billId,
     bool clearBillId = false,
+    bool? addedWhileLocked,
   }) {
     return ExpenseEntity(
       id: id ?? this.id,
@@ -78,6 +85,7 @@ class ExpenseEntity extends Equatable {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       billId: clearBillId ? null : (billId ?? this.billId),
+      addedWhileLocked: addedWhileLocked ?? this.addedWhileLocked,
     );
   }
 
@@ -96,5 +104,6 @@ class ExpenseEntity extends Equatable {
     createdAt,
     updatedAt,
     billId,
+    addedWhileLocked,
   ];
 }

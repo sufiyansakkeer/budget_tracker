@@ -479,8 +479,8 @@ void main() {
 
     test('moves the user version to the current schema', () async {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(row.data['user_version'], 12);
-      expect(db.schemaVersion, 12);
+      expect(row.data['user_version'], 14);
+      expect(db.schemaVersion, 14);
     });
 
     test('creates the exchange-rate and currency cache tables', () async {
@@ -580,10 +580,10 @@ void main() {
 
     tearDown(() => db.close());
 
-    test('moves the user version to the current schema (12)', () async {
+    test('moves the user version to the current schema (14)', () async {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(row.data['user_version'], 12);
-      expect(db.schemaVersion, 12);
+      expect(row.data['user_version'], 14);
+      expect(db.schemaVersion, 14);
     });
 
     test('adds the new columns, all null on existing rows', () async {
@@ -789,7 +789,7 @@ void main() {
         );
       }
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 12);
+      expect(version.data['user_version'], 14);
       for (final t in payLaterTables) {
         final c = await db
             .customSelect('SELECT COUNT(*) AS c FROM $t')
@@ -967,7 +967,7 @@ void main() {
         expect(colours[c.id], c.colorHex, reason: c.id);
       }
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 12);
+      expect(version.data['user_version'], 14);
     });
 
     test('a built-in category the user recoloured keeps its colour', () async {
@@ -1067,7 +1067,7 @@ void main() {
       final row = await db.select(db.expenses).getSingle();
       expect(row.hasTime, isTrue);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 12);
+      expect(version.data['user_version'], 14);
     });
 
     test('built-in Shopping gets the bag; a picked icon stays', () async {
@@ -1183,7 +1183,7 @@ void main() {
       expect(await amounts(db, 'bill_payments'), {'bp': 1501});
       expect(await amounts(db, 'pay_later_payments'), {'p1': 1001});
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 12);
+      expect(version.data['user_version'], 14);
     });
 
     test('the budget amount rounds down, Kept aside and the goal up, and '
@@ -1229,6 +1229,152 @@ void main() {
       addTearDown(fresh.close);
       await fresh.customSelect('SELECT 1').get();
       final db = await openV11((_) {});
+      addTearDown(db.close);
+      expect(await schemaOf(db), await schemaOf(fresh));
+    });
+  });
+
+  // outside: P5
+  group('schema v12 → v13 migration (added while locked)', () {
+    // v12 is v11's shape (v9 plus `expenses.has_time`); v12 changed data
+    // only.
+    Future<AppDatabase> openV12(void Function(sqlite.Database raw) seed) =>
+        openUpgradedFrom('schema_v9.sql', 12, (raw) {
+          raw.execute(
+            'ALTER TABLE expenses ADD COLUMN has_time INTEGER NOT NULL '
+            'DEFAULT 1 CHECK ("has_time" IN (0, 1))',
+          );
+          seed(raw);
+        });
+
+    void seedRows(sqlite.Database raw) {
+      raw.execute('''
+        INSERT INTO categories (id, name, icon, color_hex, is_system,
+          is_archived)
+        VALUES ('food', 'Food', 'restaurant', '#FF6B6B', 1, 0);
+        INSERT INTO budgets (id, name, monthly_amount, remaining_amount,
+          currency, start_date, end_date)
+        VALUES ('b', 'B', 1000, 1000, 'INR', 1, 4000000000);
+        INSERT INTO expenses (id, budget_id, amount, category_id, note, date,
+          time, created_at, updated_at, has_time)
+        VALUES ('lunch', 'b', 120, 'food', 'Lunch', 100, 100, 100, 100, 0);
+      ''');
+    }
+
+    test('the v12 fixture really lacks the column', () {
+      final raw = sqlite.sqlite3.openInMemory();
+      addTearDown(raw.dispose);
+      raw.execute(File('test/fixtures/schema_v9.sql').readAsStringSync());
+      final cols = raw.select('PRAGMA table_info(expenses)');
+      expect(cols.map((r) => r['name']), isNot(contains('added_while_locked')));
+    });
+
+    test('adds expenses.added_while_locked, false on every row', () async {
+      final db = await openV12(seedRows);
+      addTearDown(db.close);
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.data['user_version'], 14);
+      final row = await db.select(db.expenses).getSingle();
+      expect(row.addedWhileLocked, isFalse);
+      // Everything else stays as it was.
+      expect(row.note, 'Lunch');
+      expect(row.amount, 120);
+      expect(row.hasTime, isFalse);
+    });
+
+    test('the new column takes writes after the upgrade', () async {
+      final db = await openV12(seedRows);
+      addTearDown(db.close);
+      await (db.update(db.expenses)..where((e) => e.id.equals('lunch'))).write(
+        const ExpensesCompanion(addedWhileLocked: Value(true)),
+      );
+      final row = await db.select(db.expenses).getSingle();
+      expect(row.addedWhileLocked, isTrue);
+    });
+
+    test('running the step on a database that has it changes nothing', () async {
+      // A v12 file that already carries the column (a build that added it
+      // before the bump) upgrades without a duplicate-column error.
+      final db = await openV12((raw) {
+        raw.execute(
+          'ALTER TABLE expenses ADD COLUMN added_while_locked INTEGER NOT NULL '
+          'DEFAULT 0 CHECK ("added_while_locked" IN (0, 1))',
+        );
+        seedRows(raw);
+      });
+      addTearDown(db.close);
+      final row = await db.select(db.expenses).getSingle();
+      expect(row.addedWhileLocked, isFalse);
+    });
+
+    test('upgrading from v12 yields the fresh-install schema', () async {
+      final fresh = AppDatabase(executor: NativeDatabase.memory());
+      addTearDown(fresh.close);
+      await fresh.customSelect('SELECT 1').get();
+      final db = await openV12((_) {});
+      addTearDown(db.close);
+      expect(await schemaOf(db), await schemaOf(fresh));
+    });
+  });
+
+  group('schema v13 → v14 migration (Travel draws a journey)', () {
+    // v13 is v12's shape plus `expenses.added_while_locked`.
+    Future<AppDatabase> openV13(void Function(sqlite.Database raw) seed) =>
+        openUpgradedFrom('schema_v9.sql', 13, (raw) {
+          raw.execute(
+            'ALTER TABLE expenses ADD COLUMN has_time INTEGER NOT NULL '
+            'DEFAULT 1 CHECK ("has_time" IN (0, 1))',
+          );
+          raw.execute(
+            'ALTER TABLE expenses ADD COLUMN added_while_locked INTEGER '
+            'NOT NULL DEFAULT 0 CHECK ("added_while_locked" IN (0, 1))',
+          );
+          seed(raw);
+        });
+
+    void seedRows(sqlite.Database raw) {
+      raw.execute('''
+        INSERT INTO categories (id, name, icon, color_hex, is_system,
+          is_archived)
+        VALUES ('travel', 'Travel', 'flight', '#54A0FF', 1, 0),
+               ('trips', 'Trips', 'flight', '#54A0FF', 0, 0);
+      ''');
+    }
+
+    test(
+      'built-in Travel gets the journey; a made category keeps its plane',
+      () async {
+        final db = await openV13(seedRows);
+        addTearDown(db.close);
+        final version = await db
+            .customSelect('PRAGMA user_version')
+            .getSingle();
+        expect(version.data['user_version'], 14);
+        final icons = {
+          for (final c in await db.select(db.categories).get()) c.id: c.icon,
+        };
+        expect(icons['travel'], 'route');
+        expect(icons['trips'], 'flight');
+      },
+    );
+
+    test('a built-in Travel the user re-iconed keeps its icon', () async {
+      final db = await openV13((raw) {
+        seedRows(raw);
+        raw.execute("UPDATE categories SET icon = 'train' WHERE id = 'travel'");
+      });
+      addTearDown(db.close);
+      final travel = await (db.select(
+        db.categories,
+      )..where((c) => c.id.equals('travel'))).getSingle();
+      expect(travel.icon, 'train');
+    });
+
+    test('upgrading from v13 yields the fresh-install schema', () async {
+      final fresh = AppDatabase(executor: NativeDatabase.memory());
+      addTearDown(fresh.close);
+      await fresh.customSelect('SELECT 1').get();
+      final db = await openV13((_) {});
       addTearDown(db.close);
       expect(await schemaOf(db), await schemaOf(fresh));
     });
