@@ -68,18 +68,18 @@ class _ReportExportActionState extends State<ReportExportAction> {
               csv: csv,
               shareOrigin: FileDeliveryService.originOf(origin),
             ),
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: true,
                 child: ListTile(
-                  leading: Icon(Icons.table_chart_outlined),
+                  leading: const Icon(Icons.table_chart_outlined),
                   title: Text(ReportCopy.exportCsv),
                 ),
               ),
               PopupMenuItem(
                 value: false,
                 child: ListTile(
-                  leading: Icon(Icons.picture_as_pdf_outlined),
+                  leading: const Icon(Icons.picture_as_pdf_outlined),
                   title: Text(ReportCopy.exportPdf),
                 ),
               ),

@@ -238,21 +238,19 @@ class _DayRow extends StatelessWidget {
       size: 14,
       weight: FontWeight.w500,
     ).copyWith(color: ink, height: 1.3, letterSpacing: 0);
+    final figures = [
+      AppMoney.format(day.spent, currency: currency),
+      AppMoney.format(day.shownTarget, currency: currency, floored: true),
+    ];
+    // "₹300 of ₹868.18", both figures in their own style.
     final amountsSpan = TextSpan(
       children: [
-        TextSpan(
-          text: AppMoney.format(day.spent, currency: currency),
-          style: figure,
-        ),
-        const TextSpan(text: ReportCopy.of),
-        TextSpan(
-          text: AppMoney.format(
-            day.shownTarget,
-            currency: currency,
-            floored: true,
-          ),
-          style: figure,
-        ),
+        for (final part in ReportCopy.figureParts(
+          ReportCopy.amountOf(ReportCopy.slot(0), ReportCopy.slot(1)),
+        ))
+          part.figure == null
+              ? TextSpan(text: part.text)
+              : TextSpan(text: figures[part.figure!], style: figure),
       ],
     );
     final amounts = Text.rich(
@@ -266,9 +264,12 @@ class _DayRow extends StatelessWidget {
     final amount = over
         ? AppMoney.format(-day.difference, currency: currency)
         : AppMoney.format(day.difference, currency: currency, floored: true);
-    final word = over
-        ? ReportCopy.over
-        : (day.isToday ? ReportCopy.left : ReportCopy.under);
+    // "₹568.18 left", "₹285.21 under", "₹93.34 over".
+    final resultText = ReportCopy.result(
+      ReportCopy.slot(0),
+      over: over,
+      today: day.isToday,
+    );
     final icon = over
         ? Icons.error_rounded
         : (day.isToday ? null : Icons.check_rounded);
@@ -283,18 +284,22 @@ class _DayRow extends StatelessWidget {
           child: Text.rich(
             TextSpan(
               children: [
-                TextSpan(
-                  text: amount,
-                  style: AppTypography.figureAt(
-                    type.moneyCaption,
-                    size: 13,
-                    weight: FontWeight.w700,
-                  ).copyWith(color: tone, height: 1.3),
-                ),
-                TextSpan(text: ' $word'),
+                for (final part in ReportCopy.figureParts(resultText))
+                  part.figure == null
+                      ? TextSpan(text: part.text)
+                      : TextSpan(
+                          text: amount,
+                          style: AppTypography.figureAt(
+                            type.moneyCaption,
+                            size: 13,
+                            weight: FontWeight.w700,
+                          ).copyWith(color: tone, height: 1.3),
+                        ),
               ],
             ),
-            semanticsLabel: CurrencyFormatter.speechLabel('$amount $word'),
+            semanticsLabel: CurrencyFormatter.speechLabel(
+              ReportCopy.result(amount, over: over, today: day.isToday),
+            ),
             style: TextStyle(
               fontFamily: AppTypography.fontFamily,
               fontFamilyFallback: AppTypography.fontFamilyFallback,

@@ -162,39 +162,28 @@ class ReportHeadline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _spoken(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: AppMoney.format(
-                  overview.totalSpending,
-                  currency: currency,
-                ),
-                style: total,
-              ),
-              TextSpan(text: ReportCopy.spentIn(range.start, range.end)),
-            ],
+          _figureSpan(
+            ReportCopy.spentIn(ReportCopy.slot(0), range.start, range.end),
+            AppMoney.format(overview.totalSpending, currency: currency),
+            total,
           ),
           style: h,
         ),
         const SizedBox(height: 4),
         measure(
           _spoken(
-            TextSpan(
-              children: [
-                const TextSpan(text: ReportCopy.dailyAverage),
-                TextSpan(
-                  text: AppMoney.format(
-                    engine?.amount ?? overview.averageDailySpending,
-                    currency: currency,
-                  ),
-                  style: metaFigure,
-                ),
-                TextSpan(
-                  text: engine != null
-                      ? ReportCopy.overFinishedDays(engine.finishedDays)
-                      : ReportCopy.overDays(days, withToday: withToday),
-                ),
-              ],
+            _figureSpan(
+              ReportCopy.average(
+                ReportCopy.slot(0),
+                finishedDays: engine?.finishedDays,
+                days: days,
+                withToday: withToday,
+              ),
+              AppMoney.format(
+                engine?.amount ?? overview.averageDailySpending,
+                currency: currency,
+              ),
+              metaFigure,
             ),
             style: meta,
           ),
@@ -267,7 +256,7 @@ class ReportChangeLine extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 2),
           child: ExcludeSemantics(
-            child: Icon(
+            child: ReportTrendIcon(
               same
                   ? Icons.east_rounded
                   : (less
@@ -340,15 +329,14 @@ class ReportForecast extends StatelessWidget {
           Semantics(
             header: true,
             child: _spoken(
-              TextSpan(
-                children: [
-                  const TextSpan(text: ReportCopy.about),
-                  TextSpan(
-                    text: AppMoney.format(margin.abs(), currency: currency),
-                    style: figure,
-                  ),
-                  TextSpan(text: ReportCopy.freeOn(endDate, short: margin < 0)),
-                ],
+              _figureSpan(
+                ReportCopy.about(
+                  ReportCopy.slot(0),
+                  endDate,
+                  short: margin < 0,
+                ),
+                AppMoney.format(margin.abs(), currency: currency),
+                figure,
               ),
               style: title,
             ),
@@ -365,6 +353,41 @@ class ReportForecast extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// [marked] (a sentence holding `ReportCopy.slot(0)`) with [figure] in its
+/// place, drawn in [style].
+TextSpan _figureSpan(String marked, String figure, TextStyle style) => TextSpan(
+  children: [
+    for (final part in ReportCopy.figureParts(marked))
+      part.figure == null
+          ? TextSpan(text: part.text)
+          : TextSpan(text: figure, style: style),
+  ],
+);
+
+/// A trend arrow (south-east for less, north-east for more, east for the
+/// same). Time runs right to left in a right-to-left language, so there it
+/// is mirrored: an arrow is a shape, not a glyph.
+class ReportTrendIcon extends StatelessWidget {
+  final IconData icon;
+  final double size;
+  final Color color;
+
+  const ReportTrendIcon(
+    this.icon, {
+    super.key,
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final child = Icon(icon, size: size, color: color);
+    return Directionality.of(context) == TextDirection.rtl
+        ? Transform.flip(flipX: true, child: child)
+        : child;
   }
 }
 

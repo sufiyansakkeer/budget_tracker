@@ -411,6 +411,9 @@ class _ChartCard extends StatelessWidget {
         .map((t) => DayByDayScale.labelWidth(t, labelStyle))
         .fold<double>(0, math.max);
 
+    // Time runs right to left in a right-to-left language: the painters
+    // mirror their geometry, never their glyphs.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final label = ReportCopy.chartLabel(
       overDays: [
         for (final d in finished)
@@ -472,6 +475,7 @@ class _ChartCard extends StatelessWidget {
                                 axisLabel: ReportCopy.dayAxis([
                                   for (final d in days) d.date,
                                 ]),
+                                rtl: rtl,
                               ),
                             ),
                           ),
@@ -486,6 +490,7 @@ class _ChartCard extends StatelessWidget {
                                 start: start,
                                 stops: stops,
                                 colors: colors,
+                                rtl: rtl,
                               ),
                             ),
                         ],
@@ -623,6 +628,10 @@ class _DayByDayPainter extends CustomPainter {
   final TextStyle labelStyle;
   final String axisLabel;
 
+  /// Right to left: the first day at the right, the labels at the right
+  /// edge (the drawing mirrors; the words don't).
+  final bool rtl;
+
   const _DayByDayPainter({
     required this.days,
     required this.max,
@@ -632,6 +641,7 @@ class _DayByDayPainter extends CustomPainter {
     required this.colors,
     required this.labelStyle,
     required this.axisLabel,
+    this.rtl = false,
   });
 
   /// What this layer draws from [days]: every finished day, and only
@@ -645,8 +655,10 @@ class _DayByDayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final s = size.width / DayByDayScale.width;
     final count = days.length;
+    // An x from the start edge, mirrored right to left.
+    double mx(double x) => rtl ? size.width - x : x;
     Offset at(int i, double v) => Offset(
-      DayByDayScale.x(i, count, start: start) * s,
+      mx(DayByDayScale.x(i, count, start: start) * s),
       DayByDayScale.y(v, max) * s,
     );
 
@@ -657,11 +669,15 @@ class _DayByDayPainter extends CustomPainter {
     final values = [0.0, max / 2, max];
     for (var k = 0; k < values.length; k++) {
       final y = DayByDayScale.y(values[k], max) * s;
-      canvas.drawLine(Offset((start - 10) * s, y), Offset(size.width, y), grid);
+      canvas.drawLine(
+        Offset(mx((start - 10) * s), y),
+        Offset(mx(size.width), y),
+        grid,
+      );
       _text(
         canvas,
         moneyLabels[k],
-        Offset(0, (DayByDayScale.y(values[k], max) + 4) * s),
+        Offset(mx(0), (DayByDayScale.y(values[k], max) + 4) * s),
       );
     }
     if (count == 0) return;
@@ -719,7 +735,7 @@ class _DayByDayPainter extends CustomPainter {
         canvas,
         '${days[i].date.day}',
         Offset(
-          DayByDayScale.x(i, count, start: start) * s,
+          mx(DayByDayScale.x(i, count, start: start) * s),
           (DayByDayScale.height - 20) * s,
         ),
         center: true,
@@ -728,7 +744,8 @@ class _DayByDayPainter extends CustomPainter {
     _text(
       canvas,
       axisLabel,
-      Offset((start - 10) * s, (DayByDayScale.height - 1) * s),
+      Offset(mx((start - 10) * s), (DayByDayScale.height - 1) * s),
+      words: true,
     );
   }
 
@@ -772,16 +789,19 @@ class _DayByDayPainter extends CustomPainter {
   }
 
   /// [text] with its baseline at [baseline] (as SVG text sits), starting
-  /// at its x or centred on it.
+  /// at its x (ending there, right to left) or centred on it. Figures are
+  /// laid out left to right in every language; [words] follow the reading
+  /// direction.
   void _text(
     Canvas canvas,
     String text,
     Offset baseline, {
     bool center = false,
+    bool words = false,
   }) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: labelStyle),
-      textDirection: TextDirection.ltr,
+      textDirection: rtl && words ? TextDirection.rtl : TextDirection.ltr,
       textScaler: TextScaler.noScaling,
     )..layout();
     final ascent = painter.computeDistanceToActualBaseline(
@@ -790,7 +810,9 @@ class _DayByDayPainter extends CustomPainter {
     painter.paint(
       canvas,
       Offset(
-        center ? baseline.dx - painter.width / 2 : baseline.dx,
+        center
+            ? baseline.dx - painter.width / 2
+            : (rtl ? baseline.dx - painter.width : baseline.dx),
         baseline.dy - ascent,
       ),
     );
@@ -806,7 +828,8 @@ class _DayByDayPainter extends CustomPainter {
       !listEquals(old.moneyLabels, moneyLabels) ||
       old.colors != colors ||
       old.labelStyle != labelStyle ||
-      old.axisLabel != axisLabel;
+      old.axisLabel != axisLabel ||
+      old.rtl != rtl;
 }
 
 /// What today's layer draws now, for tests.
@@ -834,6 +857,7 @@ class _TodayLayer extends StatefulWidget {
   final double start;
   final StopSizes stops;
   final _ChartColors colors;
+  final bool rtl;
 
   const _TodayLayer({
     required this.days,
@@ -841,6 +865,7 @@ class _TodayLayer extends StatefulWidget {
     required this.start,
     required this.stops,
     required this.colors,
+    this.rtl = false,
   });
 
   @override
@@ -904,6 +929,7 @@ class _TodayLayerState extends State<_TodayLayer>
         start: widget.start,
         stops: widget.stops,
         colors: widget.colors,
+        rtl: widget.rtl,
         from: _from,
         motion: _c,
       ),
@@ -927,6 +953,9 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
   final double start;
   final StopSizes stops;
   final _ChartColors colors;
+
+  /// Right to left: x mirrored, as [_DayByDayPainter] draws the days.
+  final bool rtl;
   final ({List<DayFigures> days, double max, double centreSpent})? from;
   final Animation<double>? motion;
 
@@ -936,6 +965,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
     required this.start,
     required this.stops,
     required this.colors,
+    this.rtl = false,
     this.from,
     this.motion,
   }) : super(repaint: motion);
@@ -1002,7 +1032,8 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
     final s = size.width / DayByDayScale.width;
     final count = days.length;
     final today = days[i];
-    final x = DayByDayScale.x(i, count, start: start) * s;
+    double mx(double x) => rtl ? size.width - x : x;
+    final x = mx(DayByDayScale.x(i, count, start: start) * s);
     final target = Offset(x, DayByDayScale.y(today.spent, max) * s);
     final c = Offset(x, drawnCenterY(size));
     if (i > 0) {
@@ -1013,7 +1044,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
         _link(
           canvas,
           Offset(
-            DayByDayScale.x(i - 1, count, start: start) * s,
+            mx(DayByDayScale.x(i - 1, count, start: start) * s),
             DayByDayScale.y(before.spent, f.max) * s,
           ),
           Offset(x, DayByDayScale.y(f.centreSpent, f.max) * s),
@@ -1027,7 +1058,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
         _link(
           canvas,
           Offset(
-            DayByDayScale.x(i - 1, count, start: start) * s,
+            mx(DayByDayScale.x(i - 1, count, start: start) * s),
             DayByDayScale.y(before.spent, max) * s,
           ),
           target,
@@ -1092,6 +1123,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
       old.start != start ||
       old.stops != stops ||
       old.colors != colors ||
+      old.rtl != rtl ||
       old.from != from ||
       old.motion != motion;
 }

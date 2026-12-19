@@ -48,19 +48,24 @@ class MiniPlatform extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final line = context.line;
+    final platform = CustomPaint(
+      painter: _MiniPlatformPainter(
+        geometry: MiniPlatformGeometry.of(spent: spent, target: target),
+        spent: line.spent,
+        rest: line.brand,
+        over: line.over,
+        end: Theme.of(context).colorScheme.onSurface,
+      ),
+    );
     return ExcludeSemantics(
       child: SizedBox(
         width: MiniPlatformGeometry.width,
         height: MiniPlatformGeometry.height,
-        child: CustomPaint(
-          painter: _MiniPlatformPainter(
-            geometry: MiniPlatformGeometry.of(spent: spent, target: target),
-            spent: line.spent,
-            rest: line.brand,
-            over: line.over,
-            end: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
+        // It fills from the start side: mirrored right to left (a shape,
+        // no glyphs).
+        child: Directionality.of(context) == TextDirection.rtl
+            ? Transform.flip(flipX: true, child: platform)
+            : platform,
       ),
     );
   }
