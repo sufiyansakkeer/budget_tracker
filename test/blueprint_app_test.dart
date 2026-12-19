@@ -88,7 +88,7 @@ void main() {
     expect(find.byKey(const Key('comingUp')), findsOneWidget);
     expect(find.text('Spent today'), findsOneWidget);
     expect(find.text('How it’s worked out'), findsOneWidget);
-    expect(find.text('Tomorrow about'), findsOneWidget);
+    expect(find.text('Tomorrow and every day after, about'), findsOneWidget);
 
     // +: New expense, straight away (D4).
     await tester.tap(find.byKey(const Key('nav_add')));

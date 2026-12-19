@@ -8,22 +8,24 @@ import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'home_copy.dart';
-import 'home_details_pane.dart';
 import 'line_copy.dart';
 import 'line_labels.dart';
 import '../../../../core/theme/line_type.dart';
 
-/// The end of Home: "Tomorrow about ₹895.23" (not when over: the share
-/// sentence under the map says it), what each ₹100 more today takes off
-/// every later day, the forecast when it is reliable, and "How it’s worked
-/// out". A 2 dp rule above it closes the page.
+/// The end of Home (the spec): "Tomorrow and every day after, about", then
+/// the trade in two figures, "If nothing more today ₹895.23" and "With ₹100
+/// more today ₹890.47" (not when over: the share sentence under the map
+/// says it), the forecast when it is reliable, and "How it’s worked out".
+/// The label says the figure holds for every later day and the second row
+/// shows what spending more today does to it, so no sentence explains the
+/// rule. A 2 dp rule above it closes the page.
 class TheSum extends StatelessWidget {
   final SafeToSpendEntity entity;
   final VoidCallback? onWorking;
 
-  /// A tablet's working beside it (the spec's tablet Home): "if nothing
-  /// more is spent today" beside Tomorrow's figure instead of the ₹100
-  /// sentence, and no "How it’s worked out" link (the working is there).
+  /// A tablet's working beside it (the spec's tablet Home): Tomorrow's
+  /// figure and its condition only, without the ₹100 row (the working
+  /// beside it shows the sum), and no "How it’s worked out" link.
   final bool condition;
 
   const TheSum({
@@ -42,17 +44,14 @@ class TheSum extends StatelessWidget {
     final e = entity;
     final tomorrow = e.overToday > 0 ? null : e.tomorrowIfNoMoreSpending;
     final per = tomorrow == null || condition ? null : HomeCopy.perMore(e);
-    final bodyMuted = LineType.body.copyWith(color: muted);
-    final why = per == null
+    final more = per == null
         ? null
-        : HomeCopy.tomorrowWhy(
-            step: per.step,
-            per: per.per,
-            currency: e.currency,
-          );
+        : HomeCopy.tomorrowWithMoreAmount(e, per.step);
+    final bodyMuted = LineType.body.copyWith(color: muted);
     final value = tomorrow == null
         ? null
         : LineCopy.safeFull(tomorrow, e.currency);
+    final moreValue = more == null ? null : LineCopy.safeFull(more, e.currency);
 
     return Padding(
       padding: const EdgeInsets.only(top: 26, bottom: 8),
@@ -65,67 +64,48 @@ class TheSum extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: inReadingOrder([
-              if (value != null)
-                // One sentence to a screen reader; only the figure fades
-                // 0.25 → 1 when it changes (spec §5 demos 1, 7).
-                MergeSemantics(
-                  child: Wrap(
-                    key: const Key('tomorrowLine'),
-                    crossAxisAlignment: WrapCrossAlignment.end,
-                    spacing: 6,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text(
-                          HomeCopy.tomorrowAbout,
-                          style: LineType.word.copyWith(color: ink),
-                        ),
-                      ),
-                      FadeOnChange(
-                        changeKey: value,
-                        from: 0.25,
-                        child: Text(
-                          value,
-                          semanticsLabel: CurrencyFormatter.speechLabel(value),
-                          softWrap: false,
-                          style: AppTypography.figureAt(
-                            type.moneyBody,
-                            size: 24,
-                            weight: FontWeight.w800,
-                          ).copyWith(color: ink, letterSpacing: -0.36),
-                        ),
-                      ),
-                      if (condition)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            TabletHomeCopy.ifNothingMore,
-                            key: const Key('tomorrowCondition'),
-                            style: LineType.body.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: muted,
-                            ),
-                          ),
-                        ),
-                    ],
+              if (value != null) ...[
+                Semantics(
+                  header: true,
+                  child: Text(
+                    HomeCopy.tomorrowAbout,
+                    key: const Key('tomorrowLabel'),
+                    style: LineType.word.copyWith(color: ink),
                   ),
                 ),
-              if (why != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 34 * 14),
-                    child: Text(
-                      why,
-                      key: const Key('tomorrowWhy'),
-                      semanticsLabel: CurrencyFormatter.speechLabel(why),
-                      style: bodyMuted,
+                const SizedBox(height: 4),
+                _TradeRow(
+                  key: const Key('tomorrowLine'),
+                  label: HomeCopy.tomorrowIfNothingMore,
+                  value: value,
+                  labelStyle: LineType.rowTitle.copyWith(color: ink),
+                  valueStyle: AppTypography.figureAt(
+                    type.moneyBody,
+                    size: 24,
+                    weight: FontWeight.w800,
+                  ).copyWith(color: ink, letterSpacing: -0.36),
+                ),
+                if (per != null && moreValue != null) ...[
+                  Divider(height: 1, thickness: 1, color: context.line.hair),
+                  _TradeRow(
+                    key: const Key('tomorrowWithMore'),
+                    label: HomeCopy.tomorrowWithMore(per.step, e.currency),
+                    value: moreValue,
+                    labelStyle: LineType.rowTitle.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: muted,
                     ),
+                    valueStyle: AppTypography.figureAt(
+                      type.moneyBody,
+                      size: 17,
+                      weight: FontWeight.w800,
+                    ).copyWith(color: ink),
                   ),
-                ),
+                ],
+              ],
               if (HomeCopy.endForecast(e) case final forecast?)
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: EdgeInsets.only(top: value == null ? 0 : 10),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 34 * 14),
                     child: Text(
@@ -145,6 +125,62 @@ class TheSum extends StatelessWidget {
                   ),
                 ),
             ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of Tomorrow's two figures: its label at the start, the figure at
+/// the end, at least 44 dp tall; the two wrap onto two lines when large
+/// text leaves no room beside each other. Read as one phrase ("If nothing
+/// more today, ₹895.23"). Only the figure fades 0.25 → 1 when it changes
+/// (spec §5 demos 1, 7), the new value set at once, so a screen reader only
+/// ever hears the whole new figure.
+class _TradeRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final TextStyle labelStyle;
+  final TextStyle valueStyle;
+
+  const _TradeRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.labelStyle,
+    required this.valueStyle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              Text(
+                label,
+                semanticsLabel: CurrencyFormatter.speechLabel(label),
+                style: labelStyle,
+              ),
+              FadeOnChange(
+                changeKey: value,
+                from: 0.25,
+                child: Text(
+                  value,
+                  semanticsLabel: CurrencyFormatter.speechLabel(value),
+                  softWrap: false,
+                  style: valueStyle,
+                ),
+              ),
+            ],
           ),
         ),
       ),

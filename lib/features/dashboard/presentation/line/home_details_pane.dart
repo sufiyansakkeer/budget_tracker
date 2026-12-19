@@ -28,9 +28,6 @@ abstract final class TabletHomeCopy {
   static String get showMap => _t.tabletHomeShowMap;
   static String get hideMap => _t.tabletHomeHideMap;
 
-  /// Beside "Tomorrow about ₹895.23".
-  static String get ifNothingMore => _t.tabletHomeIfNothingMore;
-
   /// The pane, for screen readers.
   static String get details => _t.tabletHomeDetails;
 }

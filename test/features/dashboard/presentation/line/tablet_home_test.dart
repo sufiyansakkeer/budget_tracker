@@ -30,7 +30,7 @@ void main() {
       expect(find.byType(HomeSplit), findsNothing);
       expect(find.byKey(const Key('homeWorkingBand')), findsNothing);
       expect(find.byKey(const Key('whyTarget')), findsOneWidget);
-      expect(find.byKey(const Key('tomorrowWhy')), findsOneWidget);
+      expect(find.byKey(const Key('tomorrowWithMore')), findsOneWidget);
     });
 
     testWidgets('839 dp is one column; 840 dp is the list and the pane', (
@@ -59,11 +59,8 @@ void main() {
         lessThanOrEqualTo(400),
       );
       expect(inPane(find.byKey(const Key('tomorrowLine'))), findsOneWidget);
-      expect(
-        inPane(find.text('if nothing more is spent today')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('tomorrowWhy')), findsNothing);
+      expect(inPane(find.text('If nothing more today')), findsOneWidget);
+      expect(find.byKey(const Key('tomorrowWithMore')), findsNothing);
       expect(find.byKey(const Key('whyTarget')), findsNothing);
       expect(inPane(find.byKey(const Key('workingTodaysSafe'))), findsOne);
     });

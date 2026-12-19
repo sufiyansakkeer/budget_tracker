@@ -117,33 +117,18 @@ class RecordAgain extends StatelessWidget {
       key: const Key('recordAgain'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // The Undo notice comes with each tap, so the heading needs no
+        // "One tap, with Undo" beside it.
         Padding(
           padding: const EdgeInsets.only(top: 18),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 12,
-            runSpacing: 2,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  HomeCopy.recordAgainTitle,
-                  style: LineType.action.copyWith(
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
+          child: Semantics(
+            header: true,
+            child: Text(
+              HomeCopy.recordAgainTitle,
+              style: LineType.action.copyWith(
+                color: theme.colorScheme.onSurface,
               ),
-              ExcludeSemantics(
-                child: Text(
-                  HomeCopy.recordAgainAside,
-                  style: LineType.meta.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 12),

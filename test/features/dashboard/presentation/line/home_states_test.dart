@@ -44,10 +44,11 @@ void main() {
       'Electricity, ₹2,200, Tue 15 Dec, in 6 days, set aside',
       "Ravi's canteen, Tue 15 Dec, in 6 days, settle up",
       'Netflix, ₹649, Mon 21 Dec, in 12 days, not set aside',
-      'Tomorrow about',
+      'Tomorrow and every day after, about',
+      'If nothing more today',
       '₹895.23',
-      'If nothing more is spent today. Each ₹100 more today takes about '
-          '₹4.77 off every day after.',
+      'With ₹100 more today',
+      'About ₹3,425 free on 30 Dec',
       'How it’s worked out',
     ]);
     handle.dispose();

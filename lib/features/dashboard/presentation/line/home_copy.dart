@@ -122,7 +122,6 @@ abstract final class HomeCopy {
   // ── Record again ─────────────────────────────────────────────────────────
 
   static String get recordAgainTitle => _t.homeRecordAgainTitle;
-  static String get recordAgainAside => _t.homeRecordAgainAside;
 
   /// A Record again save that failed: "Couldn’t record Chai and samosa.
   /// Try again."
@@ -149,8 +148,17 @@ abstract final class HomeCopy {
 
   // ── Ending (tomorrow) ────────────────────────────────────────────────────
 
-  /// "Tomorrow about".
+  /// "Tomorrow and every day after, about": the label over Tomorrow's two
+  /// figures. "every day after" carries the rule the old sentence taught:
+  /// what is left after today is shared by all the days after it.
   static String get tomorrowAbout => _t.homeTomorrowAbout;
+
+  /// The first figure's label, the condition: "If nothing more today".
+  static String get tomorrowIfNothingMore => _t.homeTomorrowIfNothingMore;
+
+  /// The second figure's label: "With ₹100 more today".
+  static String tomorrowWithMore(double step, String currency) =>
+      _t.homeTomorrowWithMore(LineCopy.amount(step, currency));
 
   /// A round amount to price "more today" in ([step], the largest power of
   /// ten up to half of today's amount: ₹100 of ₹868.18, 1 rial of 6.756)
@@ -177,17 +185,19 @@ abstract final class HomeCopy {
     return (step: step, per: per);
   }
 
-  /// "If nothing more is spent today. Each ₹100 more today takes about
-  /// ₹4.77 off every day after." [per] is what [step] more today takes off
-  /// each later day; null on the last day.
-  static String tomorrowWhy({
-    required double step,
-    required double per,
-    required String currency,
-  }) => _t.homeTomorrowWhy(
-    LineCopy.amount(step, currency),
-    LineCopy.amount(per, currency),
-  );
+  /// Tomorrow's amount had [step] more been spent today: the engine's own
+  /// sum, raw spendable less [step], shared by the days after today (the
+  /// same single division as [SafeToSpendEntity.tomorrowIfNoMoreSpending]),
+  /// in whole units of the currency so it never drifts by a fraction of a
+  /// paisa. Never below 0. Null on the last day.
+  static double? tomorrowWithMoreAmount(SafeToSpendEntity e, double step) {
+    final later = e.remainingDays - 1;
+    if (later < 1 || e.tomorrowIfNoMoreSpending == null) return null;
+    final unit = math.pow(10, CurrencyFormatter.decimalDigitsFor(e.currency));
+    final rawUnits = (e.rawSpendable * unit).round();
+    final stepUnits = (step * unit).round();
+    return math.max(0, (rawUnits - stepUnits) / later / unit).toDouble();
+  }
 
   // ── Home's title bar ─────────────────────────────────────────────────────
 
@@ -327,8 +337,8 @@ abstract final class HomeCopy {
   /// Couldn't record it: said in the sheet, which stays open.
   static String get payFailed => _t.homePayFailed;
 
-  /// "Forecast, a guide only: about ₹3,425 free on 30 Dec if you keep your
-  /// average of ₹712.50 a day."; null without a reliable forecast.
+  /// "About ₹3,425 free on 30 Dec if you keep your average of ₹712.50 a
+  /// day.": one hedge, "if you keep your average", with "about".; null without a reliable forecast.
   static String? endForecast(SafeToSpendEntity e) {
     final f = e.forecast;
     final margin = f?.projectedMargin;
