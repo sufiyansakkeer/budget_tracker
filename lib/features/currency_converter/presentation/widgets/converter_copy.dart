@@ -4,10 +4,13 @@ import '../../domain/entities/exchange_rate_failure.dart';
 import '../../domain/entities/rate_lookup.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// User-facing wording for the converter, kept in one place so the screen
 /// always explains where a rate came from in the same terms.
 abstract final class ConverterCopy {
+  static AppLocalizations get _t => L10n.current;
+
   /// Shown when there is no rate at all for the pair.
   static String failureMessage(
     ExchangeRateFailure failure, {
@@ -16,25 +19,20 @@ abstract final class ConverterCopy {
   }) {
     switch (failure) {
       case ExchangeRateFailure.noConnection:
-        return 'An internet connection is required to get the exchange rate '
-            'for this currency pair.';
+        return _t.converterNoConnection;
       case ExchangeRateFailure.timeout:
-        return 'The exchange-rate service took too long to respond. Check '
-            'your connection and try again.';
+        return _t.converterTimeout;
       case ExchangeRateFailure.unsupportedCurrency:
-        return "The rate provider doesn't publish a rate for $base → $quote. "
-            'Try a different currency.';
+        return _t.converterUnsupported(base, quote);
       case ExchangeRateFailure.serviceUnavailable:
-        return 'The exchange-rate service is temporarily unavailable. Please '
-            'try again in a few minutes.';
+        return _t.converterServiceDown;
       case ExchangeRateFailure.badResponse:
-        return 'The exchange-rate service sent an unexpected response. Please '
-            'try again later.';
+        return _t.converterBadResponse;
     }
   }
 
   static String failureTitle(ExchangeRateFailure failure) =>
-      failure.isOffline ? "You're offline" : "Couldn't get the rate";
+      failure.isOffline ? _t.converterOfflineTitle : _t.converterFailedTitle;
 
   /// "Fetched today, 10:42 AM" / "Saved 25 Sep 2025, 18:03": the time in
   /// the device's 12/24-hour format, the year only outside this year.
@@ -46,8 +44,9 @@ abstract final class ConverterCopy {
     final local = lookup.rate.fetchedAt.toLocal();
     final day = _relativeDay(local, now) ?? AppDates.day(local, now: now);
     final time = AppDates.time(context, local);
-    final verb = lookup.origin == RateOrigin.online ? 'Fetched' : 'Saved';
-    return '$verb $day, $time';
+    return lookup.origin == RateOrigin.online
+        ? _t.converterFetchedAt(day, time)
+        : _t.converterSavedAt(day, time);
   }
 
   /// The provider's reference day: "today", "yesterday", "25 Sep" or, in
@@ -69,12 +68,14 @@ abstract final class ConverterCopy {
     final local = lookup.rate.fetchedAt.toLocal();
     final relative = _relativeDay(local, now);
     if (relative == null) return AppDates.day(local, now: now);
-    return '$relative ${AppDates.time(context, local)}';
+    return _t.converterDayTime(relative, AppDates.time(context, local));
   }
 
   /// The currency in a word, for "No dollar rate on this phone yet": the
-  /// last word of its name ("US Dollar" → "dollar"), or its code.
+  /// last word of its name ("US Dollar" → "dollar"), or its code. The
+  /// names are English, so another language says the code.
   static String currencyWord(String name, String code) {
+    if (_t.localeName != 'en') return code;
     final words = name.trim().split(RegExp(r'\s+'));
     final last = words.isEmpty ? '' : words.last;
     return last.isEmpty ? code : last.toLowerCase();
@@ -116,7 +117,7 @@ abstract final class ConverterCopy {
     required DateTime now,
     bool short = false,
   }) {
-    if (lookup.origin == RateOrigin.identity) return 'Same currency.';
+    if (lookup.origin == RateOrigin.identity) return _t.converterSameCurrency;
     final local = now.toLocal();
     final today = DateTime(local.year, local.month, local.day);
     final rd = lookup.rate.rateDate;
@@ -125,22 +126,26 @@ abstract final class ConverterCopy {
     final reason = lookup.fallbackReason;
     if (reason != null) {
       final age = calendarDaysBetween(rateDay, today);
-      final old = age <= 0 ? '' : ', ${age == 1 ? '1 day' : '$age days'} old';
-      if (short) return 'Saved rate, $day$old.';
-      final lead = reason.isOffline ? 'Offline' : "Couldn't update";
-      return '$lead. Saved rate of $day$old: $rate. Not a bank rate.';
+      if (short) {
+        return age <= 0
+            ? _t.converterSavedShort(day)
+            : _t.converterSavedShortOld(age, day);
+      }
+      final lead = reason.isOffline
+          ? _t.converterLeadOffline
+          : _t.converterLeadFailed;
+      return age <= 0
+          ? _t.converterSavedLong(lead, day, rate)
+          : _t.converterSavedLongOld(age, lead, day, rate);
     }
-    if (short) return 'Rate of $day. Not a bank rate.';
-    return '$rate. Reference rate of $day, checked '
-        '${fetchedWhen(context, lookup, now)}. Not a bank rate.';
+    if (short) return _t.converterRateShort(day);
+    return _t.converterRateLong(rate, day, fetchedWhen(context, lookup, now));
   }
 
   static String noRateTitle(String name, String code) =>
-      'No ${currencyWord(name, code)} rate on this phone yet';
+      _t.converterNoRateTitle(currencyWord(name, code));
 
-  static const String noRateBody =
-      "Connect once to get today's rate. It is kept for when you are "
-      'offline; an older rate shows its date.';
+  static String get noRateBody => _t.converterNoRateBody;
 
   /// "today" / "yesterday" relative to the user's calendar day, reading
   /// [day]'s own calendar fields (a UTC reference day keeps its date).
@@ -148,8 +153,8 @@ abstract final class ConverterCopy {
     final local = now.toLocal();
     final today = DateTime(local.year, local.month, local.day);
     final diff = calendarDaysBetween(day, today);
-    if (diff == 0) return 'today';
-    if (diff == 1) return 'yesterday';
+    if (diff == 0) return _t.converterToday;
+    if (diff == 1) return _t.converterYesterday;
     return null;
   }
 }
