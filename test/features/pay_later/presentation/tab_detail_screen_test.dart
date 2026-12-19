@@ -309,6 +309,19 @@ void main() {
       find.descendant(of: balance(), matching: find.text(omr(3.5))),
       findsOneWidget,
     );
+    // Under what it owes: "Already counted when bought".
+    final counted = find.byKey(const Key('tabAlreadyCounted'));
+    expect(
+      find.descendant(
+        of: counted,
+        matching: find.text('Already counted when bought'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(counted).dy,
+      greaterThan(tester.getTopLeft(balance()).dy),
+    );
     final settle = find.byKey(const Key('tabSettleAllButton'));
     expect(
       find.descendant(of: settle, matching: find.text('Settle up ${omr(3.5)}')),
@@ -362,6 +375,9 @@ void main() {
       contains(BranchMark.settled),
     );
     expect(find.byKey(const Key('tabSettleAllButton')), findsNothing);
+    // Focus moves to the settled stop; the label stays where it was.
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Settled stop');
+    expect(find.byKey(const Key('tabAlreadyCounted')), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 200));
     expect(

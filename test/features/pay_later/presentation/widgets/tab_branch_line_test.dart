@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/currency/currency_formatter.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/core/widgets/app_money.dart';
+import 'package:monivo/core/widgets/money_shape.dart';
 import 'package:monivo/features/pay_later/presentation/pages/pay_later_overview_screen.dart';
 import 'package:monivo/features/pay_later/presentation/widgets/tab_branch_line.dart';
 
@@ -52,22 +53,34 @@ void main() {
     expect(find.byType(FloatingActionButton), findsNothing);
   });
 
-  testWidgets('already_counted_first', (tester) async {
+  testWidgets('already counted: a label under the amount owed', (tester) async {
     await pump(tester);
 
     final line = find.byType(TabBranchLine);
     expect(line, findsOneWidget);
-    final first = find.descendant(
-      of: find.byKey(const Key('payLaterAlreadyCounted')),
-      matching: rich(
-        'Already counted. Tab purchases came out of your budget when you '
-        'bought them. Paying a tab later doesn’t change today’s amount.',
+    final label = find.byKey(const Key('payLaterAlreadyCounted'));
+    expect(
+      find.descendant(
+        of: label,
+        matching: find.text('Already counted when bought'),
       ),
+      findsOneWidget,
     );
-    expect(first, findsOneWidget);
-    // It is the line's first stop: above every tab.
-    final noteY = tester.getTopLeft(first).dy;
-    expect(noteY, lessThan(tester.getTopLeft(find.text("Ravi's canteen")).dy));
+    // With the spent dot, so the shape says it too.
+    expect(
+      tester
+          .widget<MoneyShape>(
+            find.descendant(of: label, matching: find.byType(MoneyShape)),
+          )
+          .kind,
+      MoneyShapeKind.spent,
+    );
+    // Under "₹2,600 owed on 3 tabs" and above the month's line; the
+    // paragraph is gone.
+    double y(Finder f) => tester.getTopLeft(f).dy;
+    expect(y(label), greaterThan(y(rich('₹2,600 owed on 3 tabs'))));
+    expect(y(label), lessThan(y(find.textContaining('In December you'))));
+    expect(find.textContaining('Tab purchases came out'), findsNothing);
     expect(
       find.bySemanticsLabel('Tabs'),
       findsOneWidget,

@@ -37,6 +37,7 @@ import '../bloc/tab_detail_event.dart';
 import '../bloc/tab_detail_state.dart';
 import '../../domain/usecases/tab_charge_usecase.dart';
 import '../tab_charge_copy.dart';
+import '../widgets/already_counted_label.dart';
 import '../widgets/check_total_sheet.dart';
 import '../widgets/payment_sheet.dart';
 import '../widgets/settle_up.dart';
@@ -319,15 +320,17 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
             swapKey: (ledger.owed, ledger.credit, ledger.purchases.isEmpty),
             child: _Balance(key: const Key('tabBalance'), ledger: ledger),
           ),
+          // Stays through a settle-up (the label never moves): what was
+          // bought was counted when it was bought.
           if (ledger.purchases.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 34 * 15),
-              child: Text(_alreadyCounted, style: mutedBody),
-            ),
+            const SizedBox(height: 4),
+            const AlreadyCountedLabel(key: Key('tabAlreadyCounted')),
           ],
           const SizedBox(height: 20),
           TabBranch(
+            // Keeps its state (and sees its own settle-up) as what's
+            // above it changes.
+            key: const Key('tabBranch'),
             name: tab.name,
             rows: rows,
             arm: false,
@@ -746,9 +749,6 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     if (confirmed && mounted) _bloc.add(const TabDetailDeleteRequested());
   }
 }
-
-const String _alreadyCounted =
-    "Already counted: paying it doesn't change today's amount.";
 
 /// What the tab owes as the big figure: "₹1,240 owed", "₹X in credit",
 /// "Settled", or "Nothing yet" before any purchase.

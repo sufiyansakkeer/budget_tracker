@@ -156,14 +156,23 @@ void main() {
     expect(find.byKey(const Key('payLaterSettleUp_ravi')), findsNothing);
     expect(rich('₹1,360 owed on 2 tabs'), findsOneWidget);
     expect(rich('paid ₹1,840'), findsOneWidget);
+    // The button has gone: focus is on the settled stop, which names the
+    // result.
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Settled stop');
+    expect(
+      find.ancestor(
+        of: ravi(find.text('Settled')),
+        matching: find.byType(Focus),
+      ),
+      findsWidgets,
+    );
 
-    // Undo, in the app's notice; it doesn't repeat today's amount.
+    // Undo, in the app's notice.
     await tester.pump(const Duration(milliseconds: 600));
     expect(
       find.text('Ravi’s canteen settled, ₹1,240.', findRichText: true),
       findsOneWidget,
     );
-    expect(find.textContaining('today’s amount', findRichText: true), findsOne);
 
     await tester.tap(find.byKey(const Key('settleUpUndo')));
     await tester.pumpAndSettle();
