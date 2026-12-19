@@ -159,6 +159,10 @@ Requirements checked 2026-12-18:
       setting the project needs.
 
 ### Embed the widget extension (blocker 2)
+> **To do later (deferred 2026-12-19).** Not the priority now; the App Store build still
+> needs it. Until it's done, iOS ships without the home-screen widget, Record again and the
+> Control Center control.
+
 - [ ] Runner target → Build Phases → **Target Dependencies**: add `MonivoWidget`.
 - [ ] Runner target: add an **Embed Foundation Extensions** copy phase (destination PlugIns)
       containing `MonivoWidget.appex`.
