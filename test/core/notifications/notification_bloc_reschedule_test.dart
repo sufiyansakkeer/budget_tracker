@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/features/settings/domain/entities/app_language.dart';
 import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/notifications/notification_bloc.dart';
 import 'package:monivo/core/notifications/notification_state.dart';
@@ -68,6 +69,8 @@ class FakeSettingsRepository implements SettingsRepository {
   Future<void> setThemeMode(AppThemeMode mode) async {}
   @override
   Future<void> setPalette(ColorPalette palette) async {}
+  @override
+  Future<void> setLanguage(AppLanguage language) async {}
   @override
   Future<void> setCurrency(String code, String symbol) async {}
   @override
