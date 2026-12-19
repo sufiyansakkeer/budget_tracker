@@ -14,24 +14,26 @@ import '../../../../core/navigation/push_unique.dart';
 import '../start_next_period.dart';
 import 'budget_visuals.dart';
 import '../../../../core/dates/date_range_format.dart';
-import '../../../../core/constants/app_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Words for where a budget is in its period, shared by the list and the
 /// details screen. Day counts are calendar days, today included.
 abstract final class BudgetPeriodCopy {
+  static AppLocalizations get _t => L10n.current;
+
   /// "23 days left", "Last day", "Starts 1 Nov", "Ended 31 Oct", "Archived".
   static String when(BudgetEntity budget, DateTime now) {
     switch (budget.phaseOn(now)) {
       case BudgetPhase.running:
         final left = budget.daysRemaining(now);
-        if (left <= 1) return 'Last day';
-        return '$left days left';
+        if (left <= 1) return _t.budgetLastDay;
+        return _t.budgetDaysLeft(left);
       case BudgetPhase.upcoming:
-        return 'Starts ${AppDates.day(budget.startDate, now: now)}';
+        return _t.budgetStartsDay(AppDates.day(budget.startDate, now: now));
       case BudgetPhase.ended:
-        return 'Ended ${AppDates.day(budget.endDate, now: now)}';
+        return _t.budgetEndedDay(AppDates.day(budget.endDate, now: now));
       case BudgetPhase.archived:
-        return 'Archived';
+        return _t.budgetArchivedLabel;
     }
   }
 
@@ -45,11 +47,11 @@ abstract final class BudgetPeriodCopy {
   /// from it, 1 – 31 Jan."
   static String carriedOn(BudgetEntity next, DateTime now) =>
       next.phaseOn(now) == BudgetPhase.running
-      ? '${next.name} is already running, ${range(next, now: now)}.'
-      : '${next.name} carries on from it, ${range(next, now: now)}.';
+      ? _t.budgetAlreadyRunning(next.name, range(next, now: now))
+      : _t.budgetCarriesOn(next.name, range(next, now: now));
 
   /// "Open December".
-  static String open(BudgetEntity budget) => 'Open ${budget.name}';
+  static String open(BudgetEntity budget) => _t.budgetOpenNamed(budget.name);
 
   /// "₹25,103 left of ₹60,000" / "₹1,200 over ₹60,000".
   static String leftLine(BudgetEntity budget) {
@@ -59,9 +61,14 @@ abstract final class BudgetPeriodCopy {
     );
     final remaining = budget.remainingAmount;
     return remaining < 0
-        ? '${AppMoney.format(-remaining, currency: budget.currency)} over $total'
-        : '${AppMoney.format(remaining, currency: budget.currency)} left of '
-              '$total';
+        ? _t.budgetOverOf(
+            AppMoney.format(-remaining, currency: budget.currency),
+            total,
+          )
+        : _t.budgetLeftOf(
+            AppMoney.format(remaining, currency: budget.currency),
+            total,
+          );
   }
 }
 
@@ -89,15 +96,15 @@ class EndedBudgetNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const carryOn =
-        'Start a new budget period to carry on with the same amount and '
-        'set-asides.';
+    final l10n = context.l10n;
+    final carryOn = l10n.budgetCarryOnHint;
+    final title = l10n.budgetEndedOn(budget.name, AppDates.day(budget.endDate));
     final next = carriedOnBy;
     if (next != null) {
       return AppNotice(
         tone: isActive ? AppTone.caution : AppTone.neutral,
         icon: Icons.event_busy_rounded,
-        title: '${budget.name} ended ${AppDates.day(budget.endDate)}',
+        title: title,
         message: BudgetPeriodCopy.carriedOn(next, now ?? DateTime.now()),
         action: TextButton(
           onPressed: () => context.pushUnique('/app/budgets/${next.id}'),
@@ -108,14 +115,11 @@ class EndedBudgetNotice extends StatelessWidget {
     return AppNotice(
       tone: isActive ? AppTone.caution : AppTone.neutral,
       icon: Icons.event_busy_rounded,
-      title: '${budget.name} ended ${AppDates.day(budget.endDate)}',
-      message: isActive
-          ? "Today shows no Today's Safe Spending until a budget runs today. "
-                '$carryOn'
-          : carryOn,
+      title: title,
+      message: isActive ? '${l10n.budgetNoSafeUntilRuns} $carryOn' : carryOn,
       action: TextButton(
         onPressed: () => StartNextPeriod.open(context, budget.id),
-        child: const Text('Start new budget period'),
+        child: Text(l10n.planStartNewPeriod),
       ),
     );
   }
@@ -152,24 +156,32 @@ class BudgetRow extends StatelessWidget {
     final upcoming = phase == BudgetPhase.upcoming;
     final over = !upcoming && budget.remainingAmount < 0;
     final when = BudgetPeriodCopy.when(budget, now);
-    final meta =
-        '${BudgetPeriodCopy.range(budget, now: now)}, '
-        '${when[0].toLowerCase()}${when.substring(1)}';
+    final meta = context.l10n.budgetRowMeta(
+      BudgetPeriodCopy.range(budget, now: now),
+      '${when[0].toLowerCase()}${when.substring(1)}',
+    );
     final amount = upcoming
         ? budget.monthlyAmount
         : budget.remainingAmount.abs();
-    final word = upcoming ? 'to spend' : (over ? 'over' : 'left');
+    final l10n = context.l10n;
+    final word = upcoming
+        ? l10n.budgetRowToSpend
+        : (over ? l10n.budgetRowOver : l10n.budgetRowLeft);
     final figure = AppMoney.format(amount, currency: budget.currency);
+    final spokenFigure = upcoming
+        ? l10n.budgetRowToSpendSpoken(figure)
+        : over
+        ? l10n.budgetRowOverSpoken(figure)
+        : l10n.budgetRowLeftSpoken(figure);
     final stacked = AppSizes.isLargeText(context);
     final status = !isActive
         ? null
-        : phase == BudgetPhase.running
-        ? 'Active'
-        : 'Active, ${switch (phase) {
-            BudgetPhase.upcoming => AppTerms.notStarted.toLowerCase(),
-            BudgetPhase.ended => 'ended',
-            _ => 'archived',
-          }}';
+        : switch (phase) {
+            BudgetPhase.running => l10n.budgetActive,
+            BudgetPhase.upcoming => l10n.budgetActiveNotStarted,
+            BudgetPhase.ended => l10n.budgetActiveEnded,
+            _ => l10n.budgetActiveArchived,
+          };
 
     return Semantics(
       key: ValueKey('budget_${budget.id}'),
@@ -177,8 +189,12 @@ class BudgetRow extends StatelessWidget {
       button: true,
       onTap: onTap,
       label: CurrencyFormatter.forSpeech(
-        '${budget.name}${status == null ? '' : ', $status'}, $meta, '
-        '$figure $word',
+        [
+          budget.name,
+          ?status,
+          meta,
+          spokenFigure,
+        ].join(l10n.commonListSeparator),
       ),
       excludeSemantics: true,
       child: InkWell(

@@ -12,6 +12,7 @@ import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../plan/presentation/plan_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The kinds of money on the budget track, in their order on it.
 enum BudgetPieceKind { spent, bill, kept, save, free }
@@ -104,10 +105,10 @@ class BudgetTrack extends StatefulWidget {
   /// Running, ended or not started.
   final BudgetTrackMode mode;
 
-  /// After the bracket's figure instead of " left in this budget" (an
-  /// ended or not-started track: " under at the close", " free to spend
-  /// from 31 Dec").
-  final String? words;
+  /// The words around the bracket's figure instead of "₹24,000 left in
+  /// this budget" (an ended or not-started track: "₹900 under at the
+  /// close", "₹13,000 free to spend from 31 Dec"), given the figure.
+  final String Function(String amount)? words;
 
   /// The whole track as one image for screen readers, instead of the
   /// running track's label.
@@ -415,21 +416,27 @@ class _BudgetTrackState extends State<BudgetTrack>
           excludeSemantics: true,
           // Its own layer: the track's motion repaints nothing else.
           child: RepaintBoundary(
-            child: CustomPaint(
-              size: Size(width, BudgetTrack.height),
-              painter: BudgetTrackPainter(
-                pieces: pieces,
-                reached: reached,
-                fromPieces: from?.pieces,
-                fromReached: from?.reached,
-                motion: _c,
-                line: context.line,
-                ground: theme.scaffoldBackgroundColor,
-                ink: ink,
-                muted: theme.colorScheme.onSurfaceVariant,
-                solidKept: theme.brightness == Brightness.light,
-                mode: widget.mode,
-                dayMarks: widget.dayMarks,
+            // Right to left in Arabic, spent first from the right, like the
+            // line on Home (lib/l10n/README.md); it draws no glyphs, so it
+            // flips whole.
+            child: Transform.flip(
+              flipX: Directionality.of(context) == TextDirection.rtl,
+              child: CustomPaint(
+                size: Size(width, BudgetTrack.height),
+                painter: BudgetTrackPainter(
+                  pieces: pieces,
+                  reached: reached,
+                  fromPieces: from?.pieces,
+                  fromReached: from?.reached,
+                  motion: _c,
+                  line: context.line,
+                  ground: theme.scaffoldBackgroundColor,
+                  ink: ink,
+                  muted: theme.colorScheme.onSurfaceVariant,
+                  solidKept: theme.brightness == Brightness.light,
+                  mode: widget.mode,
+                  dayMarks: widget.dayMarks,
+                ),
               ),
             ),
           ),
@@ -471,8 +478,8 @@ class _Bracket extends StatelessWidget {
   final double? start;
   final double left;
 
-  /// After the figure instead of " left in this budget".
-  final String? words;
+  /// The words around the figure instead of "… left in this budget".
+  final String Function(String amount)? words;
   final String currency;
   final double width;
 
@@ -526,14 +533,14 @@ class _Bracket extends StatelessWidget {
       size: 17,
       weight: FontWeight.w800,
     ).copyWith(color: over ? context.line.over : ink);
+    final around = PlanCopy.around(
+      this.words ?? (over ? PlanCopy.overBudget : PlanCopy.leftInBudget),
+    );
     final span = TextSpan(
       children: [
+        if (around.before.isNotEmpty) TextSpan(text: around.before),
         TextSpan(text: LineCopy.amount(left.abs(), currency), style: figure),
-        TextSpan(
-          text:
-              this.words ??
-              (over ? PlanCopy.overBudget : PlanCopy.leftInBudget),
-        ),
+        TextSpan(text: around.after),
       ],
       style: words,
     );
@@ -980,7 +987,11 @@ class BudgetKey extends StatelessWidget {
               child: Semantics(
                 button: e.onTap != null,
                 label: CurrencyFormatter.forSpeech(
-                  '${e.label}, ${e.value}${e.sub == null ? '' : ', ${e.sub}'}',
+                  [
+                    e.label,
+                    e.value,
+                    ?e.sub,
+                  ].join(L10n.current.commonListSeparator),
                 ),
                 excludeSemantics: true,
                 child: InkWell(

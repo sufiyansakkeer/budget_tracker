@@ -8,6 +8,7 @@ import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'budget_track.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Where a budget's whole amount is (spec §3.5 items 3–5): the budget
 /// track in the platform grammar, its bracket ("₹24,000 left in this
@@ -62,8 +63,9 @@ class MoneyMap extends StatelessWidget {
     String amt(double v) => LineCopy.amount(v, c);
     final kept = e.reservedAmount ?? 0;
     final savings = e.remainingSavingsTarget ?? 0;
-    final title =
-        'Where the ${AppMoney.format(e.budgetAmount, currency: c)} is';
+    final title = context.l10n.budgetMoneyMapTitle(
+      AppMoney.format(e.budgetAmount, currency: c),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

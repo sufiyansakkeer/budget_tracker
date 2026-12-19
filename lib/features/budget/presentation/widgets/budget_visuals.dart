@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../expenses/presentation/widgets/category_visuals.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Shared icon/colour mapping for budgets so the list, form and details
 /// screens always draw a budget the same way.
@@ -44,6 +45,37 @@ class BudgetVisuals {
     '0xFF9C27B0': '0xFF8E3B9E',
     '0xFF009688': '0xFF5F7487',
   };
+
+  /// An icon choice's label in the app's language ([iconOptions]' own
+  /// label is the English one).
+  static String iconLabel(String id) {
+    final t = L10n.current;
+    return switch (id) {
+      'personal' => t.budgetIconPersonal,
+      'family' => t.budgetIconFamily,
+      'vacation' => t.budgetIconVacation,
+      'wedding' => t.budgetIconWedding,
+      'business' => t.budgetIconBusiness,
+      'travel' => t.budgetIconTravel,
+      'home' => t.budgetIconHome,
+      _ => id,
+    };
+  }
+
+  /// A colour choice's name in the app's language ([colorOptions]' own
+  /// name is the English one).
+  static String colorName(String hex) {
+    final t = L10n.current;
+    return switch (hex) {
+      '0xFF8E3B9E' => t.budgetColourPlum,
+      '0xFFB0358C' => t.budgetColourBerry,
+      '0xFF7B5A45' => t.budgetColourBrown,
+      '0xFF5E6B3A' => t.budgetColourMoss,
+      '0xFF1F6F78' => t.budgetColourPetrol,
+      '0xFF5F7487' => t.budgetColourSlate,
+      _ => hex,
+    };
+  }
 
   /// [hex] as one of [colorOptions]: a retired colour becomes the choice
   /// that replaced it, so an old budget still shows as chosen in the form.

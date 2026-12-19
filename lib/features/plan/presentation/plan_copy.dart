@@ -1,5 +1,3 @@
-import 'package:intl/intl.dart';
-
 import '../../../core/dates/calendar_dates.dart';
 import '../../../core/dates/date_range_format.dart';
 import '../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
@@ -8,10 +6,27 @@ import '../../dashboard/presentation/line/line_copy.dart';
 import '../../dashboard/presentation/widgets/safe_to_spend_copy.dart';
 import '../../pay_later/domain/entities/pay_later_tab.dart';
 import '../../pay_later/domain/entities/settle_rhythm.dart';
+import '../../../l10n/l10n.dart';
 
 /// Every string on Plan's Budget and Pay later tabs (spec §3.5, §3.6),
 /// verbatim, curly quotes and minus signs included.
 abstract final class PlanCopy {
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
+
+  /// [message] built around a marker and cut where the marker sat: the
+  /// words before and after a part drawn on its own ("₹30,000" in
+  /// "₹30,000 budget"), in the language's order.
+  static ({String before, String after}) around(
+    String Function(String part) message,
+  ) {
+    const mark = '\u0000';
+    final text = message(mark);
+    final i = text.indexOf(mark);
+    if (i < 0) return (before: '', after: text);
+    return (before: text.substring(0, i), after: text.substring(i + 1));
+  }
+
   // ── Budget ───────────────────────────────────────────────────────────────
 
   /// The status chip: the engine's status word ("On track", "Over today’s
@@ -20,12 +35,13 @@ abstract final class PlanCopy {
       SafeToSpendCopy.statusLabel(status).replaceAll("'", '’');
 
   /// "Active budget, 1 Dec to 30 Dec".
-  static String activeRange(SafeToSpendEntity e) =>
-      'Active budget, ${AppDates.dayMonth(e.startDate)} to '
-      '${AppDates.dayMonth(e.endDate)}';
+  static String activeRange(SafeToSpendEntity e) => _t.planActiveRange(
+    AppDates.dayMonth(e.startDate),
+    AppDates.dayMonth(e.endDate),
+  );
 
-  /// "₹30,000" + " budget".
-  static const String budgetWord = ' budget';
+  /// "₹30,000 budget".
+  static String budgetAmount(String amount) => _t.planBudgetAmount(amount);
 
   /// The note under the track once an added expense lands (spec §5 demo 4,
   /// verbatim): "Dinner ₹250 recorded. Spent is now ₹6,250 and Free to
@@ -38,44 +54,49 @@ abstract final class PlanCopy {
     required SafeToSpendEntity e,
   }) {
     final c = e.currency;
-    final what = title.trim().isEmpty
-        ? LineCopy.amount(amount, c)
-        : '${title.trim()} ${LineCopy.amount(amount, c)}';
-    final free = e.shortfall > 0
-        ? 'Free to spend is ${LineCopy.amount(e.shortfall, c)} short'
-        : 'Free to spend ${LineCopy.safeShort(e.freeToSpend, c)}';
-    return '$what recorded. Spent is now ${LineCopy.amount(e.periodSpent, c)} '
-        'and $free. Today’s amount stays '
-        '${LineCopy.safeFull(e.dailySafeToSpend, c)}.';
+    final what = LineCopy.amount(amount, c);
+    final name = title.trim();
+    final spent = LineCopy.amount(e.periodSpent, c);
+    final daily = LineCopy.safeFull(e.dailySafeToSpend, c);
+    if (e.shortfall > 0) {
+      final short = LineCopy.amount(e.shortfall, c);
+      return name.isEmpty
+          ? _t.planRecordedShortNoTitle(what, spent, short, daily)
+          : _t.planRecordedShort(name, what, spent, short, daily);
+    }
+    final free = LineCopy.safeShort(e.freeToSpend, c);
+    return name.isEmpty
+        ? _t.planRecordedNoTitle(what, spent, free, daily)
+        : _t.planRecorded(name, what, spent, free, daily);
   }
 
-  /// "₹24,000" + " left in this budget".
-  static const String leftInBudget = ' left in this budget';
+  /// "₹24,000 left in this budget".
+  static String leftInBudget(String amount) => _t.planLeftInBudget(amount);
 
-  /// "₹1,200" + " over this budget", when spending has passed the budget.
-  static const String overBudget = ' over this budget';
+  /// "₹1,200 over this budget", when spending has passed the budget.
+  static String overBudget(String amount) => _t.planOverBudget(amount);
 
-  static const String spent = 'Spent';
-  static const String billsDue = 'Bills due';
-  static const String keptAside = 'Kept aside';
-  static const String savingsGoal = 'Savings goal';
-  static const String freeToSpend = 'Free to spend';
+  static String get spent => _t.planSpent;
+  static String get billsDue => _t.planBillsDue;
+  static String get keptAside => _t.planKeptAside;
+  static String get savingsGoal => _t.planSavingsGoal;
+  static String get freeToSpend => _t.planFreeToSpend;
 
   /// Free to spend while bills couldn't be read (the working's wording).
-  static const String freeToSpendNoBills = 'Free to spend, bills not included';
+  static String get freeToSpendNoBills => _t.planFreeToSpendNoBills;
 
   /// Bills that could not be read (never "₹0", gap G4).
-  static const String unavailable = 'Unavailable';
+  static String get unavailable => _t.planUnavailable;
 
   /// Bills read, none due before the end.
-  static const String none = 'None';
+  static String get none => _t.planNone;
 
   /// A set-aside the budget doesn't have.
-  static const String notSet = 'Not set';
+  static String get notSet => _t.planNotSet;
 
   /// "₹3,000 short": bills and set-asides beyond what is left.
   static String short(double shortfall, String code) =>
-      '${LineCopy.amount(shortfall, code)} short';
+      _t.planShort(LineCopy.amount(shortfall, code));
 
   /// The track's label: "Of ₹30,000: spent ₹6,000, bills due ₹2,200, kept
   /// aside ₹1,000, savings goal ₹2,000, free to spend ₹18,800". A part
@@ -97,74 +118,80 @@ abstract final class PlanCopy {
         ? short(shortfall, currency)
         : LineCopy.safeShort(free, currency);
     final billsText = !billsAvailable
-        ? 'unavailable'
+        ? _t.planUnavailableLower
         : bills > 0
         ? amt(bills)
-        : none.toLowerCase();
-    String target(double v) => v > 0 ? amt(v) : notSet.toLowerCase();
-    return 'Of ${amt(budget)}: spent ${amt(spent)}, bills due $billsText, '
-        'kept aside ${target(kept)}, savings goal ${target(savings)}, '
-        '${billsAvailable ? 'free to spend' : 'free to spend, bills not included'}'
-        ' $freeText';
+        : _t.planNoneLower;
+    String target(double v) => v > 0 ? amt(v) : _t.planNotSetLower;
+    return billsAvailable
+        ? _t.planTrackLabel(
+            amt(budget),
+            amt(spent),
+            billsText,
+            target(kept),
+            target(savings),
+            freeText,
+          )
+        : _t.planTrackLabelNoBills(
+            amt(budget),
+            amt(spent),
+            billsText,
+            target(kept),
+            target(savings),
+            freeText,
+          );
   }
 
-  static const String howWorkedOut = 'How it’s worked out';
+  static String get howWorkedOut => _t.planHowWorkedOut;
 
   /// A budget that isn't the active one: its own daily amount.
-  static const String freeToSpendADay = 'Free to spend a day';
+  static String get freeToSpendADay => _t.planFreeToSpendADay;
 
-  static const String notActiveTitle = 'Not your active budget';
+  static String get notActiveTitle => _t.planNotActiveTitle;
 
   /// "Today and Spending follow December. Make Personal active to
   /// follow it there and add expenses to it."
   static String notActive({required String name, String? activeName}) =>
       activeName == null
-      ? 'Today and Spending follow the active budget. Make $name '
-            'active to follow it there and add expenses to it.'
-      : 'Today and Spending follow $activeName. Make $name active '
-            'to follow it there and add expenses to it.';
+      ? _t.planNotActiveNoActive(name)
+      : _t.planNotActive(activeName, name);
 
   /// "22 days left, today included".
   static String daysLeft(SafeToSpendEntity e) =>
-      '${e.remainingDays} ${e.remainingDays == 1 ? 'day' : 'days'} left, '
-      'today included';
+      _t.planDaysLeft(e.remainingDays);
 
   /// "Day 9 of 30".
-  static String dayOf(int day, int total) => 'Day $day of $total';
+  static String dayOf(int day, int total) => _t.planDayOf('$day', '$total');
 
-  static const String daysCaption =
-      'One mark for each day of the period. Today is outlined.';
+  static String get daysCaption => _t.planDaysCaption;
 
-  static const String editBudget = 'Edit budget';
-  static const String startNewPeriod = 'Start new budget period';
+  static String get editBudget => _t.planEditBudget;
+  static String get startNewPeriod => _t.planStartNewPeriod;
 
   /// Under a running budget's track before its last 7 days, when "Start
   /// new budget period" is only in the More actions menu: where to find it,
   /// in words, the menu named as its button is.
-  static const String paidEarly =
-      'Paid early? Start new budget period is under More actions, at the '
-      'top.';
-  static const String otherBudgets = 'Other budgets';
-  static const String allBudgets = 'All budgets';
-  static const String noOtherBudgets =
-      'No other budget is running or coming up.';
+  static String get paidEarly => _t.planPaidEarly;
+  static String get otherBudgets => _t.planOtherBudgets;
+  static String get allBudgets => _t.planAllBudgets;
+  static String get noOtherBudgets => _t.planNoOtherBudgets;
 
   /// "₹6,000, worked out on its own".
   static String otherAmount(double amount, String code) =>
-      '${LineCopy.amount(amount, code)}, worked out on its own';
+      _t.planOtherAmount(LineCopy.amount(amount, code));
 
-  static const String aDay = 'a day';
+  static String get aDay => _t.planADay;
+
+  /// "₹868.18 a day".
+  static String amountADay(String amount) => _t.planAmountADay(amount);
 
   // ── Pay later ────────────────────────────────────────────────────────────
 
-  static final DateFormat _monthName = DateFormat('MMMM');
-
-  /// "December".
-  static String month(DateTime today) => _monthName.format(today);
+  /// "December", in the app's language.
+  static String month(DateTime today) => AppDates.monthName(today);
 
   /// "₹2,600" + " owed on 3 tabs".
-  static String owedOn(int tabs) =>
-      ' owed on $tabs ${tabs == 1 ? 'tab' : 'tabs'}';
+  static String owedOn(int tabs) => _t.planOwedOnTabs(tabs);
 
   /// "In December you added ₹1,050 and paid ₹600. Nothing is overdue."
   static String monthMeta({
@@ -172,47 +199,49 @@ abstract final class PlanCopy {
     required String added,
     required String paid,
     required String? overdue,
-  }) =>
-      'In ${month(today)} you added $added and paid $paid. '
-      '${overdue == null ? 'Nothing is overdue.' : '$overdue is overdue.'}';
+  }) => overdue == null
+      ? _t.planMonthMeta(month(today), added, paid)
+      : _t.planMonthMetaOverdue(month(today), added, paid, overdue);
 
+  // Read in a const TextSpan on the Pay later tab (lib/features/pay_later,
+  // which this pass doesn't touch), so they stay constants for now.
   static const String alreadyCounted = 'Already counted.';
   static const String alreadyCountedBody =
       ' Tab purchases came out of your budget when you bought them. Paying '
       'a tab later doesn’t change today’s amount.';
 
-  static const String tabsLabel = 'Tabs';
+  static String get tabsLabel => _t.planTabsLabel;
 
   /// "Food and dining, settles every 15 days".
   static String tabKind(PayLaterTab tab) =>
-      '${categoryLabel(tab.category)}, settles ${rhythm(tab.rhythm)}';
+      _t.planTabKind(categoryLabel(tab.category), rhythm(tab.rhythm));
 
   /// The name a tab's category goes by.
   static String categoryLabel(PayLaterTabCategory c) => switch (c) {
-    PayLaterTabCategory.foodDining => 'Food and dining',
-    PayLaterTabCategory.groceries => 'Groceries',
-    PayLaterTabCategory.shopping => 'Shopping',
-    PayLaterTabCategory.personal => 'Personal',
-    PayLaterTabCategory.other => 'Other',
+    PayLaterTabCategory.foodDining => _t.planTabFoodDining,
+    PayLaterTabCategory.groceries => _t.planTabGroceries,
+    PayLaterTabCategory.shopping => _t.planTabShopping,
+    PayLaterTabCategory.personal => _t.planTabPersonal,
+    PayLaterTabCategory.other => _t.planTabOther,
   };
 
   /// "every 15 days", "monthly", "when asked", "on a day you pick".
   static String rhythm(SettleRhythm r) => switch (r) {
-    OnDemand() => 'when asked',
-    EveryDays(:final days) => days == 1 ? 'every day' : 'every $days days',
-    MonthlyDay() => 'monthly',
-    ManualDate() => 'on a day you pick',
+    OnDemand() => _t.planRhythmWhenAsked,
+    EveryDays(:final days) =>
+      days == 1 ? _t.planRhythmEveryDay : _t.planRhythmEveryDays(days),
+    MonthlyDay() => _t.planRhythmMonthly,
+    ManualDate() => _t.planRhythmManual,
   };
 
   /// "Ravi’s canteen: what is owed, in date order, ending at its settle-up".
-  static String branchLabel(String name) =>
-      '$name: what is owed, in date order, ending at its settle-up';
+  static String branchLabel(String name) => _t.planBranchLabel(name);
 
   /// "From before December".
-  static String fromBefore(DateTime today) => 'From before ${month(today)}';
-  static const String owedAtStart = 'Owed when the period began';
+  static String fromBefore(DateTime today) => _t.planFromBefore(month(today));
+  static String get owedAtStart => _t.planOwedAtStart;
 
-  static const String paid = 'Paid';
+  static String get paid => _t.commonPaid;
 
   /// "Tue 1 Dec".
   static String day(DateTime d, DateTime today) =>
@@ -222,57 +251,56 @@ abstract final class PlanCopy {
   static String purchaseSub(DateTime d, DateTime today, String? category) =>
       category == null || category.trim().isEmpty
       ? day(d, today)
-      : '${day(d, today)}, ${category.trim()}';
+      : _t.planPurchaseSub(day(d, today), category.trim());
 
   /// "No purchases in December".
-  static String noPurchases(DateTime today) =>
-      'No purchases in ${month(today)}';
-  static const String nothingAdded = 'Nothing added this period';
+  static String noPurchases(DateTime today) => _t.planNoPurchases(month(today));
+  static String get nothingAdded => _t.planNothingAdded;
 
-  static const String settleUp = 'Settle up';
+  static String get settleUp => _t.planSettleUp;
 
   /// The Settle up button as a screen reader says it: "Settle up, Ravi’s
   /// canteen", so each tab's button is told apart.
   static String settleUpFor(String tab) =>
-      'Settle up, ${tab.replaceAll("'", '’')}';
+      _t.planSettleUpFor(tab.replaceAll("'", '’'));
 
   /// The branch's button, which settles the whole amount in one tap: it
   /// says the amount, "Settle up ₹1,240".
-  static String settleUpAmount(String amount) => '$settleUp $amount';
+  static String settleUpAmount(String amount) => _t.planSettleUpAmount(amount);
 
   /// "Settle up, Ravi’s canteen, ₹1,240".
   static String settleUpForAmount(String tab, String amount) =>
-      '${settleUpFor(tab)}, $amount';
+      _t.planSettleUpForAmount(tab.replaceAll("'", '’'), amount);
 
   /// The notice after settling: "Ravi’s canteen settled, ₹1,240."
   static String settledNotice(String tab, String amount) =>
-      '${tab.replaceAll("'", '’')} settled, $amount.';
+      _t.planSettledNotice(tab.replaceAll("'", '’'), amount);
 
   /// What a ticked purchase mark says: the money has paid it off.
-  static const String paidOff = 'Paid off';
+  static String get paidOff => _t.planPaidOff;
 
   /// "Tue 15 Dec, in 6 days"; "…, today"; "…, tomorrow".
   static String settleWhen(DateTime settle, DateTime today) {
     final n = calendarDaysBetween(today, settle);
-    final when = switch (n) {
-      0 => 'today',
-      1 => 'tomorrow',
-      _ => 'in $n days',
+    final d = day(settle, today);
+    return switch (n) {
+      0 => _t.planSettleToday(d),
+      1 => _t.planSettleTomorrow(d),
+      _ => _t.planSettleInDays(n, d),
     };
-    return '${day(settle, today)}, $when';
   }
 
   /// "₹200 is overdue." after the settle-up day.
-  static String overdue(String amount) => '$amount is overdue.';
+  static String overdue(String amount) => _t.planOverdue(amount);
 
-  static const String noDay = 'Owed, no settle-up day';
-  static const String payWhenAsked = 'Pay when asked';
-  static const String setDate = 'Set your next settle-up date';
+  static String get noDay => _t.planNoDay;
+  static String get payWhenAsked => _t.planPayWhenAsked;
+  static String get setDate => _t.planSetDate;
 
-  static const String inCredit = 'In credit';
-  static const String paidAhead = 'Paid ahead';
-  static const String settled = 'Settled';
-  static const String nothingOwed = 'Nothing owed';
+  static String get inCredit => _t.planInCredit;
+  static String get paidAhead => _t.planPaidAhead;
+  static String get settled => _t.planSettled;
+  static String get nothingOwed => _t.planNothingOwed;
 
-  static const String newTab = 'New tab';
+  static String get newTab => _t.planNewTab;
 }

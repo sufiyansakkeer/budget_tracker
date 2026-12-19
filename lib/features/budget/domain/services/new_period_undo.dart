@@ -3,6 +3,7 @@ import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../bills/domain/repository/bill_repository.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../../expenses/domain/repository/expense_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// What the Undo of a just-started budget period does with the expenses
 /// added to it since. Undo deletes the new period (or moves a planned one
@@ -16,9 +17,7 @@ import '../../../expenses/domain/repository/expense_repository.dart';
 /// doesn't cover its date would be counted by no budget.
 abstract final class NewPeriodUndo {
   /// Said when Undo is refused.
-  static const String refused =
-      'You’ve added expenses to it. Delete the budget from Plan if you need '
-      'to.';
+  static String get refused => L10n.current.budgetUndoRefused;
 
   /// The expenses on [budgetId] that aren't in [known] (the ones the start
   /// put there itself, or that were there before it).

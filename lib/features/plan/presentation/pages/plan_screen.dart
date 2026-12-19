@@ -11,6 +11,7 @@ import '../../../bills/presentation/pages/bills_list_screen.dart';
 import '../../../budget/presentation/pages/budget_tab_screen.dart';
 import '../../../pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import '../../../pay_later/presentation/pages/pay_later_overview_screen.dart';
+import '../../../../l10n/l10n.dart';
 import '../plan_tab.dart';
 
 /// Builds the body of one Plan tab.
@@ -166,7 +167,7 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
         title: Semantics(
           header: true,
           child: Text(
-            'Plan',
+            context.l10n.commonPlan,
             style: (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
               fontSize: 22,
               fontWeight: FontWeight.w700,
@@ -200,8 +201,8 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
                 ],
               ),
               child: _tabs!.index == PlanTab.bills.index
-                  ? const InfoIcon(
-                      key: Key('planBillsInfo'),
+                  ? InfoIcon(
+                      key: const Key('planBillsInfo'),
                       content: BillsListScreen.info,
                     )
                   : const SizedBox.shrink(),

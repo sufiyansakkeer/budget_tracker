@@ -214,7 +214,7 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppSheetHeader(title: NewPeriodCopy.title),
+          AppSheetHeader(title: NewPeriodCopy.title),
           Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -287,8 +287,7 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                     Semantics(
                       liveRegion: true,
                       label: CurrencyFormatter.forSpeech(
-                        '${NewPeriodCopy.figureLabel} $figure '
-                        '${NewPeriodCopy.when(o)}',
+                        NewPeriodCopy.figureSpoken(figure, o),
                       ),
                       excludeSemantics: true,
                       child: Column(

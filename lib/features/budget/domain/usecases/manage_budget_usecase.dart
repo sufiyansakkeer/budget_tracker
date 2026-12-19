@@ -3,6 +3,7 @@ import '../../../../core/currency/money_math.dart';
 import '../entities/budget_filter.dart';
 import '../repository/budget_repository.dart';
 import '../../../pay_later/domain/usecases/reconcile_tab_usecase.dart';
+import '../../../../l10n/l10n.dart';
 
 /// A budget's currency can't change while it holds purchases on Pay later
 /// tabs: a tab and its purchases share one currency (spec §2), so the tab's
@@ -20,12 +21,8 @@ class BudgetCurrencyLockedException implements Exception {
   });
 
   /// Why, and what to do instead.
-  String get message => tabPurchases == 1
-      ? '1 purchase in this budget is on a Pay later tab in $currency. Move '
-            'it to another $currency budget or take it off its tab first.'
-      : '$tabPurchases purchases in this budget are on Pay later tabs in '
-            '$currency. Move them to another $currency budget or take them '
-            'off their tab first.';
+  String get message =>
+      L10n.current.budgetCurrencyLocked(tabPurchases, currency);
 
   @override
   String toString() => 'BudgetCurrencyLockedException: $message';
@@ -130,16 +127,16 @@ class ManageBudgetUseCase {
     double? savingsTarget,
   }) {
     if (name.trim().isEmpty) {
-      return 'Budget name cannot be empty.';
+      return L10n.current.budgetNameEmpty;
     }
     if (amount <= 0) {
-      return 'Budget amount must be greater than zero.';
+      return L10n.current.budgetAmountNotPositive;
     }
     if (!MoneyMath.isWithinLimit(amount)) {
-      return 'Budget amount must be less than ${MoneyMath.maxAmountLabel}.';
+      return L10n.current.budgetTargetBelowMax(MoneyMath.maxAmountLabel);
     }
     if (!endDate.isAfter(startDate)) {
-      return 'End date must be after the start date.';
+      return L10n.current.budgetEndBeforeStart;
     }
     return validateSetAside(reservedAmount, amount) ??
         validateSetAside(savingsTarget, amount);
@@ -149,9 +146,9 @@ class ManageBudgetUseCase {
   /// Null (not set) is fine.
   static String? validateSetAside(double? amount, double budgetAmount) {
     if (amount == null) return null;
-    if (amount < 0) return "This can't be negative.";
+    if (amount < 0) return L10n.current.budgetSetAsideNegative;
     if (budgetAmount > 0 && amount > budgetAmount) {
-      return "This can't be more than the budget amount.";
+      return L10n.current.budgetSetAsideTooBig;
     }
     return null;
   }

@@ -10,6 +10,7 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../domain/usecases/manage_budget_usecase.dart';
 import 'budget_details_screen.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The Budget tab: the active budget's whole period
 /// ([BudgetDetailsScreen.asTab]), following the active budget as it
@@ -83,27 +84,27 @@ class _BudgetTabScreenState extends State<BudgetTabScreen> {
     }
     if (id == null && _failed) {
       return Scaffold(
-        appBar: widget.embedded ? null : AppBar(title: const Text('Budget')),
+        appBar: widget.embedded
+            ? null
+            : AppBar(title: Text(context.l10n.commonBudget)),
         body: ErrorState(
           key: const ValueKey('budgetTabError'),
-          title: "Couldn't load your budget",
-          message:
-              'Your budgets and expenses are still on this device. Try '
-              'again in a moment.',
+          title: context.l10n.budgetSelectorFailed,
+          message: context.l10n.budgetTabLoadFailedMessage,
           onRetry: _retry,
         ),
       );
     }
     if (id == null) {
       return Scaffold(
-        appBar: widget.embedded ? null : AppBar(title: const Text('Budget')),
+        appBar: widget.embedded
+            ? null
+            : AppBar(title: Text(context.l10n.commonBudget)),
         body: EmptyState(
           icon: Icons.account_balance_wallet_outlined,
-          title: 'Create your first budget',
-          message:
-              "A budget works out Today's Safe Spending and keeps every "
-              'expense in context.',
-          actionLabel: 'Create budget',
+          title: context.l10n.budgetTabEmptyTitle,
+          message: context.l10n.budgetTabEmptyMessage,
+          actionLabel: context.l10n.budgetFormCreate,
           actionIcon: Icons.add_rounded,
           onAction: () => context.pushUnique('/app/budgets/create'),
         ),

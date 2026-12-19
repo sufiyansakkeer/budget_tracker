@@ -16,6 +16,7 @@ import '../../../reports/presentation/widgets/report_headline.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'budget_track.dart';
 import 'money_map.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Another budget for the "Other budgets" list: its figures when they could
 /// be worked out.
@@ -92,6 +93,7 @@ class BudgetPeriodView extends StatelessWidget {
     final sub = TextStyle(fontSize: 14, height: 1.45, color: muted);
     final dark = theme.brightness == Brightness.dark;
     final total = LineCopy.amount(e.budgetAmount, e.currency);
+    final around = PlanCopy.around(PlanCopy.budgetAmount);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,6 +109,7 @@ class BudgetPeriodView extends StatelessWidget {
           child: Text.rich(
             TextSpan(
               children: [
+                if (around.before.isNotEmpty) TextSpan(text: around.before),
                 TextSpan(
                   text: total,
                   style: type.sheetFigure.copyWith(
@@ -114,12 +117,12 @@ class BudgetPeriodView extends StatelessWidget {
                     letterSpacing: -0.96,
                   ),
                 ),
-                const TextSpan(text: PlanCopy.budgetWord),
+                TextSpan(text: around.after),
               ],
             ),
             style: TextStyle(fontSize: 15, color: muted),
             semanticsLabel: CurrencyFormatter.forSpeech(
-              '$total${PlanCopy.budgetWord}',
+              PlanCopy.budgetAmount(total),
             ),
           ),
         ),
@@ -342,7 +345,7 @@ class _Forecast extends StatelessWidget {
     return _Measure(
       child: Text(
         f == null
-            ? 'The forecast starts once the budget is running.'
+            ? context.l10n.budgetForecastNotRunning
             : SafeToSpendCopy.forecastInsufficient(f),
         style: TextStyle(
           fontSize: 14,
@@ -374,8 +377,8 @@ class _OtherRow extends StatelessWidget {
       subtitle = AppDates.range(budget.startDate, budget.endDate);
     } else if (!f.isRunning) {
       subtitle = f.daysUntilStart > 0
-          ? 'Starts ${AppDates.day(budget.startDate)}'
-          : 'Ended ${AppDates.day(budget.endDate)}';
+          ? context.l10n.budgetStartsDay(AppDates.day(budget.startDate))
+          : context.l10n.budgetEndedDay(AppDates.day(budget.endDate));
     } else {
       subtitle = PlanCopy.otherAmount(f.budgetAmount, f.currency);
     }
@@ -388,8 +391,8 @@ class _OtherRow extends StatelessWidget {
         [
           budget.name,
           subtitle,
-          if (daily != null) '$daily ${PlanCopy.aDay}',
-        ].join(', '),
+          if (daily != null) PlanCopy.amountADay(daily),
+        ].join(context.l10n.commonListSeparator),
       ),
       excludeSemantics: true,
       child: InkWell(

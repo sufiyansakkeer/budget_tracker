@@ -25,6 +25,7 @@ import '../domain/services/new_period_undo.dart';
 import '../domain/services/safe_to_spend_calculator.dart';
 import '../domain/usecases/manage_budget_usecase.dart';
 import 'start_next_period.dart';
+import '../../../l10n/l10n.dart';
 
 /// When a new budget period starts.
 enum NewPeriodWhen {
@@ -98,46 +99,45 @@ class NewPeriodOption {
 
 /// The words of the "Start new budget period" sheet.
 abstract final class NewPeriodCopy {
-  static const String title = 'Start new budget period';
-  static const String startsLabel = 'Starts';
-  static const String changeAmount = 'Change amount or set-asides';
-  static const String figureLabel = 'Today’s Safe Spending';
-  static const String name = 'Name';
-  static const String dates = 'Dates';
-  static const String amount = 'Amount';
-  static const String billsSetAside = 'Bills set aside';
-  static const String notLinked = 'Not linked';
-  static const String none = 'None';
-  static const String unavailable =
-      'Couldn’t work out the new period. Try again in a moment.';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get title => _t.planStartNewPeriod;
+  static String get startsLabel => _t.budgetFormStarts;
+  static String get changeAmount => _t.budgetNewChangeAmount;
+  static String get figureLabel => _t.budgetTodaysSafe;
+  static String get name => _t.budgetFormName;
+  static String get dates => _t.budgetFormDates;
+  static String get amount => _t.commonAmount;
+  static String get billsSetAside => _t.budgetNewBillsSetAside;
+  static String get notLinked => _t.budgetNotLinked;
+  static String get none => _t.planNone;
+  static String get unavailable => _t.budgetNewUnavailable;
 
   /// "December runs until Wed 30 Dec. When does the new period start?"
   static String question(BudgetEntity current, DateTime today) {
     final end = current.endDate.dateOnly;
     final start = current.startDate.dateOnly;
-    final ask = 'When does the new period start?';
     if (start.isAfter(today)) {
-      return '${current.name} starts ${AppDates.weekdayMonth(start)}. $ask';
+      return _t.budgetNewAskStarts(current.name, AppDates.weekdayMonth(start));
     }
     if (end.isBefore(today)) {
-      return '${current.name} ended ${AppDates.weekdayMonth(end)}. $ask';
+      return _t.budgetNewAskEnded(current.name, AppDates.weekdayMonth(end));
     }
-    return '${current.name} runs until ${AppDates.weekdayMonth(end)}. $ask';
+    return _t.budgetNewAskRuns(current.name, AppDates.weekdayMonth(end));
   }
 
   static String after(String name, DateTime start) =>
-      'After $name, ${AppDates.weekdayMonth(start)}';
+      _t.budgetNewAfter(name, AppDates.weekdayMonth(start));
   static String today(DateTime today) =>
-      'Today, ${AppDates.weekdayMonth(today)}';
+      _t.budgetNewToday(AppDates.weekdayMonth(today));
   static String fromDayAfter(String name, DateTime start) =>
-      'From ${AppDates.weekdayMonth(start)}, the day after $name';
+      _t.budgetNewFromDayAfter(AppDates.weekdayMonth(start), name);
   static String asPlanned(DateTime start) =>
-      'On ${AppDates.weekdayMonth(start)}, as planned';
+      _t.budgetNewAsPlanned(AppDates.weekdayMonth(start));
 
   /// "December keeps its last 3 days."
-  static String keepsLast(String name, int days) => days == 1
-      ? '$name keeps its last day.'
-      : '$name keeps its last $days days.';
+  static String keepsLast(String name, int days) =>
+      _t.budgetNewKeepsLast(days, name);
 
   /// "December ends Sun 27 Dec with ₹3,100 left. Anything you add today
   /// goes to January."
@@ -148,45 +148,51 @@ abstract final class NewPeriodCopy {
     String? left,
     bool over = false,
   }) {
-    final result = left == null
-        ? ''
-        : over
-        ? ' with $left over'
-        : ' with $left left';
-    return '$name ends ${AppDates.weekdayMonth(end)}$result. Anything you '
-        'add today goes to $next.';
+    final day = AppDates.weekdayMonth(end);
+    if (left == null) return _t.budgetNewEndsEarly(name, day, next);
+    return over
+        ? _t.budgetNewEndsEarlyOver(name, day, left, next)
+        : _t.budgetNewEndsEarlyLeft(name, day, left, next);
   }
 
-  static String coversSince(String name) =>
-      'It covers the days since $name ended.';
-  static String runs(DateTime start, DateTime end) =>
-      'It runs ${AppDates.weekdayMonth(start)} – ${AppDates.weekdayMonth(end)}.';
+  static String coversSince(String name) => _t.budgetNewCoversSince(name);
+  static String runs(DateTime start, DateTime end) => _t.budgetNewRuns(
+    AppDates.weekdayMonth(start),
+    AppDates.weekdayMonth(end),
+  );
   static String staysUntil(String name, DateTime start) =>
-      'Nothing changes. It starts ${AppDates.weekdayMonth(start)}.';
-  static String dayAfterEnded(String name) => 'The day after $name ended.';
+      _t.budgetNewNothingChanges(AppDates.weekdayMonth(start));
+  static String dayAfterEnded(String name) => _t.budgetNewDayAfterEnded(name);
 
   static String setUpFor(String name, DateTime start) =>
-      'Set up $name for ${AppDates.dayMonth(start)}';
-  static String startToday(String name) => 'Start $name today';
-  static String start(String name) => 'Start $name';
-  static String keep(DateTime start) => 'Keep ${AppDates.weekdayMonth(start)}';
+      _t.budgetNewSetUpFor(name, AppDates.dayMonth(start));
+  static String startToday(String name) => _t.budgetNewStartToday(name);
+  static String start(String name) => _t.budgetFormStartNamed(name);
+  static String keep(DateTime start) =>
+      _t.budgetNewKeep(AppDates.weekdayMonth(start));
 
-  static String monthAfter(String name) => 'the month after $name';
-  static String sameSetAsides(String name) => 'same set-asides as $name';
-  static String sameAs(String name) => 'same as $name';
-  static String days(int n) => n == 1 ? '1 day' : '$n days';
+  static String monthAfter(String name) => _t.budgetNewMonthAfter(name);
+  static String sameSetAsides(String name) => _t.budgetNewSameSetAsides(name);
+  static String sameAs(String name) => _t.budgetNewSameAs(name);
+  static String days(int n) => NotRunningCopy.days(n);
 
   /// "Thu 31 Dec – Fri 29 Jan".
-  static String span(DateTime start, DateTime end) =>
-      '${AppDates.weekdayMonth(start)} – ${AppDates.weekdayMonth(end)}';
+  static String span(DateTime start, DateTime end) => _t.budgetNewSpan(
+    AppDates.weekdayMonth(start),
+    AppDates.weekdayMonth(end),
+  );
 
   /// Under the figure: "today" or "on Thu 31 Dec".
   static String when(NewPeriodOption o) => o.startsToday
-      ? 'today'
-      : 'on ${AppDates.weekdayMonth(o.budget.startDate)}';
+      ? _t.budgetFormTodayWord
+      : _t.budgetNewOnDay(AppDates.weekdayMonth(o.budget.startDate));
+
+  /// The figure as said: "Today’s Safe Spending ₹868 today".
+  static String figureSpoken(String figure, NewPeriodOption o) =>
+      _t.budgetNewFigureSpoken(figureLabel, figure, when(o));
 
   static String setUp(String name, DateTime start) =>
-      '$name is set up for ${AppDates.weekdayMonth(start)}.';
+      _t.budgetNewSetUp(name, AppDates.weekdayMonth(start));
 }
 
 /// Works out the answers to "When does the new period start?" for

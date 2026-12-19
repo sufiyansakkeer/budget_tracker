@@ -22,6 +22,7 @@ import '../widgets/budget_list_items.dart';
 import '../widgets/budget_visuals.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/navigation/push_unique.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Lists all budgets: "New budget" at the top,
 /// then the budgets grouped by where they are in their period, each a row
@@ -93,7 +94,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
       debugPrint('[error] Loading budgets: $e');
       if (!mounted) return;
       setState(() {
-        _error = "They're still on this device. Try again in a moment.";
+        _error = L10n.current.budgetListStillOnDevice;
         _loading = false;
       });
     }
@@ -102,7 +103,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('All budgets')),
+      appBar: AppBar(title: Text(context.l10n.planAllBudgets)),
       body: SafeArea(
         bottom: false,
         child: AppStateSwitcher(child: _buildBody()),
@@ -120,7 +121,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     if (_loading) {
       return Shimmer(
         key: const ValueKey('loading'),
-        semanticsLabel: 'Loading budgets',
+        semanticsLabel: context.l10n.budgetLoading,
         child: ListView(
           physics: const NeverScrollableScrollPhysics(),
           padding: AppSpacing.pagePadding,
@@ -137,7 +138,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     if (_error != null) {
       return ErrorState(
         key: const ValueKey('error'),
-        title: "Couldn't load your budgets",
+        title: context.l10n.budgetListLoadFailed,
         message: _error!,
         onRetry: _load,
       );
@@ -148,11 +149,9 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
       return EmptyState(
         key: const ValueKey('empty'),
         icon: Icons.account_balance_wallet_rounded,
-        title: 'No budgets yet',
-        message:
-            'A budget has its own amount and dates. Create one to start '
-            'tracking your spending.',
-        actionLabel: 'Create budget',
+        title: context.l10n.budgetListEmptyTitle,
+        message: context.l10n.budgetListEmptyMessage,
+        actionLabel: context.l10n.budgetFormCreate,
         actionIcon: Icons.add_rounded,
         onAction: () => context.pushUnique('/app/budgets/create'),
       );
@@ -190,9 +189,9 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
         ? null
         : latest;
     final order = [
-      (BudgetPhase.running, 'Running today', null),
-      (BudgetPhase.upcoming, 'Starting later', null),
-      (BudgetPhase.ended, 'Ended', null),
+      (BudgetPhase.running, context.l10n.budgetListRunningToday, null),
+      (BudgetPhase.upcoming, context.l10n.budgetListStartingLater, null),
+      (BudgetPhase.ended, context.l10n.budgetListEnded, null),
     ];
     final archived = groups[BudgetPhase.archived] ?? const [];
 
@@ -209,9 +208,9 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
               alignment: AlignmentDirectional.centerStart,
               child: LineOutlineButton(
                 key: const Key('budgetsNewBudget'),
-                label: 'New budget',
+                label: context.l10n.budgetFormNewTitle,
                 icon: Icons.add_rounded,
-                semanticLabel: 'Create a new budget',
+                semanticLabel: context.l10n.budgetCreateNewSpoken,
                 onPressed: () => context.pushUnique('/app/budgets/create'),
               ),
             ),
@@ -246,7 +245,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
                         children: [
                           _group(
                             BudgetPhase.archived,
-                            'Archived',
+                            context.l10n.budgetArchivedLabel,
                             archived,
                             now,
                             lastEnded,
@@ -258,7 +257,9 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
                         alignment: AlignmentDirectional.centerStart,
                         child: LineTextLink(
                           key: const Key('budgetsShowArchived'),
-                          label: 'Archived budgets (${archived.length})',
+                          label: context.l10n.budgetListArchivedCount(
+                            archived.length,
+                          ),
                           onTap: () => setState(() => _showArchived = true),
                         ),
                       ),
@@ -336,7 +337,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
                     alignment: AlignmentDirectional.centerStart,
                     child: LineTextLink(
                       key: ValueKey('budgetsShowAll_${phase.name}'),
-                      label: 'Show all ${list.length}',
+                      label: context.l10n.budgetListShowAll(list.length),
                       onTap: () => setState(() => _showAll.add(phase)),
                     ),
                   ),
@@ -368,7 +369,10 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
         next.end.month == next.start.month &&
         next.end.add(const Duration(days: 1)).month != next.start.month;
     return wholeMonth
-        ? 'Start ${PlanCopy.month(next.start)} from ${ended.name}'
-        : 'Start new budget period';
+        ? L10n.current.budgetStartMonthFrom(
+            PlanCopy.month(next.start),
+            ended.name,
+          )
+        : L10n.current.planStartNewPeriod;
   }
 }

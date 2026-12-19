@@ -7,6 +7,7 @@ import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import 'budget_form_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// A field's label above it: 13/600 muted (the bill and tab forms' look).
 class BudgetFieldLabel extends StatelessWidget {
@@ -259,7 +260,7 @@ class BudgetDatesField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const ExcludeSemantics(child: BudgetFieldLabel(BudgetFormCopy.dates)),
+        ExcludeSemantics(child: BudgetFieldLabel(BudgetFormCopy.dates)),
         LayoutBuilder(
           builder: (context, c) {
             if (c.maxWidth < 300 || AppSizes.isLargeText(context)) {
@@ -332,11 +333,15 @@ class _DateButton extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final text = AppDates.weekday(date, now: today);
     final why = error == null
-        ? ''
-        : ' ${error!.endsWith('.') ? error : '$error.'}';
+        ? null
+        : error!.endsWith('.')
+        ? error!
+        : '$error.';
     return Semantics(
       button: true,
-      label: '$label $text.$why Change',
+      label: why == null
+          ? context.l10n.budgetFormDateSpoken(label, text)
+          : context.l10n.budgetFormDateSpokenError(label, text, why),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(

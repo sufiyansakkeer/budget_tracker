@@ -57,6 +57,7 @@ import '../widgets/budget_known_view.dart';
 import '../widgets/budget_not_running_view.dart';
 import '../widgets/start_period_sheet.dart';
 import '../start_next_period.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Entry point for a selected budget: what is left on one surface (bar
 /// with a tick for today, the period, spent, spent today, expenses), then
@@ -210,7 +211,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = "It's still on this device. Try again in a moment.";
+        _error = L10n.current.budgetStillOnDevice;
       });
     }
   }
@@ -331,7 +332,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       await action();
     } catch (e) {
       debugPrint('[error] $failed: $e');
-      if (mounted) _notify('$failed Try again.');
+      if (mounted) _notify(L10n.current.budgetFailedTryAgain(failed));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -343,8 +344,10 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     AppHaptics.confirm();
     if (!mounted) return;
     setState(() => _isActive = true);
-    _notify('${_budget?.name ?? 'Budget'} is now your active budget');
-  }, failed: "Couldn't make this budget active.");
+    _notify(
+      L10n.current.budgetNowActive(_budget?.name ?? L10n.current.commonBudget),
+    );
+  }, failed: L10n.current.budgetActivateFailed);
 
   /// Bills linked to this budget, for the archive and delete confirmations.
   /// Best effort: on failure the dialogs just don't mention bills.
@@ -360,8 +363,6 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     return const [];
   }
 
-  static String _bills(int count) => count == 1 ? 'bill' : 'bills';
-
   Future<void> _archive() async {
     // Archiving stops the budget setting its bills aside, and the active
     // budget stays active (Home loses its daily figure), so ask first in
@@ -369,9 +370,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     final unpaid = (await _linkedBills()).where((b) => !b.isPaid).length;
     final billsLine = unpaid == 0
         ? ''
-        : ' $unpaid unpaid ${_bills(unpaid)} paid from it will no longer be '
-              'set aside until you link ${unpaid == 1 ? 'it' : 'them'} to '
-              'another budget.';
+        : ' ${L10n.current.budgetArchiveBillsLine(unpaid)}';
     if (!mounted) return;
     BudgetEntity? switchTo;
     if (_isActive) {
@@ -395,11 +394,11 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     } else if (unpaid > 0) {
       final confirmed = await ConfirmationDialog.show(
         context: context,
-        title: 'Archive this budget?',
+        title: context.l10n.budgetArchiveTitle,
         message:
-            '"${_budget?.name}" will be archived; its expenses are '
-            'kept.$billsLine',
-        confirmLabel: 'Archive',
+            '${context.l10n.budgetArchiveMessage('${_budget?.name}')}'
+            '$billsLine',
+        confirmLabel: context.l10n.budgetArchive,
       );
       if (!confirmed || !mounted) return;
     }
@@ -416,11 +415,11 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       });
       _offerUndoArchive(
         next == null
-            ? 'Budget archived'
-            : 'Budget archived. ${next.name} is now active.',
+            ? L10n.current.budgetArchived
+            : L10n.current.budgetArchivedSwitched(next.name),
         switchedAway: next != null,
       );
-    }, failed: "Couldn't archive the budget.");
+    }, failed: L10n.current.budgetArchiveFailed);
   }
 
   /// [message] with Undo, which restores the budget and, when archiving
@@ -434,17 +433,21 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     AppSnack.showOn(
       messenger,
       message,
-      actionLabel: 'Undo',
+      actionLabel: L10n.current.commonUndo,
       onAction: () async {
         String done;
         try {
           await manageBudget.archive(id, archived: false);
           if (switchedAway) await manageBudget.setActive(id);
           RefreshBuses.budgets.notifyChanged();
-          done = '${name ?? 'Budget'} unarchived';
+          done = L10n.current.budgetUnarchived(
+            name ?? L10n.current.commonBudget,
+          );
         } catch (e) {
           debugPrint('[error] Undoing an archive: $e');
-          done = "Couldn't unarchive the budget. Try again.";
+          done = L10n.current.budgetFailedTryAgain(
+            L10n.current.budgetUnarchiveFailed,
+          );
         }
         AppSnack.showOn(messenger, done);
       },
@@ -456,15 +459,17 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     RefreshBuses.budgets.notifyChanged();
     if (!mounted) return;
     setState(() => _budget = _budget?.copyWith(isArchived: false));
-    _notify('${_budget?.name ?? 'Budget'} unarchived');
-  }, failed: "Couldn't unarchive the budget.");
+    _notify(
+      L10n.current.budgetUnarchived(_budget?.name ?? L10n.current.commonBudget),
+    );
+  }, failed: L10n.current.budgetUnarchiveFailed);
 
   Future<void> _duplicate() async {
     final budget = _budget!;
     final name = await AppDialog.show<String>(
       context: context,
       builder: (context) => _DuplicateBudgetDialog(
-        initialName: '${budget.name} (Copy)',
+        initialName: context.l10n.budgetCopyName(budget.name),
         dates: AppDates.range(budget.startDate, budget.endDate),
       ),
     );
@@ -476,9 +481,9 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       );
       RefreshBuses.budgets.notifyChanged();
       if (!mounted) return;
-      _notify('Created "$name"');
+      _notify(L10n.current.budgetCreatedNamed(name));
       context.pushUnique('/app/budgets/${copy.id}');
-    }, failed: "Couldn't duplicate the budget.");
+    }, failed: L10n.current.budgetDuplicateFailed);
   }
 
   /// Purchases on Pay later tabs inside this budget, for the delete
@@ -493,20 +498,15 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     }
   }
 
-  static String _tabsLine(int count) => count == 1
-      ? '1 purchase on a Pay later tab will be removed from its tab; any '
-            'money paid on it moves to other purchases or stays as credit.'
-      : '$count purchases on Pay later tabs will be removed from their '
-            'tabs; any money paid on them moves to other purchases or stays '
-            'as credit.';
+  static String _tabsLine(int count) =>
+      L10n.current.budgetDeleteTabsLine(count);
 
   Future<void> _delete() async {
     final linked = (await _linkedBills()).length;
     final tabPurchases = await _tabPurchases();
     if (!mounted) return;
     final lines = [
-      if (linked > 0)
-        '$linked ${_bills(linked)} paid from it will become not linked.',
+      if (linked > 0) L10n.current.budgetDeleteBillsLine(linked),
       if ((tabPurchases ?? 0) > 0) _tabsLine(tabPurchases!),
     ];
     // Deleting the active budget hands "active" to another one; say which.
@@ -516,8 +516,8 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
         final next = _successorIfDeleted(await _manageBudget.getAll());
         lines.add(
           next == null
-              ? 'Home will have no budget until you create one.'
-              : 'Home will switch to "${next.name}".',
+              ? L10n.current.budgetDeleteNoNext
+              : L10n.current.budgetDeleteSwitchTo(next.name),
         );
       } catch (e) {
         debugPrint('[error] Loading budgets for the delete confirmation: $e');
@@ -554,10 +554,12 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       final now = wasActive ? await _activeAfterDelete() : null;
       if (!mounted) return;
       _notify(
-        now == null ? 'Budget deleted' : 'Budget deleted. $now is now active.',
+        now == null
+            ? L10n.current.budgetDeleted
+            : L10n.current.budgetDeletedSwitched(now),
       );
       if (!widget.asTab) context.pop(true);
-    }, failed: "Couldn't delete the budget.");
+    }, failed: L10n.current.budgetDeleteFailed);
   }
 
   /// The name of the budget that became active after a delete; null when
@@ -578,7 +580,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   List<Widget> _actions(BudgetEntity budget, {bool withEdit = true}) => [
     if (withEdit)
       IconButton(
-        tooltip: 'Edit budget',
+        tooltip: PlanCopy.editBudget,
         icon: const Icon(Icons.edit_outlined),
         onPressed: _busy
             ? null
@@ -586,7 +588,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       ),
     PopupMenuButton<String>(
       enabled: !_busy,
-      tooltip: 'More actions',
+      tooltip: context.l10n.budgetMoreActions,
       popUpAnimationStyle: AppMotion.menuStyle(context),
       onSelected: (value) {
         switch (value) {
@@ -608,19 +610,19 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
         if (!budget.isArchived &&
             _carriedOnBy == null &&
             budget.phaseOn(BudgetDetailsScreen.clock()) != BudgetPhase.upcoming)
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'startNew',
             child: ListTile(
-              key: Key('budgetMenuStartNew'),
-              leading: Icon(Icons.keyboard_tab_rounded),
+              key: const Key('budgetMenuStartNew'),
+              leading: const Icon(Icons.keyboard_tab_rounded),
               title: Text(PlanCopy.startNewPeriod),
             ),
           ),
         if (!_isActive && !budget.isArchived)
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'setActive',
             child: ListTile(
-              leading: Icon(Icons.check_circle_outline_rounded),
+              leading: const Icon(Icons.check_circle_outline_rounded),
               title: Text(AppTerms.makeActive),
             ),
           ),
@@ -632,14 +634,18 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                   ? Icons.unarchive_outlined
                   : Icons.archive_outlined,
             ),
-            title: Text(budget.isArchived ? 'Unarchive' : 'Archive'),
+            title: Text(
+              budget.isArchived
+                  ? context.l10n.budgetUnarchive
+                  : context.l10n.budgetArchive,
+            ),
           ),
         ),
-        const PopupMenuItem(
+        PopupMenuItem(
           value: 'duplicate',
           child: ListTile(
-            leading: Icon(Icons.copy_rounded),
-            title: Text('Duplicate'),
+            leading: const Icon(Icons.copy_rounded),
+            title: Text(context.l10n.budgetDuplicate),
           ),
         ),
         const PopupMenuDivider(),
@@ -651,7 +657,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
               color: context.appColors.error,
             ),
             title: Text(
-              'Delete',
+              context.l10n.commonDelete,
               style: TextStyle(color: context.appColors.error),
             ),
           ),
@@ -924,7 +930,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                     e: e,
                   ),
                   reference: PlanCopy.recordedNote(
-                    title: 'Dinner',
+                    title: context.l10n.budgetReferenceTitle,
                     amount: 250,
                     e: e,
                   ),
@@ -953,7 +959,8 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                                 key: const Key('budgetMakeActive'),
                                 label: AppTerms.makeActive,
                                 icon: Icons.check_rounded,
-                                semanticLabel: 'Make this the active budget',
+                                semanticLabel:
+                                    context.l10n.budgetMakeActiveSpoken,
                                 onPressed: _busy ? null : _setActive,
                               ),
                             ),
@@ -1011,7 +1018,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     final closed = _notRunning;
     return Scaffold(
       appBar: AppBar(
-        title: Text(budget?.name ?? 'Budget'),
+        title: Text(budget?.name ?? context.l10n.commonBudget),
         actions: [if (budget != null) ..._actions(budget)],
       ),
       body: SafeArea(
@@ -1039,7 +1046,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
               heroTag: 'budget_details_fab',
               onPressed: _busy ? null : () => QuickAddSheet.show(context),
               icon: Icons.add_rounded,
-              label: 'Add expense',
+              label: context.l10n.budgetAddExpense,
               collapse: _fabCollapse,
             ),
     );
@@ -1051,7 +1058,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     if (_error != null) {
       return ErrorState(
         key: const ValueKey('error'),
-        title: "Couldn't load this budget",
+        title: context.l10n.budgetLoadFailedTitle,
         message: _error!,
         onRetry: _load,
       );
@@ -1061,9 +1068,9 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       return EmptyState(
         key: const ValueKey('missing'),
         icon: Icons.search_off_rounded,
-        title: 'Budget not found',
-        message: 'It may have been deleted.',
-        actionLabel: 'Back to budgets',
+        title: context.l10n.budgetNotFound,
+        message: context.l10n.budgetNotFoundMessage,
+        actionLabel: context.l10n.budgetBackToBudgets,
         actionIcon: Icons.arrow_back_rounded,
         onAction: () =>
             context.canPop() ? context.pop() : context.go('/app/budgets'),
@@ -1204,15 +1211,12 @@ class _ArchiveActiveDialog extends StatelessWidget {
         color: Theme.of(context).colorScheme.primary,
         size: 32,
       ),
-      title: const Text(
-        'Archive your active budget?',
+      title: Text(
+        context.l10n.budgetArchiveActiveTitle,
         textAlign: TextAlign.center,
       ),
       content: Text(
-        '"$name" will be archived; its expenses are kept. Today and Spending '
-        'keep following it until you choose another budget, and '
-        "Today shows no Today's Safe Spending for an archived budget."
-        '$billsLine',
+        '${context.l10n.budgetArchiveActiveMessage(name)}$billsLine',
         textAlign: TextAlign.center,
       ),
       actionsAlignment: MainAxisAlignment.center,
@@ -1225,22 +1229,22 @@ class _ArchiveActiveDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         if (other == null)
           FilledButton(
             onPressed: () => Navigator.of(context).pop(_ArchiveChoice.archive),
-            child: const Text('Archive'),
+            child: Text(context.l10n.budgetArchive),
           )
         else ...[
           TextButton(
             onPressed: () => Navigator.of(context).pop(_ArchiveChoice.archive),
-            child: const Text('Archive'),
+            child: Text(context.l10n.budgetArchive),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.of(context).pop(_ArchiveChoice.archiveAndSwitch),
-            child: Text('Archive and switch to $other'),
+            child: Text(context.l10n.budgetArchiveAndSwitch(other)),
           ),
         ],
       ],
@@ -1287,7 +1291,7 @@ class _DuplicateBudgetDialogState extends State<_DuplicateBudgetDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: const Text('Duplicate budget'),
+      title: Text(context.l10n.budgetDuplicateTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1296,13 +1300,14 @@ class _DuplicateBudgetDialogState extends State<_DuplicateBudgetDialog> {
             controller: _controller,
             autofocus: true,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'New budget name'),
+            decoration: InputDecoration(
+              labelText: context.l10n.budgetDuplicateNameLabel,
+            ),
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: AppSpacing.smd),
           Text(
-            'Same dates: ${widget.dates}. To carry on after it ends, use '
-            'Start new budget period instead.',
+            context.l10n.budgetDuplicateSameDates(widget.dates),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -1312,11 +1317,11 @@ class _DuplicateBudgetDialogState extends State<_DuplicateBudgetDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: _name.isEmpty ? null : _submit,
-          child: const Text('Duplicate'),
+          child: Text(context.l10n.budgetDuplicate),
         ),
       ],
     );
