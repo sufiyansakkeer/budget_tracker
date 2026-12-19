@@ -22,9 +22,11 @@ import '../../../plan/presentation/plan_copy.dart';
 import 'coming_up.dart';
 import 'coming_up_pay.dart';
 import 'home_copy.dart';
+import 'home_sheets.dart';
 import 'line_copy.dart';
 import 'line_stop.dart';
 import 'the_sum.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Coming up's sheet for a bill it can pay or a tab it can settle (the
 /// spec): the row, what paying does to today said once before the tap, one
@@ -64,7 +66,8 @@ class ComingUpPaySheet extends StatefulWidget {
   final VoidCallback? onLinkBills;
 
   /// The link's words: "Link Netflix to December" for the row's own bill.
-  final String linkLabel;
+  /// The link action's words; "Link bills" when null.
+  final String? linkLabel;
 
   /// What linking it does to today, said above the links; null when it
   /// couldn't be read.
@@ -82,7 +85,7 @@ class ComingUpPaySheet extends StatefulWidget {
     this.onOpenBill,
     this.onOpenTab,
     this.onLinkBills,
-    this.linkLabel = HomeCopy.linkBills,
+    this.linkLabel,
     this.link,
   });
 
@@ -206,7 +209,7 @@ class _ComingUpPaySheetState extends State<ComingUpPaySheet> {
     if (left > Duration.zero) await Future<void>.delayed(left);
     if (!mounted) return;
     if (!reduced) MotionHold.hold(ComingUpPaySheet.afterDrop);
-    Navigator.of(context).pop();
+    TitledSheet.close(context);
   }
 
   void _choose(bool dueDay) {
@@ -258,8 +261,10 @@ class _ComingUpPaySheetState extends State<ComingUpPaySheet> {
           : LineCopy.safeFull(before.dailySafeToSpend, _code);
       effect = _Words(
         safe == null
-            ? '${HomeCopy.paidWhen(_day, _today)} from $budget, where it’s '
-                  'set aside.'
+            ? L10n.current.homeFromBudgetSetAside(
+                HomeCopy.paidWhen(_day, _today),
+                budget,
+              )
             : HomeCopy.setAsideEffect(
                 day: _day,
                 today: _today,
@@ -301,7 +306,7 @@ class _ComingUpPaySheetState extends State<ComingUpPaySheet> {
       if (_item.kind == LineStopKind.notLinked && widget.onLinkBills != null)
         LineTextLink(
           key: const Key('comingUpLinkBills'),
-          label: widget.linkLabel,
+          label: widget.linkLabel ?? HomeCopy.linkBills,
           onTap: _busy ? null : widget.onLinkBills,
         ),
       if (bill != null && widget.onOpenBill != null)

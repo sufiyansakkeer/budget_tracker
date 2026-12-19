@@ -253,14 +253,53 @@ void main() {
   }
 
   testWidgets('home tablet', (tester) async {
-    // Two columns from 840 dp: today and its line on the left, the sum
-    // beside it.
+    // From 840 dp (an open foldable's 1,024 dp here): the list (400 dp) and
+    // the details pane beside it, which holds Tomorrow and How it's worked
+    // out (the spec's tablet Home). At 2× text, one column.
     await expectGoldenMatrix(
       tester,
       'home_tablet',
       _home(homeState(HomeScenario.home)),
       size: const Size(1024, 1300),
     );
+  }, skip: goldenSkip);
+
+  testWidgets('home tablet, landscape', (tester) async {
+    // A landscape tablet: Home's 1,200 dp beside the rail of a 1,280 dp
+    // window, 800 dp tall. The list fits; the pane's column stops at
+    // 600 dp.
+    await expectGoldenMatrix(
+      tester,
+      'home_tablet_landscape',
+      _home(homeState(HomeScenario.home)),
+      size: const Size(1200, 800),
+    );
+  }, skip: goldenSkip);
+
+  testWidgets('home tablet, landscape, a row open', (tester) async {
+    // Electricity tapped: its details in the pane, beside Tomorrow and the
+    // working, the row marked in the list.
+    await loadAppFonts();
+    tester.view.devicePixelRatio = 2.0;
+    tester.view.physicalSize = const Size(1200, 800) * 2.0;
+    addTearDown(tester.view.reset);
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        goldenFrame(
+          child: _home(homeState(HomeScenario.home)),
+          brightness: brightness,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Electricity').first);
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile(
+          'goldens/home_tablet_detail.${brightness.name}.1x.png',
+        ),
+      );
+    }
   }, skip: goldenSkip);
 
   testWidgets('home, the earlier sample budget', (tester) async {

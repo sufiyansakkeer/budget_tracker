@@ -8,6 +8,7 @@ import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'home_copy.dart';
+import 'home_details_pane.dart';
 import 'line_copy.dart';
 import 'line_labels.dart';
 import '../../../../core/theme/line_type.dart';
@@ -20,7 +21,17 @@ class TheSum extends StatelessWidget {
   final SafeToSpendEntity entity;
   final VoidCallback? onWorking;
 
-  const TheSum({super.key, required this.entity, this.onWorking});
+  /// A tablet's working beside it (the spec's tablet Home): "if nothing
+  /// more is spent today" beside Tomorrow's figure instead of the ₹100
+  /// sentence, and no "How it’s worked out" link (the working is there).
+  final bool condition;
+
+  const TheSum({
+    super.key,
+    required this.entity,
+    this.onWorking,
+    this.condition = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +41,7 @@ class TheSum extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final e = entity;
     final tomorrow = e.overToday > 0 ? null : e.tomorrowIfNoMoreSpending;
-    final per = tomorrow == null ? null : HomeCopy.perMore(e);
+    final per = tomorrow == null || condition ? null : HomeCopy.perMore(e);
     final bodyMuted = LineType.body.copyWith(color: muted);
     final why = per == null
         ? null
@@ -84,6 +95,18 @@ class TheSum extends StatelessWidget {
                           ).copyWith(color: ink, letterSpacing: -0.36),
                         ),
                       ),
+                      if (condition)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            TabletHomeCopy.ifNothingMore,
+                            key: const Key('tomorrowCondition'),
+                            style: LineType.body.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: muted,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -112,14 +135,15 @@ class TheSum extends StatelessWidget {
                     ),
                   ),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: LineTextLink(
-                  key: const Key('whyTarget'),
-                  label: HomeCopy.howWorkedOut,
-                  onTap: onWorking,
+              if (!condition)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: LineTextLink(
+                    key: const Key('whyTarget'),
+                    label: HomeCopy.howWorkedOut,
+                    onTap: onWorking,
+                  ),
                 ),
-              ),
             ]),
           ),
         ),
@@ -134,7 +158,7 @@ class LineTextLink extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
   final double offset;
-  final EdgeInsets padding;
+  final EdgeInsetsGeometry padding;
 
   const LineTextLink({
     super.key,
@@ -258,7 +282,7 @@ class BillsUnavailableNotice extends StatelessWidget {
       onTap: onRetry,
       offset: 4,
       padding: large
-          ? const EdgeInsets.only(right: 10)
+          ? const EdgeInsetsDirectional.only(end: 10)
           : const EdgeInsets.symmetric(horizontal: 10),
     );
     return Padding(
@@ -270,7 +294,11 @@ class BillsUnavailableNotice extends StatelessWidget {
           border: dark ? Border.all(color: line.hair) : null,
         ),
         child: Padding(
-          padding: EdgeInsets.only(left: 12, right: 4, top: large ? 10 : 0),
+          padding: EdgeInsetsDirectional.only(
+            start: 12,
+            end: 4,
+            top: large ? 10 : 0,
+          ),
           // At large text "Try again" takes its own line under the
           // sentence, so neither is squeezed into a narrow column.
           child: large
@@ -316,7 +344,7 @@ class NotLinkedNotice extends StatelessWidget {
           border: dark ? Border.all(color: line.hair) : null,
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 4, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 4, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -352,7 +380,7 @@ class NotLinkedNotice extends StatelessWidget {
               ),
               if (onLinkBills != null)
                 Padding(
-                  padding: const EdgeInsets.only(left: 24),
+                  padding: const EdgeInsetsDirectional.only(start: 24),
                   child: LineTextLink(
                     key: const Key('notLinkedLinkBills'),
                     label: HomeCopy.linkBills,

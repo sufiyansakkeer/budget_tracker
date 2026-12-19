@@ -21,8 +21,10 @@ import '../../domain/entities/today_expense.dart';
 import 'coming_up.dart';
 import 'coming_up_pay.dart';
 import 'coming_up_sheet.dart';
+import 'home_details_pane.dart';
 import 'home_copy.dart';
 import 'line_copy.dart';
+import 'line_direction.dart';
 import 'line_stop.dart';
 import 'today_rows.dart';
 import '../../../../core/theme/line_type.dart';
@@ -124,7 +126,7 @@ abstract final class HomeSheets {
     VoidCallback? onOpenBill,
     VoidCallback? onOpenTab,
     VoidCallback? onLinkBills,
-    String linkLabel = HomeCopy.linkBills,
+    String? linkLabel,
     ({String before, String after})? link,
   }) {
     final messenger = ScaffoldMessenger.of(context);
@@ -133,7 +135,7 @@ abstract final class HomeSheets {
         run == null
         ? null
         : () {
-            Navigator.of(sheet).pop();
+            TitledSheet.close(sheet);
             run();
           };
 
@@ -172,6 +174,7 @@ abstract final class HomeSheets {
     return TitledSheet.show(
       context,
       title: ledger != null ? HomeCopy.settleUp(item.title) : item.title,
+      pick: HomePick.comingUp(item),
       builder: (sheet) => ComingUpPaySheet(
         item: item,
         entity: entity,
@@ -241,7 +244,7 @@ abstract final class HomeSheets {
     VoidCallback? onOpenBill,
     VoidCallback? onOpenTab,
     VoidCallback? onLinkBills,
-    String linkLabel = HomeCopy.linkBills,
+    String? linkLabel,
     ({String before, String after})? link,
   }) {
     final today = entity.today.dateOnly;
@@ -265,7 +268,11 @@ abstract final class HomeSheets {
         HomeCopy.openTab,
         onOpenTab,
       ),
-      LineStopKind.notLinked => (Icons.link_rounded, linkLabel, onLinkBills),
+      LineStopKind.notLinked => (
+        Icons.link_rounded,
+        linkLabel ?? HomeCopy.linkBills,
+        onLinkBills,
+      ),
       LineStopKind.end => null,
     };
     return TitledSheet.show(
@@ -273,6 +280,7 @@ abstract final class HomeSheets {
       title: item.kind == LineStopKind.tab
           ? HomeCopy.settleUp(item.title)
           : item.title,
+      pick: HomePick.comingUp(item),
       builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -300,7 +308,7 @@ abstract final class HomeSheets {
                 icon: action.$1,
                 label: action.$2,
                 onPressed: () {
-                  Navigator.of(context).pop();
+                  TitledSheet.close(context);
                   action.$3!();
                 },
               ),
@@ -311,17 +319,23 @@ abstract final class HomeSheets {
   }
 
   /// One expense: its amount, category and time, and how it was paid.
+  ///
+  /// [fromMap]: opened from a piece of today's map, so no row in the list
+  /// is marked as picked on a tablet.
   static Future<void> expense(
     BuildContext context, {
     required TodayExpense expense,
     required String currency,
     VoidCallback? onEdit,
+    bool fromMap = false,
   }) {
     final e = expense.expense;
     final tab = expense.tabName;
     return TitledSheet.show(
       context,
       title: TodayRows.titleOf(expense),
+      pick: HomePick.expense(e.id),
+      mark: !fromMap,
       builder: (context) {
         final type = context.appTypography;
         final theme = Theme.of(context);
@@ -359,7 +373,7 @@ abstract final class HomeSheets {
                   icon: Icons.edit_outlined,
                   label: HomeCopy.editExpense,
                   onPressed: () {
-                    Navigator.of(context).pop();
+                    TitledSheet.close(context);
                     onEdit();
                   },
                 ),
@@ -386,6 +400,7 @@ abstract final class HomeSheets {
         expenses.length,
         LineCopy.amount(sum, currency),
       ),
+      pick: HomePick.earlier(expenses),
       builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -400,7 +415,7 @@ abstract final class HomeSheets {
               onTap: onExpense == null
                   ? null
                   : () {
-                      Navigator.of(context).pop();
+                      TitledSheet.close(context);
                       onExpense(t);
                     },
             ),
@@ -419,15 +434,38 @@ class TitledSheet extends StatelessWidget {
 
   const TitledSheet({super.key, required this.title, required this.builder});
 
+  ///
+  /// With [pick], and Home's details pane on screen (a tablet, the spec's
+  /// tablet Home), the same body opens in the pane instead, beside
+  /// Home's working; [mark] marks the row that opened it.
   static Future<void> show(
     BuildContext context, {
     required String title,
     required WidgetBuilder builder,
-  }) => AppBottomSheet.show<void>(
-    context: context,
-    showDragHandle: false,
-    builder: (_) => TitledSheet(title: title, builder: builder),
-  );
+    Object? pick,
+    bool mark = true,
+  }) {
+    final pane = pick == null ? null : HomeDetailsController.paneOf(context);
+    if (pane != null) {
+      return pane.show(pick: pick!, title: title, builder: builder, mark: mark);
+    }
+    return AppBottomSheet.show<void>(
+      context: context,
+      showDragHandle: false,
+      builder: (_) => TitledSheet(title: title, builder: builder),
+    );
+  }
+
+  /// Closes the sheet [context] is in, or, in Home's details pane, goes
+  /// back to Home's working.
+  static void close(BuildContext context) {
+    final pane = HomePaneCloser.maybeOf(context);
+    if (pane != null) {
+      pane();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -461,7 +499,11 @@ class TitledSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Transform.translate(
-                    offset: const Offset(12, 0),
+                    // Into the end gutter, whichever side that is.
+                    offset: Offset(
+                      directionalDx(12, Directionality.of(context)),
+                      0,
+                    ),
                     child: IconButton(
                       autofocus: true,
                       tooltip: HomeCopy.close,
@@ -586,7 +628,7 @@ class SheetAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = Theme.of(context).colorScheme.onSurface;
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: OutlinedButton.icon(
         onPressed: onPressed,
         icon: Icon(icon, size: 18),
