@@ -20,7 +20,7 @@ class CategoryInkRow extends StatefulWidget {
   /// The line under the name ("Used by 4 expenses").
   final String? sub;
 
-  /// After the text: a chevron, a tick, or nothing.
+  /// After the text: a pencil ([CategoryEditMark]), a tick, or nothing.
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -166,6 +166,38 @@ class _CategoryInkRowState extends State<CategoryInkRow> {
             curve: AppMotion.lineOut,
             child: framed,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The end of a row that opens its edit sheet (the spec): a pencil in a
+/// 36 dp `raised` circle, the mark people read as "edit". It presses with
+/// the row. In dark themes a hairline rings it, as the fill sits close to
+/// the ground.
+class CategoryEditMark extends StatelessWidget {
+  const CategoryEditMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final line = context.line;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ExcludeSemantics(
+      child: Container(
+        key: const Key('categoryEditMark'),
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: line.raised,
+          shape: BoxShape.circle,
+          border: dark ? Border.all(color: line.hair) : null,
+        ),
+        child: Icon(
+          Icons.edit_outlined,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurface,
         ),
       ),
     );

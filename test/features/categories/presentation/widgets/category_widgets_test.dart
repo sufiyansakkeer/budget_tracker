@@ -619,6 +619,47 @@ void main() {
       );
     });
 
+    testWidgets('each available row ends in a pencil and opens its own edit '
+        'sheet; archived rows keep Unarchive', (tester) async {
+      final handle = tester.ensureSemantics();
+      repo.usage['food'] = 4;
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
+
+      // No sentence above the list: the pencil says what a tap does.
+      expect(find.textContaining('Tap a category'), findsNothing);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+      Finder pencil(String id) => find.descendant(
+        of: find.byKey(Key('category_row_$id')),
+        matching: find.byKey(const Key('categoryEditMark')),
+      );
+      expect(pencil('food'), findsOneWidget);
+      expect(pencil('custom'), findsOneWidget);
+      expect(pencil('old'), findsNothing);
+      expect(find.byKey(const Key('restore_old')), findsOneWidget);
+
+      // Said in words: the row, then what the tap does.
+      final food = tester
+          .getSemantics(find.byKey(const Key('category_row_food')))
+          .getSemanticsData();
+      expect(food.label, 'Food, used by 4 expenses');
+      expect(food.hint, 'Edit name and icon');
+
+      await tester.tap(pencil('custom'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit category'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('categoryNameField')))
+            .controller!
+            .text,
+        'Coffee',
+      );
+      // The name field says whose name it is.
+      expect(find.bySemanticsLabel(RegExp('Name of Coffee')), findsOneWidget);
+      handle.dispose();
+    });
+
     testWidgets('every row says how many expenses use it', (tester) async {
       repo.usage['custom'] = 3;
       repo.usage['food'] = 1;

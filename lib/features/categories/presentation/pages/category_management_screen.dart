@@ -330,14 +330,8 @@ class _CategoryListState extends State<_CategoryList> {
       builder: (context, padding) => ListView(
         padding: padding,
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 34 * 15),
-            child: Text(
-              context.l10n.categoriesIntro,
-              style: LineType.bodyLarge.copyWith(color: muted),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
+          // No sentence above the list (the spec): each row's pencil says
+          // what a tap does, and the ⓘ says the rest.
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: LineOutlineButton(
@@ -368,8 +362,8 @@ class _CategoryListState extends State<_CategoryList> {
                       category: c,
                       first: i == 0,
                       sub: CategoryInkRow.usedBy(state.usage[c.id]),
-                      hint: context.l10n.commonEdit,
-                      trailing: const Icon(Icons.chevron_right_rounded),
+                      hint: context.l10n.categoryEditNameAndIcon,
+                      trailing: const CategoryEditMark(),
                       onTap: () => widget.onEdit(c),
                     ),
                   ),

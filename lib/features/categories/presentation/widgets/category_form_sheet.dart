@@ -298,7 +298,14 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
                   textCapitalization: TextCapitalization.words,
                   maxLength: CategoryValidator.maxNameLength,
                   decoration: InputDecoration(
-                    labelText: context.l10n.categoryName,
+                    // Says whose name it is aloud: "Name of Food".
+                    label: Text(
+                      context.l10n.categoryName,
+                      semanticsLabel: switch (widget.category) {
+                        final c? => context.l10n.categoryNameOf(c.name),
+                        null => null,
+                      },
+                    ),
                     errorText: _nameError,
                     counterText: '',
                   ),
