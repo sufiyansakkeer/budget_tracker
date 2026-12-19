@@ -30,6 +30,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # The Material, Cupertino and Widgets strings and text direction for each
+  # language the app speaks (lib/l10n/), with gen-l10n's AppLocalizations.
+  flutter_localizations:
+    sdk: flutter
 
   flutter_bloc: ^8.1.6
   equatable: ^2.0.7
@@ -112,11 +116,17 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # gen-l10n: lib/l10n/app_*.arb → lib/l10n/app_localizations*.dart, on
+  # `flutter pub get` and every build. See l10n.yaml and lib/l10n/README.md.
+  generate: true
+
   assets:
     # Licence text for the bundled fonts, registered with LicenseRegistry in
     # main.dart so it appears under Settings → About → Open source licenses.
     - assets/fonts/bricolage/OFL.txt
     - assets/fonts/currency_signs/OFL.txt
+    - assets/fonts/noto_arabic/OFL.txt
+    - assets/fonts/noto_devanagari/OFL.txt
 
   # Bricolage Grotesque 1.001 (SIL Open Font License 1.1), bundled so the app
   # stays offline. `Bricolage` is the upstream static cuts (optical size 14),
@@ -160,4 +170,21 @@ flutter:
         - asset: assets/fonts/currency_signs/MonivoCurrencySigns-Regular.ttf
           weight: 400
         - asset: assets/fonts/currency_signs/MonivoCurrencySigns-Bold.ttf
+          weight: 700
+    # Arabic and Devanagari, which Bricolage doesn't have: the fallbacks
+    # after the currency signs, so العربية and हिन्दी draw the same on every
+    # device (and in tests). Noto Sans Arabic 2.013 and Noto Sans
+    # Devanagari 2.007, unhinted, SIL OFL 1.1. See
+    # assets/fonts/noto_arabic/README.md.
+    - family: MonivoNotoArabic
+      fonts:
+        - asset: assets/fonts/noto_arabic/NotoSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/noto_arabic/NotoSansArabic-Bold.ttf
+          weight: 700
+    - family: MonivoNotoDevanagari
+      fonts:
+        - asset: assets/fonts/noto_devanagari/NotoSansDevanagari-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/noto_devanagari/NotoSansDevanagari-Bold.ttf
           weight: 700
