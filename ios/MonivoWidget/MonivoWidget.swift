@@ -173,9 +173,13 @@ enum WidgetContent {
 struct SpendingEntry: TimelineEntry {
     let date: Date
     let payload: WidgetPayload?
+    /// Record again's data (`monivo_outside`) and the last tap's row.
+    var outside: OutsidePayload? = nil
+    var tap: RecordAgainTap? = nil
 
     var content: WidgetContent { .resolve(payload, on: date) }
     var colors: PaletteColors { payload?.colors ?? .fallback }
+    var recordAgain: RecordAgainContent? { .resolve(outside, tap: tap, on: date) }
 }
 
 struct Provider: TimelineProvider {
@@ -184,7 +188,11 @@ struct Provider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SpendingEntry) -> Void) {
-        completion(SpendingEntry(date: Date(), payload: WidgetPayload.load()))
+        completion(SpendingEntry(
+            date: Date(), payload: WidgetPayload.load(),
+            outside: OutsidePayload.load(transform: UaeDirhamSign.forSystemFonts),
+            tap: RecordAgainTap.load()
+        ))
     }
 
     /// Now, and again just after midnight, when the figures turn into a
@@ -195,10 +203,20 @@ struct Provider: TimelineProvider {
         let payload = WidgetPayload.load()
         let calendar = Calendar.current
         let midnight = calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1, to: now)!)
-        let entries = [
-            SpendingEntry(date: now, payload: payload),
-            SpendingEntry(date: midnight.addingTimeInterval(5), payload: payload),
+        let outside = OutsidePayload.load(transform: UaeDirhamSign.forSystemFonts)
+        let tap = RecordAgainTap.load()
+        var entries = [
+            SpendingEntry(date: now, payload: payload, outside: outside, tap: tap),
+            SpendingEntry(date: midnight.addingTimeInterval(5), payload: payload, outside: outside, tap: tap),
         ]
+        // Record again's Undo (or failure) row clears itself: an entry just
+        // after it ends draws Record again back.
+        if let tap, tap.until > now, tap.until < midnight {
+            entries.append(SpendingEntry(
+                date: tap.until.addingTimeInterval(0.5), payload: payload, outside: outside, tap: tap
+            ))
+            entries.sort { $0.date < $1.date }
+        }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
 }
@@ -210,7 +228,10 @@ struct MonivoWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        WidgetBody(content: entry.content, colors: entry.colors, family: family)
+        WidgetBody(
+            content: entry.content, colors: entry.colors, family: family,
+            recordAgain: family == .systemMedium ? entry.recordAgain : nil
+        )
             .widgetSurface(entry.colors.color("surface"))
             .widgetURL(Links.home)
     }
@@ -218,7 +239,8 @@ struct MonivoWidgetEntryView: View {
 
 enum Links {
     static let home = URL(string: "monivo:///app/home")!
-    static let addExpense = URL(string: "monivo:///app/expenses/add")!
+    /// Home with Quick add open (the app's `widgetAddExpensePath`).
+    static let addExpense = URL(string: "monivo:///app/home?quickAdd=1")!
 }
 
 /// The widget's content for one family. Each family lists its layouts
@@ -229,9 +251,14 @@ struct WidgetBody: View {
     let content: WidgetContent
     let colors: PaletteColors
     let family: WidgetFamily
+    /// The medium widget's Record again, when the app has written it for
+    /// today and the budget is running.
+    var recordAgain: RecordAgainContent? = nil
 
     var body: some View {
         switch content {
+        case .figures(let payload) where recordAgain != nil && payload.safe != nil:
+            RecordAgainMedium(p: payload, ra: recordAgain!, colors: colors)
         case .figures(let payload):
             // The figures read as one sentence; Add expense stays its own
             // button beside them.
@@ -673,6 +700,462 @@ private struct Message: View {
     }
 }
 
+// MARK: - Record again (medium)
+//
+// Widget A: Today's Safe Spending, left today and the line, with up to three
+// of Home's Record again purchases under them, in Dart's order. iOS 17 records
+// a purchase with one tap (`RecordAgainIntent`, run in the app); iOS 15–16
+// opens Quick add instead. After a tap the row becomes "Lunch ₹120 added, …"
+// with Undo for about 10 s, or "Couldn’t record it. Try again." for 4 s.
+// Motion (WidgetKit animates between entries): left today rolls
+// (numericText), the line's pieces resize 200 ms ease-out, the row pushes up
+// (out 160 ms ease-in, in 200 ms ease-out); Reduce Motion cross-fades. While
+// the intent runs, left today and the line are drawn pending
+// (`invalidatableContent`). Widgets can't play haptics.
+
+/// What the medium widget's Record again shows for one entry.
+struct RecordAgainContent {
+    let payload: OutsidePayload
+    /// The last tap's row, while it lasts.
+    let tap: RecordAgainTap?
+
+    /// Today's figures to draw: the tapped item's after-figures until the
+    /// app's refresh lands (the payload is still the one the tap saw), then
+    /// the payload's own.
+    var figures: OutsidePayload.Figures? {
+        if let tap, tap.status == .added, tap.baseUpdatedAt == payload.updatedAt,
+           let after = payload.item(slot: tap.slot)?.after {
+            return after
+        }
+        return payload.now
+    }
+
+    var items: [OutsidePayload.Item] { Array((payload.recordAgain?.items ?? []).prefix(3)) }
+
+    /// Only for a running budget's figures written for [date]'s day.
+    static func resolve(_ payload: OutsidePayload?, tap: RecordAgainTap?, on date: Date) -> RecordAgainContent? {
+        guard let payload, payload.state == "ready", payload.now != nil, payload.recordAgain != nil,
+              payload.asOf == WidgetContent.dayFormatter.string(from: date)
+        else { return nil }
+        let active = tap.flatMap { $0.until > date ? $0 : nil }
+        return RecordAgainContent(payload: payload, tap: active)
+    }
+}
+
+private struct RecordAgainMedium: View {
+    let p: WidgetPayload
+    let ra: RecordAgainContent
+    let colors: PaletteColors
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var line: PaletteColors { PaletteColors.line(ra.payload.lineColors, base: colors) }
+
+    var body: some View {
+        // Three buttons; at larger text one button (the top item) with left
+        // today first; at the very largest, the figures and Add only.
+        Fitting {
+            full
+            oneButton(withAction: true)
+            oneButton(withAction: false)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    // MARK: Layouts
+
+    private var full: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(ltr: p.label ?? "")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(colors.color("muted"))
+                        .lineLimit(1)
+                    Amount(money: p.safe!, style: .title, scale: 1, color: colors.color("ink"))
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenFigures)
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 1) {
+                    status
+                    leftToday(style: .headline)
+                }
+                .accessibilityHidden(true)
+                .pendable()
+                QuickAddLink(colors: colors)
+            }
+            todayLine
+            actions(limit: 3)
+        }
+    }
+
+    private func oneButton(withAction: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    leftToday(style: .title2)
+                    (Text(ltr: (p.label ?? "") + " ")
+                        + OmaniRialSign.text(p.safe?.text ?? "", style: .footnote, bold: true, weight: .semibold))
+                        .font(.footnote)
+                        .foregroundStyle(colors.color("muted"))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenFigures)
+                .pendable()
+                Spacer(minLength: 4)
+                QuickAddLink(colors: colors)
+            }
+            todayLine
+            if withAction { actions(limit: 1) }
+        }
+    }
+
+    // MARK: Pieces
+
+    private var figures: OutsidePayload.Figures? { ra.figures }
+
+    /// Over today's amount, said once; otherwise the app's status.
+    @ViewBuilder
+    private var status: some View {
+        if let f = figures, f.over, let title = f.title {
+            Text(ltr: title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(line.color("over"))
+                .lineLimit(1)
+        } else {
+            (Text("\u{25CF} ").foregroundColor(colors.tone(p.status?.tone))
+                + Text(ltr: p.status?.label ?? "").foregroundColor(colors.color("ink")))
+                .font(.footnote.weight(.medium))
+                .lineLimit(1)
+        }
+    }
+
+    /// "₹568.18" over "left today" (or "₹51.82" over "over today").
+    private func leftToday(style: Font.TextStyle) -> some View {
+        let f = figures
+        return VStack(alignment: style == .headline ? .trailing : .leading, spacing: 0) {
+            OmaniRialSign.text(f?.figure ?? "", style: style, bold: true)
+                .font(Font.system(style).weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(f?.over == true ? line.color("over") : colors.color("ink"))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .rolling(reduceMotion)
+            Text(ltr: f?.words ?? "")
+                .font(.caption)
+                .foregroundStyle(colors.color("muted"))
+                .lineLimit(1)
+        }
+    }
+
+    private var todayLine: some View {
+        TodayLine(figures: figures, colors: line)
+            .frame(height: 6)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: figures?.progress ?? 0)
+            .pendable()
+            .accessibilityHidden(true)
+    }
+
+    /// Record again's buttons, or the row a tap left.
+    @ViewBuilder
+    private func actions(limit: Int) -> some View {
+        let state = rowState
+        ZStack(alignment: .leading) {
+            switch state {
+            case .added(let tap):
+                if #available(iOS 17.0, *) {
+                    AddedRow(tap: tap, undo: ra.payload.recordAgain?.undo ?? "", colors: colors, compact: limit == 1)
+                }
+            case .failed(let tap):
+                FailedRow(words: tap.words, colors: colors)
+            case .empty(let hint):
+                Text(ltr: hint)
+                    .font(.footnote)
+                    .foregroundStyle(colors.color("muted"))
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            case .buttons:
+                HStack(spacing: 8) {
+                    ForEach(ra.items.prefix(limit), id: \.slot) { item in
+                        UseButton(item: item, colors: colors)
+                    }
+                }
+            }
+        }
+        .id(state.key)
+        .transition(rowTransition)
+        .animation(reduceMotion ? .linear(duration: 0.16) : .easeOut(duration: 0.2), value: state.key)
+    }
+
+    private var rowTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        if #available(iOS 16.0, *) {
+            return .asymmetric(
+                insertion: .push(from: .bottom).animation(.easeOut(duration: 0.2)),
+                removal: .push(from: .bottom).animation(.easeIn(duration: 0.16))
+            )
+        }
+        return .opacity
+    }
+
+    private enum RowState {
+        case added(RecordAgainTap), failed(RecordAgainTap), empty(String), buttons
+
+        var key: String {
+            switch self {
+            case .added(let t): return "added-\(t.slot)-\(t.expenseId ?? "")"
+            case .failed(let t): return "failed-\(t.slot)"
+            case .empty: return "empty"
+            case .buttons: return "buttons"
+            }
+        }
+    }
+
+    private var rowState: RowState {
+        if let tap = ra.tap {
+            switch tap.status {
+            case .added: return .added(tap)
+            case .failed: return .failed(tap)
+            }
+        }
+        if ra.items.isEmpty { return .empty(ra.payload.recordAgain?.empty ?? "") }
+        return .buttons
+    }
+
+    private var spokenFigures: String {
+        // Dart's own sentences, placed side by side.
+        let figure = p.safe?.spoken ?? ""
+        let rest = figures?.rest ?? ""
+        return [p.label ?? "", figure, rest].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// Today's line in Home's grammar: spent, then what is left, then the stop;
+/// over today, spent fills to the stop and the overrun runs past it.
+private struct TodayLine: View {
+    let figures: OutsidePayload.Figures?
+    let colors: PaletteColors
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let stop: CGFloat = 2
+            let gap: CGFloat = 2
+            if figures?.over == true {
+                let overrun = min(36, width * 0.12)
+                HStack(spacing: gap) {
+                    Capsule().fill(colors.color("spent")).accentable()
+                    Rectangle().fill(colors.color("ink")).frame(width: stop)
+                    Capsule().fill(colors.color("over")).frame(width: overrun)
+                }
+            } else {
+                let used = CGFloat(min(1, max(0, figures?.progress ?? 0)))
+                let room = max(0, width - stop - gap * 2)
+                HStack(spacing: gap) {
+                    if used > 0 {
+                        Capsule().fill(colors.color("spent"))
+                            .frame(width: max(6, room * used))
+                            .accentable()
+                    }
+                    if used < 1 {
+                        Capsule().fill(colors.color("rest"))
+                    }
+                    Rectangle().fill(colors.color("ink")).frame(width: stop)
+                }
+            }
+        }
+    }
+}
+
+/// One Record again purchase: its category and amount, the name below.
+private struct UseButton: View {
+    let item: OutsidePayload.Item
+    let colors: PaletteColors
+
+    var body: some View {
+        if #available(iOS 17.0, *) {
+            Button(intent: RecordAgainIntent(slot: item.slot, op: .record)) { label }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.spoken)
+        } else {
+            // No interactive widgets before iOS 17: open Quick add.
+            Link(destination: Links.addExpense) { label }
+                .accessibilityLabel(item.spoken)
+        }
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Image(systemName: CategorySymbol.name(item.icon))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(colors.color("accent"))
+                OmaniRialSign.text(item.amount, style: .footnote, bold: true)
+                    .font(.footnote.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(colors.color("ink"))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            Text(ltr: item.name)
+                .font(.caption2)
+                .foregroundStyle(colors.color("muted"))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(colors.color("track").opacity(0.6))
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// "Lunch ₹120 added, on Ravi’s canteen tab" with Undo.
+@available(iOS 17.0, *)
+private struct AddedRow: View {
+    let tap: RecordAgainTap
+    let undo: String
+    let colors: PaletteColors
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(colors.color("positive"))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                OmaniRialSign.text(tap.words, style: .footnote, bold: true, weight: .semibold)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(colors.color("ink"))
+                    .lineLimit(compact ? 1 : 2)
+                    .minimumScaleFactor(0.85)
+                if let detail = tap.detail, !compact {
+                    OmaniRialSign.text(detail, style: .caption2, bold: false)
+                        .font(.caption2)
+                        .foregroundStyle(colors.color("muted"))
+                        .lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            Button(intent: RecordAgainIntent(slot: tap.slot, op: .undo, expenseId: tap.expenseId)) {
+                Text(ltr: undo)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(colors.color("accent"))
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: 64, minHeight: 44)
+                    .background(Capsule().strokeBorder(colors.color("accent"), lineWidth: 1.5))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tap.undoSpoken ?? undo)
+        }
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+    }
+}
+
+/// "Couldn’t record it. Try again."
+private struct FailedRow: View {
+    let words: String
+    let colors: PaletteColors
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundStyle(colors.color("critical"))
+                .accessibilityHidden(true)
+            Text(ltr: words)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(colors.color("ink"))
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+    }
+}
+
+/// Add expense at 48 pt, opening Quick add.
+private struct QuickAddLink: View {
+    let colors: PaletteColors
+
+    var body: some View {
+        Link(destination: Links.addExpense) {
+            Image(systemName: "plus")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(colors.color("onAccent"))
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(colors.color("accent")))
+        }
+        .accessibilityLabel("Add expense")
+    }
+}
+
+/// The app's category icon keys (Material names, category_visuals.dart) as
+/// SF Symbols.
+enum CategorySymbol {
+    static func name(_ key: String?) -> String {
+        map[key ?? ""] ?? "tag"
+    }
+
+    private static let map: [String: String] = [
+        "restaurant": "fork.knife", "fastfood": "takeoutbag.and.cup.and.straw",
+        "local_cafe": "cup.and.saucer", "local_grocery_store": "cart", "shopping_cart": "cart",
+        "shopping_bag": "bag", "checkroom": "tshirt", "local_gas_station": "fuelpump",
+        "directions_car": "car", "directions_bus": "bus", "train": "tram", "flight": "airplane",
+        "hotel": "bed.double", "home": "house", "electric_bolt": "bolt", "water_drop": "drop",
+        "wifi": "wifi", "phone_android": "iphone", "laptop": "laptopcomputer",
+        "subscriptions": "play.rectangle.on.rectangle", "movie": "film", "music_note": "music.note",
+        "sports_esports": "gamecontroller", "fitness_center": "dumbbell", "spa": "leaf",
+        "favorite": "heart", "local_hospital": "cross.case", "medication": "pills",
+        "school": "graduationcap", "child_care": "figure.and.child.holdinghands", "pets": "pawprint",
+        "card_giftcard": "gift", "celebration": "party.popper", "volunteer_activism": "hand.raised",
+        "construction": "hammer", "cleaning_services": "sparkles", "payments": "banknote",
+        "receipt_long": "doc.text", "receipt": "doc.text", "account_balance_wallet": "wallet.pass",
+        "savings": "banknote", "work": "briefcase", "help_outline": "questionmark.circle",
+        "category": "square.grid.2x2",
+    ]
+}
+
+extension PaletteColors {
+    /// The line's colours (`lineColors`), falling back to the palette's own.
+    static func line(_ raw: [String: [String: String]]?, base: PaletteColors) -> PaletteColors {
+        func merged(_ palette: [String: String], _ given: [String: String]?) -> [String: String] {
+            var out = palette
+            out["spent"] = palette["accent"]
+            out["rest"] = palette["caution"]
+            out["over"] = palette["critical"]
+            for (k, v) in given ?? [:] { out[k] = v }
+            return out
+        }
+        let light = base.light.isEmpty ? PaletteColors.fallback.light : base.light
+        let dark = base.dark.isEmpty ? PaletteColors.fallback.dark : base.dark
+        return PaletteColors(light: merged(light, raw?["light"]), dark: merged(dark, raw?["dark"]))
+    }
+}
+
+private extension View {
+    /// Drawn as pending while a widget intent runs (iOS 17+).
+    @ViewBuilder
+    func pendable() -> some View {
+        if #available(iOS 17.0, *) { invalidatableContent() } else { self }
+    }
+
+    /// Changed digits roll on reload; Reduce Motion cross-fades instead.
+    @ViewBuilder
+    func rolling(_ reduceMotion: Bool) -> some View {
+        if #available(iOS 16.0, *), !reduceMotion {
+            contentTransition(.numericText())
+        } else {
+            self
+        }
+    }
+}
+
 // MARK: - UAE dirham sign
 
 /// U+20C3 UAE DIRHAM SIGN (Central Bank of the UAE, 2025). The app formats AED
@@ -985,5 +1468,9 @@ struct MonivoWidget: Widget {
 struct MonivoWidgetBundle: WidgetBundle {
     var body: some Widget {
         MonivoWidget()
+        // outside: P5 — the Control Center control (MonivoControl.swift).
+        if #available(iOS 18.0, *) {
+            MonivoControl()
+        }
     }
 }

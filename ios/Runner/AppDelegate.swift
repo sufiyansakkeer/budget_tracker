@@ -19,8 +19,37 @@ import UIKit
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
     registerRecentsPrivacy()
+    // outside: P2 ── monivo/outside, home_widget's background-engine
+    // plugins, and the hook RecordAgainIntent runs (OutsideChannel.swift).
+    OutsideBridge.start(appDelegate: self, application: application)
+    // end outside: P2
+    // outside: P6 ── the today notification's categories channel and its
+    // actions' background-engine plugins (NotificationCategories.swift).
+    NotificationActions.start(appDelegate: self)
+    // end outside: P6
+    // outside: P4 ── the Home Screen quick actions' nudge to Dart
+    // (QuickActions.swift).
+    QuickActions.start(appDelegate: self)
+    // end outside: P4
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
+
+  // outside: P4 ── a Home Screen quick action, cold or warm: with no scene
+  // manifest iOS calls this on both (didFinishLaunching returns true). Not
+  // Monivo's: the plugins' turn.
+  override func application(
+    _ application: UIApplication,
+    performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    if QuickActions.perform(shortcutItem) {
+      completionHandler(true)
+      return
+    }
+    super.application(
+      application, performActionFor: shortcutItem, completionHandler: completionHandler)
+  }
+  // end outside: P4
 
   private func registerRecentsPrivacy() {
     guard let registrar = self.registrar(forPlugin: "MonivoRecentsPrivacy") else { return }
