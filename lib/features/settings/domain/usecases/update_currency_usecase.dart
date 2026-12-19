@@ -1,5 +1,6 @@
 import '../entities/settings_failure.dart';
 import '../repository/settings_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Updates the application currency code.
 class UpdateCurrencyUseCase {
@@ -9,10 +10,10 @@ class UpdateCurrencyUseCase {
 
   Future<SettingsResult<void>> call(String code, String symbol) async {
     if (code.isEmpty) {
-      return const SettingsError(
+      return SettingsError(
         SettingsFailure(
           type: SettingsErrorType.invalidData,
-          message: 'Currency code cannot be empty.',
+          message: L10n.current.currencyCodeEmpty,
         ),
       );
     }

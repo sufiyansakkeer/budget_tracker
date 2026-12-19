@@ -4,6 +4,7 @@ import 'package:local_auth/error_codes.dart' as auth_error;
 import 'package:local_auth/local_auth.dart';
 
 import '../../../../core/biometric/lock_auth_result.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Result of a biometric capability / authentication check.
 class BiometricAvailability {
@@ -82,6 +83,9 @@ class BiometricService {
   /// Prompts the user to unlock the app with biometrics or the device's
   /// screen lock, and says how it went. Never reports [LockAuthResult.success]
   /// unless the platform confirmed the user.
+  ///
+  /// The lock gate (lib/core/biometric) passes [reason] in the app's
+  /// language: `L10n.current.settingsUnlockMonivo`.
   Future<LockAuthResult> authenticateForUnlock({
     String reason = 'Unlock Monivo',
   }) async {
@@ -121,9 +125,10 @@ class BiometricService {
   /// or authentication fails. Exceptions are logged (not swallowed) so the
   /// underlying error code is always visible in the console.
   Future<bool> authenticate({
-    String reason = 'Unlock Monivo',
+    String? reason,
     bool useErrorDialogs = true,
   }) async {
+    reason ??= L10n.current.settingsUnlockMonivo;
     debugPrint('[Biometric] Calling authenticate() reason="$reason"');
     try {
       final result = await _auth.authenticate(

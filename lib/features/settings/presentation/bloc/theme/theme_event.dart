@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../domain/entities/app_language.dart';
 import '../../../domain/entities/color_palette_entity.dart';
 import '../../../domain/entities/theme_mode_entity.dart';
 
@@ -34,4 +35,14 @@ class ColorPaletteChanged extends ThemeEvent {
 
   @override
   List<Object?> get props => [palette];
+}
+
+/// Emitted when the user chooses the app's language in Settings.
+class LanguageChanged extends ThemeEvent {
+  final AppLanguage language;
+
+  const LanguageChanged(this.language);
+
+  @override
+  List<Object?> get props => [language];
 }

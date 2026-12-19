@@ -1,3 +1,4 @@
+import '../../domain/entities/app_language.dart';
 import '../../domain/entities/app_settings.dart';
 import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/notification_settings.dart';
@@ -10,6 +11,8 @@ abstract class SettingsLocalDataSource {
   Future<void> setThemeMode(AppThemeMode mode);
 
   Future<void> setPalette(ColorPalette palette);
+
+  Future<void> setLanguage(AppLanguage language);
 
   Future<void> setCurrency(String code, String symbol);
 

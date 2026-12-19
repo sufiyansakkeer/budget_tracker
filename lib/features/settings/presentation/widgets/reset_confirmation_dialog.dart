@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/confirmation_dialog.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Confirmation dialog shown before budget resets, imports and restores.
 ///
@@ -13,14 +14,14 @@ class ResetConfirmationDialog {
     BuildContext context, {
     required String title,
     required String message,
-    String confirmLabel = 'Confirm',
+    String? confirmLabel,
     bool isDestructive = true,
   }) {
     return ConfirmationDialog.show(
       context: context,
       title: title,
       message: message,
-      confirmLabel: confirmLabel,
+      confirmLabel: confirmLabel ?? context.l10n.commonConfirm,
       isDestructive: isDestructive,
     );
   }

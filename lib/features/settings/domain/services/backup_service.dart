@@ -11,6 +11,7 @@ import '../device_only_settings.dart';
 import 'data_codec.dart';
 import 'file_record_rules.dart';
 import 'json_off_main.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Metadata captured alongside a backup.
 class BackupMetadata {
@@ -103,12 +104,8 @@ class NewerBackupException implements Exception {
   String get message {
     final made = backupVersion;
     final here = appVersion;
-    if (made == null || here == null) {
-      return 'This backup is from a newer version of Monivo. Update Monivo, '
-          'then restore it.';
-    }
-    return 'It was made with Monivo $made. This phone has $here. Update '
-        'Monivo, then restore it.';
+    if (made == null || here == null) return L10n.current.backupNewerPlain;
+    return L10n.current.backupNewerVersions(made, here);
   }
 
   @override
@@ -501,10 +498,7 @@ class BackupService {
   Future<Map<String, Object?>> _validatedPayload(String path) async {
     final (payload, readErrors) = await _read(path);
     if (payload != null && isExport(payload)) {
-      throw const WrongFileKindException(
-        "This is a Monivo export, not a backup, so it can't replace your "
-        'data. To add its records, use Import instead. Nothing was changed.',
-      );
+      throw WrongFileKindException(L10n.current.backupIsExport);
     }
     final meta = payload?['metadata'];
     if (payload?['type'] == 'monivo_backup' &&

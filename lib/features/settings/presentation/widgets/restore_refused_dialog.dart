@@ -10,6 +10,7 @@ import '../../../app_update/presentation/bloc/app_update_event.dart';
 import '../../../app_update/presentation/bloc/app_update_state.dart';
 import '../../../app_update/presentation/widgets/update_dialog_service.dart';
 import '../../domain/entities/settings_failure.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Why a picked file can't be restored, in a dialog that waits to be read.
 ///
@@ -17,8 +18,8 @@ import '../../domain/entities/settings_failure.dart';
 /// and offers "Update Monivo" (ink) beside "Not now", which has the focus.
 /// An export picked by mistake and a damaged file keep their own words.
 abstract final class RestoreRefusedDialog {
-  static const String nothingChanged = 'Nothing was changed.';
-  static const String newerTitle = 'This backup needs a newer Monivo';
+  static String get nothingChanged => L10n.current.restoreNothingWasChanged;
+  static String get newerTitle => L10n.current.restoreRefusedNewerTitle;
 
   /// [onUpdate] runs Update Monivo; by default the update check Settings
   /// already has.
@@ -27,23 +28,24 @@ abstract final class RestoreRefusedDialog {
     SettingsFailure failure, {
     VoidCallback? onUpdate,
   }) {
+    final l10n = L10n.current;
     final newer = failure.type == SettingsErrorType.unsupportedSchema;
     final (title, words) = switch (failure.type) {
       SettingsErrorType.unsupportedSchema => (newerTitle, failure.message),
       SettingsErrorType.wrongFileKind => (
-        'This is an export, not a backup',
+        l10n.restoreRefusedExportTitle,
         _withoutNothingChanged(failure.message),
       ),
       SettingsErrorType.invalidData => (
-        'This file can’t be restored',
-        "It isn't a Monivo backup, or it is damaged.",
+        l10n.restoreRefusedDamagedTitle,
+        l10n.restoreRefusedDamaged,
       ),
       _ => (
-        'Couldn’t read this backup',
+        l10n.restoreRefusedReadTitle,
         userFacingError(
           failure.message,
           forPeople: false,
-          fallback: 'Try again in a moment.',
+          fallback: l10n.restoreRefusedTryLater,
         ),
       ),
     };
@@ -80,7 +82,9 @@ abstract final class RestoreRefusedDialog {
             TextButton(
               autofocus: true,
               onPressed: () => Navigator.of(dc).pop(),
-              child: Text(newer && update != null ? 'Not now' : 'OK'),
+              child: Text(
+                newer && update != null ? l10n.commonNotNow : l10n.commonOk,
+              ),
             ),
             if (newer && update != null)
               FilledButton(
@@ -93,7 +97,7 @@ abstract final class RestoreRefusedDialog {
                   Navigator.of(dc).pop();
                   update();
                 },
-                child: const Text('Update Monivo'),
+                child: Text(l10n.restoreUpdateMonivo),
               ),
           ],
         );

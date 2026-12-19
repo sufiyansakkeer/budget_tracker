@@ -9,6 +9,7 @@ import '../../domain/services/backup_service.dart';
 import '../../domain/usecases/restore_data_usecase.dart';
 import 'restore_backup_sheet.dart';
 import 'restore_refused_dialog.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Restore's first half, shared by Settings, Home and onboarding's
 /// Welcome: pick a backup, set it beside what this phone holds, and ask
@@ -143,14 +144,14 @@ class _RestoringDialog extends StatelessWidget {
         key: const Key('restoreProgressDialog'),
         content: Semantics(
           liveRegion: true,
-          child: const Row(
+          child: Row(
             children: [
-              SizedBox.square(
+              const SizedBox.square(
                 dimension: AppSizes.iconMd,
                 child: CircularProgressIndicator(strokeWidth: 3),
               ),
-              SizedBox(width: AppSpacing.md),
-              Expanded(child: Text('Restoring your backup… Keep Monivo open.')),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: Text(context.l10n.restoreProgress)),
             ],
           ),
         ),

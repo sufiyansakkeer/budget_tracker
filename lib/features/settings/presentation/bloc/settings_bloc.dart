@@ -22,10 +22,14 @@ import '../../../../core/domain/services/database_integrity_service.dart';
 import '../../../../core/errors/user_facing_error.dart';
 import '../../../../core/events/refresh_bus.dart';
 import '../../../../core/platform/system_ui_session.dart';
+import '../../../../l10n/l10n.dart';
 
 /// BLoC responsible for loading/saving app settings and managing data
 /// operations (export, import, backup, restore, reset).
 class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
+  /// The words people see, in the app's language.
+  static AppLocalizations get _t => L10n.current;
+
   final LoadSettingsUseCase loadSettingsUseCase;
   final UpdateCurrencyUseCase updateCurrencyUseCase;
   final UpdateNotificationSettingsUseCase updateNotificationSettingsUseCase;
@@ -98,7 +102,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   ) async {
     final service = integrityService;
     if (service == null) {
-      emit(state.copyWith(errorMessage: 'The records check is unavailable.'));
+      emit(state.copyWith(errorMessage: _t.settingsRecordsCheckUnavailable));
       return;
     }
     emit(
@@ -119,7 +123,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           errorMessage: userFacingError(
             '$e',
             forPeople: false,
-            fallback: "Couldn't check your records. Try again.",
+            fallback: _t.settingsRecordsCheckFailed,
           ),
         ),
       );
@@ -155,10 +159,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         emit(
           state.copyWith(
             status: SettingsStatus.error,
-            errorMessage: _shown(
-              failure,
-              "Couldn't load your settings. Try again.",
-            ),
+            errorMessage: _shown(failure, _t.settingsLoadFailed),
           ),
         );
     }
@@ -178,8 +179,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
 
   /// Why the app lock can't be turned on: the phone has no screen lock.
   /// The screens put the door to the phone's settings under it.
-  static const noScreenLockMessage =
-      'Fingerprint, face or screen lock. This phone has none set up yet.';
+  static String get noScreenLockMessage => _t.settingsAppLockNoLock;
 
   /// Reads again whether the phone has a screen lock: back from its
   /// settings, App lock gets its switch back.
@@ -211,7 +211,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           state.copyWith(
             errorMessage: _shown(
               failure,
-              "Couldn't save the currency. Try again.",
+              _t.currencySaveFailed,
               forPeople: const {SettingsErrorType.invalidData},
             ),
           ),
@@ -231,10 +231,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     if (persistResult case SettingsError(:final failure)) {
       emit(
         state.copyWith(
-          errorMessage: _shown(
-            failure,
-            "Couldn't save your notification settings. Try again.",
-          ),
+          errorMessage: _shown(failure, _t.settingsRemindersSaveFailed),
         ),
       );
       return;
@@ -251,11 +248,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       emit(
         state.copyWith(
           settings: updatedSettings,
-          errorMessage: _shown(
-            failure,
-            "Settings saved, but reminders couldn't be scheduled. Check that "
-            'Monivo may send notifications in your device settings.',
-          ),
+          errorMessage: _shown(failure, _t.settingsRemindersNotScheduled),
         ),
       );
       return;
@@ -265,7 +258,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       state.copyWith(
         settings: updatedSettings,
         clearError: true,
-        infoMessage: 'Notifications updated.',
+        infoMessage: _t.settingsRemindersUpdated,
       ),
     );
   }
@@ -301,8 +294,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     final authenticated = await SystemUiSession.run(
       () => biometricService.authenticate(
         reason: event.enabled
-            ? 'Confirm to enable biometric lock'
-            : 'Confirm to disable biometric lock',
+            ? _t.settingsLockConfirmOn
+            : _t.settingsLockConfirmOff,
       ),
     );
     if (!authenticated) {
@@ -313,8 +306,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         state.copyWith(
           isBiometricBusy: false,
           biometricMessage: event.enabled
-              ? 'Not confirmed, so the app lock is still off.'
-              : 'Not confirmed, so the app lock is still on.',
+              ? _t.settingsLockStillOff
+              : _t.settingsLockStillOn,
         ),
       );
       return;
@@ -336,10 +329,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         emit(
           state.copyWith(
             isBiometricBusy: false,
-            errorMessage: _shown(
-              failure,
-              "Couldn't save the app lock setting. Try again.",
-            ),
+            errorMessage: _shown(failure, _t.settingsLockSaveFailed),
           ),
         );
     }
@@ -366,10 +356,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         emit(
           state.copyWith(
             isBusy: false,
-            errorMessage: _shown(
-              failure,
-              "Couldn't export your data. Try again.",
-            ),
+            errorMessage: _shown(failure, _t.exportFailed),
           ),
         );
     }
@@ -382,14 +369,14 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     FileDeliveryOutcome outcome, {
     required bool csv,
   }) {
-    final kind = csv ? 'Spreadsheet' : 'Data file';
     return switch (outcome) {
-      FileDeliveryOutcome.saved => '$kind saved.',
-      FileDeliveryOutcome.shared => '$kind shared.',
+      FileDeliveryOutcome.saved => csv ? _t.exportCsvSaved : _t.exportJsonSaved,
+      FileDeliveryOutcome.shared =>
+        csv ? _t.exportCsvShared : _t.exportJsonShared,
       FileDeliveryOutcome.handedOff =>
-        '$kind sent to the share sheet. Check it arrived where you sent it.',
+        csv ? _t.exportCsvHandedOff : _t.exportJsonHandedOff,
       FileDeliveryOutcome.cancelled =>
-        '$kind not sent. Nothing was kept on this phone.',
+        csv ? _t.exportCsvCancelled : _t.exportJsonCancelled,
     };
   }
 
@@ -452,19 +439,14 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         emit(
           state.copyWith(
             isBusy: false,
-            infoMessage:
-                'Import undone. ${n == 1 ? '1 expense' : '$n expenses'} '
-                'taken back out.',
+            infoMessage: _t.settingsImportUndone(n),
           ),
         );
       case SettingsError(:final failure):
         emit(
           state.copyWith(
             isBusy: false,
-            errorMessage: _shown(
-              failure,
-              "Couldn't undo the import. Try again.",
-            ),
+            errorMessage: _shown(failure, _t.settingsImportUndoFailed),
           ),
         );
     }
@@ -473,13 +455,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   /// What an import, or the read before its preview, says when it fails.
   String importErrorMessage(SettingsFailure failure) =>
       failure.type == SettingsErrorType.invalidData
-      ? _shown(
-          failure,
-          "This file couldn't be imported. Use a CSV with date, "
-          'amount and category columns, or a JSON file exported '
-          'from Monivo.',
-        )
-      : _shown(failure, "Couldn't import the file. Try again.");
+      ? _shown(failure, _t.settingsImportInvalid)
+      : _shown(failure, _t.settingsImportFailed);
 
   /// Tells the mounted tabs an import or its Undo changed their data.
   static void _notifyImported() {
@@ -527,14 +504,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             isBusy: false,
             lastBackupAt: at,
             infoMessage: switch (data) {
-              FileDeliveryOutcome.saved =>
-                'Backup saved. Restore can open it from where you saved it.',
-              FileDeliveryOutcome.shared => 'Backup shared.',
-              FileDeliveryOutcome.handedOff =>
-                'Backup sent to the share sheet. Check it arrived where you '
-                    'sent it.',
-              FileDeliveryOutcome.cancelled =>
-                'Backup not saved. Nothing was kept on this phone.',
+              FileDeliveryOutcome.saved => _t.backupSavedInfo,
+              FileDeliveryOutcome.shared => _t.restoreBackupShared,
+              FileDeliveryOutcome.handedOff => _t.backupHandedOffInfo,
+              FileDeliveryOutcome.cancelled => _t.backupNotSavedInfo,
             },
           ),
         );
@@ -548,10 +521,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         emit(
           state.copyWith(
             isBusy: false,
-            errorMessage: _shown(
-              failure,
-              "Couldn't create the backup. Try again.",
-            ),
+            errorMessage: _shown(failure, _t.backupCreateFailed),
           ),
         );
     }
@@ -587,7 +557,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       case SettingsSuccess(:final data):
         debugPrint('[settings] $data');
         await _afterRestore(emit);
-        emit(state.copyWith(isBusy: false, infoMessage: 'Backup restored.'));
+        emit(state.copyWith(isBusy: false, infoMessage: _t.restoreDoneInfo));
       case SettingsError(:final failure):
         // A file that fails validation is rejected before anything is
         // written.
@@ -630,14 +600,12 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsErrorType.invalidData => userFacingError(
           failure.message,
           forPeople: false,
-          fallback:
-              "This file isn't a Monivo backup, or it is damaged. "
-              'Nothing was changed.',
+          fallback: _t.restoreInvalidFile,
         ),
         _ => userFacingError(
           failure.message,
           forPeople: false,
-          fallback: "Couldn't restore the backup. Try again.",
+          fallback: _t.restoreFailedInfo,
         ),
       };
 
@@ -653,7 +621,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         // its safe-to-spend did too.
         RefreshBuses.budgets.notifyChanged();
         emit(
-          state.copyWith(isBusy: false, infoMessage: 'Budget amount updated.'),
+          state.copyWith(
+            isBusy: false,
+            infoMessage: _t.settingsBudgetAmountUpdated,
+          ),
         );
       case SettingsError(:final failure):
         emit(
@@ -661,7 +632,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             isBusy: false,
             errorMessage: _shown(
               failure,
-              "Couldn't change the budget amount. Try again.",
+              _t.settingsBudgetAmountFailed,
               forPeople: const {SettingsErrorType.invalidData},
             ),
           ),
@@ -683,7 +654,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         emit(
           state.copyWith(
             isBusy: false,
-            infoMessage: 'New budget period started.',
+            infoMessage: _t.settingsNewPeriodStarted,
           ),
         );
       case SettingsError(:final failure):
@@ -692,7 +663,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             isBusy: false,
             errorMessage: _shown(
               failure,
-              "Couldn't start a new budget period. Try again.",
+              _t.settingsNewPeriodFailed,
               forPeople: const {SettingsErrorType.invalidData},
             ),
           ),

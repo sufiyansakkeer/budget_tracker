@@ -15,6 +15,7 @@ import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../domain/entities/settings_failure.dart';
+import '../../../../l10n/l10n.dart';
 import 'restore_backup_sheet.dart';
 
 /// Moves an expense whose budget is gone into another one (the Move
@@ -27,7 +28,9 @@ typedef MoveOrphanExpense =
 /// and one way to fix it. "Back up now" sits in the notice that advises a
 /// backup first.
 abstract final class IntegrityResultSheet {
-  static const String title = 'Records check';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get title => _t.settingsIntegrityTitle;
 
   /// [fallbackCurrency] is shown on an expense whose budget (and so its
   /// currency) is gone. [backUp], [moveExpense] and [open] are the fixes;
@@ -70,39 +73,39 @@ abstract final class IntegrityResultSheet {
         ? null
         : AppDates.weekday(issue.date!, now: now);
     String named(String fallback) => [issue.name ?? fallback, ?money].join(' ');
+    String dated(String name) =>
+        date == null ? name : _t.settingsIntegrityDated(name, date);
     return switch (issue.table) {
-      'expenses' => [named('An expense'), ?date].join(', '),
-      'bills' => '${named('A bill')}, bill',
-      'budgets' => '${issue.name ?? 'A budget'}, budget',
-      'billPayments' => [named('A bill payment'), ?date].join(', '),
-      'recurringExpenses' => '${issue.name ?? 'A repeat'}, repeating expense',
-      _ => issue.name ?? 'A record',
+      'expenses' => dated(named(_t.settingsIntegrityAnExpense)),
+      'bills' => _t.settingsIntegrityBillName(named(_t.settingsIntegrityABill)),
+      'budgets' => _t.settingsIntegrityBudgetName(
+        issue.name ?? _t.settingsCsvSomeBudget,
+      ),
+      'billPayments' => dated(named(_t.settingsIntegrityABillPayment)),
+      'recurringExpenses' => _t.settingsIntegrityRepeatName(
+        issue.name ?? _t.settingsIntegrityARepeat,
+      ),
+      _ => issue.name ?? _t.settingsIntegrityARecord,
     };
   }
 
   /// What the break means, in plain words.
   static String meaning(IntegrityIssue issue) => switch (issue.problem) {
-    IntegrityProblem.expenseBudgetGone =>
-      'Its budget was deleted, so no budget counts it.',
+    IntegrityProblem.expenseBudgetGone => _t.settingsIntegrityExpenseBudgetGone,
     IntegrityProblem.expenseCategoryGone =>
-      'Its category was deleted. Choose another in the expense.',
-    IntegrityProblem.expenseAmount =>
-      'Its amount isn’t above zero, so totals can’t count it.',
-    IntegrityProblem.budgetDates => 'It ends before it starts.',
-    IntegrityProblem.budgetAmount => 'Its amount can’t be read.',
-    IntegrityProblem.budgetSetAside =>
-      'Its set-aside or savings goal is below zero.',
-    IntegrityProblem.billAmount => 'Its amount isn’t above zero.',
-    IntegrityProblem.billBudgetGone =>
-      'Linked to a budget that was deleted, so it isn’t set aside.',
-    IntegrityProblem.billCurrency =>
-      'Its currency isn’t its budget’s, so it can’t be set aside.',
-    IntegrityProblem.billPaymentLeft =>
-      'It’s marked unpaid, but its payment is still recorded.',
-    IntegrityProblem.paymentBillGone =>
-      'Its bill was deleted. The payment stays in your history.',
-    IntegrityProblem.repeatingCategoryGone => 'Its category was deleted.',
-    null => 'Something in it doesn’t match the rest of your records.',
+      _t.settingsIntegrityExpenseCategoryGone,
+    IntegrityProblem.expenseAmount => _t.settingsIntegrityExpenseAmount,
+    IntegrityProblem.budgetDates => _t.settingsIntegrityBudgetDates,
+    IntegrityProblem.budgetAmount => _t.settingsIntegrityBudgetAmount,
+    IntegrityProblem.budgetSetAside => _t.settingsIntegrityBudgetSetAside,
+    IntegrityProblem.billAmount => _t.settingsIntegrityBillAmount,
+    IntegrityProblem.billBudgetGone => _t.settingsIntegrityBillBudgetGone,
+    IntegrityProblem.billCurrency => _t.settingsIntegrityBillCurrency,
+    IntegrityProblem.billPaymentLeft => _t.settingsIntegrityBillPaymentLeft,
+    IntegrityProblem.paymentBillGone => _t.settingsIntegrityPaymentBillGone,
+    IntegrityProblem.repeatingCategoryGone =>
+      _t.settingsIntegrityRepeatingCategoryGone,
+    null => _t.settingsIntegrityUnknown,
   };
 }
 
@@ -152,17 +155,15 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
         case null:
           break;
         case SettingsSuccess(data: FileDeliveryOutcome.cancelled):
-          _backupLine = 'Backup not saved. Nothing has changed.';
+          _backupLine = L10n.current.settingsIntegrityBackupNotSaved;
         case SettingsSuccess(data: FileDeliveryOutcome.handedOff):
           _backedUp = true;
-          _backupLine =
-              'Backup sent to the share sheet. Check it arrived where you '
-              'sent it.';
+          _backupLine = L10n.current.backupHandedOffInfo;
         case SettingsSuccess():
           _backedUp = true;
-          _backupLine = 'Backed up just now';
+          _backupLine = L10n.current.settingsIntegrityBackedUp;
         case SettingsError():
-          _backupLine = 'Couldn’t create the backup. Try again.';
+          _backupLine = L10n.current.restoreBackupFailed;
       }
     });
   }
@@ -206,6 +207,7 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final issues = widget.result.issues;
     final count = issues.length;
+    final l10n = context.l10n;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -215,9 +217,9 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppSheetHeader(
+          AppSheetHeader(
             title: IntegrityResultSheet.title,
-            subtitle: 'Checked just now',
+            subtitle: l10n.settingsIntegrityChecked,
           ),
           Flexible(
             child: ListView(
@@ -230,24 +232,20 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
               ),
               children: [
                 if (widget.result.passed)
-                  const AppNotice(
-                    key: Key('integrityPassed'),
+                  AppNotice(
+                    key: const Key('integrityPassed'),
                     tone: AppTone.positive,
                     icon: Icons.verified_rounded,
-                    title: 'Everything looks good',
-                    message:
-                        'Budgets, expenses, bills and their links are all '
-                        'consistent.',
+                    title: l10n.settingsIntegrityPassedTitle,
+                    message: l10n.settingsIntegrityPassed,
                   )
                 else ...[
                   AppNotice(
                     key: const Key('integrityIssues'),
                     tone: AppTone.caution,
                     icon: Icons.report_problem_rounded,
-                    title:
-                        '$count ${count == 1 ? 'record needs' : 'records need'} '
-                        'a look',
-                    message: 'Back up before you fix them, so nothing is lost.',
+                    title: l10n.settingsIntegrityIssues(count),
+                    message: l10n.settingsIntegrityBackUpFirst,
                     action: _backupAction(context),
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -257,7 +255,7 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.sm),
                       child: Text(
-                        '…and ${count - _maxListed} more',
+                        l10n.settingsIntegrityMore(count - _maxListed),
                         style: LineType.body.copyWith(color: muted),
                       ),
                     ),
@@ -309,7 +307,9 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           child: LineOutlineButton(
             key: const Key('integrityBackUpNow'),
-            label: _backingUp ? 'Backing up…' : 'Back up now',
+            label: _backingUp
+                ? context.l10n.settingsIntegrityBackingUp
+                : context.l10n.settingsIntegrityBackUpNow,
             onPressed: _backingUp ? null : _backUp,
           ),
         ),
@@ -346,7 +346,7 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
             swapKey: moved,
             child: Text(
               moved
-                  ? 'Moved. A budget counts it now.'
+                  ? context.l10n.settingsIntegrityMoved
                   : IntegrityResultSheet.meaning(issue),
               style: LineType.body.copyWith(color: muted),
             ),
@@ -401,10 +401,11 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
                   ),
                   onPressed: () => _apply(fix, issue),
                   child: Text(switch (fix) {
-                    _Fix.move => 'Move to a budget',
-                    _Fix.openExpense => 'Open expense',
-                    _Fix.openBudget => 'Open budget',
-                    _Fix.openBill => 'Open bill',
+                    _Fix.move => context.l10n.settingsIntegrityMove,
+                    _Fix.openExpense =>
+                      context.l10n.settingsIntegrityOpenExpense,
+                    _Fix.openBudget => context.l10n.settingsIntegrityOpenBudget,
+                    _Fix.openBill => context.l10n.settingsIntegrityOpenBill,
                   }),
                 ),
               ),

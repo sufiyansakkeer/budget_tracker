@@ -22,6 +22,7 @@ import '../../../dashboard/presentation/line/line_stop.dart';
 import '../../../dashboard/presentation/line/today_block.dart';
 import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/theme_mode_entity.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The example Today the palette page tries a look on: a ₹30,000 budget
 /// of 30 days, on its 9th day, with ₹300 spent today (₹60, ₹120, ₹120),
@@ -43,20 +44,20 @@ class PalettePreviewWorld {
     final start = today.addDays(-8);
     final electricity = CommitmentOccurrence(
       billId: 'electricity',
-      title: 'Electricity',
+      title: L10n.current.paletteSampleElectricity,
       amount: 1850,
       dueDate: today.addDays(6),
     );
     final water = CommitmentOccurrence(
       billId: 'water',
-      title: 'Water',
+      title: L10n.current.paletteSampleWater,
       amount: 350,
       dueDate: today.addDays(11),
     );
     final entity = SafeToSpendCalculator(BudgetCalculationService()).calculate(
       SafeToSpendInput(
         budgetId: 'preview',
-        budgetName: 'December',
+        budgetName: L10n.current.paletteSampleBudget,
         currency: currency,
         startDate: start,
         endDate: start.addDays(29),
@@ -71,10 +72,10 @@ class PalettePreviewWorld {
     );
     return PalettePreviewWorld._(
       entity,
-      const [
-        (id: 'tea', title: 'Tea', amount: 60),
-        (id: 'lunch', title: 'Lunch', amount: 120),
-        (id: 'auto', title: 'Auto', amount: 120),
+      [
+        (id: 'tea', title: L10n.current.paletteSampleTea, amount: 60),
+        (id: 'lunch', title: L10n.current.paletteSampleLunch, amount: 120),
+        (id: 'auto', title: L10n.current.paletteSampleAuto, amount: 120),
       ],
       ComingUpItem(
         kind: LineStopKind.bill,
@@ -116,12 +117,13 @@ abstract final class PaletteLooks {
   /// colour stands apart from the line.
   static String? closeNote(ColorPalette palette, Brightness brightness) {
     final l = line(palette, brightness);
+    final t = L10n.current;
     final pairs = [
-      (l.spent, 'spent', 'The ring still marks where spent ends.'),
-      (l.bills, 'bills', 'Bills still show as squares.'),
-      (l.kept, 'kept aside', 'Kept aside still shows as a diamond.'),
-      (l.savings, 'savings goal', 'The savings goal still shows as a ring.'),
-      (l.over, 'over', 'Over still shows with a cross.'),
+      (l.spent, t.paletteColourSpent, t.paletteShapeSpent),
+      (l.bills, t.paletteColourBills, t.paletteShapeBills),
+      (l.kept, t.paletteColourKept, t.paletteShapeKept),
+      (l.savings, t.paletteColourSavings, t.paletteShapeSavings),
+      (l.over, t.paletteColourOver, t.paletteShapeOver),
     ];
     (Color, String, String)? closest;
     var nearest = double.infinity;
@@ -134,9 +136,10 @@ abstract final class PaletteLooks {
     }
     if (closest == null || nearest >= Contrast.distinct) return null;
     final name = paletteOptions.firstWhere((o) => o.palette == palette).label;
-    final mode = brightness == Brightness.light ? 'light' : 'dark';
-    return 'In $mode, $name’s line is close to the ${closest.$2} colour. '
-        '${closest.$3}';
+    final mode = brightness == Brightness.light
+        ? t.themeLightWord
+        : t.themeDarkWord;
+    return t.paletteCloseNote(mode, name, closest.$2, closest.$3);
   }
 }
 
@@ -144,7 +147,7 @@ abstract final class PaletteLooks {
 /// preview while it scrolls, on the preview's ground with a hairline under
 /// it, so content passes cleanly beneath it.
 class PalettePreviewBand extends StatelessWidget {
-  static const String text = 'Preview, until you tap Use';
+  static String get text => L10n.current.palettePreviewBand;
 
   const PalettePreviewBand({super.key});
 
@@ -261,7 +264,10 @@ class _Today extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 12,
               children: [
-                HomeFigure(figure: copy.figure, word: 'today'),
+                HomeFigure(
+                  figure: copy.figure,
+                  word: context.l10n.paletteTodayWord,
+                ),
                 if (copy.status != null)
                   LineStatusChip(label: copy.status!, status: e.status),
               ],
@@ -271,7 +277,7 @@ class _Today extends StatelessWidget {
             const SizedBox(height: 12),
             Divider(height: 1, color: context.line.hair),
             ComingUpRow(item: world.bill, entity: e),
-            const HomeSectionHeading(title: 'This budget'),
+            HomeSectionHeading(title: context.l10n.paletteThisBudget),
             const SizedBox(height: 8),
             BudgetTrack(
               budget: e.budgetAmount,

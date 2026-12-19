@@ -31,10 +31,14 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
         final results = await Future.wait([
           _themeRepository.getTheme(),
           _themeRepository.getPalette(),
+          _themeRepository.getLanguage(),
         ]);
         final mode = results[0] as dynamic; // AppThemeMode
         final palette = results[1] as dynamic; // ColorPalette
-        if (!isClosed) emit(ThemeState(mode: mode, palette: palette));
+        final language = results[2] as dynamic; // AppLanguage
+        if (!isClosed) {
+          emit(ThemeState(mode: mode, palette: palette, language: language));
+        }
       } catch (e) {
         // Keep the default theme mode.
         debugPrint('[error] Loading the theme: $e');
@@ -49,6 +53,10 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     on<ColorPaletteChanged>((event, emit) async {
       emit(state.copyWith(palette: event.palette));
       await _themeRepository.savePalette(event.palette);
+    });
+    on<LanguageChanged>((event, emit) async {
+      emit(state.copyWith(language: event.language));
+      await _themeRepository.saveLanguage(event.language);
     });
     add(const ThemeLoadRequested());
   }

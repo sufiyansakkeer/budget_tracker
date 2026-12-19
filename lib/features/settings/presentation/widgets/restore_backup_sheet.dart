@@ -19,6 +19,7 @@ import '../../../dashboard/presentation/line/coming_up.dart' show RollingText;
 import '../../domain/entities/settings_failure.dart';
 import '../../domain/services/backup_service.dart';
 import '../../domain/usecases/restore_data_usecase.dart';
+import '../../../../l10n/l10n.dart';
 import 'data_words.dart';
 
 /// Backs this phone up before a restore: null when the person closed the
@@ -97,29 +98,29 @@ class RestoreBackupSheet extends StatefulWidget {
     this.working,
   });
 
-  static const String title = 'Restore this backup?';
-  static const String backUpFirst = 'Back up this phone first';
-  static const String withoutBackup = 'Restore without a backup';
-  static const String replaces =
-      'It replaces everything, settings too, except App lock.';
-  static const String notSaved =
-      'Backup not saved. Your data on this phone hasn’t changed.';
+  static AppLocalizations get _t => L10n.current;
 
-  static const String restoring = 'Restoring…';
-  static const String replacingHead = 'Replacing…';
-  static const String keepOpen = 'Keep Monivo open.';
-  static const String restoredTitle = 'Backup restored';
-  static const String failedTitle = 'Couldn’t restore this backup';
-  static const String appLockKept = 'App lock stayed as it was.';
-  static const String nothingChanged = 'Nothing on this phone changed.';
-  static const String openToday = 'Open Today';
-  static const String chooseAgain = 'Choose the file again';
+  static String get title => _t.restoreTitle;
+  static String get backUpFirst => _t.restoreBackUpFirst;
+  static String get withoutBackup => _t.restoreWithoutBackup;
+  static String get replaces => _t.restoreReplaces;
+  static String get notSaved => _t.restoreNotSaved;
+
+  static String get restoring => _t.restoreRestoring;
+  static String get replacingHead => _t.restoreReplacingHead;
+  static String get keepOpen => _t.restoreKeepOpen;
+  static String get restoredTitle => _t.restoreRestoredTitle;
+  static String get failedTitle => _t.restoreFailedTitle;
+  static String get appLockKept => _t.restoreAppLockKept;
+  static String get nothingChanged => _t.restoreNothingChanged;
+  static String get openToday => _t.restoreOpenToday;
+  static String get chooseAgain => _t.restoreChooseAgain;
 
   /// The restore's steps, one per [RestoreStage].
-  static const List<String> stages = [
-    'Reading the backup',
-    'Replacing your data',
-    'Working out today’s figures',
+  static List<String> get stages => [
+    _t.restoreStageReading,
+    _t.restoreStageReplacing,
+    _t.restoreStageFigures,
   ];
 
   /// A restore that ends sooner never shows its steps.
@@ -202,15 +203,21 @@ class RestoreBackupSheet extends StatefulWidget {
   }
 
   /// "181 expenses, 1 bill, 2 Pay later tabs and 3 budgets."
-  static String lostWords(RestorePreview p) =>
-      '${DataWords.and([if (p.lostExpenses > 0) DataWords.count(p.lostExpenses, 'expense'), if (p.lostBills > 0) DataWords.count(p.lostBills, 'bill'), if (p.lostPayLaterTabs > 0) DataWords.count(p.lostPayLaterTabs, 'Pay later tab'), if (p.lostBudgets > 0) DataWords.count(p.lostBudgets, 'budget')])}.';
+  static String lostWords(RestorePreview p) => _t.restoreLostList(
+    DataWords.and([
+      if (p.lostExpenses > 0) DataWords.expenses(p.lostExpenses),
+      if (p.lostBills > 0) DataWords.bills(p.lostBills),
+      if (p.lostPayLaterTabs > 0) DataWords.payLaterTabs(p.lostPayLaterTabs),
+      if (p.lostBudgets > 0) DataWords.budgets(p.lostBudgets),
+    ]),
+  );
 
   /// "3 budgets, 168 expenses, 4 bills and 2 Pay later tabs".
   static String holdsWords(BackupSummary s) => DataWords.and([
-    DataWords.count(s.budgets, 'budget'),
-    DataWords.count(s.expenses, 'expense'),
-    DataWords.count(s.bills, 'bill'),
-    DataWords.count(s.payLaterTabs, 'Pay later tab'),
+    DataWords.budgets(s.budgets),
+    DataWords.expenses(s.expenses),
+    DataWords.bills(s.bills),
+    DataWords.payLaterTabs(s.payLaterTabs),
   ]);
 
   /// Why a restore that passed the preview failed, by the stage it failed
@@ -221,15 +228,12 @@ class RestoreBackupSheet extends StatefulWidget {
         SettingsErrorType.wrongFileKind => _withoutNothingChanged(
           failure.message,
         ),
-        _ when stage == RestoreStage.replacing =>
-          'This phone couldn’t write the backup’s data.',
-        _ =>
-          'The file couldn’t be read. It may have moved, or not finished '
-              'downloading.',
+        _ when stage == RestoreStage.replacing => _t.restoreCouldntWrite,
+        _ => _t.restoreCouldntRead,
       };
 
   static String _withoutNothingChanged(String message) {
-    const tail = 'Nothing was changed.';
+    final tail = _t.restoreNothingWasChanged;
     final trimmed = message.trim();
     return trimmed.endsWith(tail)
         ? trimmed.substring(0, trimmed.length - tail.length).trim()
@@ -359,7 +363,7 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
           _status = null;
           _backedUp = data;
         case SettingsError():
-          _status = 'Couldn’t create the backup. Try again.';
+          _status = L10n.current.restoreBackupFailed;
       }
     });
     if (_backedUp != null) {
@@ -521,12 +525,12 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
   // ── Building ───────────────────────────────────────────────────────────
 
   String _newest(DateTime? date) {
-    if (date == null) return 'None';
+    if (date == null) return L10n.current.restoreNone;
     final today = widget.clock();
     if (date.year == today.year &&
         date.month == today.month &&
         date.day == today.day) {
-      return 'Today';
+      return L10n.current.commonToday;
     }
     return AppDates.weekday(date, now: today);
   }
@@ -539,9 +543,13 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
     final p = widget.preview;
     final createdAt = p.backup.createdAt;
     final asking = _cautions && widget.backUp != null && _backedUp == null;
+    final l10n = context.l10n;
     final from = createdAt == null
         ? null
-        : '${AppDates.fullDay(createdAt)}, ${AppDates.time(context, createdAt)}';
+        : l10n.restoreDateTime(
+            AppDates.fullDay(createdAt),
+            AppDates.time(context, createdAt),
+          );
 
     final choice = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -582,7 +590,7 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
                 children: [
                   if (from != null) ...[
                     Text(
-                      'From $from.',
+                      l10n.restoreFrom(from),
                       style: LineType.body.copyWith(color: muted),
                     ),
                     const SizedBox(height: AppSpacing.smd),
@@ -607,12 +615,12 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
       _ when turned => RestoreBackupSheet.restoredTitle,
       _ => RestoreBackupSheet.title,
     };
-    final matchesWords = ended && counted != null && !matches
-        ? 'This phone now holds'
-        : 'This phone now matches';
+    final holds = ended && counted != null && !matches;
     final endLine = from == null
-        ? '$matchesWords the backup.'
-        : '$matchesWords the backup from $from.';
+        ? (holds ? l10n.restoreNowHolds : l10n.restoreNowMatches)
+        : (holds
+              ? l10n.restoreNowHoldsFrom(from)
+              : l10n.restoreNowMatchesFrom(from));
     final slot = switch (_phase) {
       _Phase.choosing || _Phase.locked => 0,
       _Phase.working => 1,
@@ -652,7 +660,7 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
                     instant: _settled,
                     children: [
                       Text(
-                        from == null ? '' : 'From $from.',
+                        from == null ? '' : l10n.restoreFrom(from),
                         style: LineType.body.copyWith(color: muted),
                       ),
                       Text(
@@ -707,18 +715,22 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
   }
 
   String _phoneHead(bool turned, BackupSummary? counted) {
-    if (turned) return counted == null ? 'Before' : 'On this phone';
+    final l10n = context.l10n;
+    if (turned) {
+      return counted == null ? l10n.restoreHeadBefore : l10n.restoreHeadPhone;
+    }
     final writing =
         (_phase == _Phase.working ||
             _phase == _Phase.locked ||
             _phase == _Phase.ended) &&
         _stage != null &&
         _stage!.index >= RestoreStage.replacing.index;
-    return writing ? RestoreBackupSheet.replacingHead : 'On this phone';
+    return writing ? RestoreBackupSheet.replacingHead : l10n.restoreHeadPhone;
   }
 
   List<_Row> _rows() {
     final p = widget.preview;
+    final l10n = context.l10n;
     final now = _restored?.phone;
     final settledAll = _past(RestoreBackupSheet.turnMs);
     final writing =
@@ -753,35 +765,35 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
     return [
       row(
         0,
-        'Budgets',
+        l10n.settingsKindBudgets,
         '${p.phone.budgets}',
         '${p.backup.budgets}',
         now == null ? null : '${now.budgets}',
       ),
       row(
         1,
-        'Expenses',
+        l10n.settingsKindExpenses,
         '${p.phone.expenses}',
         '${p.backup.expenses}',
         now == null ? null : '${now.expenses}',
       ),
       row(
         2,
-        'Bills',
+        l10n.commonBills,
         '${p.phone.bills}',
         '${p.backup.bills}',
         now == null ? null : '${now.bills}',
       ),
       row(
         3,
-        'Pay later tabs',
+        l10n.settingsKindPayLaterTabs,
         '${p.phone.payLaterTabs}',
         '${p.backup.payLaterTabs}',
         now == null ? null : '${now.payLaterTabs}',
       ),
       row(
         4,
-        'Newest expense',
+        l10n.restoreNewestExpense,
         _newest(p.phone.newestExpense),
         _newest(p.backup.newestExpense),
         now == null ? null : _newest(now.newestExpense),
@@ -831,7 +843,7 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
               child: IconButton(
                 key: const Key('sheetClose'),
                 autofocus: autofocusClose,
-                tooltip: 'Close',
+                tooltip: context.l10n.commonClose,
                 constraints: const BoxConstraints(
                   minWidth: AppSizes.touchTarget,
                   minHeight: AppSizes.touchTarget,
@@ -922,10 +934,10 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
         tone: AppTone.caution,
         icon: Icons.warning_amber_rounded,
         title: createdAt == null
-            ? 'What is only on this phone would be lost'
-            : 'Everything added after '
-                  '${AppDates.weekday(createdAt, now: widget.clock())} '
-                  'would be lost',
+            ? context.l10n.restoreOnlyHereLost
+            : context.l10n.restoreAddedAfterLost(
+                AppDates.weekday(createdAt, now: widget.clock()),
+              ),
         message: RestoreBackupSheet.lostWords(widget.preview),
         action: status == null
             ? null
@@ -978,17 +990,17 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
               tone: AppTone.positive,
               icon: Icons.check_circle_outline_rounded,
               title: switch (done) {
-                FileDeliveryOutcome.saved => 'Backup saved.',
+                FileDeliveryOutcome.saved => context.l10n.restoreBackupSaved,
                 FileDeliveryOutcome.handedOff =>
-                  'Backup sent to the share sheet.',
-                _ => 'Backup shared.',
+                  context.l10n.restoreBackupHandedOff,
+                _ => context.l10n.restoreBackupShared,
               },
               message: switch (done) {
                 FileDeliveryOutcome.saved =>
-                  'Restore can open it from where you saved it.',
+                  context.l10n.restoreBackupSavedMessage,
                 FileDeliveryOutcome.handedOff =>
-                  'Check it arrived where you sent it.',
-                _ => 'Today’s data can come back from that file.',
+                  context.l10n.restoreBackupHandedOffMessage,
+                _ => context.l10n.restoreBackupSharedMessage,
               },
             ),
           ),
@@ -1009,7 +1021,7 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
                 focusNode: _cancel,
                 autofocus: true,
                 onPressed: _cancelled,
-                child: const Text('Cancel'),
+                child: Text(context.l10n.commonCancel),
               ),
             ),
             _inkButton(
@@ -1020,8 +1032,8 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
               child: _Held(
                 current: locked ? 1 : 0,
                 alignment: Alignment.center,
-                children: const [
-                  Text('Restore'),
+                children: [
+                  Text(context.l10n.restoreRestore),
                   Text(RestoreBackupSheet.restoring),
                 ],
               ),
@@ -1051,13 +1063,13 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
             TextButton(
               key: const Key('restoreDone'),
               onPressed: () => _close(RestoreSheetOutcome.restored),
-              child: const Text('Close'),
+              child: Text(context.l10n.commonClose),
             ),
             _inkButton(
               context,
               key: const Key('restoreOpenToday'),
               onPressed: () => _close(RestoreSheetOutcome.openToday),
-              child: const Text(RestoreBackupSheet.openToday),
+              child: Text(RestoreBackupSheet.openToday),
             ),
           ],
         ),
@@ -1084,8 +1096,7 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
               ),
               TextSpan(
                 text:
-                    ' It still has '
-                    '${RestoreBackupSheet.holdsWords(widget.preview.phone)}.',
+                    ' ${context.l10n.restoreStillHas(RestoreBackupSheet.holdsWords(widget.preview.phone))}',
               ),
             ],
           ),
@@ -1101,7 +1112,7 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
             TextButton(
               key: const Key('restoreFailedClose'),
               onPressed: _cancelled,
-              child: const Text('Close'),
+              child: Text(context.l10n.commonClose),
             ),
             LineOutlineButton(
               key: const Key('restoreChooseAgain'),
@@ -1302,7 +1313,7 @@ class _StepsView extends StatelessWidget {
     final running = steps.indexWhere((s) => s == _Step.running);
     final said = running < 0
         ? RestoreBackupSheet.keepOpen
-        : '${RestoreBackupSheet.stages[running]}. ${RestoreBackupSheet.keepOpen}';
+        : L10n.current.restoreStepSpoken(RestoreBackupSheet.stages[running]);
     return Semantics(
       key: const Key('restoreSteps'),
       container: true,
@@ -1466,10 +1477,11 @@ class _Row {
     this.isDate = false,
   });
 
-  String get spoken => turned
-      ? '$label: $shown on this phone, was $before. '
-            '${checked || shown == backup ? 'Same as the backup' : '$backup in the backup'}'
-      : '$label: $shown on this phone, $backup in the backup';
+  String get spoken => !turned
+      ? L10n.current.restoreRowSpoken(label, shown, backup)
+      : checked || shown == backup
+      ? L10n.current.restoreRowSpokenSame(label, shown, before)
+      : L10n.current.restoreRowSpokenTurned(label, shown, before, backup);
 }
 
 /// Two columns of counts, the phone's and the backup's, end-aligned under
@@ -1478,7 +1490,7 @@ class _Row {
 class _CompareTable extends StatelessWidget {
   final List<_Row> rows;
   final bool ticks;
-  final String phoneHead;
+  final String? phoneHead;
 
   /// The ending was settled at once: rolls and fades start at rest.
   final bool settled;
@@ -1486,7 +1498,7 @@ class _CompareTable extends StatelessWidget {
   const _CompareTable({
     required this.rows,
     required this.ticks,
-    this.phoneHead = 'On this phone',
+    this.phoneHead,
     this.settled = false,
   });
 
@@ -1495,6 +1507,7 @@ class _CompareTable extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
+    final phoneHead = this.phoneHead ?? context.l10n.restoreHeadPhone;
     final head = LineType.meta.copyWith(
       color: muted,
       fontWeight: FontWeight.w600,
@@ -1596,7 +1609,7 @@ class _CompareTable extends StatelessWidget {
                     child: end(phoneHead, head),
                   )
                 : end(phoneHead, head),
-            end('In the backup', head),
+            end(context.l10n.restoreHeadBackup, head),
             head,
           ),
         ),

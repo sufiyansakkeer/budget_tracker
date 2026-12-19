@@ -13,6 +13,7 @@ import 'package:monivo/core/constants/preference_keys.dart';
 import 'package:monivo/core/feedback/app_haptics.dart';
 import 'package:monivo/core/notifications/notification_permission_notice.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/settings/domain/entities/app_language.dart';
 import 'package:monivo/features/settings/domain/entities/color_palette_entity.dart';
 import 'package:monivo/features/settings/domain/entities/csv_import_preview.dart';
 import 'package:monivo/features/settings/domain/entities/import_report.dart';
@@ -24,6 +25,7 @@ import 'package:monivo/features/settings/domain/entities/theme_mode_entity.dart'
 import 'package:monivo/features/settings/domain/usecases/load_settings_usecase.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_event.dart';
 import 'package:monivo/features/settings/presentation/bloc/settings_state.dart';
+import 'package:monivo/features/settings/presentation/bloc/theme/theme_event.dart';
 import 'package:monivo/features/settings/presentation/bloc/theme/theme_state.dart';
 import 'package:monivo/features/settings/presentation/pages/settings_screen.dart';
 
@@ -273,6 +275,40 @@ void main() {
       );
       expect(
         find.descendant(of: row, matching: find.text('Dark, Gilt')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the Language row names the language in its own script and '
+        'picks another from a sheet', (tester) async {
+      final (_, themes) = await pump(tester);
+      final row = find.byKey(const Key('settingsLanguage'));
+      expect(
+        find.descendant(of: row, matching: find.text('System')),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text('العربية'), findsOneWidget);
+      expect(find.text('हिन्दी'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('languageOption_hindi')));
+      await tester.pumpAndSettle();
+      expect(
+        themes.received.whereType<LanguageChanged>().single.language,
+        AppLanguage.hindi,
+      );
+    });
+
+    testWidgets('a chosen language shows by its own name', (tester) async {
+      await pump(tester, theme: const ThemeState(language: AppLanguage.arabic));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('settingsLanguage')),
+          matching: find.text('العربية'),
+        ),
         findsOneWidget,
       );
     });
