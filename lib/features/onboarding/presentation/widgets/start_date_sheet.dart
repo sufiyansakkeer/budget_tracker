@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
@@ -15,6 +14,9 @@ import '../../../../core/widgets/primary_button.dart';
 import '../bloc/onboarding_bloc.dart';
 import '../bloc/onboarding_event.dart';
 import '../bloc/onboarding_state.dart';
+import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
+import 'end_picks.dart';
 import 'end_ruler.dart';
 
 /// The start date in a sheet (the spec,
@@ -97,11 +99,12 @@ class _StartDateSheetState extends State<StartDateSheet>
   final FocusNode _focus = FocusNode(debugLabel: 'start calendar');
   bool _ready = false;
 
-  static final DateFormat _monthName = DateFormat('MMMM');
-  static final DateFormat _monthYear = DateFormat('MMMM yyyy');
-  static final DateFormat _spoken = DateFormat('EEEE d MMMM');
-  static final DateFormat _spokenYear = DateFormat('EEEE d MMMM yyyy');
-  static final DateFormat _monthShort = DateFormat('MMM');
+  /// The weekday heads, Monday first, in the app's language ("M T W T F
+  /// S S" in English).
+  static List<String> _weekdayInitials(BuildContext context) {
+    final narrow = MaterialLocalizations.of(context).narrowWeekdays;
+    return [for (var i = 1; i <= 7; i++) narrow[i % 7]];
+  }
 
   static DateTime _mondayOf(DateTime d) => d.addDays(-((d.weekday + 6) % 7));
 
@@ -216,8 +219,9 @@ class _StartDateSheetState extends State<StartDateSheet>
     _month.value = best;
   }
 
-  String _monthHeading(DateTime d) =>
-      (d.year == widget.today.year ? _monthName : _monthYear).format(d);
+  String _monthHeading(DateTime d) => d.year == widget.today.year
+      ? EndPicks.monthName(d)
+      : AppDates.monthNameYear(d);
 
   bool _available(DateTime d) =>
       !d.isBefore(_minStart) && !d.isAfter(_maxStart);
@@ -237,9 +241,11 @@ class _StartDateSheetState extends State<StartDateSheet>
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    // Left and right follow the grid, which reads right to left in RTL.
+    final back = Directionality.of(context) == TextDirection.rtl ? 1 : -1;
     final step = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowLeft => -1,
-      LogicalKeyboardKey.arrowRight => 1,
+      LogicalKeyboardKey.arrowLeft => back,
+      LogicalKeyboardKey.arrowRight => -back,
       LogicalKeyboardKey.arrowUp => -7,
       LogicalKeyboardKey.arrowDown => 7,
       _ => 0,
@@ -293,15 +299,17 @@ class _StartDateSheetState extends State<StartDateSheet>
       builder: (context, state) {
         final figure = widget.figureWords(state);
         final range = DateWords.range(state.startDate, state.endDate, today);
-        final summary = figure == null ? range : '$range. $figure';
+        final summary = figure == null
+            ? range
+            : '${L10n.current.onboardingSentence(range)} $figure';
         return SizedBox(
           height: height,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AppSheetHeader(
-                title: 'Start date',
-                subtitle: 'Pick the first day. The end moves with it.',
+              AppSheetHeader(
+                title: context.l10n.onboardingStartDateTitle,
+                subtitle: context.l10n.onboardingStartDateSubtitle,
                 // The calendar takes focus, for its arrow keys.
                 autofocusClose: false,
               ),
@@ -338,7 +346,7 @@ class _StartDateSheetState extends State<StartDateSheet>
                   ),
                   child: Row(
                     children: [
-                      for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+                      for (final d in _weekdayInitials(context))
                         Expanded(
                           child: Text(
                             d,
@@ -400,9 +408,9 @@ class _StartDateSheetState extends State<StartDateSheet>
                       const SizedBox(height: 10),
                       PrimaryButton(
                         buttonKey: const Key('startSheetConfirm'),
-                        label:
-                            'Start on '
-                            '${DateWords.day(state.startDate, today)}',
+                        label: context.l10n.onboardingStartOn(
+                          DateWords.day(state.startDate, today),
+                        ),
                         onPressed: () => Navigator.of(context).pop(true),
                       ),
                     ],
@@ -454,6 +462,7 @@ class _StartDateSheetState extends State<StartDateSheet>
                 brand: line.brand,
                 fg: theme.colorScheme.onSurface,
                 halo: surface,
+                rtl: Directionality.of(context) == TextDirection.rtl,
               ),
             ),
           ),
@@ -483,13 +492,16 @@ class _StartDateSheetState extends State<StartDateSheet>
     final isToday = i == today;
     final first = date.day == 1;
 
+    final t = context.l10n;
     final spoken = [
-      (date.year == widget.today.year ? _spoken : _spokenYear).format(date),
-      if (isToday) 'today',
-      if (i == start) 'start',
-      if (i == end) 'end',
-      if (off) 'not available',
-    ].join(', ');
+      date.year == widget.today.year
+          ? AppDates.longWeekday(date)
+          : AppDates.longWeekdayYear(date),
+      if (isToday) t.onboardingCalendarToday,
+      if (i == start) t.onboardingCalendarStart,
+      if (i == end) t.onboardingCalendarEnd,
+      if (off) t.onboardingCalendarNotAvailable,
+    ].join(t.commonListSeparator);
 
     final weight = picked || isToday
         ? FontWeight.w800
@@ -574,7 +586,7 @@ class _StartDateSheetState extends State<StartDateSheet>
                   left: 0,
                   right: 0,
                   child: Text(
-                    _monthShort.format(date),
+                    AppDates.month(date),
                     textAlign: TextAlign.center,
                     textScaler: scaler.clamp(maxScaleFactor: 13 / 10),
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -607,12 +619,16 @@ class _WeekPainter extends CustomPainter {
   final Color fg;
   final Color halo;
 
+  /// The grid reads right to left: day 0 of a week is on the right.
+  final bool rtl;
+
   _WeekPainter({
     required this.row,
     required this.span,
     required this.brand,
     required this.fg,
     required this.halo,
+    this.rtl = false,
   }) : super(repaint: span);
 
   @override
@@ -620,13 +636,17 @@ class _WeekPainter extends CustomPainter {
     final (s, e) = span.value;
     final a = row * 7;
     final b = a + 6;
-    double xOf(double t) => ((t - a) + 0.5) / 7 * size.width;
+    double xOf(double t) {
+      final x = ((t - a) + 0.5) / 7 * size.width;
+      return rtl ? size.width - x : x;
+    }
+
     final paint = Paint();
     final l = math.max(a - 0.5, s);
     final r = math.min(b + 0.5, e);
     if (r > l) {
       canvas.drawRect(
-        Rect.fromLTRB(xOf(l), 42, xOf(r), 46),
+        Rect.fromPoints(Offset(xOf(l), 42), Offset(xOf(r), 46)),
         paint..color = brand,
       );
     }
@@ -654,5 +674,6 @@ class _WeekPainter extends CustomPainter {
       oldDelegate.span != span ||
       oldDelegate.brand != brand ||
       oldDelegate.fg != fg ||
-      oldDelegate.halo != halo;
+      oldDelegate.halo != halo ||
+      oldDelegate.rtl != rtl;
 }

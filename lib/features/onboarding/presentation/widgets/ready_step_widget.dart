@@ -24,6 +24,7 @@ import '../bloc/onboarding_state.dart';
 import '../handoff/ready_hand_off.dart';
 import 'day_bar_preview.dart';
 import 'onboarding_continue_button.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Ready, step 3 ("3 of 3"; the spec,
 /// `design-artifacts/onboarding/HANDOVER.md` §2.4 and §3): the heading,
@@ -87,7 +88,7 @@ class ReadyStepWidget extends StatefulWidget {
   static DateTime Function() clock = DateTime.now;
 
   /// The heading, verbatim from the spec.
-  static const String heading = 'Check your budget, then create it';
+  static String get heading => L10n.current.onboardingReadyHeading;
 
   @override
   State<ReadyStepWidget> createState() => _ReadyStepWidgetState();
@@ -293,21 +294,21 @@ class _ReadyStepWidgetState extends State<ReadyStepWidget>
               children: [
                 _ReadyRow(
                   key: const Key('readyRowAmount'),
-                  term: 'Amount',
+                  term: context.l10n.onboardingReadyAmount,
                   value: facts.amountWords,
                   tint: _tintFor('amount'),
                   onTap: () => widget.onEdit(OnboardingStep.amount, 'amount'),
                 ),
                 _ReadyRow(
                   key: const Key('readyRowDays'),
-                  term: 'Days',
+                  term: context.l10n.onboardingReadyDays,
                   value: facts.daysWords,
                   tint: _tintFor('days'),
                   onTap: () => widget.onEdit(OnboardingStep.dates, 'days'),
                 ),
                 _ReadyRow(
                   key: const Key('readyRowCurrency'),
-                  term: 'Currency',
+                  term: context.l10n.onboardingCurrency,
                   value: facts.currencyWords,
                   tint: _tintFor('currency'),
                   onTap: () => widget.onEdit(OnboardingStep.amount, 'currency'),
@@ -430,7 +431,7 @@ class _ReadyStepWidgetState extends State<ReadyStepWidget>
                   key: _ctaKey,
                   child: OnboardingContinueButton(
                     buttonKey: const Key('createBudgetButton'),
-                    label: 'Create budget',
+                    label: context.l10n.onboardingCreateBudget,
                     icon: Icons.add_rounded,
                     isLoading: busy,
                     blocked: !state.isAllValid,
@@ -477,12 +478,12 @@ class ReadyFacts {
     );
   }
 
-  static const String noAmount = 'No amount yet';
-  static const String noAmountLine = 'Add an amount to see today’s figure.';
-  static const String amountReason =
-      'Add an amount first: tap Amount to add one.';
-  static const String daysReason =
-      'A budget needs at least 2 days: tap Days to change them.';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get noAmount => _t.onboardingNoAmount;
+  static String get noAmountLine => _t.onboardingReadyNoAmountLine;
+  static String get amountReason => _t.onboardingReadyAmountReason;
+  static String get daysReason => _t.onboardingReadyDaysReason;
 
   String get currency => state.selectedCurrency.code;
 
@@ -504,27 +505,30 @@ class ReadyFacts {
 
   /// "From Mon 7 Dec, fixed each day until midnight" (not started).
   String get fixedLineNotStarted =>
-      'From ${date(startsOn!)}, fixed each day until midnight';
+      _t.onboardingReadyFixedNotStarted(date(startsOn!));
 
   /// "a day from Mon 7 Dec", the bracket's words (not started).
-  String get bracketNotStarted => 'a day from ${date(startsOn!)}';
+  String get bracketNotStarted => _t.onboardingADayFrom(date(startsOn!));
 
   /// The hero's one label.
   String get heroLabel {
     if (!hasFigure) return noAmount;
     if (notStarted) {
-      return '$_figureSpoken a day from ${AppDates.longWeekday(startsOn!)}';
+      return _t.onboardingFigureADayFrom(
+        _figureSpoken,
+        AppDates.longWeekday(startsOn!),
+      );
     }
-    return 'Today’s Safe Spending: $_figureSpoken today';
+    return _t.onboardingReadyHeroToday(_figureSpoken);
   }
 
   String get amountWords {
     final total = state.budgetAmount;
     if (!state.isBudgetValid || total == null) return noAmount;
     final all = AppMoney.format(total, currency: currency);
-    if (!state.amountByDay) return '$all in total';
+    if (!state.amountByDay) return _t.onboardingFigureInTotal(all);
     final day = AppMoney.format(state.parsedBudget!, currency: currency);
-    return '$day a day, $all in total';
+    return _t.onboardingReadyAmountByDay(day, all);
   }
 
   /// "31 days, Sat 5 Dec to Mon 4 Jan 2027"; a start that has passed says
@@ -533,13 +537,19 @@ class ReadyFacts {
     final days = state.periodDays;
     final left = entity?.remainingDays ?? days;
     final count = !notStarted && left != days
-        ? '$left of $days days left'
-        : '$days ${days == 1 ? 'day' : 'days'}';
-    return '$count, ${date(state.startDate)} to ${date(state.endDate)}';
+        ? _t.onboardingReadyDaysLeft(left, days)
+        : _t.onboardingDays(days);
+    return _t.onboardingReadyDaysWords(
+      count,
+      date(state.startDate),
+      date(state.endDate),
+    );
   }
 
-  String get currencyWords =>
-      '${state.selectedCurrency.name} (${state.selectedCurrency.code})';
+  String get currencyWords => _t.onboardingReadyCurrencyWords(
+    state.selectedCurrency.name,
+    state.selectedCurrency.code,
+  );
 
   /// Why Create is blocked, or null.
   String? get reason {
@@ -552,10 +562,13 @@ class ReadyFacts {
   String get announcement {
     final name = state.budgetName;
     if (notStarted) {
-      return '$name created. $_figureSpoken a day from '
-          '${AppDates.longWeekday(startsOn!)}.';
+      return _t.onboardingReadyCreatedNotStarted(
+        name,
+        _figureSpoken,
+        AppDates.longWeekday(startsOn!),
+      );
     }
-    return '$name created. Today’s Safe Spending is $_figureSpoken.';
+    return _t.onboardingReadyCreated(name, _figureSpoken);
   }
 }
 
@@ -605,7 +618,7 @@ class ReadyHero extends StatelessWidget {
               line = ReadyFacts.noAmountLine;
               map = _EmptyMap(color: context.line.hair);
             } else if (f.notStarted) {
-              word = 'a day';
+              word = L10n.current.onboardingADay;
               line = f.fixedLineNotStarted;
               map = DayBarPreview(
                 words: DayBarWords(
@@ -744,7 +757,7 @@ class _HomeFigure extends StatelessWidget {
     final (prefix, whole, fraction, suffix) = _parts(figure);
     final drawn = FittedBox(
       fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: Text.rich(
         TextSpan(
           children: [
@@ -772,6 +785,8 @@ class _HomeFigure extends StatelessWidget {
         softWrap: false,
         maxLines: 1,
         textScaler: TextScaler.noScaling,
+        // The sign stays before the digits in every language.
+        textDirection: TextDirection.ltr,
       ),
     );
     return Row(
@@ -930,7 +945,7 @@ class _ReadyRowState extends State<_ReadyRow>
     return Semantics(
       button: true,
       label: CurrencyFormatter.forSpeech(
-        '${widget.term}: ${widget.value}. Change',
+        context.l10n.onboardingReadyRowLabel(widget.term, widget.value),
       ),
       excludeSemantics: true,
       onTap: widget.onTap,
@@ -1071,7 +1086,10 @@ class _NameRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Name', style: _termStyle(context)),
+                        Text(
+                          context.l10n.onboardingReadyName,
+                          style: _termStyle(context),
+                        ),
                         const SizedBox(height: 2),
                         field,
                       ],
@@ -1096,7 +1114,7 @@ class _NameRow extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 34 * 13),
                 child: Text(
-                  'If you leave it empty, it’s called “$suggestion”.',
+                  context.l10n.onboardingReadyNameHint(suggestion),
                   key: const Key('readyNameHint'),
                   style: LineType.meta.copyWith(color: muted),
                 ),

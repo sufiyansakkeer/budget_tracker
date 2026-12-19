@@ -10,6 +10,7 @@ import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../l10n/l10n.dart';
 import '../bloc/onboarding_state.dart';
 
 /// Dates in the words the Dates screen and its start sheet use (the spec,
@@ -30,8 +31,10 @@ abstract final class DateWords {
   }
 
   /// "31 days" / "1 day".
-  static String days(int n, {bool nb = true}) =>
-      '$n${nb ? _nbsp : ' '}day${n == 1 ? '' : 's'}';
+  static String days(int n, {bool nb = true}) {
+    final text = L10n.current.onboardingDays(n);
+    return nb ? DateWords.nb(text) : text;
+  }
 
   /// The end and the length: "Mon 4 Jan 2027, 31 days" (the knob's value
   /// and the flag, 5c).
@@ -40,7 +43,8 @@ abstract final class DateWords {
     int n,
     DateTime today, {
     bool nb = true,
-  }) => '${day(end, today, nb: nb)}, ${days(n, nb: nb)}';
+  }) =>
+      L10n.current.onboardingEndValue(day(end, today, nb: nb), days(n, nb: nb));
 
   /// "Sat 5 Dec to Mon 4 Jan 2027, 31 days".
   static String range(
@@ -48,9 +52,10 @@ abstract final class DateWords {
     DateTime end,
     DateTime today, {
     bool nb = true,
-  }) =>
-      '${day(start, today, nb: nb)} to '
-      '${endValue(end, calendarDaysBetween(start, end) + 1, today, nb: nb)}';
+  }) => L10n.current.onboardingRange(
+    day(start, today, nb: nb),
+    endValue(end, calendarDaysBetween(start, end) + 1, today, nb: nb),
+  );
 }
 
 /// The end of the budget as a ruler you drag (the spec,
@@ -374,7 +379,13 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
       ),
     ];
     if (_past > 0) {
-      labels.add(_Label(day: _past, text: tp('Today', fg), isToday: true));
+      labels.add(
+        _Label(
+          day: _past,
+          text: tp(L10n.current.commonToday, fg),
+          isToday: true,
+        ),
+      );
     }
     final ends = <int>{};
     final kinds = <int>[0];
@@ -880,7 +891,7 @@ class EndRulerState extends State<EndRuler> with TickerProviderStateMixin {
                 child: Semantics(
                   key: const Key('datesEndKnob'),
                   slider: true,
-                  label: 'End date',
+                  label: L10n.current.onboardingEndDate,
                   value: value,
                   increasedValue: valueAt(math.min(n + 1, EndRuler.maxDays)),
                   decreasedValue: valueAt(math.max(n - 1, widget.minDays)),

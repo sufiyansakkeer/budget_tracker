@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/line_tokens.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The row above Amount, Dates and Ready (the spec,
 /// `design-artifacts/onboarding/HANDOVER.md` §2.0): Back, a three-stop
@@ -187,7 +188,7 @@ class _OnboardingChromeState extends State<OnboardingChrome>
       child: IconButton(
         key: OnboardingChrome.backKey,
         onPressed: widget.locked ? null : widget.onBack,
-        tooltip: 'Back',
+        tooltip: context.l10n.onboardingBack,
         color: fg,
         disabledColor: fg,
         constraints: const BoxConstraints.tightFor(
@@ -213,15 +214,21 @@ class _OnboardingChromeState extends State<OnboardingChrome>
               child: Semantics(
                 key: OnboardingChrome.progressKey,
                 container: true,
-                label: 'Setting up your budget',
-                value: 'Step $step of ${OnboardingChrome.steps}',
+                label: context.l10n.onboardingProgressLabel,
+                value: context.l10n.onboardingStepOf(
+                  step,
+                  OnboardingChrome.steps,
+                ),
                 child: ExcludeSemantics(
                   child: Row(
                     children: [
                       Expanded(child: track),
                       const SizedBox(width: AppSpacing.smd),
                       Text(
-                        '$step of ${OnboardingChrome.steps}',
+                        context.l10n.onboardingStepShort(
+                          step,
+                          OnboardingChrome.steps,
+                        ),
                         maxLines: 1,
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontSize: 13,

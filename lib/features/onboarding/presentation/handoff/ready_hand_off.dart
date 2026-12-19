@@ -23,6 +23,7 @@ import '../../../dashboard/presentation/widgets/safe_to_spend_copy.dart';
 import '../bloc/onboarding_bloc.dart';
 import '../bloc/onboarding_state.dart';
 import '../widgets/ready_step_widget.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Ready → Home (the spec, `design-artifacts/onboarding/HANDOVER.md` §3).
 ///
@@ -625,7 +626,7 @@ class _HandOffLayerState extends State<_HandOffLayer>
                             child: Opacity(
                               opacity: words,
                               child: Text(
-                                'Create budget',
+                                context.l10n.onboardingCreateBudget,
                                 maxLines: 1,
                                 overflow: TextOverflow.clip,
                                 softWrap: false,

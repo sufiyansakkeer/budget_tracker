@@ -26,51 +26,56 @@ import '../bloc/onboarding_state.dart';
 import 'amount_figure.dart';
 import 'day_bar_preview.dart';
 import 'onboarding_continue_button.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The Amount screen's words that the app's shared `ValidationCopy` has no
 /// copy for (the spec, `design-artifacts/onboarding/HANDOVER.md` §2.2).
 /// Empty, zero and too many decimals use `ValidationCopy`, as every other
 /// money form does.
 abstract final class AmountCopy {
-  static const String heading = 'How much is your budget?';
-  static const String modeGroup = 'The amount is';
-  static const String inTotal = 'In total';
-  static const String aDay = 'A day';
-  static const String noAmount = 'No amount yet';
-  static const String hintTotal = 'Type the whole amount for the budget.';
-  static const String hintDay = 'Type what you can spend each day.';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get heading => _t.onboardingAmountHeading;
+  static String get modeGroup => _t.onboardingAmountModeGroup;
+  static String get inTotal => _t.onboardingAmountInTotal;
+  static String get aDay => _t.onboardingAmountADay;
+  static String get noAmount => _t.onboardingNoAmount;
+  static String get hintTotal => _t.onboardingAmountHintTotal;
+  static String get hintDay => _t.onboardingAmountHintDay;
 
   /// An amount is typed but can't be used yet.
-  static const String hintFix =
-      'Fix the amount above to see what’s left today.';
-  static const String barEmpty = 'Home’s bar, empty until there is an amount.';
-  static const String barDrawn = 'drawn as Home will show it.';
-  static const String chooseNext = 'You choose the days next.';
-  static const String changeNext = 'You can change the days next.';
+  static String get hintFix => _t.onboardingAmountHintFix;
+  static String get barEmpty => _t.onboardingAmountBarEmpty;
+
+  /// "₹967 left today, drawn as Home will show it."
+  static String barDrawn(String bar) => _t.onboardingAmountBarDrawn(bar);
+  static String get chooseNext => _t.onboardingAmountChooseNext;
+  static String get changeNext => _t.onboardingAmountChangeNext;
 
   /// The button while the step was opened from Ready.
-  static const String done = 'Done';
+  static String get done => _t.commonDone;
 
   /// The phone's region has none of the app's currencies: said in place
   /// of the quiet line until a currency is picked.
   static String fallbackCurrency(String symbol) =>
-      'Showing Indian rupees. Tap $symbol to pick yours.';
+      _t.onboardingAmountFallbackCurrency(symbol);
 
   /// Refused keys (shown for [noteFor]).
-  static const String onePoint = 'One decimal point only';
-  static const String twelveDigits = '12 digits at most';
-  static const String digitsOnly = 'Digits only';
-  static String decimalsAtMost(int n) => '$n decimals at most';
+  static String get onePoint => _t.onboardingAmountOnePoint;
+  static String get twelveDigits => _t.onboardingAmountTwelveDigits;
+  static String get digitsOnly => _t.onboardingAmountDigitsOnly;
+  static String decimalsAtMost(int n) => _t.onboardingAmountDecimalsAtMost(n);
 
   /// Said once, after a delete leaves more than one character.
-  static const String holdHint = 'Hold delete to clear the whole amount.';
+  static String get holdHint => _t.onboardingAmountHoldHint;
 
   /// "Currency: Indian Rupee. Change".
-  static String currencyKey(String name) => 'Currency: $name. Change';
+  static String currencyKey(String name) =>
+      _t.onboardingAmountCurrencyKey(name);
 
   /// "That’s less than ₹0.01 a day. Enter a larger amount."
   static String tooSmall(String minorUnit) =>
-      'That’s less than $minorUnit a day. Enter a larger amount.';
+      _t.onboardingAmountTooSmall(minorUnit);
 }
 
 /// Amount, step 1 ("1 of 3"; the spec,
@@ -401,7 +406,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
     final current = _bloc.state.selectedCurrency.code;
     final picked = await CurrencySelector.show(
       context,
-      title: 'Currency',
+      title: context.l10n.onboardingCurrency,
       selectedCode: current,
     );
     if (!mounted || picked == null || picked.code == current) return;
@@ -483,9 +488,11 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
     final start = state.startDate;
     final end = state.endDate;
     final startIsToday = DateUtils.isSameDay(start, today);
-    final range =
-        '${startIsToday ? 'Today' : _nb(AppDates.day(start, now: now))} to '
-        '${_nb(AppDates.day(end, now: now))}';
+    final t = context.l10n;
+    final endWords = _nb(AppDates.day(end, now: now));
+    final range = startIsToday
+        ? t.onboardingRangeFromToday(endWords)
+        : t.onboardingRange(_nb(AppDates.day(start, now: now)), endWords);
     final pastStart = DateUtils.dateOnly(
       start,
     ).isBefore(DateUtils.dateOnly(today));
@@ -502,11 +509,14 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
         floored: true,
       );
       barWords = notStarted
-          ? 'a day from ${_nb(AppDates.weekday(start, now: now))}'
-          : 'left today';
+          ? t.onboardingADayFrom(_nb(AppDates.weekday(start, now: now)))
+          : t.onboardingLeftToday;
       barSpoken = notStarted
-          ? '$daily a day from ${AppDates.spokenDay(start, now: now)}'
-          : '$daily left today';
+          ? t.onboardingFigureADayFrom(
+              daily,
+              AppDates.spokenDay(start, now: now),
+            )
+          : t.onboardingFigureLeftToday(daily);
     }
     final hint = _text.isNotEmpty && showError
         ? AmountCopy.hintFix
@@ -523,22 +533,28 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
       final total = AppMoney.format(state.budgetAmount!, currency: code);
       final days = preview.totalDays;
       final left = preview.remainingDays;
+      final leftWords = t.onboardingDays(left);
       if (byDay && pastStart) {
         final typed = AppMoney.format(state.parsedBudget!, currency: code);
-        sub =
-            '$typed a day from ${_nb(AppDates.day(start, now: now))} makes '
-            '$total, spread over the $left days left.';
+        sub = t.onboardingAmountSubByDayPast(
+          typed,
+          _nb(AppDates.day(start, now: now)),
+          total,
+          leftWords,
+        );
       } else if (pastStart) {
-        sub =
-            '$total over the $left days left, to '
-            '${_nb(AppDates.day(end, now: now))}.$change';
+        sub = '${t.onboardingAmountSubPast(total, leftWords, endWords)}$change';
       } else {
+        final inSentence = startIsToday
+            ? t.onboardingRangeFromTodayInSentence(endWords)
+            : range;
+        final daysWords = t.onboardingDays(days);
         sub =
-            '$total${byDay ? ' in total' : ''} for $days days, '
-            '${range.replaceFirst(RegExp('^Today'), 'today')}.$choose';
+            '${byDay ? t.onboardingAmountSubTotalByDay(total, daysWords, inSentence) : t.onboardingAmountSubTotal(total, daysWords, inSentence)}'
+            '$choose';
       }
     } else {
-      sub = '$range.$choose';
+      sub = '${t.onboardingSentence(range)}$choose';
     }
     if (state.currencyIsFallback) {
       sub = AmountCopy.fallbackCurrency(state.selectedCurrency.symbol);
@@ -547,14 +563,21 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
 
     final figureLabel = _text.isEmpty
         ? AmountCopy.noAmount
-        : '${AppMoney.spoken(double.tryParse(_text) ?? 0, currency: code)} '
-              '${byDay ? 'a day' : 'in total'}';
+        : byDay
+        ? t.onboardingFigureADay(
+            AppMoney.spoken(double.tryParse(_text) ?? 0, currency: code),
+          )
+        : t.onboardingFigureInTotal(
+            AppMoney.spoken(double.tryParse(_text) ?? 0, currency: code),
+          );
 
     // The live region, debounced so it speaks once typing pauses.
     final spoken = showError
         ? check.error!
         : full
-        ? CurrencyFormatter.forSpeech('$figureLabel. $barSpoken. $sub')
+        ? CurrencyFormatter.forSpeech(
+            t.onboardingSpokenParts(figureLabel, barSpoken, sub),
+          )
         : '';
     _schedule(spoken);
 
@@ -667,7 +690,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
             full: full,
             rail: true,
             semanticsLabel: full
-                ? '$barSpoken, ${AmountCopy.barDrawn}'
+                ? AmountCopy.barDrawn(barSpoken)
                 : AmountCopy.barEmpty,
             words: words,
           ),
@@ -808,7 +831,7 @@ class _AmountStepWidgetState extends State<AmountStepWidget>
         children: [
           OnboardingContinueButton(
             buttonKey: AmountStepWidget.continueKey,
-            label: widget.detour ? AmountCopy.done : 'Continue',
+            label: widget.detour ? AmountCopy.done : null,
             blocked: !check.ok,
             blockedReason: check.error,
             onPressed: _continue,
