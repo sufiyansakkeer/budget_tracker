@@ -2,6 +2,7 @@ import '../entities/bill_entity.dart';
 import '../entities/bill_failure.dart';
 import '../repository/bill_repository.dart';
 import '../validators/bill_validator.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Updates an existing bill, checked against the same rules as a new one.
 class UpdateBillUseCase {
@@ -20,8 +21,11 @@ class UpdateBillUseCase {
     try {
       final existing = await repository.getBillById(bill.id);
       if (existing == null) {
-        return const BillError(
-          BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
+        return BillError(
+          BillFailure(
+            type: BillErrorType.notFound,
+            message: L10n.current.billNotFound,
+          ),
         );
       }
       await repository.updateBill(bill);

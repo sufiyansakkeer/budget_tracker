@@ -17,13 +17,13 @@ import '../../../dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../domain/entities/bill_entity.dart';
-import '../../domain/entities/bill_enums.dart';
 import '../../domain/entities/bill_failure.dart';
 import '../../domain/usecases/mark_bill_unpaid_usecase.dart';
 import '../bloc/bill_bloc.dart';
 import '../bloc/bill_event.dart';
 import '../bloc/bill_state.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Confirmations for paying and un-paying a bill, shared by the bills list
 /// and bill details so both say exactly what will happen to the budget.
@@ -45,16 +45,16 @@ class BillPaymentDialogs {
     BillBloc? bloc,
   }) async {
     final bills = bloc ?? context.read<BillBloc>();
-    final lead = reason == null ? '' : '$reason ';
+    final t = L10n.current;
+    final says = bill.isRecurring
+        ? t.billMarkPaidRepeats(bill.title, bill.recurrenceType.name)
+        : t.billMarkPaidOnce(bill.title);
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Mark as paid?',
-      message: bill.isRecurring
-          ? '$lead"${bill.title}" will be marked paid and its due date moves '
-                'to the next ${bill.recurrenceType.label.toLowerCase()} '
-                'occurrence.'
-          : '$lead"${bill.title}" will be marked as paid.',
-      confirmLabel: 'Mark paid',
+      title: t.billMarkPaidTitle,
+      // Two sentences: why there is no expense, then what happens.
+      message: reason == null ? says : '$reason $says',
+      confirmLabel: t.billMarkPaid,
     );
     if (confirmed) bills.add(BillMarkPaid(bill.id));
     return confirmed;
@@ -94,14 +94,12 @@ class BillPaymentDialogs {
     final confirmed = await AppDialog.show<bool>(
       context: context,
       builder: (dc) => _PaidOutsideDialog(
-        title: 'Paid outside $name?',
-        message:
-            "${bill.title} won't be recorded as an expense. Use this only "
-            "if the $amount didn't come from $name.",
+        title: dc.l10n.billPaidOutsideTitle(name),
+        message: dc.l10n.billPaidOutsideMessage(bill.title, amount, name),
         facts: facts,
         fallback: facts == null
-            ? 'Free to spend goes up by $amount and today\'s amount rises '
-                  'with it.${_nextOccurrence(bill)}'
+            ? '${dc.l10n.billPaidOutsideFallback(amount)}'
+                  '${_nextOccurrence(bill)}'
             : null,
       ),
     );
@@ -140,6 +138,7 @@ class BillPaymentDialogs {
     required DateTime today,
   }) {
     final code = before.currency;
+    final t = L10n.current;
     ({String label, String value, String spoken}) change(
       String label,
       double from,
@@ -148,28 +147,29 @@ class BillPaymentDialogs {
       final a = LineCopy.safeFull(from, code);
       final b = LineCopy.safeFull(to, code);
       return a == b
-          ? (label: label, value: a, spoken: '$label: $a, unchanged')
+          ? (label: label, value: a, spoken: t.billFactUnchanged(label, a))
           : (
               label: label,
               value: '$a\u00A0→\u00A0$b',
-              spoken: '$label: from $a to $b',
+              spoken: t.billFactFromTo(label, a, b),
             );
     }
 
     return [
-      change('Free to spend', before.freeToSpend, after.freeToSpend),
+      change(t.billFreeToSpend, before.freeToSpend, after.freeToSpend),
       if (before.isRunning)
         change(
-          'Today\u2019s amount',
+          t.billTodaysAmount,
           before.dailySafeToSpend,
           after.dailySafeToSpend,
         ),
       if (bill.repeats)
         (
-          label: 'Next due',
+          label: t.billNextDue,
           value: AppDates.weekday(bill.nextDueDate, now: today),
-          spoken:
-              'Next due ${AppDates.spokenDay(bill.nextDueDate, now: today)}',
+          spoken: t.billNextDueOn(
+            AppDates.spokenDay(bill.nextDueDate, now: today),
+          ),
         ),
     ];
   }
@@ -196,9 +196,9 @@ class BillPaymentDialogs {
 
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Mark unpaid?',
+      title: context.l10n.billMarkUnpaidTitle,
       message: unpaidMessage(bill, expenses),
-      confirmLabel: 'Mark unpaid',
+      confirmLabel: context.l10n.billMarkUnpaid,
       isDestructive: expenses == null || expenses.isNotEmpty,
     );
     if (confirmed) bloc.add(BillMarkUnpaid(bill.id));
@@ -207,28 +207,22 @@ class BillPaymentDialogs {
   /// Copy for [markUnpaid], given the expenses that will be deleted, or
   /// null when they could not be looked up.
   static String unpaidMessage(BillEntity bill, List<ExpenseEntity>? expenses) {
-    final title = '"${bill.title}" will go back to unpaid';
-    if (expenses == null) {
-      return '$title. Any expense recorded when it was marked paid will be '
-          'deleted.';
-    }
-    if (expenses.isEmpty) {
-      return '$title. Expenses already recorded for it are kept.';
-    }
+    final t = L10n.current;
+    final title = bill.title;
+    if (expenses == null) return t.billUnpaidUnknown(title);
+    if (expenses.isEmpty) return t.billUnpaidKeeps(title);
     if (expenses.length == 1) {
       final e = expenses.single;
       final note = e.note?.trim().isNotEmpty == true
           ? e.note!.trim()
-          : 'Bill: ${bill.title}';
+          : t.billExpenseNote(bill.title);
       final amount = CurrencyFormatter.format(e.amount, code: bill.currency);
       final date = AppDates.dayWithYear(e.date);
-      return '$title and the expense "$note" ($amount, $date) recorded for '
-          'it will be deleted.';
+      return t.billUnpaidOne(title, note, amount, date);
     }
     final total = expenses.fold<double>(0, (sum, e) => sum + e.amount);
     final amount = CurrencyFormatter.format(total, code: bill.currency);
-    return '$title and the ${expenses.length} expenses recorded for it '
-        '($amount) will be deleted.';
+    return t.billUnpaidMany(expenses.length, title, amount);
   }
 
   /// "Bill marked as paid · Undo" (or "Bill deleted · Undo"): held long
@@ -254,7 +248,7 @@ class BillPaymentDialogs {
     actionKey: undo.deleted
         ? const Key('billDeletedUndoAction')
         : const Key('billPaidUndoAction'),
-    actionLabel: 'Undo',
+    actionLabel: L10n.current.commonUndo,
     onAction: () => _undo(bloc, undo, messenger),
   );
 
@@ -368,8 +362,7 @@ class BillPaymentDialogs {
   }
 
   static String _nextOccurrence(BillEntity bill) => bill.repeats
-      ? ' Its due date moves to the next '
-            '${bill.recurrenceType.label.toLowerCase()} occurrence.'
+      ? ' ${L10n.current.billDueMovesNext(bill.recurrenceType.name)}'
       : '';
 }
 
@@ -455,7 +448,7 @@ class _PaidOutsideDialog extends StatelessWidget {
           key: const Key('paidOutsideCancel'),
           autofocus: true,
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const Key('paidOutsideConfirm'),
@@ -464,7 +457,7 @@ class _PaidOutsideDialog extends StatelessWidget {
             foregroundColor: theme.scaffoldBackgroundColor,
           ),
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Mark paid'),
+          child: Text(context.l10n.billMarkPaid),
         ),
       ],
     );

@@ -45,6 +45,7 @@ import '../../../../core/widgets/app_window.dart';
 import '../../../../core/theme/line_tokens.dart';
 import 'bill_details_screen.dart';
 import '../../../../core/navigation/push_unique.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Bills & reminders as one list: overdue, due soon (the next
 /// [BillVisuals.dueSoonDays] days), later and paid. Each group says how many
@@ -78,37 +79,15 @@ class BillsListScreen extends StatefulWidget {
   /// What the bills list shows and how its groups and totals work. Shown
   /// from the list's own app bar, or from Plan's while the Bills tab is
   /// open (the list is embedded there without one).
-  static const info = InfoContent(
-    title: 'Bills & reminders',
-    whatIsThis:
-        'Payments you want to remember, such as rent, utilities or '
-        'subscriptions. Link a bill to a budget and its amount is set aside '
-        "from that budget until it's paid.",
-    howIsItCalculated:
-        'Bills are listed by when they are due against your active budget:\n'
-        'Due by its end: unpaid bills due on or before the day it ends, '
-        'overdue ones first. The line under the heading adds up what is set '
-        "aside and what isn't, per currency.\n"
-        'After it: unpaid bills due after it ends. A budget only sets aside '
-        'what is due within its dates, so these are not set aside yet.\n'
-        'Paid: bills marked paid.\n\n'
-        'Each bill says in words whether it is set aside, linked or not '
-        'linked.',
-    additionalNotes:
-        '• A bill due today is not overdue; it becomes overdue from the next '
-        'day\n'
-        '• Bills due within the next 7 days, and overdue ones, carry Mark '
-        'paid. Paying a bill records it as an expense, like adding one: '
-        'paid from the budget that set it aside, today\'s amount stays as '
-        'it was unless you paid a different amount\n'
-        '• Marking a recurring bill as paid moves its due date to the next '
-        'occurrence\n'
-        '• Right after a bill is marked paid or deleted, Undo puts it back '
-        'as it was, and removes the expense the payment recorded\n'
-        '• Reminders are optional per bill: a notification on the due date or '
-        'a set number of days before. Notifications must be allowed on your '
-        'device',
-  );
+  static InfoContent get info {
+    final t = L10n.current;
+    return InfoContent(
+      title: t.billsInfoTitle,
+      whatIsThis: t.billsInfoWhat,
+      howIsItCalculated: t.billsInfoHow,
+      additionalNotes: t.billsInfoNotes,
+    );
+  }
 
   @override
   State<BillsListScreen> createState() => _BillsListScreenState();
@@ -298,7 +277,7 @@ class _BillsListScreenState extends State<BillsListScreen>
       appBar: widget.embedded
           ? null
           : AppBar(
-              title: const Text('Bills'),
+              title: Text(context.l10n.commonBills),
               actions: [InfoIcon(content: BillsListScreen.info)],
             ),
       body: BlocConsumer<BillBloc, BillState>(
@@ -365,10 +344,8 @@ class _BillsListScreenState extends State<BillsListScreen>
               state.allBills.isEmpty) {
             child = ErrorState(
               key: const ValueKey('error'),
-              title: "Couldn't load your bills",
-              message:
-                  'Your bills are still on this device. Try again in a '
-                  'moment.',
+              title: context.l10n.billsLoadFailedTitle,
+              message: context.l10n.billsLoadFailedMessage,
               onRetry: () => context.read<BillBloc>().add(const BillRefresh()),
             );
           } else if (state.allBills.isEmpty) {
@@ -377,12 +354,9 @@ class _BillsListScreenState extends State<BillsListScreen>
               // A due date that comes round: Bills' own mark, not the
               // receipt Pay later's tabs use.
               icon: Icons.event_repeat_rounded,
-              title: 'No bills yet',
-              message:
-                  'Add rent, utilities, subscriptions and other payments. '
-                  'New bills are linked to your active budget, so they are '
-                  "set aside before today's amount is worked out.",
-              actionLabel: 'New bill',
+              title: context.l10n.billsEmptyTitle,
+              message: context.l10n.billsEmptyMessage,
+              actionLabel: context.l10n.billsNewBill,
               actionIcon: Icons.add_rounded,
               onAction: () => context.pushUnique('/app/bills/add'),
               // Inside Plan the dock's + stays the one filled action.
@@ -407,8 +381,8 @@ class _BillsListScreenState extends State<BillsListScreen>
               heroTag: 'bills_fab',
               onPressed: () => context.pushUnique('/app/bills/add'),
               icon: Icons.add_rounded,
-              label: 'Add bill',
-              tooltip: 'Add a new bill',
+              label: context.l10n.billsAddBill,
+              tooltip: context.l10n.billsAddBillTooltip,
               collapse: _fabCollapse,
             ),
     );
@@ -556,9 +530,9 @@ class _BillsListScreenState extends State<BillsListScreen>
             if (shown.isEmpty && query.isNotEmpty)
               EmptyState.compact(
                 icon: Icons.search_off_rounded,
-                title: 'No matching bills',
-                message: 'Nothing matches "$query".',
-                actionLabel: 'Clear search',
+                title: context.l10n.billsNoMatchTitle,
+                message: context.l10n.billsNoMatchMessage(query),
+                actionLabel: context.l10n.billsClearSearch,
                 actionIcon: Icons.clear_all_rounded,
                 onAction: _closeSearch,
               )
@@ -623,7 +597,7 @@ class _BillsListScreenState extends State<BillsListScreen>
           Flexible(
             child: LineOutlineButton(
               key: const Key('billsAddButton'),
-              label: 'New bill',
+              label: context.l10n.billsNewBill,
               icon: Icons.add_rounded,
               onPressed: () => context.pushUnique('/app/bills/add'),
             ),
@@ -632,7 +606,7 @@ class _BillsListScreenState extends State<BillsListScreen>
           const SizedBox.shrink(),
         IconButton(
           key: const Key('billsSearchButton'),
-          tooltip: 'Search bills',
+          tooltip: context.l10n.billsSearch,
           icon: const Icon(Icons.search_rounded),
           onPressed: _openSearch,
         ),
@@ -653,9 +627,15 @@ class _BillsListScreenState extends State<BillsListScreen>
     final paid = shown.length - toPay;
     final count = query.isEmpty
         ? null
-        : '${shown.length} of $total ${total == 1 ? 'bill matches' : 'bills match'} '
-              '“$query”'
-              '${shown.isEmpty ? '' : ': $toPay to pay, $paid already paid'}';
+        : shown.isEmpty
+        ? context.l10n.billsSearchCount(total, shown.length, query)
+        : context.l10n.billsSearchCountSplit(
+            total,
+            shown.length,
+            query,
+            toPay,
+            paid,
+          );
     return Column(
       key: const ValueKey('billsSearch'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -666,11 +646,11 @@ class _BillsListScreenState extends State<BillsListScreen>
           focusNode: _searchFocus,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
-            labelText: 'Search bills',
+            labelText: context.l10n.billsSearch,
             prefixIcon: const Icon(Icons.search_rounded),
             suffixIcon: IconButton(
               key: const Key('billsSearchClose'),
-              tooltip: 'Close search',
+              tooltip: context.l10n.billsCloseSearch,
               icon: const Icon(Icons.close_rounded),
               onPressed: _closeSearch,
             ),
@@ -707,6 +687,7 @@ class _BillsListScreenState extends State<BillsListScreen>
         (a, b) => (b.paidDate ?? b.dueDate).compareTo(a.paidDate ?? a.dueDate),
       );
 
+    final t = L10n.current;
     final active = _active;
     final running =
         active != null && !active.isArchived && active.isActiveOn(today);
@@ -716,7 +697,7 @@ class _BillsListScreenState extends State<BillsListScreen>
         if (open.isNotEmpty)
           _BillSection(
             id: 'unpaid',
-            title: 'Unpaid',
+            title: t.billsSectionUnpaid,
             bills: open,
             summary: _totals(open, today),
             linkOf: (b) => _dueLink(b, today),
@@ -724,7 +705,7 @@ class _BillsListScreenState extends State<BillsListScreen>
         if (paid.isNotEmpty)
           _BillSection(
             id: 'paid',
-            title: 'Paid',
+            title: t.billsFilterPaid,
             bills: paid,
             linkOf: (_) => BillRowLink.linked,
             paid: true,
@@ -761,7 +742,7 @@ class _BillsListScreenState extends State<BillsListScreen>
       if (dueSoon.isNotEmpty)
         _BillSection(
           id: 'due',
-          title: 'Due by $endText',
+          title: t.billsDueBy(endText),
           bills: dueSoon,
           summary: _totals(dueSoon, today),
           linkOf: (b) => _dueLink(b, today),
@@ -769,18 +750,18 @@ class _BillsListScreenState extends State<BillsListScreen>
       if (after.isNotEmpty)
         _BillSection(
           id: 'after',
-          title: 'After ${active.name}',
+          title: t.billsAfterBudget(active.name),
           bills: after,
           plain: allLinked
-              ? 'Linked, but due after $endText, so not set aside yet.'
-              : 'Due after $endText, so not set aside yet.',
+              ? t.billsAfterLinked(endText)
+              : t.billsAfterNotLinked(endText),
           linkOf: (b) =>
               b.budgetId != null ? BillRowLink.linked : BillRowLink.notLinked,
         ),
       if (paidIn.isNotEmpty)
         _BillSection(
           id: 'paid',
-          title: 'Paid in ${active.name}',
+          title: t.billsPaidIn(active.name),
           bills: paidIn,
           linkOf: (_) => BillRowLink.linked,
           paid: true,
@@ -788,7 +769,7 @@ class _BillsListScreenState extends State<BillsListScreen>
       if (paidBefore.isNotEmpty)
         _BillSection(
           id: 'paidBefore',
-          title: paidIn.isEmpty ? 'Paid' : 'Paid before',
+          title: paidIn.isEmpty ? t.billsFilterPaid : t.billsPaidBefore,
           bills: paidBefore,
           linkOf: (_) => BillRowLink.linked,
           paid: true,
@@ -824,11 +805,11 @@ class _BillsListScreenState extends State<BillsListScreen>
         .toList();
     final overdue = bills.where((b) => _isOverdue(b, today)).toList();
     final openWord = open.every((b) => b.budgetId == null)
-        ? 'not linked'
-        : 'not set aside';
+        ? BillRowLink.notLinked.label
+        : BillRowLink.notSetAside.label;
     return _Totals(
       parts: [
-        if (held.isNotEmpty) (_sum(held), 'set aside'),
+        if (held.isNotEmpty) (_sum(held), BillRowLink.setAside.label),
         if (open.isNotEmpty) (_sum(open), openWord),
       ],
       overdue: overdue.isEmpty ? null : _sum(overdue),
@@ -904,14 +885,15 @@ class _BillsListScreenState extends State<BillsListScreen>
               'over_$id',
               Text.rich(
                 TextSpan(
-                  children: [
-                    TextSpan(text: overdue, style: strong),
-                    const TextSpan(text: ' of it overdue'),
-                  ],
+                  children: _boldIn(
+                    context.l10n.billsOfItOverdue,
+                    overdue!,
+                    strong,
+                  ),
                 ),
                 key: ValueKey('billsOverdue_$id'),
                 semanticsLabel: CurrencyFormatter.forSpeech(
-                  '$overdue of it overdue',
+                  context.l10n.billsOfItOverdue(overdue),
                 ),
                 style: meta,
               ),
@@ -949,8 +931,8 @@ class _BillsListScreenState extends State<BillsListScreen>
                 child: BillTextLink(
                   key: const Key('billsShowAllPaid'),
                   label: _allPaid
-                      ? 'Show fewer'
-                      : 'Show all ${section.bills.length} paid',
+                      ? context.l10n.billsShowFewer
+                      : context.l10n.billsShowAllPaid(section.bills.length),
                   onPressed: () => setState(() => _allPaid = !_allPaid),
                 ),
               ),
@@ -990,7 +972,9 @@ class _BillsListScreenState extends State<BillsListScreen>
     ),
     key: ValueKey('billsTotals_$id'),
     semanticsLabel: CurrencyFormatter.forSpeech(
-      [for (final (amount, word) in totals.parts) '$amount $word'].join(', '),
+      [
+        for (final (amount, word) in totals.parts) '$amount $word',
+      ].join(L10n.current.commonListSeparator),
     ),
     style: meta,
   );
@@ -1144,8 +1128,25 @@ class _BillsListScreenState extends State<BillsListScreen>
   /// "Electricity paid, ₹1,850. " for a payment made without the sheet's
   /// preview: the amount recorded, which the sheet lets the person change.
   static String _paidMessage(BillEntity bill, double amount) =>
-      '${bill.title} paid, '
-      '${AppMoney.format(amount, currency: bill.currency)}. ';
+      L10n.current.billPaidHead(
+        bill.title,
+        AppMoney.format(amount, currency: bill.currency),
+      );
+
+  /// [words] with [figure] in bold where the sentence puts it.
+  static List<InlineSpan> _boldIn(
+    String Function(String figure) words,
+    String figure,
+    TextStyle bold,
+  ) {
+    const mark = '\u0000';
+    final parts = words(mark).split(mark);
+    return [
+      if (parts.first.isNotEmpty) TextSpan(text: parts.first),
+      TextSpan(text: figure, style: bold),
+      if (parts.length > 1 && parts.last.isNotEmpty) TextSpan(text: parts.last),
+    ];
+  }
 
   void _startEnding(_PaidEnding e) {
     _settleAll();
@@ -1283,7 +1284,7 @@ class _BillsListScreenState extends State<BillsListScreen>
       asPayment: true,
       tail: settled.isPaid
           ? null
-          : 'Next due ${_nextDay(settled.dueDate, now)}.',
+          : L10n.current.billNextDueSentence(_nextDay(settled.dueDate, now)),
       onUndone: () => _undoEnding(e),
     );
   }
@@ -1365,7 +1366,9 @@ class _BillsListScreenState extends State<BillsListScreen>
     final width = MediaQuery.sizeOf(context).width;
     final words = TextPainter(
       text: TextSpan(
-        text: '${e.message}₹0,000.00 left today. Next due Wed 30 Dec.',
+        text:
+            '${e.message}₹0,000.00 ${L10n.current.lineLeftToday}. '
+            '${L10n.current.billNextDueSentence('Wed 30 Dec')}',
         style: const TextStyle(
           fontSize: 14,
           height: 1.35,
@@ -1523,13 +1526,14 @@ class _PaidEnding {
   BillRowPaid get paidLook {
     final now = BillsListScreen.clock();
     final day = settled.paidOn;
+    final t = L10n.current;
     final when = calendarDaysBetween(now, day) == 0
-        ? 'Paid today'
-        : 'Paid ${AppDates.weekday(day, now: now)}';
+        ? t.billPaidToday
+        : t.billPaidDate(AppDates.weekday(day, now: now));
     final from = settled.budgetName;
     return BillRowPaid(
       repeats && before.budgetId != null && from != null
-          ? '$when · from $from'
+          ? t.billWhenFrom(when, from)
           : when,
     );
   }
@@ -1605,7 +1609,7 @@ class _BillsSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Shimmer(
-      semanticsLabel: 'Loading bills',
+      semanticsLabel: context.l10n.billsLoading,
       child: ListView(
         physics: const NeverScrollableScrollPhysics(),
         padding: AppSpacing.pagePadding,

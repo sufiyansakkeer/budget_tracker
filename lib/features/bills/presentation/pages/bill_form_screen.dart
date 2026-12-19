@@ -58,6 +58,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../../../dashboard/domain/services/bill_occurrence_enumerator.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../widgets/bill_parts.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Add/Edit bill (the spec's short form with safe defaults).
 ///
@@ -103,6 +104,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
   final _intervalController = TextEditingController(text: '1');
   final _dueDateKey = GlobalKey();
 
+  /// Each named by its category, in the app's language; the first field
+  /// (English) only keys its chip.
   static const List<_CommonBill> _commonBills = [
     ('Rent', Icons.home_rounded, BillCategory.rent),
     ('Electricity', Icons.bolt_rounded, BillCategory.electricity),
@@ -240,12 +243,14 @@ class _BillFormScreenState extends State<BillFormScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     final discard = await ConfirmationDialog.show(
       context: context,
-      title: _isEditing ? 'Discard changes?' : 'Discard this bill?',
+      title: _isEditing
+          ? context.l10n.billDiscardChangesTitle
+          : context.l10n.billDiscardTitle,
       message: _isEditing
-          ? "Your changes haven't been saved."
-          : "What you entered hasn't been saved.",
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+          ? context.l10n.billChangesNotSaved
+          : context.l10n.billEntryNotSaved,
+      confirmLabel: context.l10n.commonDiscard,
+      cancelLabel: context.l10n.commonKeepEditing,
       isDestructive: true,
     );
     if (discard && mounted) _close();
@@ -363,8 +368,10 @@ class _BillFormScreenState extends State<BillFormScreen> {
       return;
     }
     final budget = _budgets.firstWhere((b) => b.id == id);
-    final note =
-        'Amount is in ${budget.currency}, the currency of ${budget.name}';
+    final note = context.l10n.billAmountInCurrency(
+      budget.currency,
+      budget.name,
+    );
     if (budget.currency == _currency) {
       setState(() {
         _budgetId = id;
@@ -384,13 +391,11 @@ class _BillFormScreenState extends State<BillFormScreen> {
     final amount = _amountController.text.trim();
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Change this bill to ${budget.currency}?',
+      title: context.l10n.billChangeCurrencyTitle(budget.currency),
       message: amount.isEmpty
-          ? 'A bill is set aside only from a budget in its own currency. '
-                'Enter the amount in ${budget.currency}.'
-          : 'The amount $amount will mean ${budget.currency} $amount. '
-                "Edit the amount if that's wrong.",
-      confirmLabel: 'Change to ${budget.currency}',
+          ? context.l10n.billChangeCurrencyEmpty(budget.currency)
+          : context.l10n.billChangeCurrencyAmount(amount, budget.currency),
+      confirmLabel: context.l10n.billChangeTo(budget.currency),
     );
     if (!mounted) return;
     if (confirmed) {
@@ -475,7 +480,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
   String? _validateInterval() {
     if (!_isRecurring) return null;
     final n = int.tryParse(_intervalController.text.trim());
-    if (n == null || n < 1) return 'Enter how often it repeats, 1 or more.';
+    if (n == null || n < 1) return context.l10n.billIntervalHint;
     _recurrenceInterval = n;
     return null;
   }
@@ -485,7 +490,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
 
     final titleError = _validateTitle();
     final amountError = _validateAmount();
-    final dueDateError = _dueDate == null ? 'Choose a due date.' : null;
+    final dueDateError = _dueDate == null
+        ? context.l10n.billDueDateRequired
+        : null;
     final intervalError = _validateInterval();
     setState(() {
       _titleError = titleError;
@@ -565,7 +572,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
       // An unpaid bill can be due long ago; the picker needs it in range.
       firstDate: initial.isBefore(lastYear) ? initial : lastYear,
       lastDate: DateTime(now.year + 10, 12, 31),
-      helpText: 'Due date',
+      helpText: context.l10n.billDueDate,
     );
     if (picked != null && mounted) {
       setState(() {
@@ -597,13 +604,14 @@ class _BillFormScreenState extends State<BillFormScreen> {
     final picked = await showTimePicker(
       context: context,
       initialTime: _dueTime ?? BillVisuals.defaultDueTime,
-      helpText: 'Due time',
+      helpText: context.l10n.billDueTime,
     );
     if (picked != null && mounted) setState(() => _dueTime = picked);
   }
 
   void _pickCommonBill(_CommonBill bill) {
-    final (name, _, category) = bill;
+    final (_, _, category) = bill;
+    final name = category.label;
     _titleController.text = name;
     _titleController.selection = TextSelection.collapsed(offset: name.length);
     setState(() {
@@ -630,9 +638,11 @@ class _BillFormScreenState extends State<BillFormScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Edit bill' : 'New bill'),
+        title: Text(
+          _isEditing ? context.l10n.billEditTooltip : context.l10n.billsNewBill,
+        ),
         leading: IconButton(
-          tooltip: 'Close',
+          tooltip: context.l10n.commonClose,
           icon: const Icon(Icons.close_rounded),
           onPressed: _requestClose,
         ),
@@ -642,15 +652,15 @@ class _BillFormScreenState extends State<BillFormScreen> {
           if (state.isBusy) return;
           if (state.status == BillBlocStatus.success) {
             AppHaptics.confirm();
-            AppSnack.show(context, state.message ?? 'Saved');
+            AppSnack.show(context, state.message ?? context.l10n.billSaved);
             context.read<BillBloc>().add(const BillClearMessage());
             _justSaved = true;
             _close();
           } else if (state.status == BillBlocStatus.error) {
             AppSnack.show(
               context,
-              state.message ?? "Couldn't save the bill. Try again.",
-              actionLabel: 'Retry',
+              state.message ?? context.l10n.billSaveFailed,
+              actionLabel: context.l10n.commonRetry,
               onAction: _save,
             );
             context.read<BillBloc>().add(const BillClearMessage());
@@ -672,7 +682,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
               state.status != BillBlocStatus.initial) {
             return Center(
               child: Text(
-                'Bill not found',
+                context.l10n.billNotFound,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -695,8 +705,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
-                      labelText: 'Bill name',
-                      hintText: 'Rent, internet…',
+                      labelText: context.l10n.billNameLabel,
+                      hintText: context.l10n.billNameHint,
                       errorText: _titleError,
                     ),
                     onChanged: (_) {
@@ -718,7 +728,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                             availableCurrencies.any((c) => c.code == _currency)
                             ? _currency
                             : null,
-                        sheetSubtitle: 'The currency of this bill',
+                        sheetSubtitle: context.l10n.billCurrencySubtitle,
                         onChanged: (code) => setState(() {
                           _currency = code;
                           _currencyChosen = true;
@@ -736,7 +746,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                   const SizedBox(height: AppSpacing.md),
                   AppDisclosure(
                     key: const ValueKey('billMoreOptions'),
-                    title: 'Reminder, category and note',
+                    title: context.l10n.billMoreOptions,
                     summary: _foldSummary(),
                     initiallyExpanded: false,
                     child: _foldBody(theme),
@@ -755,7 +765,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
             onPressed: state.isBusy ? null : _save,
             isLoading: state.isBusy,
             icon: _isEditing ? Icons.check_rounded : Icons.add_rounded,
-            label: _isEditing ? 'Save changes' : 'Add bill',
+            label: _isEditing
+                ? context.l10n.billSaveChanges
+                : context.l10n.billsAddBill,
           ),
         ),
       ),
@@ -774,7 +786,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
         return Semantics(
           container: true,
           explicitChildNodes: true,
-          label: 'Common bills: fills the name and category',
+          label: context.l10n.billCommonBillsLabel,
           child: SingleChildScrollView(
             key: const Key('billCommonBills'),
             scrollDirection: Axis.horizontal,
@@ -789,7 +801,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                       size: 18,
                       color: AppTheme.chipInk(context, selected: false),
                     ),
-                    label: Text(bill.$1),
+                    label: Text(bill.$3.label),
                     onPressed: () => _pickCommonBill(bill),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -815,9 +827,11 @@ class _BillFormScreenState extends State<BillFormScreen> {
       key: _dueDateKey,
       child: _PickerField(
         key: const Key('billDueField'),
-        label: 'Due',
+        label: context.l10n.billDue,
         icon: Icons.calendar_today_outlined,
-        value: _dueDate == null ? 'Pick a date' : _dueLabel(_dueDate!),
+        value: _dueDate == null
+            ? context.l10n.billPickDate
+            : _dueLabel(_dueDate!),
         placeholder: _dueDate == null,
         errorText: _dueDateError,
         onTap: _pickDueDate,
@@ -875,14 +889,14 @@ class _BillFormScreenState extends State<BillFormScreen> {
       key: const Key('billRepeats'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ExcludeSemantics(child: _label(theme, 'Repeats')),
+        ExcludeSemantics(child: _label(theme, context.l10n.billRepeats)),
         BillChoice<RecurrenceType>(
-          label: 'Repeats',
-          options: const [
-            (value: RecurrenceType.none, label: 'Once'),
-            (value: RecurrenceType.weekly, label: 'Weekly'),
-            (value: RecurrenceType.monthly, label: 'Monthly'),
-            (value: RecurrenceType.yearly, label: 'Yearly'),
+          label: context.l10n.billRepeats,
+          options: [
+            (value: RecurrenceType.none, label: context.l10n.repeatOnce),
+            (value: RecurrenceType.weekly, label: context.l10n.repeatWeekly),
+            (value: RecurrenceType.monthly, label: context.l10n.repeatMonthly),
+            (value: RecurrenceType.yearly, label: context.l10n.repeatYearly),
           ],
           selected: selected,
           onChanged: (type) => setState(() {
@@ -906,14 +920,13 @@ class _BillFormScreenState extends State<BillFormScreen> {
 
   /// "On the 20th: Sun 20 Dec, then 20 Jan, 20 Feb."
   String _repeatHint() {
+    final t = context.l10n;
     final due = _dueDate;
     if (due == null) {
-      return _isRecurring
-          ? 'Pick a due date to see the next ones.'
-          : 'Pick a due date.';
+      return _isRecurring ? t.billPickDueToSeeNext : t.billPickDue;
     }
     final first = AppDates.weekday(due, now: _today);
-    if (!_isRecurring) return 'Once, on $first.';
+    if (!_isRecurring) return t.billOnceOn(first);
     final probe = BillEntity(
       id: '_',
       title: '_',
@@ -931,17 +944,19 @@ class _BillFormScreenState extends State<BillFormScreen> {
     final third = probe.copyWith(dueDate: second).nextDueDate;
     String short(DateTime d) => AppDates.day(d, now: _today);
     final lead = switch (_recurrenceType) {
-      RecurrenceType.weekly when _recurrenceInterval == 1 =>
-        'Every ${AppDates.weekdayName(due)}',
+      RecurrenceType.weekly when _recurrenceInterval == 1 => t.billEveryWeekday(
+        AppDates.weekdayName(due),
+      ),
       RecurrenceType.monthly when _recurrenceInterval == 1 =>
-        'On the ${_ordinal(due.day)}',
+        t.billOnTheDayOfMonth(_ordinal(due.day), '${due.day}'),
       RecurrenceType.yearly when _recurrenceInterval == 1 =>
-        'Every ${AppDates.dayMonth(due)}',
+        t.billEveryDayMonth(AppDates.dayMonth(due)),
       _ => _recurrenceSummary(),
     };
-    return '$lead: $first, then ${short(second)}, ${short(third)}.';
+    return t.billRepeatHint(lead, first, short(second), short(third));
   }
 
+  /// "20th": English only (the other languages say the day plainly).
   static String _ordinal(int n) {
     final teen = n % 100 >= 11 && n % 100 <= 13;
     final suffix = teen
@@ -958,15 +973,18 @@ class _BillFormScreenState extends State<BillFormScreen> {
   /// The budgets as answers, then "Not linked"; budgets that end before
   /// the bill is due are shown but can't be picked.
   Widget _setAsideFrom(ThemeData theme) {
-    final header = ExcludeSemantics(child: _label(theme, 'Set aside from'));
+    final t = context.l10n;
+    final header = ExcludeSemantics(
+      child: _label(theme, t.billSetAsideFromLabel),
+    );
     if (_loadingBudgets) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          const Shimmer(
-            semanticsLabel: 'Loading budgets',
-            child: SkeletonBox(height: 48, radius: AppSpacing.radiusMd),
+          Shimmer(
+            semanticsLabel: t.billLoadingBudgets,
+            child: const SkeletonBox(height: 48, radius: AppSpacing.radiusMd),
           ),
         ],
       );
@@ -976,11 +994,11 @@ class _BillFormScreenState extends State<BillFormScreen> {
         color: theme.colorScheme.error,
         icon: Icons.error_outline_rounded,
         message: _budgetId == null
-            ? "Couldn't load your budgets."
-            : "Couldn't load your budgets. The bill keeps its budget.",
+            ? t.billBudgetsLoadFailed
+            : t.billBudgetsLoadFailedKeeps,
         trailing: TextButton(
           onPressed: _loadBudgets,
-          child: const Text('Retry'),
+          child: Text(t.commonRetry),
         ),
       );
     }
@@ -990,9 +1008,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
         key: const ValueKey('billBudgetPickerEmpty'),
         tone: AppTone.info,
         icon: Icons.account_balance_wallet_outlined,
-        title: 'No budget to link',
-        message:
-            'No budget is running or upcoming. You can link this bill later.',
+        title: t.billNoBudgetToLink,
+        message: t.billNoBudgetToLinkMessage,
       );
     }
     final today = _today;
@@ -1017,19 +1034,22 @@ class _BillFormScreenState extends State<BillFormScreen> {
           .where((b) => disabled.contains(b.id))
           .map((b) => b.endDate.dateOnly)
           .toSet();
-      final endText = ends.length == 1
-          ? 'end on ${AppDates.day(ends.first, now: today)}'
-          : 'end';
       final who = _titleController.text.trim().isEmpty
-          ? 'the bill'
+          ? t.billTheBill
           : _titleController.text.trim();
-      hint =
-          '${_joinNames(names)} ${names.length == 1 ? endText.replaceFirst('end', 'ends') : endText}, '
-          'before $who is due.';
+      hint = ends.length == 1
+          ? t.billBudgetsEndOn(
+              names.length,
+              _joinNames(names),
+              AppDates.day(ends.first, now: today),
+              who,
+            )
+          : t.billBudgetsEnd(names.length, _joinNames(names), who);
     } else if (mismatch) {
-      hint =
-          '${selectedBudget.name} uses ${selectedBudget.currency}, so this '
-          "bill isn't set aside until it's in ${selectedBudget.currency}.";
+      hint = t.billCurrencyMismatch(
+        selectedBudget.name,
+        selectedBudget.currency,
+      );
     } else {
       hint = null;
     }
@@ -1039,7 +1059,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
       children: [
         header,
         BillChoice<String?>(
-          label: 'Set aside from',
+          label: t.billSetAsideFromLabel,
           options: [
             for (final b in options)
               (value: b.id, label: BillBudgetLink.budgetLabel(b, today)),
@@ -1060,7 +1080,11 @@ class _BillFormScreenState extends State<BillFormScreen> {
 
   static String _joinNames(List<String> names) {
     if (names.length < 2) return names.join();
-    return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+    final t = L10n.current;
+    return t.billNamesAnd(
+      names.sublist(0, names.length - 1).join(t.commonListSeparator),
+      names.last,
+    );
   }
 
   /// What the bill does to Today's Safe Spending, in the line's grammar:
@@ -1073,9 +1097,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
       child = _EffectCard(
         key: const ValueKey('billEffectEmpty'),
         lead: null,
-        text:
-            "Add the amount and due date to see what this bill does to "
-            "today's amount.",
+        text: context.l10n.billEffectEmpty,
       );
     } else {
       child = _effectFor(draft);
@@ -1088,6 +1110,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
   }
 
   Widget _effectFor(BillEntity draft) {
+    final t = context.l10n;
     final today = _today;
     final code = _currency;
     final linked = draft.budgetId == null
@@ -1134,6 +1157,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
     if (before != null) {
       stays = LineCopy.safeFull(before.dailySafeToSpend, code);
     }
+    // A second sentence, when today's amount is known.
+    final staysSentence = stays == null ? '' : ' ${t.billTodayStays(stays)}';
 
     if (linked != null) {
       final contained = !draft.dueDate.dateOnly.isAfter(
@@ -1143,12 +1168,10 @@ class _BillFormScreenState extends State<BillFormScreen> {
         return _EffectCard(
           key: const ValueKey('billEffectAfterEnd'),
           shape: MoneyShapeKind.branch,
-          lead: 'Not set aside yet.',
+          lead: t.billNotSetAsideYet,
           text:
-              '$due is after ${linked.name} ends on '
-              '${AppDates.day(linked.endDate, now: today)}, so '
-              '${linked.name} can’t hold it back.'
-              '${stays == null ? '' : ' Today’s amount stays $stays.'}',
+              '${t.billAfterEndCantHold(due, linked.name, AppDates.day(linked.endDate, now: today))}'
+              '$staysSentence',
         );
       }
       if (before == null || after == null || target?.id != linked.id) {
@@ -1156,11 +1179,14 @@ class _BillFormScreenState extends State<BillFormScreen> {
         return _EffectCard(
           key: const ValueKey('billEffectLater'),
           shape: MoneyShapeKind.bill,
-          lead: 'Set aside from ${linked.name}.',
+          lead: t.billSetAsideFromLead(linked.name),
           text: starts
-              ? '$amount is held back from ${AppDates.day(linked.startDate, now: today)}, '
-                    'when ${linked.name} starts. Today’s amount doesn’t change.'
-              : '$amount is held back until it’s paid.',
+              ? t.billHeldFromStart(
+                  amount,
+                  AppDates.day(linked.startDate, now: today),
+                  linked.name,
+                )
+              : t.billHeldUntilPaid(amount),
         );
       }
       final money = MoneyMath.forCurrency(code);
@@ -1179,12 +1205,14 @@ class _BillFormScreenState extends State<BillFormScreen> {
       return _EffectCard(
         key: const ValueKey('billEffectSetAside'),
         shape: MoneyShapeKind.bill,
-        lead: 'Set aside from ${linked.name}.',
+        lead: t.billSetAsideFromLead(linked.name),
         text: perDay > 0
-            ? '$heldText is held back until it’s paid, '
-                  '${AppMoney.format(perDay, currency: code)} a day over the '
-                  '$days ${days == 1 ? 'day' : 'days'} left.'
-            : '$heldText is held back until it’s paid.',
+            ? t.billHeldPerDay(
+                days,
+                heldText,
+                AppMoney.format(perDay, currency: code),
+              )
+            : t.billHeldUntilPaid(heldText),
         rows: _rows(before, after, code),
       );
     }
@@ -1199,15 +1227,13 @@ class _BillFormScreenState extends State<BillFormScreen> {
       return _EffectCard(
         key: const ValueKey('billEffectNoBudget'),
         shape: MoneyShapeKind.branch,
-        lead: 'Not set aside yet.',
+        lead: t.billNotSetAsideYet,
         text:
-            '$due is after ${first.name} ends on '
-            '${AppDates.day(first.endDate, now: today)}, so ${first.name} '
-            'can’t hold it back.'
-            '${stays == null ? '' : ' Today’s amount stays $stays.'}',
-        small:
-            'No budget covers $due yet. When you start the next budget '
-            'period, link ${draft.title.isEmpty ? 'it' : draft.title} to it.',
+            '${t.billAfterEndCantHold(due, first.name, AppDates.day(first.endDate, now: today))}'
+            '$staysSentence',
+        small: draft.title.isEmpty
+            ? t.billNoBudgetCoversYetIt(due)
+            : t.billNoBudgetCoversYet(due, draft.title),
       );
     }
     final released =
@@ -1217,12 +1243,10 @@ class _BillFormScreenState extends State<BillFormScreen> {
     return _EffectCard(
       key: const ValueKey('billEffectNotLinked'),
       shape: MoneyShapeKind.branch,
-      lead: released ? 'No longer set aside.' : 'Not set aside.',
+      lead: released ? t.billNoLongerSetAside : t.billNotSetAsideDot,
       text: released
-          ? '${target!.name} stops holding back $amount.'
-          : '$amount isn’t held back from any budget, so it comes out of the '
-                'day you pay it.'
-                '${stays == null ? '' : ' Today’s amount stays $stays.'}',
+          ? t.billStopsHolding(target!.name, amount)
+          : '${t.billNotHeldAnywhere(amount)}$staysSentence',
       rows: released ? _rows(before, after, code) : const [],
     );
   }
@@ -1233,21 +1257,22 @@ class _BillFormScreenState extends State<BillFormScreen> {
     String code,
   ) {
     final next = after.tomorrowIfNoMoreSpending;
+    final t = L10n.current;
     return [
       (
-        'Today’s amount',
+        t.billTodaysAmount,
         LineCopy.safeFull(before.dailySafeToSpend, code),
         LineCopy.safeFull(after.dailySafeToSpend, code),
       ),
       (
-        after.overToday > 0 ? 'Over today' : 'Left today',
+        after.overToday > 0 ? t.billOverToday : t.billLeftToday,
         null,
         after.overToday > 0
             ? LineCopy.amount(after.overToday, code)
             : LineCopy.safeFull(after.remainingToday, code),
       ),
       if (next != null)
-        ('Tomorrow', null, 'About ${LineCopy.safeFull(next, code)}'),
+        (t.commonTomorrow, null, t.billAbout(LineCopy.safeFull(next, code))),
     ];
   }
 
@@ -1277,23 +1302,27 @@ class _BillFormScreenState extends State<BillFormScreen> {
   /// What the fold holds, as its values: "Sat 19 Dec, 9:00 AM ·
   /// Internet".
   String _foldSummary() {
+    final t = context.l10n;
     final String reminder;
     if (!_reminderEnabled) {
-      reminder = 'No reminder';
+      reminder = t.billNoReminder;
     } else if (_dueDate == null) {
-      reminder =
-          'Reminder ${_reminderSummary().toLowerCase()} at '
-          '${(_dueTime ?? BillVisuals.defaultDueTime).format(context)}';
+      reminder = t.billReminderAt(
+        _reminderSummary().toLowerCase(),
+        (_dueTime ?? BillVisuals.defaultDueTime).format(context),
+      );
     } else {
       final at = _reminderAt!;
       reminder = _reminderHasPassed
-          ? 'Reminder time passed'
-          : '${AppDates.weekday(at, now: _today)}, '
-                '${TimeOfDay.fromDateTime(at).format(context)}';
+          ? t.billReminderTimePassed
+          : t.billDayTime(
+              AppDates.weekday(at, now: _today),
+              TimeOfDay.fromDateTime(at).format(context),
+            );
     }
     final category =
         !_categoryChosen && !_isEditing && _titleController.text.trim().isEmpty
-        ? 'category from the name'
+        ? t.billCategoryFromName
         : _selectedCategory.label;
     return '$reminder · $category';
   }
@@ -1322,8 +1351,10 @@ class _BillFormScreenState extends State<BillFormScreen> {
       children: [
         _ToggleSection(
           icon: Icons.notifications_outlined,
-          title: 'Remind me',
-          subtitle: _reminderEnabled ? _reminderSummary() : 'No reminder',
+          title: context.l10n.billRemindMe,
+          subtitle: _reminderEnabled
+              ? _reminderSummary()
+              : context.l10n.billNoReminder,
           value: _reminderEnabled,
           onChanged: (value) => setState(() => _reminderEnabled = value),
           child: _ReminderOffsets(
@@ -1336,12 +1367,12 @@ class _BillFormScreenState extends State<BillFormScreen> {
         const SizedBox(height: AppSpacing.sm),
         _PickerField(
           key: const Key('billTimeField'),
-          label: 'Due time',
+          label: context.l10n.billDueTime,
           icon: Icons.access_time_rounded,
           value: _dueTime == null
               ? BillVisuals.defaultDueTime.format(context)
               : _dueTime!.format(context),
-          hint: _dueTime == null ? 'Default' : null,
+          hint: _dueTime == null ? context.l10n.billDefault : null,
           onTap: _pickDueTime,
           onClear: _dueTime == null
               ? null
@@ -1357,7 +1388,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                 if (n != null && n >= 1) _recurrenceInterval = n;
                 // 0 is wrong as typed; empty waits for save.
                 _intervalError = n != null && n < 1
-                    ? 'Enter how often it repeats, 1 or more.'
+                    ? context.l10n.billIntervalHint
                     : null;
               });
             },
@@ -1369,7 +1400,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
         DropdownButtonFormField<BillCategory>(
           value: _selectedCategory,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Category'),
+          decoration: InputDecoration(labelText: context.l10n.commonCategory),
           items: [
             for (final cat in BillCategory.values)
               DropdownMenuItem(
@@ -1406,9 +1437,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
           minLines: 1,
           keyboardType: TextInputType.multiline,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Note',
-            hintText: 'Account number, provider, anything useful',
+          decoration: InputDecoration(
+            labelText: context.l10n.commonNote,
+            hintText: context.l10n.billNoteHint,
             alignLabelWithHint: true,
           ),
         ),
@@ -1419,31 +1450,39 @@ class _BillFormScreenState extends State<BillFormScreen> {
   String _dueLabel(DateTime date) {
     final today = _today;
     final d = DateTime(date.year, date.month, date.day);
-    if (d == today) return 'Today';
-    if (d == today.addDays(1)) return 'Tomorrow';
+    if (d == today) return context.l10n.commonToday;
+    if (d == today.addDays(1)) return context.l10n.commonTomorrow;
     return AppDates.weekday(date, now: today);
   }
 
   String _unitLabel() {
-    final plural = _recurrenceInterval != 1;
+    final t = context.l10n;
+    final n = _recurrenceInterval;
     return switch (_recurrenceType) {
-      RecurrenceType.weekly => plural ? 'weeks' : 'week',
-      RecurrenceType.monthly => plural ? 'months' : 'month',
-      RecurrenceType.yearly => plural ? 'years' : 'year',
+      RecurrenceType.weekly => t.repeatUnitWeeks(n),
+      RecurrenceType.monthly => t.repeatUnitMonths(n),
+      RecurrenceType.yearly => t.repeatUnitYears(n),
       RecurrenceType.none => '',
     };
   }
 
   String _recurrenceSummary() {
     if (_recurrenceInterval == 1) return _recurrenceType.label;
-    return 'Every $_recurrenceInterval ${_unitLabel()}';
+    final t = context.l10n;
+    final n = _recurrenceInterval;
+    return switch (_recurrenceType) {
+      RecurrenceType.weekly => t.repeatEveryWeeksTitle(n),
+      RecurrenceType.monthly => t.repeatEveryMonthsTitle(n),
+      RecurrenceType.yearly => t.repeatEveryYearsTitle(n),
+      RecurrenceType.none => _recurrenceType.label,
+    };
   }
 
   String _reminderSummary() => switch (_reminderOffsetDays) {
-    0 => 'On the due date',
-    1 => 'The day before',
-    7 => '1 week before',
-    final d => '$d days before',
+    0 => context.l10n.billOnDueDate,
+    1 => context.l10n.billTheDayBefore,
+    7 => context.l10n.billOneWeekBefore,
+    final d => context.l10n.billDaysBefore(d),
   };
 }
 
@@ -1523,7 +1562,7 @@ class _EffectCard extends StatelessWidget {
     final spoken = [
       [?lead, text].join(' '),
       for (final (k, was, now) in rows)
-        was == null ? '$k, $now' : '$k, $was, becomes $now',
+        was == null ? '$k, $now' : L10n.current.billEffectBecomes(k, was, now),
       ?small,
     ].join('. ');
     return Semantics(
@@ -1648,8 +1687,8 @@ class _ToggleSection extends StatelessWidget {
           child: !value
               ? const SizedBox(width: double.infinity)
               : Padding(
-                  padding: const EdgeInsets.only(
-                    left: AppSpacing.xxl - AppSpacing.sm,
+                  padding: const EdgeInsetsDirectional.only(
+                    start: AppSpacing.xxl - AppSpacing.sm,
                     bottom: AppSpacing.sm,
                   ),
                   child: child,
@@ -1685,7 +1724,10 @@ class _RepeatOptions extends StatelessWidget {
             // The field is labelled as a whole, so "Repeats every" and the
             // unit are not read again around it.
             ExcludeSemantics(
-              child: Text('Repeats every', style: theme.textTheme.bodyMedium),
+              child: Text(
+                context.l10n.billRepeatsEvery,
+                style: theme.textTheme.bodyMedium,
+              ),
             ),
             const SizedBox(width: AppSpacing.sm),
             // At least 64 dp, wider when large text needs it.
@@ -1694,7 +1736,7 @@ class _RepeatOptions extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 64),
               child: IntrinsicWidth(
                 child: Semantics(
-                  label: 'Repeat every … $unitLabel',
+                  label: context.l10n.billRepeatEveryLabel(unitLabel),
                   child: TextField(
                     controller: intervalController,
                     keyboardType: TextInputType.number,
@@ -1755,12 +1797,12 @@ class _ReminderOffsets extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final (days, label) in const [
-              (0, 'On the day'),
-              (1, '1 day before'),
-              (2, '2 days before'),
-              (3, '3 days before'),
-              (7, '1 week before'),
+            for (final (days, label) in [
+              (0, context.l10n.billOnTheDay),
+              (1, context.l10n.billDaysBefore(1)),
+              (2, context.l10n.billDaysBefore(2)),
+              (3, context.l10n.billDaysBefore(3)),
+              (7, context.l10n.billOneWeekBefore),
             ])
               ChoiceChip(
                 label: Text(label),
@@ -1773,7 +1815,7 @@ class _ReminderOffsets extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: Text(
-              "This reminder time has passed, so it won't be sent.",
+              context.l10n.billReminderPassed,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -1819,7 +1861,7 @@ class _PickerField extends StatelessWidget {
       onTap: onTap,
       customSemanticsActions: onClear == null
           ? null
-          : {const CustomSemanticsAction(label: 'Clear'): onClear!},
+          : {CustomSemanticsAction(label: context.l10n.commonClear): onClear!},
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -1832,7 +1874,7 @@ class _PickerField extends StatelessWidget {
             suffixIcon: onClear == null
                 ? Icon(icon, size: 18)
                 : IconButton(
-                    tooltip: 'Clear',
+                    tooltip: context.l10n.commonClear,
                     icon: const Icon(Icons.close_rounded),
                     onPressed: onClear,
                   ),

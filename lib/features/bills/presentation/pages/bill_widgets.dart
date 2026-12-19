@@ -18,6 +18,7 @@ import '../../domain/entities/bill_enums.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../bloc/bill_state.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Shared icon / status mapping for bills so the list, details and dashboard
 /// always draw a bill the same way.
@@ -81,10 +82,10 @@ class BillVisuals {
   };
 
   static String statusLabel(BillStatus status) => switch (status) {
-    BillStatus.paid => 'Paid',
-    BillStatus.overdue => 'Overdue',
-    BillStatus.dueToday => 'Due today',
-    BillStatus.upcoming => 'Upcoming',
+    BillStatus.paid => L10n.current.billStatusPaid,
+    BillStatus.overdue => L10n.current.billStatusOverdue,
+    BillStatus.dueToday => L10n.current.billStatusDueToday,
+    BillStatus.upcoming => L10n.current.billStatusUpcoming,
   };
 
   /// Chip combining icon + label + colour for a status. The label wraps
@@ -136,35 +137,38 @@ class BillVisuals {
     final paid = labelled
         ? totalsByCurrency(bills.where((b) => b.isPaid))
         : const <String, double>{};
-    String totals(Map<String, double> byCode, String suffix) => [
+    final t = L10n.current;
+    String totals(
+      Map<String, double> byCode,
+      String Function(String amount) words,
+    ) => [
       for (final MapEntry(key: code, value: amount) in byCode.entries)
-        '${AppMoney.format(amount, currency: code)}$suffix',
+        words(AppMoney.format(amount, currency: code)),
     ].join(' · ');
     return [
-      '$n ${n == 1 ? 'bill' : 'bills'}',
-      if (unpaid.isNotEmpty) totals(unpaid, labelled ? ' unpaid' : ''),
-      if (paid.isNotEmpty) totals(paid, ' paid'),
+      t.billsCount(n),
+      if (unpaid.isNotEmpty)
+        totals(unpaid, labelled ? t.billsAmountUnpaid : (amount) => amount),
+      if (paid.isNotEmpty) totals(paid, t.billsAmountPaid),
     ].join(' · ');
   }
 
   /// Human-friendly due text, e.g. "Due tomorrow", "3 days overdue",
   /// "Due in 2 weeks", "Due 14 Oct".
   static String dueText(BillEntity bill) {
+    final t = L10n.current;
     if (bill.isPaid) {
       return bill.paidDate == null
-          ? 'Paid'
-          : 'Paid ${AppDates.day(bill.paidDate!)}';
+          ? t.billStatusPaid
+          : t.billPaidDate(AppDates.day(bill.paidDate!));
     }
     final diff = calendarDaysBetween(DateTime.now(), bill.dueDate);
-    if (diff < 0) {
-      final d = -diff;
-      return d == 1 ? '1 day overdue' : '$d days overdue';
-    }
-    if (diff == 0) return 'Due today';
-    if (diff == 1) return 'Due tomorrow';
-    if (diff < 14) return 'Due in $diff days';
-    if (diff < 60) return 'Due in ${(diff / 7).round()} weeks';
-    return 'Due ${AppDates.day(bill.dueDate)}';
+    if (diff < 0) return t.billDaysOverdue(-diff);
+    if (diff == 0) return t.billStatusDueToday;
+    if (diff == 1) return t.billDueTomorrow;
+    if (diff < 14) return t.billDueInDays(diff);
+    if (diff < 60) return t.billDueInWeeks((diff / 7).round());
+    return t.billDueOn(AppDates.day(bill.dueDate));
   }
 }
 
@@ -172,13 +176,18 @@ class BillVisuals {
 /// linked (due after the budget ends) or not set aside (linked to a budget
 /// that doesn't hold it).
 enum BillRowLink {
-  setAside('set aside'),
-  notLinked('not linked'),
-  linked('linked'),
-  notSetAside('not set aside');
+  setAside,
+  notLinked,
+  linked,
+  notSetAside;
 
-  final String label;
-  const BillRowLink(this.label);
+  /// The word the row shows after when it is due.
+  String get label => switch (this) {
+    setAside => L10n.current.billRowSetAside,
+    notLinked => L10n.current.billRowNotLinked,
+    linked => L10n.current.billRowLinked,
+    notSetAside => L10n.current.billRowNotSetAside,
+  };
 }
 
 /// One bill on Plan → Bills (the spec's plain list, in Home's Coming up
@@ -229,26 +238,27 @@ class BillListRow extends StatefulWidget {
   /// "Overdue since Sat 5 Dec", "Today", "Tomorrow", "Tue 15 Dec, in 6
   /// days", "Fri 18 Dec" or "Paid Thu 3 Dec"; [loud] when overdue.
   static ({String text, bool loud}) when(BillEntity bill, DateTime now) {
+    final t = L10n.current;
     final today = DateTime(now.year, now.month, now.day);
     if (bill.isPaid) {
       final paid = bill.paidDate;
       return (
         text: paid == null
-            ? 'Paid'
+            ? t.billStatusPaid
             : calendarDaysBetween(today, paid) == 0
-            ? 'Paid today'
-            : 'Paid ${AppDates.weekday(paid, now: today)}',
+            ? t.billPaidToday
+            : t.billPaidDate(AppDates.weekday(paid, now: today)),
         loud: false,
       );
     }
     final due = bill.dueDate;
     final day = AppDates.weekday(due, now: today);
     final diff = calendarDaysBetween(today, due);
-    if (diff < 0) return (text: 'Overdue since $day', loud: true);
-    if (diff == 0) return (text: 'Today, $day', loud: false);
-    if (diff == 1) return (text: 'Tomorrow, $day', loud: false);
+    if (diff < 0) return (text: t.billOverdueSince(day), loud: true);
+    if (diff == 0) return (text: t.billTodayDay(day), loud: false);
+    if (diff == 1) return (text: t.billTomorrowDay(day), loud: false);
     if (diff < BillVisuals.dueSoonDays) {
-      return (text: '$day, in $diff days', loud: false);
+      return (text: t.billDayInDays(diff, day), loud: false);
     }
     return (text: day, loud: false);
   }
@@ -321,8 +331,9 @@ class _BillListRowState extends State<BillListRow> {
       ),
     );
     final spoken = CurrencyFormatter.forSpeech(
-      '${bill.title}, $amount, ${when.text}'
-      '${word == null ? '' : ', $word'}. Open bill',
+      word == null
+          ? context.l10n.billRowSpoken(bill.title, amount, when.text)
+          : context.l10n.billRowSpokenWord(bill.title, amount, when.text, word),
     );
 
     // The whole row is the "open bill" button (so its target is the row's
@@ -434,11 +445,13 @@ class _BillListRowState extends State<BillListRow> {
                                         curve: AppMotion.lineIn,
                                         child: LineOutlineButton(
                                           key: const ValueKey('markPaid'),
-                                          label: 'Mark paid',
+                                          label: context.l10n.billMarkPaid,
                                           semanticLabel:
                                               CurrencyFormatter.forSpeech(
-                                                'Mark paid: ${bill.title}, '
-                                                '$amount',
+                                                context.l10n.billMarkPaidSpoken(
+                                                  bill.title,
+                                                  amount,
+                                                ),
                                               ),
                                           onPressed: widget.onPay,
                                         ),

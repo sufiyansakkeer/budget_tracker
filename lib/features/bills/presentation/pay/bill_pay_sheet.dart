@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/category_icons/category_glyph.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
@@ -41,7 +42,6 @@ import '../../../expenses/domain/usecases/get_expenses_usecase.dart';
 import '../../../expenses/domain/usecases/rank_categories_by_use_usecase.dart';
 import '../../../expenses/presentation/quick_add/add_copy.dart';
 import '../../../expenses/presentation/quick_add/amount_entry.dart';
-import '../../../expenses/presentation/widgets/category_visuals.dart';
 import '../../domain/entities/bill_entity.dart';
 import '../../domain/entities/bill_failure.dart';
 import '../../domain/usecases/pay_bill_usecase.dart';
@@ -51,6 +51,7 @@ import '../bloc/bill_state.dart';
 import '../pages/bill_payment_dialogs.dart';
 import '../widgets/bill_parts.dart';
 import 'bill_pay_preview.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Mark paid (spec: paying is adding an expense). The New expense sheet's
 /// grammar, titled "Pay Electricity" and filled in: the amount (the bill's,
@@ -137,9 +138,7 @@ class BillPaySheet extends StatefulWidget {
           context,
           bill,
           bloc: billBloc,
-          reason:
-              'No running budget in ${bill.currency} can record it as an '
-              "expense, so it's marked paid without one.",
+          reason: L10n.current.billPayNoBudgetReason(bill.currency),
         );
         if (answer == null) return;
         if (!confirmed) {
@@ -356,8 +355,9 @@ class _BillPaySheetState extends State<BillPaySheet>
   String _money(double v) => AppMoney.format(v, currency: _currency);
 
   /// "₹568.18 left" / "₹1,281.82 over".
-  String _todayWords(SafeToSpendEntity after) =>
-      '${AddCopy.figure(after)} ${after.overToday > 0 ? 'over' : 'left'}';
+  String _todayWords(SafeToSpendEntity after) => after.overToday > 0
+      ? L10n.current.billPayTodayOver(AddCopy.figure(after))
+      : L10n.current.billPayTodayLeft(AddCopy.figure(after));
 
   // --- Actions ---------------------------------------------------------
 
@@ -392,7 +392,7 @@ class _BillPaySheetState extends State<BillPaySheet>
       initialDate: _date,
       firstDate: _today.addDays(-365),
       lastDate: _today,
-      helpText: 'Paid on',
+      helpText: context.l10n.billPaidOnHelp,
     );
     if (picked == null || !mounted) return;
     final day = picked.dateOnly;
@@ -407,9 +407,10 @@ class _BillPaySheetState extends State<BillPaySheet>
     if (!mounted) return;
     if (budgets.isEmpty) {
       setState(
-        () => _error =
-            'No budget in $_currency covers ${AppDates.weekday(day)}. '
-            'Pick another day.',
+        () => _error = L10n.current.billPayNoBudgetCovers(
+          _currency,
+          AppDates.weekday(day),
+        ),
       );
       return;
     }
@@ -453,11 +454,11 @@ class _BillPaySheetState extends State<BillPaySheet>
   Future<void> _save() async {
     final amount = _entry.value;
     if (amount <= 0) {
-      setState(() => _error = 'Enter the amount paid.');
+      setState(() => _error = L10n.current.billPayEnterAmount);
       return;
     }
     if (!MoneyMath.isWithinLimit(amount)) {
-      setState(() => _error = 'That amount is too large.');
+      setState(() => _error = L10n.current.billPayTooLarge);
       return;
     }
     final preview = _preview;
@@ -503,7 +504,7 @@ class _BillPaySheetState extends State<BillPaySheet>
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = "Couldn't record it. Try again.";
+          _error = L10n.current.billPayRecordFailed;
         });
       }
       return;
@@ -537,7 +538,7 @@ class _BillPaySheetState extends State<BillPaySheet>
       MotionHold.hold(Duration.zero);
       setState(() {
         _saving = false;
-        _error = outcome.message ?? "Couldn't record it. Try again.";
+        _error = outcome.message ?? L10n.current.billPayRecordFailed;
       });
     }
   }
@@ -551,7 +552,7 @@ class _BillPaySheetState extends State<BillPaySheet>
     final today = LineCopy.safeFull(after.dailySafeToSpend, after.currency);
     return BillPaidNotice(
       figure: AddCopy.figure(after),
-      words: ' ${AddCopy.words(after)}.',
+      words: ' ${L10n.current.billPaidNoticeWords(AddCopy.words(after))}',
       changesToday:
           AddCopy.figure(before) != AddCopy.figure(after) ||
           AddCopy.words(before) != AddCopy.words(after),
@@ -629,10 +630,12 @@ class _BillPaySheetState extends State<BillPaySheet>
 
   Widget _bar(BuildContext context) {
     final theme = Theme.of(context);
-    final title = _asExpense ? 'Add an expense' : 'Pay ${_bill.title}';
+    final title = _asExpense
+        ? context.l10n.billPayAddExpenseTitle
+        : context.l10n.billPayTitle(_bill.title);
     final close = IconButton(
       key: const Key('billPayClose'),
-      tooltip: 'Close',
+      tooltip: context.l10n.commonClose,
       onPressed: () => Navigator.of(context).maybePop(),
       icon: const Icon(Icons.close_rounded, size: 22),
     );
@@ -719,42 +722,38 @@ class _BillPaySheetState extends State<BillPaySheet>
     final String meta;
     final String link;
     final String? hint;
+    final t = context.l10n;
+    final stays = _setAside
+        ? t.billStaysUnpaidSetAside(_bill.title)
+        : overdue
+        ? t.billStaysUnpaidOverdue(_bill.title)
+        : t.billStaysUnpaid(_bill.title);
     if (_asExpense) {
-      title = 'Records ${_money(_entry.value)} as an expense';
-      meta =
-          '${_bill.title} stays unpaid'
-          '${_setAside
-              ? ' and set aside'
-              : overdue
-              ? ' and overdue'
-              : ''}.';
-      link = 'Pay ${_bill.title} instead';
+      title = t.billPayRecordsAsExpense(_money(_entry.value));
+      meta = stays;
+      link = t.billPayInstead(_bill.title);
       hint = null;
     } else {
       title = overdue
-          ? 'Pays ${_bill.title}, overdue since $due'
-          : 'Pays ${_bill.title}, due $due';
+          ? t.billPaysOverdueSince(_bill.title, due)
+          : t.billPaysDue(_bill.title, due);
       final linked = _linked;
       meta = _setAside
-          ? 'Set aside in ${linked!.name} · ${_money(_bill.amount)}'
+          ? t.billSetAsideIn(linked!.name, _money(_bill.amount))
           : _bill.budgetId == null
-          ? 'Not linked to a budget, so not set aside'
+          ? t.billNotLinkedToBudget
           : linked == null
-          ? 'Not set aside'
-          : 'Linked to ${linked.name}, but not set aside there';
-      link = 'Record as a plain expense instead';
+          ? t.billNotSetAside
+          : t.billLinkedNotSetAside(linked.name);
+      link = t.billRecordPlainInstead;
       final plain = _plainAfter;
-      final stays =
-          '${_bill.title} stays unpaid'
-          '${_setAside
-              ? ' and set aside'
-              : overdue
-              ? ' and overdue'
-              : ''}.';
       hint = plain == null || !_paidToday
-          ? '${_money(_entry.value)} is then plain spending; $stays'
-          : '${_money(_entry.value)} then comes out of today '
-                '(${_todayWords(plain)}); $stays';
+          ? t.billThenPlainSpending(_money(_entry.value), stays)
+          : t.billThenOutOfToday(
+              _money(_entry.value),
+              _todayWords(plain),
+              stays,
+            );
     }
 
     final small = theme.textTheme.bodySmall?.copyWith(
@@ -812,26 +811,27 @@ class _BillPaySheetState extends State<BillPaySheet>
 
   Widget _fromRow(BuildContext context) {
     final budget = _budget;
+    final t = context.l10n;
     final sub = _asExpense
-        ? 'as plain spending'
+        ? t.billFromPlain
         : _committed
-        ? 'where it’s set aside'
+        ? t.billFromWhereSetAside
         : _bill.budgetId == null
-        ? 'not linked, so not set aside'
-        : 'not set aside there';
+        ? t.billFromNotLinked
+        : t.billFromNotSetAsideThere;
     return FactRows(
       key: const Key('billPayFrom'),
       rows: [
         FactRow(
-          label: 'From',
+          label: t.billFrom,
           value: budget.name,
           sub: sub,
           trailing: _budgets.length < 2
               ? null
               : BillTextLink(
                   key: const Key('billPayChangeBudget'),
-                  label: 'Change',
-                  semanticLabel: 'Change budget',
+                  label: t.commonChange,
+                  semanticLabel: t.billChangeBudget,
                   onPressed: _saving ? null : _pickBudget,
                 ),
         ),
@@ -841,6 +841,7 @@ class _BillPaySheetState extends State<BillPaySheet>
 
   /// The note under the platform: why today moves as it does.
   String _note(SafeToSpendEntity before, SafeToSpendEntity after) {
+    final t = L10n.current;
     final name = _budget.name;
     final amount = _entry.value;
     if (_committed) {
@@ -848,30 +849,24 @@ class _BillPaySheetState extends State<BillPaySheet>
       final diff = money.subtract(amount, _bill.amount);
       final today = LineCopy.safeFull(after.dailySafeToSpend, _currency);
       final was = LineCopy.safeFull(before.dailySafeToSpend, _currency);
-      if (diff == 0) {
-        return 'Paid from what $name set aside, so today’s amount stays '
-            '$today.';
-      }
+      if (diff == 0) return t.billNoteSetAsideSame(name, today);
       if (diff > 0) {
-        return 'The whole ${_money(amount)} comes out of $name. Only the '
-            'extra ${_money(diff)} lowers today’s amount: $today, was $was.';
+        return t.billNoteMore(_money(amount), name, _money(diff), today, was);
       }
-      return 'The whole ${_money(amount)} comes out of $name. The '
-          '${_money(-diff)} not needed raises today’s amount: $today, was '
-          '$was.';
+      return t.billNoteLess(_money(amount), name, _money(-diff), today, was);
     }
     if (!_paidToday) {
-      return 'Paid on ${AppDates.weekday(_date, now: _today)}, so it '
-          'counts in $name’s spending but not in today’s: today’s amount is '
-          '${LineCopy.safeFull(after.dailySafeToSpend, _currency)}.';
+      return t.billNotePastDay(
+        AppDates.weekday(_date, now: _today),
+        name,
+        LineCopy.safeFull(after.dailySafeToSpend, _currency),
+      );
     }
-    final why = _asExpense
-        ? 'it’s a plain expense'
+    return _asExpense
+        ? t.billNoteOutlinedPlain
         : _bill.budgetId == null
-        ? '${_bill.title} isn’t linked'
-        : '$name didn’t set it aside';
-    return 'Outlined: this payment. As $why, it comes out of today like '
-        'any expense.';
+        ? t.billNoteOutlinedNotLinked(_bill.title)
+        : t.billNoteOutlinedNotSetAside(name);
   }
 
   /// One line above the button at large text, so the effect is never out
@@ -881,7 +876,8 @@ class _BillPaySheetState extends State<BillPaySheet>
       text: AddCopy.figure(after),
       style: const TextStyle(fontWeight: FontWeight.w800),
     );
-    final words = ' ${AddCopy.words(after)}';
+    final t = L10n.current;
+    final words = AddCopy.words(after);
     if (_committed) {
       final money = MoneyMath.forCurrency(_currency);
       final diff = money.subtract(_entry.value, _bill.amount);
@@ -889,31 +885,31 @@ class _BillPaySheetState extends State<BillPaySheet>
         return TextSpan(
           children: [
             figure,
-            TextSpan(text: '$words, unchanged: it was set aside'),
+            TextSpan(text: ' ${t.billEffectUnchangedTail(words)}'),
           ],
         );
       }
       return TextSpan(
         children: [
           TextSpan(
-            text:
-                '${_money(diff.abs())} ${diff > 0 ? 'more' : 'less'} than '
-                'set aside · ',
+            text: diff > 0
+                ? t.billEffectMore(_money(diff.abs()))
+                : t.billEffectLess(_money(diff.abs())),
           ),
           figure,
-          TextSpan(text: words),
+          TextSpan(text: ' $words'),
         ],
       );
     }
     final why = _asExpense
-        ? 'a plain expense'
+        ? t.billEffectWhyPlain(words)
         : _bill.budgetId == null
-        ? '${_bill.title} isn’t linked'
-        : 'not set aside in ${_budget.name}';
+        ? t.billEffectWhyNotLinked(words, _bill.title)
+        : t.billEffectWhyNotSetAside(words, _budget.name);
     return TextSpan(
       children: [
         figure,
-        TextSpan(text: '$words: $why'),
+        TextSpan(text: ' $why'),
       ],
     );
   }
@@ -939,9 +935,11 @@ class _BillPaySheetState extends State<BillPaySheet>
             for (final c in shown) ...[
               ChoiceChip(
                 key: Key('billPayCategory_${c.id}'),
-                avatar: Icon(
-                  CategoryVisuals.iconFor(c.icon),
-                  size: 18,
+                avatar: CategoryIcon(
+                  c.icon,
+                  size: CategoryIcon.chip,
+                  name: c.name,
+                  selected: c.id == _categoryId,
                   color: AppTheme.chipInk(
                     context,
                     selected: c.id == _categoryId,
@@ -961,7 +959,7 @@ class _BillPaySheetState extends State<BillPaySheet>
                   size: 18,
                   color: AppTheme.chipInk(context, selected: false),
                 ),
-                label: const Text(AddCopy.more),
+                label: Text(AddCopy.more),
                 tooltip: AddCopy.allCategories,
                 onPressed: _pickCategory,
               ),
@@ -980,8 +978,8 @@ class _BillPaySheetState extends State<BillPaySheet>
     final line = context.line;
     final effect = preview == null ? null : _effectLine(preview.$1, preview.$2);
     final label = _asExpense
-        ? 'Add ${_money(_entry.value)}'
-        : 'Mark paid ${_money(_entry.value)}';
+        ? context.l10n.billPayAddAmount(_money(_entry.value))
+        : context.l10n.billPayMarkPaidAmount(_money(_entry.value));
     return DecoratedBox(
       decoration: BoxDecoration(
         color: line.navBg,
@@ -1027,7 +1025,7 @@ class _BillPaySheetState extends State<BillPaySheet>
               label: label,
               isLoading: _saving && !_done,
               isDone: _done,
-              doneLabel: 'Paid',
+              doneLabel: context.l10n.commonPaid,
               onPressed: _saving ? null : _save,
             ),
           ],
@@ -1068,9 +1066,11 @@ class _AmountButton extends StatelessWidget {
     return Semantics(
       key: const Key('billPayAmount'),
       button: !open,
-      label:
-          '${AddCopy.amount(entry.value, currency, empty: entry.isEmpty)}'
-          '${open ? '' : '. Change amount'}',
+      label: open
+          ? AddCopy.amount(entry.value, currency, empty: entry.isEmpty)
+          : context.l10n.billPayAmountChange(
+              AddCopy.amount(entry.value, currency, empty: entry.isEmpty),
+            ),
       excludeSemantics: true,
       onTap: open ? null : onTap,
       child: InkWell(
@@ -1091,7 +1091,10 @@ class _AmountButton extends StatelessWidget {
                   child: Center(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
+                      // The figure reads left to right in every language,
+                      // so its sign stays before the digits.
                       child: Row(
+                        textDirection: TextDirection.ltr,
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1126,7 +1129,7 @@ class _AmountButton extends StatelessWidget {
                 idle: open
                     ? null
                     : Text(
-                        'tap to change',
+                        context.l10n.billPayTapToChange,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -1172,11 +1175,22 @@ class BillPayPlatform extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final next = AddCopy.tomorrowFigure(after);
+    final t = context.l10n;
     final spoken = StringBuffer(
-      'What this payment does: ${AddCopy.figure(after)} '
-      '${AddCopy.words(after)}',
-    )..write(_unchanged ? ', unchanged.' : ', ${AddCopy.was(before)}.');
-    if (next != null) spoken.write(' Tomorrow, ${next.toLowerCase()}.');
+      _unchanged
+          ? t.billPreviewSpokenUnchanged(
+              AddCopy.figure(after),
+              AddCopy.words(after),
+            )
+          : t.billPreviewSpokenWas(
+              AddCopy.figure(after),
+              AddCopy.words(after),
+              AddCopy.was(before),
+            ),
+    );
+    if (next != null) {
+      spoken.write(' ${t.billPreviewSpokenTomorrow(next.toLowerCase())}');
+    }
     spoken.write(' $note');
     return Semantics(
       container: true,
@@ -1241,7 +1255,7 @@ class BillPayPlatform extends StatelessWidget {
         TextSpan(text: ' ${AddCopy.words(after)}', style: words),
         TextSpan(text: '  ', style: small),
         TextSpan(
-          text: _unchanged ? 'unchanged' : AddCopy.was(before),
+          text: _unchanged ? context.l10n.billUnchanged : AddCopy.was(before),
           style: small,
         ),
       ],
@@ -1281,7 +1295,7 @@ class BillPayPlatform extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Padding(
-                        padding: EdgeInsets.only(top: 4, right: 6),
+                        padding: EdgeInsetsDirectional.only(top: 4, end: 6),
                         child: MoneyShape(kind: MoneyShapeKind.over),
                       ),
                       Flexible(child: bracket),
@@ -1407,7 +1421,7 @@ class _BudgetChoiceSheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AppSheetHeader(title: 'Pay from'),
+        AppSheetHeader(title: context.l10n.billPayFrom),
         Flexible(
           child: ListView(
             shrinkWrap: true,
@@ -1434,10 +1448,8 @@ class _BudgetChoiceSheet extends StatelessWidget {
                     ),
                     subtitle: Text(
                       !asExpense && PayBillUseCase.settlesSetAside(bill, b)
-                          ? 'Where it’s set aside. Today’s amount only moves '
-                                'if you paid a different amount.'
-                          : 'Not set aside there, so it counts as '
-                                '${b.name}’s spending.',
+                          ? context.l10n.billPayFromSetAside
+                          : context.l10n.billPayFromNotSetAside(b.name),
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
                     trailing: b.id == selectedId
@@ -1470,7 +1482,7 @@ class _CategorySheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AppSheetHeader(title: AddCopy.allCategories),
+        AppSheetHeader(title: AddCopy.allCategories),
         Flexible(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -1480,9 +1492,11 @@ class _CategorySheet extends StatelessWidget {
               children: [
                 for (final c in categories)
                   ChoiceChip(
-                    avatar: Icon(
-                      CategoryVisuals.iconFor(c.icon),
-                      size: 18,
+                    avatar: CategoryIcon(
+                      c.icon,
+                      size: CategoryIcon.chip,
+                      name: c.name,
+                      selected: c.id == selectedId,
                       color: AppTheme.chipInk(
                         context,
                         selected: c.id == selectedId,

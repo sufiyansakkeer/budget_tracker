@@ -1,5 +1,6 @@
 import '../entities/bill_failure.dart';
 import '../repository/bill_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Deletes a bill by id.
 class DeleteBillUseCase {
@@ -9,10 +10,10 @@ class DeleteBillUseCase {
 
   Future<BillResult<void>> call(String id) async {
     if (id.isEmpty) {
-      return const BillError(
+      return BillError(
         BillFailure(
           type: BillErrorType.invalidInput,
-          message: 'Bill id cannot be empty',
+          message: L10n.current.billIdEmpty,
         ),
       );
     }
@@ -20,8 +21,11 @@ class DeleteBillUseCase {
     try {
       final existing = await repository.getBillById(id);
       if (existing == null) {
-        return const BillError(
-          BillFailure(type: BillErrorType.notFound, message: 'Bill not found'),
+        return BillError(
+          BillFailure(
+            type: BillErrorType.notFound,
+            message: L10n.current.billNotFound,
+          ),
         );
       }
       await repository.deleteBill(id);

@@ -48,6 +48,7 @@ import '../../../../core/widgets/app_window.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../widgets/bill_line_motion.dart';
 import '../widgets/bill_list_motion.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One bill: what it is and the amount on one surface with its facts
 /// (paid from, due, repeats, reminder), then the pay actions together right
@@ -273,7 +274,9 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
     if (budget != null) {
       return BillBudgetLink.budgetLabel(budget, BillDetailsScreen.clock());
     }
-    return _budgetsLoaded ? 'A budget that no longer exists' : 'A budget';
+    return _budgetsLoaded
+        ? context.l10n.billBudgetGone
+        : context.l10n.billBudgetUnnamed;
   }
 
   Future<void> _loadPayments() async {
@@ -317,11 +320,9 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
   Future<void> _confirmDelete(BillEntity bill) async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Delete this bill?',
-      message:
-          '"${bill.title}" and its scheduled reminders will be removed. '
-          'Expenses you already recorded are kept.',
-      confirmLabel: 'Delete',
+      title: context.l10n.billDeleteTitle,
+      message: context.l10n.billDeleteMessage(bill.title),
+      confirmLabel: context.l10n.commonDelete,
       isDestructive: true,
     );
     if (confirmed && mounted) {
@@ -342,7 +343,7 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
         return IconButton(
           key: const Key('editBillButton'),
           icon: const Icon(Icons.edit_outlined),
-          tooltip: 'Edit bill',
+          tooltip: context.l10n.billEditTooltip,
           onPressed: state.isBusy
               ? null
               : () => context.pushUnique('/app/bills/edit/${bill.id}'),
@@ -353,19 +354,23 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
     final body = _body(context, padding);
     if (pane == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Bill'), actions: [edit]),
+        appBar: AppBar(title: Text(context.l10n.billTitle), actions: [edit]),
         body: body,
       );
     }
     // A pane: the header row is the app bar, in line with the content.
     final theme = Theme.of(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.only(
-            left: padding!.left - (pane.onBack == null ? 0 : 12),
-            right: padding.right - 12,
+          // The back button sits at the start, the edit button at the end.
+          padding: EdgeInsetsDirectional.only(
+            start:
+                (rtl ? padding!.right : padding!.left) -
+                (pane.onBack == null ? 0 : 12),
+            end: (rtl ? padding.left : padding.right) - 12,
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
@@ -375,14 +380,14 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
                   IconButton(
                     key: const Key('billPaneBack'),
                     icon: const BackButtonIcon(),
-                    tooltip: 'Back to Bills',
+                    tooltip: context.l10n.billBackToBillsTooltip,
                     onPressed: onBack,
                   ),
                 Expanded(
                   child: Semantics(
                     header: true,
                     child: Text(
-                      'Bill',
+                      context.l10n.billTitle,
                       style:
                           theme.appBarTheme.titleTextStyle ??
                           theme.textTheme.titleLarge,
@@ -409,7 +414,10 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
           final bloc = context.read<BillBloc>();
           final messenger = ScaffoldMessenger.of(context);
           final message =
-              state.message ?? (wasDelete ? 'Bill deleted' : 'Updated');
+              state.message ??
+              (wasDelete
+                  ? context.l10n.billDeleted
+                  : context.l10n.billUpdatedShort);
           final undo = state.undo;
           bloc.add(const BillClearMessage());
           // A payment: the page takes it in steps once the sheet has gone.
@@ -486,7 +494,7 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
           if (!openFailed) {
             AppSnack.show(
               context,
-              state.message ?? "Couldn't finish that. Try again.",
+              state.message ?? context.l10n.billFinishFailed,
             );
           }
           context.read<BillBloc>().add(const BillClearMessage());
@@ -505,8 +513,8 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
         } else if (shown?.id != widget.billId && _openFailed) {
           child = ErrorState(
             key: const ValueKey('error'),
-            title: "Couldn't open this bill",
-            message: "It's still on this device. Try again in a moment.",
+            title: context.l10n.billOpenFailedTitle,
+            message: context.l10n.billOpenFailedMessage,
             onRetry: () {
               setState(() => _openFailed = false);
               context.read<BillBloc>().add(BillLoadById(widget.billId));
@@ -519,9 +527,9 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
           child = EmptyState(
             key: const ValueKey('missing'),
             icon: Icons.receipt_long_outlined,
-            title: 'Bill not found',
-            message: 'It may have been deleted.',
-            actionLabel: 'Back to bills',
+            title: context.l10n.billNotFound,
+            message: context.l10n.billMayBeDeleted,
+            actionLabel: context.l10n.billBackToBills,
             actionIcon: Icons.arrow_back_rounded,
             onAction: () =>
                 context.canPop() ? context.pop() : context.go('/app/bills'),
@@ -646,8 +654,10 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
   /// "Electricity paid, ₹1,850. ": the amount recorded, which the pay
   /// sheet lets the person change.
   static String _paidMessage(BillEntity bill, double amount) =>
-      '${bill.title} paid, '
-      '${AppMoney.format(amount, currency: bill.currency)}. ';
+      L10n.current.billPaidHead(
+        bill.title,
+        AppMoney.format(amount, currency: bill.currency),
+      );
 
   /// The occurrence paid had been set aside by its budget.
   bool _setAside(BillUndo undo) {
@@ -675,20 +685,21 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
     BillSettled settled, {
     required bool setAside,
   }) {
+    final t = L10n.current;
     final notice = undo.notice;
     final from = settled.budgetName;
-    if (from == null) return 'Marked paid, no expense recorded';
+    if (from == null) return t.billEffectNoExpense;
     if (notice != null && notice.changesToday) {
-      final words = notice.words.trim().replaceAll(RegExp(r'\.$'), '');
-      return 'Came out of today: ${notice.figure} $words';
+      final words = notice.words.trim().replaceAll(RegExp(r'[.।]$'), '');
+      return t.billEffectToday(notice.figure, words);
     }
     if (setAside && settled.budgetId == undo.before.bill.budgetId) {
       final stays = notice?.todayAmount;
       return stays == null
-          ? 'From what $from set aside'
-          : 'From what $from set aside. Today’s amount stays $stays.';
+          ? t.billEffectFromSetAside(from)
+          : t.billEffectFromSetAsideStays(from, stays);
     }
-    return 'Recorded in $from';
+    return t.billEffectRecordedIn(from);
   }
 
   void _startEnding(_DetailsEnding e) {
@@ -768,7 +779,7 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
       if (words != null) {
         _ghostWords = (
           from: words,
-          title: 'Then ${AppDates.day(e.before.nextDueDate)}',
+          title: L10n.current.billThenDate(AppDates.day(e.before.nextDueDate)),
           subtitle: _Details.thenWords,
         );
       }
@@ -879,7 +890,7 @@ class _BillDetailsScreenState extends State<BillDetailsScreen>
     final width = MediaQuery.sizeOf(context).width;
     final words = TextPainter(
       text: TextSpan(
-        text: '${e.message}₹0,000.00 left today.',
+        text: '${e.message}₹0,000.00 ${L10n.current.lineLeftToday}.',
         style: const TextStyle(
           fontSize: 14,
           height: 1.35,
@@ -1029,7 +1040,7 @@ class _DetailsEnding {
   bool get repeats => before.repeats;
 
   _PaidLook get look => _PaidLook(
-    title: 'Paid ${AppDates.day(settled.paidOn)}',
+    title: L10n.current.billPaidDate(AppDates.day(settled.paidOn)),
     value: AppMoney.format(
       payment?.amount ?? before.amount,
       currency: payment?.currency ?? before.currency,
@@ -1193,21 +1204,30 @@ class _Details extends StatelessWidget {
   static const int foldAtLeast = 3;
 
   /// Under the next date, before it is due.
-  static const String thenWords = 'The next one appears when this is paid';
+  static String get thenWords => L10n.current.billThenWords;
 
   /// "monthly", "every 2 months", "one-time".
-  static String _repeats(BillEntity bill) => !bill.isRecurring
-      ? 'one-time'
-      : bill.recurrenceInterval > 1
-      ? 'every ${bill.recurrenceInterval} '
-            '${bill.recurrenceType.label.toLowerCase().replaceAll('ly', 's')}'
-      : bill.recurrenceType.label.toLowerCase();
+  static String _repeats(BillEntity bill) {
+    final t = L10n.current;
+    if (!bill.isRecurring) return t.repeatOneTimeWord;
+    final n = bill.recurrenceInterval;
+    return switch (bill.recurrenceType) {
+      RecurrenceType.none => t.repeatOneTimeWord,
+      RecurrenceType.weekly =>
+        n > 1 ? t.repeatEveryWeeks(n) : t.repeatWeeklyWord,
+      RecurrenceType.monthly =>
+        n > 1 ? t.repeatEveryMonths(n) : t.repeatMonthlyWord,
+      RecurrenceType.yearly =>
+        n > 1 ? t.repeatEveryYears(n) : t.repeatYearlyWord,
+    };
+  }
 
   /// Why this occurrence isn't set aside: "Not linked, so not set aside",
   /// "Due after December ends, so not set aside yet", or plainly "Not set
   /// aside" (its budget is archived, ended or in another currency).
   String _notSetAside() {
-    if (bill.budgetId == null) return 'Not linked, so not set aside';
+    final t = L10n.current;
+    if (bill.budgetId == null) return t.billNotLinkedNotSetAside;
     final budget = linkedBudget;
     final today = BillDetailsScreen.clock();
     if (budget != null &&
@@ -1215,9 +1235,9 @@ class _Details extends StatelessWidget {
         budget.currency == bill.currency &&
         calendarDaysBetween(today, budget.endDate) >= 0 &&
         calendarDaysBetween(budget.endDate, bill.dueDate) > 0) {
-      return 'Due after ${budget.name} ends, so not set aside yet';
+      return t.billDueAfterBudgetEnds(budget.name);
     }
-    return 'Not set aside';
+    return t.billNotSetAside;
   }
 
   @override
@@ -1260,15 +1280,23 @@ class _Details extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${bill.category.label}, ${_repeats(bill)}'
-                  '${linked ? ' from $paidFrom' : ''}',
+                  linked
+                      ? context.l10n.billDetailsSubFrom(
+                          bill.category.label,
+                          _repeats(bill),
+                          paidFrom,
+                        )
+                      : context.l10n.billDetailsSub(
+                          bill.category.label,
+                          _repeats(bill),
+                        ),
                   style: mutedBody,
                 ),
                 const SizedBox(height: 20),
                 Semantics(
                   container: true,
                   explicitChildNodes: true,
-                  label: 'Payments and the next due date',
+                  label: context.l10n.billLineLabel,
                   child: _line(context),
                 ),
                 // Each its own piece: they glide as the line changes length.
@@ -1316,19 +1344,16 @@ class _Details extends StatelessWidget {
           enterRise: -4,
           enterDelay: Duration(milliseconds: 30 * math.min(i, 3)),
           child: _StopWords(
-            title: 'Paid ${AppDates.day(p.paidDate)}',
+            title: context.l10n.billPaidDate(AppDates.day(p.paidDate)),
             subtitle: line.effects[p.id],
             value: AppMoney.format(p.amount, currency: p.currency),
           ),
         ),
       if (paymentsFailed)
-        const _StopSpec(
+        _StopSpec(
           id: 'failed',
-          marker: BranchDot(mark: BranchMark.older),
-          child: _StopWords(
-            title: "Couldn't load payment history.",
-            muted: true,
-          ),
+          marker: const BranchDot(mark: BranchMark.older),
+          child: _StopWords(title: context.l10n.billHistoryFailed, muted: true),
         ),
       _StopSpec(
         id: hereId,
@@ -1355,7 +1380,7 @@ class _Details extends StatelessWidget {
                   (bill.isPaid
                       ? (own == null ? null : line.effects[own.id])
                       : setAside
-                      ? 'Set aside from $paidFrom until it’s paid'
+                      ? context.l10n.billSetAsideUntilPaid(paidFrom)
                       : _notSetAside()),
             ),
             const SizedBox(height: 10),
@@ -1387,19 +1412,19 @@ class _Details extends StatelessWidget {
           enterRise: -6,
           enterDelay: const Duration(milliseconds: 160),
           child: _StopWords(
-            title: 'Then ${AppDates.day(bill.nextDueDate)}',
+            title: context.l10n.billThenDate(AppDates.day(bill.nextDueDate)),
             subtitle: thenWords,
           ),
         )
       else if (bill.isPaid && !line.hideEnd)
-        const _StopSpec(
+        _StopSpec(
           id: 'end',
-          marker: _EndMark(),
+          marker: const _EndMark(),
           enterRise: -6,
-          enterDelay: Duration(milliseconds: 160),
+          enterDelay: const Duration(milliseconds: 160),
           child: _StopWords(
-            title: 'Nothing more due',
-            subtitle: 'A one-time bill',
+            title: context.l10n.billNothingMoreDue,
+            subtitle: context.l10n.billOneTimeBill,
           ),
         ),
     ];
@@ -1493,35 +1518,34 @@ class _Details extends StatelessWidget {
       rows: [
         FactRow(
           key: const ValueKey('paidFrom'),
-          label: 'Paid from',
+          label: context.l10n.billPaidFrom,
           value: paidFrom,
           trailing: LineTextLink(
-            label: 'Change',
+            label: context.l10n.commonChange,
             onTap: busy ? null : onChangeBudget,
             offset: 3,
           ),
         ),
         FactRow(
-          label: 'Due time',
+          label: context.l10n.billDueTime,
           value: bill.dueTime == null
               ? BillVisuals.defaultDueTime.format(context)
               : TimeOfDay(
                   hour: bill.dueTime!.hour,
                   minute: bill.dueTime!.minute,
                 ).format(context),
-          sub: bill.dueTime == null ? 'the default' : null,
+          sub: bill.dueTime == null ? context.l10n.billTheDefault : null,
         ),
         FactRow(
-          label: 'Reminder',
+          label: context.l10n.billReminder,
           value: !bill.reminderEnabled
-              ? 'Off'
+              ? context.l10n.billOff
               : bill.reminderOffsetDays == 0
-              ? 'On the due date'
-              : '${bill.reminderOffsetDays} '
-                    '${bill.reminderOffsetDays == 1 ? 'day' : 'days'} before',
+              ? context.l10n.billOnDueDate
+              : context.l10n.billDaysBefore(bill.reminderOffsetDays),
         ),
         if (bill.note != null && bill.note!.trim().isNotEmpty)
-          FactRow(label: 'Note', value: bill.note!.trim()),
+          FactRow(label: context.l10n.commonNote, value: bill.note!.trim()),
       ],
     ),
     const SizedBox(height: AppSpacing.lg),
@@ -1531,14 +1555,14 @@ class _Details extends StatelessWidget {
       // for over (spec §1.1).
       child: LineOutlineButton(
         key: const Key('billDetailsDelete'),
-        label: 'Delete bill',
+        label: context.l10n.billDeleteBill,
         icon: Icons.delete_outline_rounded,
         onPressed: busy ? null : onDelete,
       ),
     ),
     const SizedBox(height: AppSpacing.md),
     Text(
-      'Added ${AppDates.dayWithYear(bill.createdAt)}',
+      context.l10n.billAddedOn(AppDates.dayWithYear(bill.createdAt)),
       style: TextStyle(fontSize: 13, height: 1.35, color: muted),
     ),
     const SizedBox(height: AppSpacing.md),
@@ -1546,20 +1570,21 @@ class _Details extends StatelessWidget {
 
   /// "Due Tue 15 Dec, in 6 days", "Overdue since Tue 15 Dec", "Paid 15 Dec".
   static String _thisTitle(BillEntity bill) {
+    final t = L10n.current;
     if (bill.isPaid) {
       return bill.paidDate == null
-          ? 'Paid'
-          : 'Paid ${AppDates.day(bill.paidDate!)}';
+          ? t.billStatusPaid
+          : t.billPaidDate(AppDates.day(bill.paidDate!));
     }
     final now = BillDetailsScreen.clock();
     final due = AppDates.weekday(bill.dueDate, now: now);
     final n = calendarDaysBetween(now, bill.dueDate);
-    if (n < 0) return 'Overdue since $due';
-    return 'Due $due, ${switch (n) {
-      0 => 'today',
-      1 => 'tomorrow',
-      _ => 'in $n days',
-    }}';
+    if (n < 0) return t.billOverdueSince(due);
+    return switch (n) {
+      0 => t.billDueDayToday(due),
+      1 => t.billDueDayTomorrow(due),
+      _ => t.billDueDayInDays(n, due),
+    };
   }
 
   /// Paying, in this bill's row. The paid and unpaid sets cross-fade and
@@ -1570,7 +1595,7 @@ class _Details extends StatelessWidget {
             key: const ValueKey('paidActions'),
             alignment: AlignmentDirectional.centerStart,
             child: LineOutlineButton(
-              label: 'Mark unpaid',
+              label: L10n.current.billMarkUnpaid,
               icon: Icons.undo_rounded,
               onPressed: busy ? null : onMarkUnpaid,
             ),
@@ -1590,20 +1615,20 @@ class _Details extends StatelessWidget {
                 FilledButton.icon(
                   key: const Key('billDetailsMarkPaid'),
                   icon: const Icon(Icons.check_rounded, size: 18),
-                  label: const Text('Mark paid'),
+                  label: Text(L10n.current.billMarkPaid),
                   onPressed: busy ? null : onMarkPaidAndExpense,
                 )
               else
                 LineOutlineButton(
                   key: const Key('billDetailsMarkPaid'),
-                  label: 'Mark paid',
+                  label: L10n.current.billMarkPaid,
                   icon: Icons.check_rounded,
                   onPressed: busy ? null : onMarkPaidAndExpense,
                 ),
               LineTextLink(
                 label: bill.budgetId != null
-                    ? 'Paid outside this budget'
-                    : 'Mark paid without an expense',
+                    ? L10n.current.billPaidOutsideThisBudget
+                    : L10n.current.billMarkPaidNoExpense,
                 onTap: busy ? null : onMarkPaid,
               ),
             ],
@@ -1669,7 +1694,7 @@ class _FoldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final words = '$count earlier payment${count == 1 ? '' : 's'}';
+    final words = context.l10n.billEarlierPayments(count);
     return Semantics(
       button: true,
       expanded: false,
@@ -1682,7 +1707,7 @@ class _FoldRow extends StatelessWidget {
             Expanded(
               child: _StopWords(
                 title: words,
-                subtitle: 'Since ${AppDates.day(since)}',
+                subtitle: context.l10n.billSinceDate(AppDates.day(since)),
               ),
             ),
             Icon(Icons.expand_more_rounded, size: 20, color: muted),

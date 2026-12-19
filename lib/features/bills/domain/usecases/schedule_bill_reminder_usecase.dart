@@ -5,6 +5,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../../core/currency/currency_formatter.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../settings/domain/services/notification_service.dart';
 import '../entities/bill_entity.dart';
 import '../repository/bill_repository.dart';
@@ -15,9 +16,13 @@ import '../repository/bill_repository.dart';
 /// notifications can be reliably cancelled and rescheduled.
 class BillReminderService {
   static const String channelId = 'bill_reminders';
-  static const String channelName = 'Bill Reminders';
-  static const String channelDescription =
-      'Reminders for upcoming and overdue bills';
+
+  /// The channel's name and description in Android's settings, in the
+  /// app's language when the channel is made or a reminder is scheduled
+  /// (Android renames the channel then).
+  static String get channelName => L10n.current.billReminderChannelName;
+  static String get channelDescription =>
+      L10n.current.billReminderChannelDescription;
 
   final FlutterLocalNotificationsPlugin _plugin;
   final BillRepository _repository;
@@ -62,7 +67,7 @@ class BillReminderService {
         >();
     if (androidPlugin != null) {
       await androidPlugin.createNotificationChannel(
-        const AndroidNotificationChannel(
+        AndroidNotificationChannel(
           channelId,
           channelName,
           description: channelDescription,
@@ -94,7 +99,9 @@ class BillReminderService {
     // Never schedule notifications for past times.
     if (scheduled.isBefore(now)) return;
 
-    const androidDetails = AndroidNotificationDetails(
+    // Worded in the app's language at the time it is scheduled: a reminder
+    // already set keeps its words until it is scheduled again.
+    final androidDetails = AndroidNotificationDetails(
       channelId,
       channelName,
       channelDescription: channelDescription,
@@ -106,7 +113,7 @@ class BillReminderService {
       actions: [
         AndroidNotificationAction(
           NotificationService.markPaidActionId,
-          'Mark paid',
+          L10n.current.billMarkPaid,
           showsUserInterface: true,
         ),
       ],
@@ -116,7 +123,7 @@ class BillReminderService {
       presentBadge: true,
       presentSound: true,
     );
-    const platformDetails = NotificationDetails(
+    final platformDetails = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -153,22 +160,23 @@ class BillReminderService {
     final amount = CurrencyFormatter.forSystemText(
       CurrencyFormatter.format(bill.amount, code: bill.currency),
     );
+    final t = L10n.current;
     final daysBefore = bill.reminderOffsetDays;
     if (daysBefore <= 0) {
       return (
-        'Bill due today',
-        'Your ${bill.title} bill of $amount is due today.',
+        t.billReminderDueTodayTitle,
+        t.billReminderDueTodayBody(bill.title, amount),
       );
     }
     if (daysBefore == 1) {
       return (
-        'Bill due tomorrow',
-        '${bill.title} bill of $amount is due tomorrow.',
+        t.billReminderDueTomorrowTitle,
+        t.billReminderDueTomorrowBody(bill.title, amount),
       );
     }
     return (
-      'Upcoming bill',
-      '${bill.title} bill of $amount is due in $daysBefore days.',
+      t.billReminderUpcomingTitle,
+      t.billReminderUpcomingBody(daysBefore, bill.title, amount),
     );
   }
 

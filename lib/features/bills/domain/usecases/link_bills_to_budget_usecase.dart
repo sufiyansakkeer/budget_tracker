@@ -2,6 +2,7 @@ import '../../../budget/domain/repository/budget_repository.dart';
 import '../entities/bill_entity.dart';
 import '../entities/bill_failure.dart';
 import '../repository/bill_repository.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Links bills to a budget so their upcoming occurrences are set aside from
 /// it ("Link bills" on the dashboard).
@@ -31,10 +32,10 @@ class LinkBillsToBudgetUseCase {
     try {
       final budget = await _budgetRepository.getBudgetById(budgetId);
       if (budget == null || budget.isArchived) {
-        return const BillError(
+        return BillError(
           BillFailure(
             type: BillErrorType.notFound,
-            message: 'Budget not found',
+            message: L10n.current.billBudgetNotFound,
           ),
         );
       }
@@ -43,10 +44,10 @@ class LinkBillsToBudgetUseCase {
       for (final id in billIds.toSet()) {
         final bill = await _billRepository.getBillById(id);
         if (bill == null) {
-          return const BillError(
+          return BillError(
             BillFailure(
               type: BillErrorType.notFound,
-              message: 'Bill not found',
+              message: L10n.current.billNotFound,
             ),
           );
         }
