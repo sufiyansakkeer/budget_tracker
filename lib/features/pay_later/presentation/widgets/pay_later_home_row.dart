@@ -11,6 +11,7 @@ import '../../domain/entities/pay_later_overview.dart';
 import '../bloc/pay_later_summary_cubit.dart';
 import 'tab_tile.dart';
 import '../../../plan/presentation/plan_tab.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Home's "Pay later" section when no budget is running (a running Home
 /// lists each tab in Coming up instead): what is owed on tabs, one line per
@@ -64,16 +65,16 @@ class _PayLaterSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeSectionHeading(
-          title: 'Pay later',
-          aside: overdue ? 'Something is overdue' : null,
+          title: _t.planTabPayLater,
+          aside: overdue ? _t.payLaterSomethingOverdue : null,
         ),
         if (owing.isEmpty)
           LineListRow(
             key: const Key('payLaterHomeNothingOwed'),
-            semantics: 'Pay later, nothing owed. Your tabs are settled',
+            semantics: _t.payLaterHomeNothingOwedSpoken,
             leading: const MoneyShape(kind: MoneyShapeKind.tab, size: 16),
-            title: 'Nothing owed',
-            sub: 'Your tabs are settled',
+            title: _t.planNothingOwed,
+            sub: _t.payLaterTabsSettled,
             onTap: open,
           ),
         for (final totals in owing)
@@ -90,22 +91,23 @@ class _PayLaterSection extends StatelessWidget {
   ) {
     final overdue = totals.overdue > 0;
     final owed = AppMoney.format(totals.owed, currency: totals.currency);
-    final overdueText =
-        '${AppMoney.format(totals.overdue, currency: totals.currency)} overdue';
+    final overdueText = _t.payLaterAmountOverdue(
+      AppMoney.format(totals.overdue, currency: totals.currency),
+    );
     final String? settleText = settleUp == null
         ? null
-        : 'Next settle-up ${TabTile.relativeDay(settleUp, today: today)}';
+        : _t.payLaterNextSettleUp(TabTile.relativeDay(settleUp, today: today));
     return LineListRow(
       key: ValueKey('payLaterHome_${totals.currency}'),
       semantics: CurrencyFormatter.forSpeech(
         [
-          'Pay later, owed $owed',
+          _t.payLaterHomeOwedSpoken(owed),
           if (overdue) overdueText,
           ?settleText,
-        ].join(', '),
+        ].join(_t.commonListSeparator),
       ),
       leading: const MoneyShape(kind: MoneyShapeKind.tab, size: 16),
-      title: 'You owe',
+      title: _t.payLaterYouOwe,
       sub: settleText,
       amount: owed,
       state: overdue ? overdueText : null,
@@ -122,3 +124,6 @@ class _PayLaterSection extends StatelessWidget {
     return null;
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

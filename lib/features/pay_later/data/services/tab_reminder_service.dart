@@ -17,6 +17,7 @@ import '../../domain/entities/tab_ledger.dart';
 import '../../domain/services/pay_later_ledger.dart';
 import '../../domain/usecases/get_tab_ledger_usecase.dart';
 import '../../domain/usecases/get_tabs_usecase.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Schedules one settle-up reminder per tab (spec §8): on the settle-up day
 /// minus the tab's offset, at [reminderHour]:00 local time; once that moment
@@ -36,9 +37,9 @@ import '../../domain/usecases/get_tabs_usecase.dart';
 /// the tab). Scheduling needs only the time zone and the channel.
 class TabReminderService {
   static const String channelId = 'pay_later_reminders';
-  static const String channelName = 'Pay later reminders';
-  static const String channelDescription =
-      "Reminders before a tab's settle-up day";
+  static String get channelName => L10n.current.payLaterReminderChannelName;
+  static String get channelDescription =>
+      L10n.current.payLaterReminderChannelDescription;
 
   /// Reminders fire at this hour, local time, like the morning reminder's
   /// default.
@@ -49,7 +50,7 @@ class TabReminderService {
   /// of bill reminders (80,000,000–89,999,999).
   static const int notificationIdBase = 90000000;
 
-  static const String reminderTitle = 'Settle-up reminder';
+  static String get reminderTitle => L10n.current.payLaterReminderTitle;
 
   /// How long a burst of changes is collected before one re-schedule.
   static const Duration defaultDebounce = Duration(milliseconds: 500);
@@ -113,8 +114,8 @@ class TabReminderService {
     final days = fireDay != null && settleUp != null
         ? calendarDaysBetween(fireDay, settleUp)
         : _offsetOf(tab);
-    if (days <= 0) return '${tab.name}: settle-up day';
-    return '${tab.name}: settle-up in $days ${days == 1 ? 'day' : 'days'}';
+    if (days <= 0) return L10n.current.payLaterReminderToday(tab.name);
+    return L10n.current.payLaterReminderInDays(tab.name, days);
   }
 
   /// The day [tab]'s reminder fires (local midnight). See [reminderFor].
@@ -291,7 +292,7 @@ class TabReminderService {
     DateTime day,
     DateTime settleUp,
   ) async {
-    const details = NotificationDetails(
+    final details = NotificationDetails(
       android: AndroidNotificationDetails(
         channelId,
         channelName,
@@ -388,7 +389,7 @@ class TabReminderService {
             AndroidFlutterLocalNotificationsPlugin
           >()
           ?.createNotificationChannel(
-            const AndroidNotificationChannel(
+            AndroidNotificationChannel(
               channelId,
               channelName,
               description: channelDescription,

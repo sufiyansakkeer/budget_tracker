@@ -20,6 +20,7 @@ import '../../domain/entities/tab_ledger.dart';
 import 'already_counted_label.dart';
 import 'settle_up.dart';
 import 'tab_visuals.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The mark at the left of a row on a tab's branch.
 enum BranchMark {
@@ -195,8 +196,10 @@ class TabBranchLine extends StatelessWidget {
               PlanCopy.paid,
               // The tab's own screen also says where the payment left it.
               wholeHistory
-                  ? '${PlanCopy.day(p.payment.paidDate, today)}. '
-                        '${_balanceLine(p.balanceAfter, code)}'
+                  ? _t.payLaterSentences(
+                      PlanCopy.day(p.payment.paidDate, today),
+                      _balanceLine(p.balanceAfter, code),
+                    )
                   : PlanCopy.day(p.payment.paidDate, today),
               minus(p.payment.amount),
               paymentId: p.payment.id,
@@ -236,13 +239,13 @@ class TabBranchLine extends StatelessWidget {
     final BranchRow end;
     final next = ledger.nextSettleUp;
     if (ledger.owed > 0 && next != null) {
-      final overdue = ledger.overdue > 0
-          ? ' ${PlanCopy.overdue(amt(ledger.overdue))}'
-          : '';
+      final when = PlanCopy.settleWhen(next, today);
       end = BranchRow(
         BranchMark.settle,
         PlanCopy.settleUp,
-        '${PlanCopy.settleWhen(next, today)}${overdue.isEmpty ? '' : '.$overdue'}',
+        ledger.overdue > 0
+            ? _t.payLaterSentences(when, PlanCopy.overdue(amt(ledger.overdue)))
+            : when,
         amt(ledger.owed),
         overdue: ledger.overdue > 0,
       );
@@ -476,12 +479,13 @@ class _TabHeader extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final tab = ledger.tab;
-    final kind =
-        '${PlanCopy.tabKind(tab)}${tab.isArchived ? ', archived' : ''}';
+    final kind = tab.isArchived
+        ? _t.payLaterKindArchived(PlanCopy.tabKind(tab))
+        : PlanCopy.tabKind(tab);
     return Semantics(
       key: Key('payLaterTab_${tab.id}'),
       button: true,
-      label: '${tab.name}, $kind',
+      label: [tab.name, kind].join(_t.commonListSeparator),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -886,6 +890,9 @@ class _BranchRowView extends StatelessWidget {
                 Text(
                   row.value,
                   semanticsLabel: CurrencyFormatter.forSpeech(row.value),
+                  // An amount reads left to right in every language: a
+                  // payment's minus stays before the sign.
+                  textDirection: TextDirection.ltr,
                   style: AppTypography.figureAt(
                     type.moneyBody,
                     size: big ? 17 : 15,
@@ -1339,7 +1346,7 @@ class _PayLaterHeadlineState extends State<PayLaterHeadline>
           )
         : TextSpan(
             text: widget.several
-                ? '${PlanCopy.nothingOwed} in $code'
+                ? _t.payLaterNothingOwedIn(code)
                 : PlanCopy.nothingOwed,
           );
     final plain = headline.toPlainText();
@@ -1499,7 +1506,12 @@ class _RollColumn extends StatelessWidget {
 /// balance (> 0 owed, < 0 in credit).
 String _balanceLine(double balance, String currency) {
   final units = MoneyMath.forCurrency(currency).toUnits(balance);
-  if (units == 0) return 'Settled';
+  if (units == 0) return _t.planSettled;
   final amount = AppMoney.format(balance.abs(), currency: currency);
-  return units > 0 ? 'Owed after: $amount' : 'In credit after: $amount';
+  return units > 0
+      ? _t.payLaterOwedAfter(amount)
+      : _t.payLaterInCreditAfter(amount);
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

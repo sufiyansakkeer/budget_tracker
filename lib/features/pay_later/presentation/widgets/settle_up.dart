@@ -16,6 +16,7 @@ import '../../domain/entities/tab_ledger.dart';
 import '../../domain/usecases/tab_payment_usecase.dart';
 import '../pay_later_failure_copy.dart';
 import 'tab_branch_line.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Settling a tab in one tap (the spec): the branch's "Settle up ₹1,240"
 /// pays the whole amount the tab owes, today, as one payment, with Undo.
@@ -112,7 +113,7 @@ abstract final class SettleUp {
         if (messenger.mounted) {
           AppSnack.showOn(
             messenger,
-            failure.shown("Couldn't settle up. Try again."),
+            failure.shown(_t.payLaterCouldntSettle),
           );
         }
         return false;
@@ -192,7 +193,7 @@ abstract final class SettleUp {
             if (messenger.mounted) {
               AppSnack.showOn(
                 messenger,
-                failure.shown("Couldn't undo. Try again."),
+                failure.shown(_t.payLaterCouldntUndo),
               );
             }
         }
@@ -276,3 +277,6 @@ class _FadeAwayState extends State<FadeAway>
     ),
   );
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

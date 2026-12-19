@@ -8,6 +8,7 @@ import '../repository/pay_later_repository.dart';
 import '../services/pay_later_allocator.dart';
 import '../services/pay_later_ledger.dart';
 import 'reconcile_tab_usecase.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Records, edits and deletes payments on a tab (spec §5).
 ///
@@ -75,7 +76,7 @@ class TabPaymentUseCase {
       if (!onTab.containsAll(chosenExpenseIds)) {
         return _fail(
           PayLaterErrorType.invalidInput,
-          'Some chosen purchases are not on this tab.',
+          L10n.current.payLaterChosenNotOnTab,
         );
       }
 
@@ -134,7 +135,7 @@ class TabPaymentUseCase {
       if (stored.tabId != payment.tabId) {
         return _fail(
           PayLaterErrorType.invalidInput,
-          "A payment can't move to another tab.",
+          L10n.current.payLaterPaymentCantMove,
         );
       }
       final tab = await _repository.getTab(stored.tabId);
@@ -238,7 +239,7 @@ class TabPaymentUseCase {
     if (stored.tabId == tabId) return PayLaterSuccess(stored);
     return _fail(
       PayLaterErrorType.invalidInput,
-      'This payment belongs to another tab.',
+      L10n.current.payLaterPaymentOtherTab,
     );
   }
 
@@ -255,21 +256,30 @@ class TabPaymentUseCase {
   }
 
   static PayLaterResult<T> _tabNotFound<T>() =>
-      _fail(PayLaterErrorType.notFound, 'Tab not found');
+      _fail(PayLaterErrorType.notFound, L10n.current.payLaterTabNotFound);
 
   static PayLaterResult<T> _paymentNotFound<T>() =>
-      _fail(PayLaterErrorType.notFound, 'Payment not found');
+      _fail(
+        PayLaterErrorType.notFound,
+        L10n.current.payLaterPaymentNotFound,
+      );
 
   static PayLaterResult<T> _amountNotPositive<T>() =>
-      _fail(PayLaterErrorType.invalidInput, 'Enter an amount above zero.');
+      _fail(
+        PayLaterErrorType.invalidInput,
+        L10n.current.payLaterEnterAmountAboveZero,
+      );
 
   static PayLaterResult<T> _futureDate<T>() => _fail(
     PayLaterErrorType.invalidInput,
-    "The payment date can't be after today.",
+    L10n.current.payLaterPaymentFutureDate,
   );
 
   static PayLaterResult<T> _overpay<T>() =>
-      _fail(PayLaterErrorType.invalidInput, "That's more than this tab owes.");
+      _fail(
+        PayLaterErrorType.invalidInput,
+        L10n.current.payLaterMoreThanOwed,
+      );
 
   static PayLaterResult<T> _fail<T>(PayLaterErrorType type, String message) =>
       PayLaterError(PayLaterFailure(type: type, message: message));

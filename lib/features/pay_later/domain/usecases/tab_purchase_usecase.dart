@@ -12,6 +12,7 @@ import '../entities/purchase_change_impact.dart';
 import '../repository/pay_later_repository.dart';
 import '../services/pay_later_allocator.dart';
 import 'reconcile_tab_usecase.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Purchases on a tab (spec §2, §5, §6): a purchase is an ordinary expense
 /// plus a link to the tab, so it is counted once, by the existing expense
@@ -94,7 +95,7 @@ class TabPurchaseUseCase {
       if (tabId != null) {
         // The stored row counts too: on a same-budget edit the expense
         // repository keeps the stored bill_id even when [expense] has none.
-        if (existing.billId != null) return const ExpenseError(_billOnTab);
+        if (existing.billId != null) return ExpenseError(_billOnTab);
         final rejected = await _checkTab(
           expense,
           tabId: tabId,
@@ -312,38 +313,36 @@ class TabPurchaseUseCase {
     if (expense.billId != null) return _billOnTab;
     final tab = await _payLaterRepository.getTab(tabId);
     if (tab == null) {
-      return const ExpenseFailure(
+      return ExpenseFailure(
         type: ExpenseErrorType.notFound,
-        message: 'Tab not found',
+        message: L10n.current.payLaterTabNotFound,
       );
     }
     if (newLink && tab.isArchived) {
-      return const ExpenseFailure(
+      return ExpenseFailure(
         type: ExpenseErrorType.invalidInput,
-        message: 'This tab is archived. Pick another tab.',
+        message: L10n.current.payLaterTabArchivedPickAnother,
       );
     }
     final budget = await _budgetRepository.getBudgetById(expense.budgetId);
     if (budget == null) {
-      return const ExpenseFailure(
+      return ExpenseFailure(
         type: ExpenseErrorType.notFound,
-        message: 'Budget not found',
+        message: L10n.current.payLaterBudgetNotFound,
       );
     }
     if (budget.currency != tab.currency) {
       return ExpenseFailure(
         type: ExpenseErrorType.invalidInput,
-        message:
-            'This tab is in ${tab.currency}. '
-            'Pick a budget in ${tab.currency}.',
+        message: L10n.current.payLaterTabInOtherCurrency(tab.currency),
       );
     }
     return null;
   }
 
-  static const _billOnTab = ExpenseFailure(
+  static ExpenseFailure get _billOnTab => ExpenseFailure(
     type: ExpenseErrorType.invalidInput,
-    message: "A bill payment can't go on a Pay later tab.",
+    message: L10n.current.payLaterBillNotOnTab,
   );
 
   /// [allocations] with [diff] applied (deletes, updates, inserts).
@@ -377,9 +376,9 @@ class TabPurchaseUseCase {
   }
 
   static ExpenseError<T> _expenseNotFound<T>() => ExpenseError(
-    const ExpenseFailure(
+    ExpenseFailure(
       type: ExpenseErrorType.notFound,
-      message: 'Expense not found',
+      message: L10n.current.payLaterExpenseNotFound,
     ),
   );
 

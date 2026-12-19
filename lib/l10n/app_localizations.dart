@@ -16410,6 +16410,1612 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Details'**
   String get tabletHomeDetails;
+
+  /// No description provided for @payLaterToday.
+  ///
+  /// In en, this message translates to:
+  /// **'today'**
+  String get payLaterToday;
+
+  /// No description provided for @payLaterTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'tomorrow'**
+  String get payLaterTomorrow;
+
+  /// No description provided for @payLaterSettleUpWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'Settle up {when}'**
+  String payLaterSettleUpWhen(String when);
+
+  /// No description provided for @payLaterArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get payLaterArchived;
+
+  /// No description provided for @payLaterAmountOverdue.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} overdue'**
+  String payLaterAmountOverdue(String amount);
+
+  /// No description provided for @payLaterOwesSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'owes {amount}'**
+  String payLaterOwesSpoken(String amount);
+
+  /// No description provided for @payLaterInCreditAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'In credit {amount}'**
+  String payLaterInCreditAmount(String amount);
+
+  /// No description provided for @payLaterInCreditSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'in credit {amount}'**
+  String payLaterInCreditSpoken(String amount);
+
+  /// No description provided for @payLaterNothingYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet'**
+  String get payLaterNothingYet;
+
+  /// No description provided for @payLaterOverdue.
+  ///
+  /// In en, this message translates to:
+  /// **'Overdue'**
+  String get payLaterOverdue;
+
+  /// No description provided for @payLaterPayWhenYouLike.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay when you like'**
+  String get payLaterPayWhenYouLike;
+
+  /// No description provided for @payLaterSomethingOverdue.
+  ///
+  /// In en, this message translates to:
+  /// **'Something is overdue'**
+  String get payLaterSomethingOverdue;
+
+  /// No description provided for @payLaterHomeNothingOwedSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay later, nothing owed. Your tabs are settled'**
+  String get payLaterHomeNothingOwedSpoken;
+
+  /// No description provided for @payLaterTabsSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'Your tabs are settled'**
+  String get payLaterTabsSettled;
+
+  /// No description provided for @payLaterNextSettleUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Next settle-up {when}'**
+  String payLaterNextSettleUp(String when);
+
+  /// No description provided for @payLaterHomeOwedSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay later, owed {amount}'**
+  String payLaterHomeOwedSpoken(String amount);
+
+  /// No description provided for @payLaterYouOwe.
+  ///
+  /// In en, this message translates to:
+  /// **'You owe'**
+  String get payLaterYouOwe;
+
+  /// No description provided for @payLaterPurchase.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase'**
+  String get payLaterPurchase;
+
+  /// No description provided for @payLaterCouldntLoadTabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your tabs.'**
+  String get payLaterCouldntLoadTabs;
+
+  /// No description provided for @payLaterLoadingTabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading tabs'**
+  String get payLaterLoadingTabs;
+
+  /// No description provided for @payLaterSelectorEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'A tab keeps track of what you owe a place that lets you pay later.'**
+  String get payLaterSelectorEmpty;
+
+  /// No description provided for @payLaterCreateFirstTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your first tab'**
+  String get payLaterCreateFirstTab;
+
+  /// No description provided for @payLaterTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab'**
+  String get payLaterTab;
+
+  /// No description provided for @payLaterTabInCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'{tab} · In {currency}'**
+  String payLaterTabInCurrency(String tab, String currency);
+
+  /// No description provided for @payLaterCouldntSettle.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t settle up. Try again.'**
+  String get payLaterCouldntSettle;
+
+  /// No description provided for @payLaterCouldntUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t undo. Try again.'**
+  String get payLaterCouldntUndo;
+
+  /// No description provided for @payLaterSentences.
+  ///
+  /// In en, this message translates to:
+  /// **'{first}. {second}'**
+  String payLaterSentences(String first, String second);
+
+  /// No description provided for @payLaterKindArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind}, archived'**
+  String payLaterKindArchived(String kind);
+
+  /// No description provided for @payLaterNothingOwedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing owed in {currency}'**
+  String payLaterNothingOwedIn(String currency);
+
+  /// No description provided for @payLaterOwedAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Owed after: {amount}'**
+  String payLaterOwedAfter(String amount);
+
+  /// No description provided for @payLaterInCreditAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'In credit after: {amount}'**
+  String payLaterInCreditAfter(String amount);
+
+  /// No description provided for @payLaterTabUnarchived.
+  ///
+  /// In en, this message translates to:
+  /// **'{tab} unarchived'**
+  String payLaterTabUnarchived(String tab);
+
+  /// No description provided for @payLaterCouldntUnarchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t unarchive the tab. Try again.'**
+  String get payLaterCouldntUnarchive;
+
+  /// No description provided for @payLaterTabNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab not found'**
+  String get payLaterTabNotFound;
+
+  /// No description provided for @payLaterMayBeDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been deleted.'**
+  String get payLaterMayBeDeleted;
+
+  /// No description provided for @payLaterBackToPayLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Pay later'**
+  String get payLaterBackToPayLater;
+
+  /// No description provided for @payLaterEditTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit tab'**
+  String get payLaterEditTab;
+
+  /// No description provided for @payLaterMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get payLaterMore;
+
+  /// No description provided for @payLaterUnarchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Unarchive'**
+  String get payLaterUnarchive;
+
+  /// No description provided for @payLaterArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get payLaterArchive;
+
+  /// No description provided for @payLaterDeleteTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete tab'**
+  String get payLaterDeleteTab;
+
+  /// No description provided for @payLaterSettleDatePassed.
+  ///
+  /// In en, this message translates to:
+  /// **'The last settle-up date has passed. Purchases since then aren\'t part of any settle-up until you pick the next date.'**
+  String get payLaterSettleDatePassed;
+
+  /// No description provided for @payLaterSetDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Set date'**
+  String get payLaterSetDate;
+
+  /// No description provided for @payLaterArchivedOwes.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab is archived but still owes money. It counts in your totals until settled.'**
+  String get payLaterArchivedOwes;
+
+  /// No description provided for @payLaterArchivedCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab is archived but holds credit.'**
+  String get payLaterArchivedCredit;
+
+  /// No description provided for @payLaterArchivedNoPurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived tabs can\'t take new purchases.'**
+  String get payLaterArchivedNoPurchases;
+
+  /// No description provided for @payLaterAddToTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to tab'**
+  String get payLaterAddToTab;
+
+  /// No description provided for @payLaterRecordPartPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a part payment'**
+  String get payLaterRecordPartPayment;
+
+  /// No description provided for @payLaterPaymentOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment of {amount}'**
+  String payLaterPaymentOf(String amount);
+
+  /// No description provided for @payLaterPaidOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid {day}'**
+  String payLaterPaidOn(String day);
+
+  /// No description provided for @payLaterEditPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit payment'**
+  String get payLaterEditPayment;
+
+  /// No description provided for @payLaterDeletePayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete payment'**
+  String get payLaterDeletePayment;
+
+  /// No description provided for @payLaterDeletePaymentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this payment?'**
+  String get payLaterDeletePaymentTitle;
+
+  /// No description provided for @payLaterOwedAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} will be owed again on {tab}.'**
+  String payLaterOwedAgain(String amount, String tab);
+
+  /// No description provided for @payLaterNothingOwedAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing will be owed again.'**
+  String get payLaterNothingOwedAgain;
+
+  /// No description provided for @payLaterCreditGoesDown.
+  ///
+  /// In en, this message translates to:
+  /// **'{tab}\'s credit goes down by {amount}.'**
+  String payLaterCreditGoesDown(String tab, String amount);
+
+  /// No description provided for @payLaterStillOwes.
+  ///
+  /// In en, this message translates to:
+  /// **'{tab} still owes {amount}. Settle it first, then archive it.'**
+  String payLaterStillOwes(String tab, String amount);
+
+  /// No description provided for @payLaterHoldsCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'{tab} holds {amount} in credit. Add a purchase to use it, or lower the payment that left it, then archive the tab.'**
+  String payLaterHoldsCredit(String tab, String amount);
+
+  /// No description provided for @payLaterCantArchiveYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t archive yet'**
+  String get payLaterCantArchiveYet;
+
+  /// No description provided for @payLaterDeleteTabTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this tab?'**
+  String get payLaterDeleteTabTitle;
+
+  /// No description provided for @payLaterDeleteTabBody.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{tab}\" has no purchases or payments, so nothing else changes.'**
+  String payLaterDeleteTabBody(String tab);
+
+  /// No description provided for @payLaterOwedWord.
+  ///
+  /// In en, this message translates to:
+  /// **'owed'**
+  String get payLaterOwedWord;
+
+  /// No description provided for @payLaterInCreditWord.
+  ///
+  /// In en, this message translates to:
+  /// **'in credit'**
+  String get payLaterInCreditWord;
+
+  /// No description provided for @payLaterCouldntOpenTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open this tab.'**
+  String get payLaterCouldntOpenTab;
+
+  /// No description provided for @payLaterDiscardChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get payLaterDiscardChanges;
+
+  /// No description provided for @payLaterDiscardPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this payment?'**
+  String get payLaterDiscardPayment;
+
+  /// No description provided for @payLaterChangesNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes haven\'t been saved.'**
+  String get payLaterChangesNotSaved;
+
+  /// No description provided for @payLaterEnteredNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'What you entered hasn\'t been saved.'**
+  String get payLaterEnteredNotSaved;
+
+  /// No description provided for @payLaterEnterAmountAboveZero.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount above zero.'**
+  String get payLaterEnterAmountAboveZero;
+
+  /// No description provided for @payLaterPaymentUpTo.
+  ///
+  /// In en, this message translates to:
+  /// **'This payment can be up to {amount}.'**
+  String payLaterPaymentUpTo(String amount);
+
+  /// No description provided for @payLaterYouOweOnTab.
+  ///
+  /// In en, this message translates to:
+  /// **'You owe {amount} on this tab.'**
+  String payLaterYouOweOnTab(String amount);
+
+  /// No description provided for @payLaterPaidOnHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid on'**
+  String get payLaterPaidOnHelp;
+
+  /// No description provided for @payLaterPaymentUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment updated'**
+  String get payLaterPaymentUpdated;
+
+  /// No description provided for @payLaterTabSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab settled'**
+  String get payLaterTabSettled;
+
+  /// No description provided for @payLaterPaymentRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment recorded'**
+  String get payLaterPaymentRecorded;
+
+  /// No description provided for @payLaterCouldntSavePayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the payment. Try again.'**
+  String get payLaterCouldntSavePayment;
+
+  /// No description provided for @payLaterCouldntRecordPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t record the payment. Try again.'**
+  String get payLaterCouldntRecordPayment;
+
+  /// No description provided for @payLaterRecordPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Record payment'**
+  String get payLaterRecordPayment;
+
+  /// No description provided for @payLaterTabYouOwe.
+  ///
+  /// In en, this message translates to:
+  /// **'{tab} · You owe {amount}'**
+  String payLaterTabYouOwe(String tab, String amount);
+
+  /// No description provided for @payLaterPaidToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid today'**
+  String get payLaterPaidToday;
+
+  /// No description provided for @payLaterNoteOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get payLaterNoteOptional;
+
+  /// No description provided for @payLaterChooseWhatThisPays.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what this pays'**
+  String get payLaterChooseWhatThisPays;
+
+  /// No description provided for @payLaterOldestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Otherwise the oldest purchases are paid first'**
+  String get payLaterOldestFirst;
+
+  /// No description provided for @payLaterChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} chosen} other{{count} chosen}}'**
+  String payLaterChosen(int count);
+
+  /// No description provided for @payLaterSaveChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get payLaterSaveChanges;
+
+  /// No description provided for @payLaterDayOwes.
+  ///
+  /// In en, this message translates to:
+  /// **'{day} · owes {amount}'**
+  String payLaterDayOwes(String day, String amount);
+
+  /// No description provided for @payLaterChargeLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Total is different?'**
+  String get payLaterChargeLink;
+
+  /// No description provided for @payLaterChargeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the total'**
+  String get payLaterChargeTitle;
+
+  /// No description provided for @payLaterChargeFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What they say you owe'**
+  String get payLaterChargeFieldLabel;
+
+  /// No description provided for @payLaterChargeThisTab.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab {amount}'**
+  String payLaterChargeThisTab(String amount);
+
+  /// No description provided for @payLaterChargeDifference.
+  ///
+  /// In en, this message translates to:
+  /// **'Difference'**
+  String get payLaterChargeDifference;
+
+  /// No description provided for @payLaterChargeEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the total they gave you.'**
+  String get payLaterChargeEmptyHint;
+
+  /// No description provided for @payLaterChargeAddDifference.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the difference'**
+  String get payLaterChargeAddDifference;
+
+  /// No description provided for @payLaterChargeCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Counted as {category} spending {day}.'**
+  String payLaterChargeCounted(String category, String day);
+
+  /// No description provided for @payLaterChargeOnDay.
+  ///
+  /// In en, this message translates to:
+  /// **'on {day}'**
+  String payLaterChargeOnDay(String day);
+
+  /// No description provided for @payLaterChargeChangeDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the date'**
+  String get payLaterChargeChangeDate;
+
+  /// No description provided for @payLaterChargeDateHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Charged on'**
+  String get payLaterChargeDateHelp;
+
+  /// No description provided for @payLaterChargeAlreadyOver.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re already over today: {before} becomes {after}.'**
+  String payLaterChargeAlreadyOver(String before, String after);
+
+  /// No description provided for @payLaterChargeGoesOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Left today goes to {zero}, and you\'re {over} over today.'**
+  String payLaterChargeGoesOver(String zero, String over);
+
+  /// No description provided for @payLaterChargeLeftToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Left today goes from {before} to {after}.'**
+  String payLaterChargeLeftToday(String before, String after);
+
+  /// No description provided for @payLaterChargeNoBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'This charge needs a budget in the same currency as the tab.'**
+  String get payLaterChargeNoBudget;
+
+  /// No description provided for @payLaterChargeReasonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s it for? (optional)'**
+  String get payLaterChargeReasonLabel;
+
+  /// No description provided for @payLaterChargeDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get payLaterChargeDelivery;
+
+  /// No description provided for @payLaterChargeService.
+  ///
+  /// In en, this message translates to:
+  /// **'Service charge'**
+  String get payLaterChargeService;
+
+  /// No description provided for @payLaterChargeOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get payLaterChargeOther;
+
+  /// No description provided for @payLaterChargeExtra.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra charge'**
+  String get payLaterChargeExtra;
+
+  /// No description provided for @payLaterChargeAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {amount} charge'**
+  String payLaterChargeAdd(String amount);
+
+  /// No description provided for @payLaterChargeAddAndSettle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add and settle up {total}'**
+  String payLaterChargeAddAndSettle(String total);
+
+  /// No description provided for @payLaterChargeBigWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s more than double the tab. Check the total.'**
+  String get payLaterChargeBigWarning;
+
+  /// No description provided for @payLaterChargeTotalIsRight.
+  ///
+  /// In en, this message translates to:
+  /// **'The total is right'**
+  String get payLaterChargeTotalIsRight;
+
+  /// No description provided for @payLaterChargeCheckAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the amount'**
+  String get payLaterChargeCheckAmount;
+
+  /// No description provided for @payLaterChargeBigChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'More than double the tab. You\'ve checked it.'**
+  String get payLaterChargeBigChecked;
+
+  /// No description provided for @payLaterChargeLess.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} less than the tab. A purchase may be wrong, or a payment wasn\'t recorded. Tap the wrong one to fix it.'**
+  String payLaterChargeLess(String amount);
+
+  /// No description provided for @payLaterChargeShowPurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the purchases'**
+  String get payLaterChargeShowPurchases;
+
+  /// No description provided for @payLaterChargeRecordPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a {amount} payment'**
+  String payLaterChargeRecordPayment(String amount);
+
+  /// No description provided for @payLaterChargeKeepAsIs.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the tab as it is'**
+  String get payLaterChargeKeepAsIs;
+
+  /// No description provided for @payLaterChargeSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the tab. Nothing to change.'**
+  String get payLaterChargeSame;
+
+  /// No description provided for @payLaterChargeAdding.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding…'**
+  String get payLaterChargeAdding;
+
+  /// No description provided for @payLaterChargeSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t add the charge. The tab hasn\'t changed. Try again.'**
+  String get payLaterChargeSaveFailed;
+
+  /// No description provided for @payLaterChargeAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'{note} added. {tab} now owes {owed}.'**
+  String payLaterChargeAdded(String note, String tab, String owed);
+
+  /// No description provided for @payLaterChargeAddedAndSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'{note} added and {tab} settled: {paid}. Undo takes back both.'**
+  String payLaterChargeAddedAndSettled(String note, String tab, String paid);
+
+  /// No description provided for @payLaterChargeSettleFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{note} added, but settling up didn\'t work. Try Settle up again.'**
+  String payLaterChargeSettleFailed(String note);
+
+  /// No description provided for @payLaterChargeBridge.
+  ///
+  /// In en, this message translates to:
+  /// **'{extra} more than this tab. If something was added, add it as a charge first.'**
+  String payLaterChargeBridge(String extra);
+
+  /// No description provided for @payLaterChargePayOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay {owed} only'**
+  String payLaterChargePayOnly(String owed);
+
+  /// No description provided for @payLaterNoTabsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No tabs yet'**
+  String get payLaterNoTabsYet;
+
+  /// No description provided for @payLaterEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A tab keeps track of what you owe a place that lets you pay later, like a cafeteria or a corner shop.'**
+  String get payLaterEmptyBody;
+
+  /// No description provided for @payLaterCreateTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a tab'**
+  String get payLaterCreateTab;
+
+  /// No description provided for @payLaterArchivedHasBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived, has a balance'**
+  String get payLaterArchivedHasBalance;
+
+  /// No description provided for @payLaterArchivedTabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived tabs'**
+  String get payLaterArchivedTabs;
+
+  /// No description provided for @payLaterArchivedNothingOwed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} tab with nothing owed} other{{count} tabs with nothing owed}}'**
+  String payLaterArchivedNothingOwed(int count);
+
+  /// No description provided for @payLaterArchivedStillOwe.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{names} is archived but still owes money. It counts in your totals until settled.} other{{names} are archived but still owe money. They count in your totals until settled.}}'**
+  String payLaterArchivedStillOwe(int count, String names);
+
+  /// No description provided for @payLaterArchivedHoldCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{names} is archived but holds credit, so it stays listed here.} other{{names} are archived but hold credit, so they stay listed here.}}'**
+  String payLaterArchivedHoldCredit(int count, String names);
+
+  /// No description provided for @payLaterNamesTwo.
+  ///
+  /// In en, this message translates to:
+  /// **'{first} and {second}'**
+  String payLaterNamesTwo(String first, String second);
+
+  /// No description provided for @payLaterLoadingYourTabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your tabs'**
+  String get payLaterLoadingYourTabs;
+
+  /// No description provided for @payLaterWhenAskedSub.
+  ///
+  /// In en, this message translates to:
+  /// **'No settle-up day, never overdue'**
+  String get payLaterWhenAskedSub;
+
+  /// No description provided for @payLaterMoreSubNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Other days, another day of the month, or dates you pick'**
+  String get payLaterMoreSubNew;
+
+  /// No description provided for @payLaterMoreSubEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Other days or dates you pick'**
+  String get payLaterMoreSubEdit;
+
+  /// No description provided for @payLaterMoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else'**
+  String get payLaterMoreTitle;
+
+  /// No description provided for @payLaterSectionSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Each date is when something bought today is due.'**
+  String get payLaterSectionSub;
+
+  /// No description provided for @payLaterRhythmWhenAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'When asked'**
+  String get payLaterRhythmWhenAsked;
+
+  /// No description provided for @payLaterRhythmEveryDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day'**
+  String get payLaterRhythmEveryDay;
+
+  /// No description provided for @payLaterRhythmEveryWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Every week'**
+  String get payLaterRhythmEveryWeek;
+
+  /// No description provided for @payLaterRhythmEveryDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Every {count} day} other{Every {count} days}}'**
+  String payLaterRhythmEveryDays(int count);
+
+  /// No description provided for @payLaterRhythmMonthlyOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Every month on the {ordinal}'**
+  String payLaterRhythmMonthlyOn(String ordinal);
+
+  /// No description provided for @payLaterRhythmManual.
+  ///
+  /// In en, this message translates to:
+  /// **'On a date you pick'**
+  String get payLaterRhythmManual;
+
+  /// No description provided for @payLaterUseThisDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this date'**
+  String get payLaterUseThisDate;
+
+  /// No description provided for @payLaterUseRhythm.
+  ///
+  /// In en, this message translates to:
+  /// **'Use {rhythm}'**
+  String payLaterUseRhythm(String rhythm);
+
+  /// No description provided for @payLaterOverdueUpTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchases up to {to} would be overdue since {since}.'**
+  String payLaterOverdueUpTo(String to, String since);
+
+  /// No description provided for @payLaterOverdueOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchases on {to} would be overdue since {since}.'**
+  String payLaterOverdueOn(String to, String since);
+
+  /// No description provided for @payLaterOverdueFromTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchases from {from} to {to} would be overdue since {since}.'**
+  String payLaterOverdueFromTo(String from, String to, String since);
+
+  /// No description provided for @payLaterOffsetOnTheDay.
+  ///
+  /// In en, this message translates to:
+  /// **'on the day'**
+  String get payLaterOffsetOnTheDay;
+
+  /// No description provided for @payLaterOffsetDayBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'the day before'**
+  String get payLaterOffsetDayBefore;
+
+  /// No description provided for @payLaterOffsetWeekBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'a week before'**
+  String get payLaterOffsetWeekBefore;
+
+  /// No description provided for @payLaterOffsetDaysBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} day before} other{{count} days before}}'**
+  String payLaterOffsetDaysBefore(int count);
+
+  /// No description provided for @payLaterOffsetLabelOnTheDay.
+  ///
+  /// In en, this message translates to:
+  /// **'On the day'**
+  String get payLaterOffsetLabelOnTheDay;
+
+  /// No description provided for @payLaterOffsetLabelDayBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'1 day before'**
+  String get payLaterOffsetLabelDayBefore;
+
+  /// No description provided for @payLaterOffsetLabelWeekBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'1 week before'**
+  String get payLaterOffsetLabelWeekBefore;
+
+  /// No description provided for @payLaterOffsetLabelDaysBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} day before} other{{count} days before}}'**
+  String payLaterOffsetLabelDaysBefore(int count);
+
+  /// No description provided for @payLaterDiscardTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this tab?'**
+  String get payLaterDiscardTab;
+
+  /// No description provided for @payLaterTabSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab saved'**
+  String get payLaterTabSaved;
+
+  /// No description provided for @payLaterTabAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab added'**
+  String get payLaterTabAdded;
+
+  /// No description provided for @payLaterNoSettleDateSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No settle-up date set'**
+  String get payLaterNoSettleDateSet;
+
+  /// No description provided for @payLaterNextWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {when}'**
+  String payLaterNextWhen(String when);
+
+  /// No description provided for @payLaterAsNow.
+  ///
+  /// In en, this message translates to:
+  /// **'{text}, as now'**
+  String payLaterAsNow(String text);
+
+  /// No description provided for @payLaterNoReminderWhenAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'No settle-up day, so nothing to remind you about.'**
+  String get payLaterNoReminderWhenAsked;
+
+  /// No description provided for @payLaterPickDateForReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a settle-up date under Something else to get a reminder.'**
+  String get payLaterPickDateForReminder;
+
+  /// No description provided for @payLaterBeforeSettleDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Before the settle-up day'**
+  String get payLaterBeforeSettleDay;
+
+  /// No description provided for @payLaterReminderSub.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, {time}, {offset}'**
+  String payLaterReminderSub(String day, String time, String offset);
+
+  /// No description provided for @payLaterNoDefaultCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'no default category'**
+  String get payLaterNoDefaultCategory;
+
+  /// No description provided for @payLaterNewPurchasesGoTo.
+  ///
+  /// In en, this message translates to:
+  /// **'new purchases go to {category}'**
+  String payLaterNewPurchasesGoTo(String category);
+
+  /// No description provided for @payLaterNoContact.
+  ///
+  /// In en, this message translates to:
+  /// **'no contact'**
+  String get payLaterNoContact;
+
+  /// No description provided for @payLaterContactSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'contact saved'**
+  String get payLaterContactSaved;
+
+  /// No description provided for @payLaterNoteSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'note saved'**
+  String get payLaterNoteSaved;
+
+  /// No description provided for @payLaterFixedPurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed: this tab has purchases.'**
+  String get payLaterFixedPurchases;
+
+  /// No description provided for @payLaterFixedPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed: this tab has payments.'**
+  String get payLaterFixedPayments;
+
+  /// No description provided for @payLaterFixedBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed: this tab has purchases and payments.'**
+  String get payLaterFixedBoth;
+
+  /// No description provided for @payLaterNameError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name of 1 to 100 characters.'**
+  String get payLaterNameError;
+
+  /// No description provided for @payLaterCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get payLaterCurrency;
+
+  /// No description provided for @payLaterCurrencyFixedOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed once the tab has purchases or payments.'**
+  String get payLaterCurrencyFixedOnce;
+
+  /// No description provided for @payLaterTabName.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab name'**
+  String get payLaterTabName;
+
+  /// No description provided for @payLaterTabNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Office canteen, corner shop, a friend…'**
+  String get payLaterTabNameHint;
+
+  /// No description provided for @payLaterType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get payLaterType;
+
+  /// No description provided for @payLaterMoreFold.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact, note and defaults'**
+  String get payLaterMoreFold;
+
+  /// No description provided for @payLaterAddTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Add tab'**
+  String get payLaterAddTab;
+
+  /// No description provided for @payLaterNewPurchasesGoToLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'New purchases go to'**
+  String get payLaterNewPurchasesGoToLabel;
+
+  /// No description provided for @payLaterNoDefaultCategoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'No default category'**
+  String get payLaterNoDefaultCategoryLabel;
+
+  /// No description provided for @payLaterContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact'**
+  String get payLaterContact;
+
+  /// No description provided for @payLaterContactHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone, person or place'**
+  String get payLaterContactHint;
+
+  /// No description provided for @payLaterNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get payLaterNote;
+
+  /// No description provided for @payLaterReminderComes.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder comes'**
+  String get payLaterReminderComes;
+
+  /// No description provided for @payLaterKindEveryFewDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Every few days'**
+  String get payLaterKindEveryFewDays;
+
+  /// No description provided for @payLaterKindMonthDay.
+  ///
+  /// In en, this message translates to:
+  /// **'A day each month'**
+  String get payLaterKindMonthDay;
+
+  /// No description provided for @payLaterKindPickDates.
+  ///
+  /// In en, this message translates to:
+  /// **'Dates I pick'**
+  String get payLaterKindPickDates;
+
+  /// No description provided for @payLaterKindOfRhythm.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind of rhythm'**
+  String get payLaterKindOfRhythm;
+
+  /// No description provided for @payLaterUse.
+  ///
+  /// In en, this message translates to:
+  /// **'Use'**
+  String get payLaterUse;
+
+  /// No description provided for @payLaterDaysError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number of days from 1 to 365.'**
+  String get payLaterDaysError;
+
+  /// No description provided for @payLaterEvery.
+  ///
+  /// In en, this message translates to:
+  /// **'Every'**
+  String get payLaterEvery;
+
+  /// No description provided for @payLaterDaysSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'days'**
+  String get payLaterDaysSuffix;
+
+  /// No description provided for @payLaterStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting'**
+  String get payLaterStarting;
+
+  /// No description provided for @payLaterMonthDayError.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a day of the month from 1 to 31.'**
+  String get payLaterMonthDayError;
+
+  /// No description provided for @payLaterDayOfMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Day of the month'**
+  String get payLaterDayOfMonth;
+
+  /// No description provided for @payLaterSettleDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Settle-up date'**
+  String get payLaterSettleDate;
+
+  /// No description provided for @payLaterPickADate.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a date'**
+  String get payLaterPickADate;
+
+  /// No description provided for @payLaterHintDays.
+  ///
+  /// In en, this message translates to:
+  /// **'From 1 to 365.'**
+  String get payLaterHintDays;
+
+  /// No description provided for @payLaterHintMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'From 1 to 31. Days 29 to 31 fall on the last day of shorter months.'**
+  String get payLaterHintMonth;
+
+  /// No description provided for @payLaterHintPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing repeats: you pick each settle-up date.'**
+  String get payLaterHintPick;
+
+  /// No description provided for @payLaterHintNext.
+  ///
+  /// In en, this message translates to:
+  /// **'{lead} Next settle-up: '**
+  String payLaterHintNext(String lead);
+
+  /// No description provided for @payLaterHintThen.
+  ///
+  /// In en, this message translates to:
+  /// **', then {day}'**
+  String payLaterHintThen(String day);
+
+  /// No description provided for @payLaterHintJoins.
+  ///
+  /// In en, this message translates to:
+  /// **'. It joins the list as “{rhythm}”, selected.'**
+  String payLaterHintJoins(String rhythm);
+
+  /// No description provided for @payLaterPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview: {name}, {kind}. {title}, {sub}'**
+  String payLaterPreview(String name, String kind, String title, String sub);
+
+  /// No description provided for @payLaterPreviewValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview: {name}, {kind}. {title}, {sub}, {value}'**
+  String payLaterPreviewValue(
+    String name,
+    String kind,
+    String title,
+    String sub,
+    String value,
+  );
+
+  /// No description provided for @payLaterRemindMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me'**
+  String get payLaterRemindMe;
+
+  /// No description provided for @payLaterImpactCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check this purchase\'s payments. Try again.'**
+  String get payLaterImpactCheckFailed;
+
+  /// No description provided for @payLaterImpactDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete the expense. Try again.'**
+  String get payLaterImpactDeleteFailed;
+
+  /// No description provided for @payLaterImpactSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save your changes. Try again.'**
+  String get payLaterImpactSaveFailed;
+
+  /// No description provided for @payLaterImpactDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this purchase?'**
+  String get payLaterImpactDeleteTitle;
+
+  /// No description provided for @payLaterImpactSaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this change?'**
+  String get payLaterImpactSaveTitle;
+
+  /// No description provided for @payLaterImpactPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} already paid on this purchase'**
+  String payLaterImpactPaid(String amount);
+
+  /// No description provided for @payLaterImpactStays.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} stays paid'**
+  String payLaterImpactStays(String amount);
+
+  /// No description provided for @payLaterImpactKeepCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'{paid}: {stays}, and {amount} will stay on the tab as credit.'**
+  String payLaterImpactKeepCredit(String paid, String stays, String amount);
+
+  /// No description provided for @payLaterImpactKeepMove.
+  ///
+  /// In en, this message translates to:
+  /// **'{paid}: {stays}, and {amount} will go towards {towards}.'**
+  String payLaterImpactKeepMove(
+    String paid,
+    String stays,
+    String amount,
+    String towards,
+  );
+
+  /// No description provided for @payLaterImpactKeepMoveCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'{paid}: {stays}, {moved} will go towards {towards}, and {credit} will stay on the tab as credit.'**
+  String payLaterImpactKeepMoveCredit(
+    String paid,
+    String stays,
+    String moved,
+    String towards,
+    String credit,
+  );
+
+  /// No description provided for @payLaterImpactCreditOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{paid} will stay on the tab as credit.'**
+  String payLaterImpactCreditOnly(String paid);
+
+  /// No description provided for @payLaterImpactMoveOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{paid} will go towards {towards}.'**
+  String payLaterImpactMoveOnly(String paid, String towards);
+
+  /// No description provided for @payLaterImpactMoveCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'{paid}: {moved} will go towards {towards}, and {credit} will stay on the tab as credit.'**
+  String payLaterImpactMoveCredit(
+    String paid,
+    String moved,
+    String towards,
+    String credit,
+  );
+
+  /// No description provided for @payLaterImpactNoUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'{outcome} You can\'t undo this.'**
+  String payLaterImpactNoUndo(String outcome);
+
+  /// No description provided for @payLaterTargetsMore.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{first} and {count} other purchase} other{{first} and {count} other purchases}}'**
+  String payLaterTargetsMore(String first, int count);
+
+  /// No description provided for @payLaterYourDayPurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'your {day} purchases'**
+  String payLaterYourDayPurchases(String day);
+
+  /// No description provided for @payLaterYourDayPurchase.
+  ///
+  /// In en, this message translates to:
+  /// **'your {day} purchase'**
+  String payLaterYourDayPurchase(String day);
+
+  /// No description provided for @payLaterYourNotePurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'your \"{note}\" purchases on {day}'**
+  String payLaterYourNotePurchases(String note, String day);
+
+  /// No description provided for @payLaterNoteOn.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{note}\" on {day}'**
+  String payLaterNoteOn(String note, String day);
+
+  /// No description provided for @payLaterTabsStillHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your tabs are still on this device. Try again in a moment.'**
+  String get payLaterTabsStillHere;
+
+  /// No description provided for @payLaterTabStillHere.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s still on this device. Try again in a moment.'**
+  String get payLaterTabStillHere;
+
+  /// No description provided for @payLaterTabArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'{tab} archived'**
+  String payLaterTabArchived(String tab);
+
+  /// No description provided for @payLaterCouldntArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t archive the tab. Try again.'**
+  String get payLaterCouldntArchive;
+
+  /// No description provided for @payLaterTabDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab deleted'**
+  String get payLaterTabDeleted;
+
+  /// No description provided for @payLaterCouldntDeleteTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete the tab. Try again.'**
+  String get payLaterCouldntDeleteTab;
+
+  /// No description provided for @payLaterPaymentDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment deleted'**
+  String get payLaterPaymentDeleted;
+
+  /// No description provided for @payLaterCouldntDeletePayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete the payment. Try again.'**
+  String get payLaterCouldntDeletePayment;
+
+  /// No description provided for @payLaterCouldntSaveTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the tab. Try again.'**
+  String get payLaterCouldntSaveTab;
+
+  /// No description provided for @payLaterCouldntOpenTabTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open this tab'**
+  String get payLaterCouldntOpenTabTitle;
+
+  /// No description provided for @payLaterChooseCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a currency.'**
+  String get payLaterChooseCurrency;
+
+  /// No description provided for @payLaterSettleDateNotPast.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a settle-up date that is today or later.'**
+  String get payLaterSettleDateNotPast;
+
+  /// No description provided for @payLaterReminderRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a reminder from 0 to 7 days before.'**
+  String get payLaterReminderRange;
+
+  /// No description provided for @payLaterOtherCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab\'s figures are in another currency.'**
+  String get payLaterOtherCurrency;
+
+  /// No description provided for @payLaterCurrencyCantChange.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab already has purchases or payments, so its currency can\'t change.'**
+  String get payLaterCurrencyCantChange;
+
+  /// No description provided for @payLaterSettleBeforeArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Settle this tab before archiving it. It still owes money or holds credit.'**
+  String get payLaterSettleBeforeArchive;
+
+  /// No description provided for @payLaterCantDeleteUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab has purchases or payments, so it can\'t be deleted. Archive it instead.'**
+  String get payLaterCantDeleteUsed;
+
+  /// No description provided for @payLaterChosenNotOnTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Some chosen purchases are not on this tab.'**
+  String get payLaterChosenNotOnTab;
+
+  /// No description provided for @payLaterPaymentCantMove.
+  ///
+  /// In en, this message translates to:
+  /// **'A payment can\'t move to another tab.'**
+  String get payLaterPaymentCantMove;
+
+  /// No description provided for @payLaterPaymentOtherTab.
+  ///
+  /// In en, this message translates to:
+  /// **'This payment belongs to another tab.'**
+  String get payLaterPaymentOtherTab;
+
+  /// No description provided for @payLaterPaymentNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment not found'**
+  String get payLaterPaymentNotFound;
+
+  /// No description provided for @payLaterPaymentFutureDate.
+  ///
+  /// In en, this message translates to:
+  /// **'The payment date can\'t be after today.'**
+  String get payLaterPaymentFutureDate;
+
+  /// No description provided for @payLaterMoreThanOwed.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s more than this tab owes.'**
+  String get payLaterMoreThanOwed;
+
+  /// No description provided for @payLaterTabArchivedPickAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab is archived. Pick another tab.'**
+  String get payLaterTabArchivedPickAnother;
+
+  /// No description provided for @payLaterBudgetNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget not found'**
+  String get payLaterBudgetNotFound;
+
+  /// No description provided for @payLaterTabInOtherCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab is in {currency}. Pick a budget in {currency}.'**
+  String payLaterTabInOtherCurrency(String currency);
+
+  /// No description provided for @payLaterBillNotOnTab.
+  ///
+  /// In en, this message translates to:
+  /// **'A bill payment can\'t go on a Pay later tab.'**
+  String get payLaterBillNotOnTab;
+
+  /// No description provided for @payLaterExpenseNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Expense not found'**
+  String get payLaterExpenseNotFound;
+
+  /// No description provided for @payLaterReminderChannelName.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay later reminders'**
+  String get payLaterReminderChannelName;
+
+  /// No description provided for @payLaterReminderChannelDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders before a tab\'s settle-up day'**
+  String get payLaterReminderChannelDescription;
+
+  /// No description provided for @payLaterReminderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settle-up reminder'**
+  String get payLaterReminderTitle;
+
+  /// No description provided for @payLaterReminderToday.
+  ///
+  /// In en, this message translates to:
+  /// **'{tab}: settle-up day'**
+  String payLaterReminderToday(String tab);
+
+  /// No description provided for @payLaterReminderInDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{tab}: settle-up in {count} day} other{{tab}: settle-up in {count} days}}'**
+  String payLaterReminderInDays(String tab, int count);
 }
 
 class _AppLocalizationsDelegate

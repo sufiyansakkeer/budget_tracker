@@ -14,8 +14,9 @@ Settings → Language picks System, English, العربية or हिन्द�
 
 ## What is translated
 
-Everything the app shows or says, outside Pay later: Home and the line,
-Quick add, Spending and history, Plan and budgets, Bills, Categories,
+Everything the app shows or says: Home and the line, Quick add,
+Spending and history, Plan and budgets, Pay later (tabs, the tab form,
+payments, "Check the total", tab reminders), Bills, Categories,
 Reports, Settings and the sheets it opens, the converter, onboarding, the
 lock screen, the dock, the shared widgets (`lib/core`), field errors
 (`ValidationCopy`), and the surfaces outside the app (widget, today
@@ -23,8 +24,6 @@ notification, reminders, shortcuts, tile, the outside window).
 
 Kept in English on purpose:
 
-- **Pay later** (`lib/features/pay_later/**`): not extracted yet; its copy
-  is still literals, apart from the strings it reads from `PlanCopy`.
 - **Stored data:** the seeded category names (`default_categories.dart`,
   renamable rows), budget names (`BudgetNames`, compared when the next
   period is named), the "Personal Budget" default, a paid bill's note
@@ -62,7 +61,8 @@ drop that table; keep the three files in step either way.
 
 **Key names:** `<screen><Thing>` in lower camel case: `home…`, `line…`
 (the line's words), `add…` (Quick add), `settings…`, `status…`,
-`expense…`/`activity…`/`spending…`, `plan…`/`budget…`, `onboarding…`,
+`expense…`/`activity…`/`spending…`, `plan…`/`budget…`, `payLater…`
+(Pay later: tabs, payments, the tab form), `onboarding…`,
 `bill…`, `category…`, `report…`, `converter…`, `backup…`/`restore…`,
 `outside…`/`notify…`/`widget…`, `lock…`, `nav…`, `validation…`,
 `core…` (shared widgets), `common…` for words several screens share (`commonTryAgain`,
@@ -128,6 +128,8 @@ does:
   (`line_direction.dart`): painters flip their geometry, never their
   glyphs; overlays use `PositionedDirectional`.
 - Stop labels and history rows use start/end, not left/right.
+- Pay later's tab line and its stops run down the start side (the right
+  in Arabic); a payment's "−₹600" stays left to right.
 - Charts with a time axis (Reports' Day by day, the daily columns) run
   right to left, earliest day at the right.
 - Amounts and big figures are laid out left to right in every language.

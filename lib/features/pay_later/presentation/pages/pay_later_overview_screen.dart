@@ -29,6 +29,7 @@ import '../bloc/pay_later_overview_bloc.dart';
 import '../bloc/pay_later_overview_event.dart';
 import '../bloc/pay_later_overview_state.dart';
 import '../widgets/tab_tile.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Plan → Pay later (spec §3.6): what is owed in each currency and this
 /// month's activity, then every tab on one line, each branching off to its
@@ -124,11 +125,9 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
             // The place that lets you pay later: Pay later's own mark, not
             // Bills' due date.
             icon: Icons.storefront_rounded,
-            title: 'No tabs yet',
-            message:
-                'A tab keeps track of what you owe a place that lets you pay '
-                'later, like a cafeteria or a corner shop.',
-            actionLabel: 'Create a tab',
+            title: _t.payLaterNoTabsYet,
+            message: _t.payLaterEmptyBody,
+            actionLabel: _t.payLaterCreateTab,
             actionIcon: Icons.add_rounded,
             onAction: () => _newTab(context),
             // Inside Plan the dock's + stays the one filled action.
@@ -142,7 +141,7 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
         return Scaffold(
           appBar: widget.embedded
               ? null
-              : AppBar(title: const Text('Pay later')),
+              : AppBar(title: Text(_t.planTabPayLater)),
           body: AppStateSwitcher(child: body),
         );
       },
@@ -195,7 +194,7 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
             AppNotice(
               tone: AppTone.caution,
               icon: Icons.inventory_2_outlined,
-              title: 'Archived, has a balance',
+              title: _t.payLaterArchivedHasBalance,
               message: _archivedMessage(archivedOwing, archivedInCredit),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -215,10 +214,8 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
           if (archived.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             AppDisclosure(
-              title: 'Archived tabs',
-              summary: archived.length == 1
-                  ? '1 tab with nothing owed'
-                  : '${archived.length} tabs with nothing owed',
+              title: _t.payLaterArchivedTabs,
+              summary: _t.payLaterArchivedNothingOwed(archived.length),
               child: AppGroupedList(
                 dividerIndent: AppSizes.avatarSm + AppSpacing.md,
                 children: [for (final l in archived) _tile(context, l)],
@@ -285,25 +282,21 @@ class _PayLaterOverviewScreenState extends State<PayLaterOverviewScreen> {
   /// Owing tabs count in the totals; tabs only in credit don't (the totals
   /// hold what is owed), so each group gets its own true sentence.
   static String _archivedMessage(List<String> owing, List<String> inCredit) {
-    final one = owing.length == 1;
     return [
       if (owing.isNotEmpty)
-        '${_names(owing)} ${one ? 'is' : 'are'} archived but still '
-            '${one ? 'owes' : 'owe'} money. ${one ? 'It counts' : 'They count'} '
-            'in your totals until settled.',
+        _t.payLaterArchivedStillOwe(owing.length, _names(owing)),
       if (inCredit.isNotEmpty)
-        inCredit.length == 1
-            ? '${inCredit.single} is archived but holds credit, so it stays '
-                  'listed here.'
-            : '${_names(inCredit)} are archived but hold credit, so they '
-                  'stay listed here.',
+        _t.payLaterArchivedHoldCredit(inCredit.length, _names(inCredit)),
     ].join(' ');
   }
 
   static String _names(List<String> names) => switch (names.length) {
     1 => names.single,
-    2 => '${names[0]} and ${names[1]}',
-    _ => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
+    2 => _t.payLaterNamesTwo(names[0], names[1]),
+    _ => _t.payLaterNamesTwo(
+      names.sublist(0, names.length - 1).join(_t.commonListSeparator),
+      names.last,
+    ),
   };
 }
 
@@ -322,13 +315,13 @@ class _LoadError extends StatelessWidget {
         StatusCard(
           color: theme.colorScheme.error,
           icon: Icons.error_outline_rounded,
-          title: "Couldn't load your tabs.",
+          title: _t.payLaterCouldntLoadTabs,
           message: message,
           trailing: TextButton(
             onPressed: () => context.read<PayLaterOverviewBloc>().add(
               const PayLaterOverviewStarted(),
             ),
-            child: const Text('Try again'),
+            child: Text(_t.commonTryAgain),
           ),
         ),
       ],
@@ -343,7 +336,7 @@ class _OverviewSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Shimmer(
-      semanticsLabel: 'Loading your tabs',
+      semanticsLabel: _t.payLaterLoadingYourTabs,
       child: ListView(
         physics: const NeverScrollableScrollPhysics(),
         padding: AppSpacing.pagePadding,
@@ -359,3 +352,6 @@ class _OverviewSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

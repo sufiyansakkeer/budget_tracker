@@ -138,7 +138,7 @@ class _CheckTotalSheetState extends State<CheckTotalSheet> {
   /// How long a save runs before the button says so.
   static const Duration slow = Duration(milliseconds: 400);
 
-  static const _reasons = [
+  static List<String> get _reasons => [
     TabChargeCopy.delivery,
     TabChargeCopy.serviceCharge,
     TabChargeCopy.other,
@@ -430,16 +430,21 @@ class _CheckTotalSheetState extends State<CheckTotalSheet> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text('${TabChargeCopy.difference} ', style: muted),
-                          RepaintBoundary(
-                            child: RollingText(
-                              diffText,
-                              key: const Key('checkTotalDifference'),
-                              style: (muted ?? const TextStyle()).copyWith(
-                                color: theme.colorScheme.onSurface,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                          // "+₹40" and "−₹40" read left to right in every
+                          // language: the sign stays before the amount.
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: RepaintBoundary(
+                              child: RollingText(
+                                diffText,
+                                key: const Key('checkTotalDifference'),
+                                style: (muted ?? const TextStyle()).copyWith(
+                                  color: theme.colorScheme.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -458,7 +463,7 @@ class _CheckTotalSheetState extends State<CheckTotalSheet> {
                     switchInCurve: AppMotion.lineOut,
                     switchOutCurve: AppMotion.lineIn,
                     layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.topLeft,
+                      alignment: AlignmentDirectional.topStart,
                       children: [...previous, if (current != null) current],
                     ),
                     transitionBuilder: (child, animation) => FadeTransition(
@@ -706,7 +711,7 @@ class _CheckTotalSheetState extends State<CheckTotalSheet> {
         second = TextButton(
           key: const Key('checkTotalSecond'),
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text(TabChargeCopy.keepAsIs),
+          child: Text(TabChargeCopy.keepAsIs),
         );
       case _Answer.same:
         label = TabChargeCopy.done;

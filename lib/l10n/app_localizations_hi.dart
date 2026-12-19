@@ -11902,4 +11902,1070 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get tabletHomeDetails => 'ब्योरा';
+
+  @override
+  String get payLaterToday => 'आज';
+
+  @override
+  String get payLaterTomorrow => 'कल';
+
+  @override
+  String payLaterSettleUpWhen(String when) {
+    return '$when चुकता करें';
+  }
+
+  @override
+  String get payLaterArchived => 'संग्रहित';
+
+  @override
+  String payLaterAmountOverdue(String amount) {
+    return '$amount बाक़ी, तारीख़ निकल चुकी';
+  }
+
+  @override
+  String payLaterOwesSpoken(String amount) {
+    return '$amount बकाया';
+  }
+
+  @override
+  String payLaterInCreditAmount(String amount) {
+    return 'आपका $amount बाक़ी';
+  }
+
+  @override
+  String payLaterInCreditSpoken(String amount) {
+    return 'आपका $amount बाक़ी';
+  }
+
+  @override
+  String get payLaterNothingYet => 'अभी कुछ नहीं';
+
+  @override
+  String get payLaterOverdue => 'तारीख़ निकल चुकी';
+
+  @override
+  String get payLaterPayWhenYouLike => 'जब चाहें चुकाएँ';
+
+  @override
+  String get payLaterSomethingOverdue => 'कुछ बाक़ी है, तारीख़ निकल चुकी';
+
+  @override
+  String get payLaterHomeNothingOwedSpoken =>
+      'बाद में चुकाएँ, कुछ बकाया नहीं। आपके खाते चुकता हैं';
+
+  @override
+  String get payLaterTabsSettled => 'आपके खाते चुकता हैं';
+
+  @override
+  String payLaterNextSettleUp(String when) {
+    return 'अगली बार चुकता करना $when';
+  }
+
+  @override
+  String payLaterHomeOwedSpoken(String amount) {
+    return 'बाद में चुकाएँ, $amount बकाया';
+  }
+
+  @override
+  String get payLaterYouOwe => 'आप पर बकाया';
+
+  @override
+  String get payLaterPurchase => 'ख़रीदारी';
+
+  @override
+  String get payLaterCouldntLoadTabs => 'आपके खाते लोड नहीं हो सके।';
+
+  @override
+  String get payLaterLoadingTabs => 'खाते लोड हो रहे हैं';
+
+  @override
+  String get payLaterSelectorEmpty =>
+      'खाता उस जगह का हिसाब रखता है जो आपको बाद में चुकाने देती है।';
+
+  @override
+  String get payLaterCreateFirstTab => 'अपना पहला खाता बनाएँ';
+
+  @override
+  String get payLaterTab => 'खाता';
+
+  @override
+  String payLaterTabInCurrency(String tab, String currency) {
+    return '$tab · $currency में';
+  }
+
+  @override
+  String get payLaterCouldntSettle => 'चुकता नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterCouldntUndo => 'पहले जैसा नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String payLaterSentences(String first, String second) {
+    return '$first। $second';
+  }
+
+  @override
+  String payLaterKindArchived(String kind) {
+    return '$kind, संग्रहित';
+  }
+
+  @override
+  String payLaterNothingOwedIn(String currency) {
+    return '$currency में कुछ बकाया नहीं';
+  }
+
+  @override
+  String payLaterOwedAfter(String amount) {
+    return 'इसके बाद बकाया: $amount';
+  }
+
+  @override
+  String payLaterInCreditAfter(String amount) {
+    return 'इसके बाद आपका बाक़ी: $amount';
+  }
+
+  @override
+  String payLaterTabUnarchived(String tab) {
+    return '$tab संग्रह से वापस आया';
+  }
+
+  @override
+  String get payLaterCouldntUnarchive =>
+      'खाता संग्रह से वापस नहीं आ सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterTabNotFound => 'खाता नहीं मिला';
+
+  @override
+  String get payLaterMayBeDeleted => 'शायद इसे मिटा दिया गया है।';
+
+  @override
+  String get payLaterBackToPayLater => 'बाद में चुकाएँ पर वापस';
+
+  @override
+  String get payLaterEditTab => 'खाता बदलें';
+
+  @override
+  String get payLaterMore => 'और';
+
+  @override
+  String get payLaterUnarchive => 'संग्रह से वापस लाएँ';
+
+  @override
+  String get payLaterArchive => 'संग्रहित करें';
+
+  @override
+  String get payLaterDeleteTab => 'खाता मिटाएँ';
+
+  @override
+  String get payLaterSettleDatePassed =>
+      'चुकता करने की पिछली तारीख़ निकल गई। तब से की गई ख़रीदारी किसी चुकता में शामिल नहीं है, जब तक आप अगली तारीख़ नहीं चुनते।';
+
+  @override
+  String get payLaterSetDate => 'तारीख़ तय करें';
+
+  @override
+  String get payLaterArchivedOwes =>
+      'यह खाता संग्रहित है, पर इस पर अभी भी पैसे बकाया हैं। चुकता होने तक यह आपके कुल में गिना जाता है।';
+
+  @override
+  String get payLaterArchivedCredit =>
+      'यह खाता संग्रहित है, पर इसमें आपका पैसा बाक़ी है।';
+
+  @override
+  String get payLaterArchivedNoPurchases =>
+      'संग्रहित खातों में नई ख़रीदारी नहीं जुड़ सकती।';
+
+  @override
+  String get payLaterAddToTab => 'खाते में जोड़ें';
+
+  @override
+  String get payLaterRecordPartPayment => 'आंशिक भुगतान दर्ज करें';
+
+  @override
+  String payLaterPaymentOf(String amount) {
+    return '$amount का भुगतान';
+  }
+
+  @override
+  String payLaterPaidOn(String day) {
+    return '$day को चुकाया';
+  }
+
+  @override
+  String get payLaterEditPayment => 'भुगतान बदलें';
+
+  @override
+  String get payLaterDeletePayment => 'भुगतान मिटाएँ';
+
+  @override
+  String get payLaterDeletePaymentTitle => 'यह भुगतान मिटाएँ?';
+
+  @override
+  String payLaterOwedAgain(String amount, String tab) {
+    return '$tab पर $amount फिर से बकाया हो जाएगा।';
+  }
+
+  @override
+  String get payLaterNothingOwedAgain => 'कुछ भी फिर से बकाया नहीं होगा।';
+
+  @override
+  String payLaterCreditGoesDown(String tab, String amount) {
+    return '$tab में आपका बाक़ी पैसा $amount कम हो जाएगा।';
+  }
+
+  @override
+  String payLaterStillOwes(String tab, String amount) {
+    return '$tab पर अभी $amount बकाया है। पहले इसे चुकता करें, फिर संग्रहित करें।';
+  }
+
+  @override
+  String payLaterHoldsCredit(String tab, String amount) {
+    return '$tab में आपका $amount बाक़ी है। इसे इस्तेमाल करने के लिए ख़रीदारी जोड़ें, या जिस भुगतान से यह बचा उसे कम करें, फिर खाता संग्रहित करें।';
+  }
+
+  @override
+  String get payLaterCantArchiveYet => 'अभी संग्रहित नहीं हो सकता';
+
+  @override
+  String get payLaterDeleteTabTitle => 'यह खाता मिटाएँ?';
+
+  @override
+  String payLaterDeleteTabBody(String tab) {
+    return '\"$tab\" में कोई ख़रीदारी या भुगतान नहीं है, इसलिए और कुछ नहीं बदलेगा।';
+  }
+
+  @override
+  String get payLaterOwedWord => 'बकाया';
+
+  @override
+  String get payLaterInCreditWord => 'आपका बाक़ी';
+
+  @override
+  String get payLaterCouldntOpenTab => 'यह खाता नहीं खुल सका।';
+
+  @override
+  String get payLaterDiscardChanges => 'बदलाव छोड़ दें?';
+
+  @override
+  String get payLaterDiscardPayment => 'यह भुगतान छोड़ दें?';
+
+  @override
+  String get payLaterChangesNotSaved => 'आपके बदलाव सहेजे नहीं गए हैं।';
+
+  @override
+  String get payLaterEnteredNotSaved => 'आपने जो भरा वह सहेजा नहीं गया है।';
+
+  @override
+  String get payLaterEnterAmountAboveZero => 'शून्य से ज़्यादा रक़म भरें।';
+
+  @override
+  String payLaterPaymentUpTo(String amount) {
+    return 'यह भुगतान $amount तक हो सकता है।';
+  }
+
+  @override
+  String payLaterYouOweOnTab(String amount) {
+    return 'इस खाते पर आप पर $amount बकाया है।';
+  }
+
+  @override
+  String get payLaterPaidOnHelp => 'चुकाने की तारीख़';
+
+  @override
+  String get payLaterPaymentUpdated => 'भुगतान बदला गया';
+
+  @override
+  String get payLaterTabSettled => 'खाता चुकता हुआ';
+
+  @override
+  String get payLaterPaymentRecorded => 'भुगतान दर्ज हुआ';
+
+  @override
+  String get payLaterCouldntSavePayment =>
+      'भुगतान सहेजा नहीं जा सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterCouldntRecordPayment =>
+      'भुगतान दर्ज नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterRecordPayment => 'भुगतान दर्ज करें';
+
+  @override
+  String payLaterTabYouOwe(String tab, String amount) {
+    return '$tab · आप पर $amount बकाया';
+  }
+
+  @override
+  String get payLaterPaidToday => 'आज चुकाया';
+
+  @override
+  String get payLaterNoteOptional => 'नोट (वैकल्पिक)';
+
+  @override
+  String get payLaterChooseWhatThisPays => 'चुनें कि यह किसका भुगतान है';
+
+  @override
+  String get payLaterOldestFirst =>
+      'नहीं तो सबसे पुरानी ख़रीदारी पहले चुकाई जाती है';
+
+  @override
+  String payLaterChosen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count चुने गए',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterSaveChanges => 'बदलाव सहेजें';
+
+  @override
+  String payLaterDayOwes(String day, String amount) {
+    return '$day · $amount बकाया';
+  }
+
+  @override
+  String get payLaterChargeLink => 'कुल अलग है?';
+
+  @override
+  String get payLaterChargeTitle => 'कुल जाँचें';
+
+  @override
+  String get payLaterChargeFieldLabel => 'वे कहते हैं आप पर कितना बकाया है';
+
+  @override
+  String payLaterChargeThisTab(String amount) {
+    return 'यह खाता $amount';
+  }
+
+  @override
+  String get payLaterChargeDifference => 'अंतर';
+
+  @override
+  String get payLaterChargeEmptyHint => 'जो कुल उन्होंने बताया, वह लिखें।';
+
+  @override
+  String get payLaterChargeAddDifference => 'अंतर जोड़ें';
+
+  @override
+  String payLaterChargeCounted(String category, String day) {
+    return '$day $category ख़र्च में गिना जाएगा।';
+  }
+
+  @override
+  String payLaterChargeOnDay(String day) {
+    return '$day को';
+  }
+
+  @override
+  String get payLaterChargeChangeDate => 'तारीख़ बदलें';
+
+  @override
+  String get payLaterChargeDateHelp => 'शुल्क की तारीख़';
+
+  @override
+  String payLaterChargeAlreadyOver(String before, String after) {
+    return 'आप आज पहले से ज़्यादा ख़र्च कर चुके हैं: $before अब $after हो जाएगा।';
+  }
+
+  @override
+  String payLaterChargeGoesOver(String zero, String over) {
+    return 'आज का बचा $zero हो जाएगा, और आप आज $over ज़्यादा ख़र्च कर चुके होंगे।';
+  }
+
+  @override
+  String payLaterChargeLeftToday(String before, String after) {
+    return 'आज का बचा $before से $after हो जाएगा।';
+  }
+
+  @override
+  String get payLaterChargeNoBudget =>
+      'इस शुल्क के लिए खाते वाली मुद्रा में बजट चाहिए।';
+
+  @override
+  String get payLaterChargeReasonLabel => 'यह किसलिए है? (वैकल्पिक)';
+
+  @override
+  String get payLaterChargeDelivery => 'डिलीवरी';
+
+  @override
+  String get payLaterChargeService => 'सर्विस चार्ज';
+
+  @override
+  String get payLaterChargeOther => 'अन्य';
+
+  @override
+  String get payLaterChargeExtra => 'अतिरिक्त शुल्क';
+
+  @override
+  String payLaterChargeAdd(String amount) {
+    return '$amount शुल्क जोड़ें';
+  }
+
+  @override
+  String payLaterChargeAddAndSettle(String total) {
+    return 'जोड़ें और $total चुकता करें';
+  }
+
+  @override
+  String get payLaterChargeBigWarning =>
+      'यह खाते के दोगुने से ज़्यादा है। कुल जाँचें।';
+
+  @override
+  String get payLaterChargeTotalIsRight => 'कुल सही है';
+
+  @override
+  String get payLaterChargeCheckAmount => 'रक़म जाँचें';
+
+  @override
+  String get payLaterChargeBigChecked =>
+      'खाते के दोगुने से ज़्यादा। आपने इसे जाँच लिया है।';
+
+  @override
+  String payLaterChargeLess(String amount) {
+    return 'खाते से $amount कम। कोई ख़रीदारी ग़लत हो सकती है, या कोई भुगतान दर्ज नहीं हुआ। ठीक करने के लिए ग़लत वाले पर टैप करें।';
+  }
+
+  @override
+  String get payLaterChargeShowPurchases => 'ख़रीदारी दिखाएँ';
+
+  @override
+  String payLaterChargeRecordPayment(String amount) {
+    return '$amount का भुगतान दर्ज करें';
+  }
+
+  @override
+  String get payLaterChargeKeepAsIs => 'खाता जैसा है वैसा रखें';
+
+  @override
+  String get payLaterChargeSame => 'खाते जितना ही। कुछ बदलना नहीं है।';
+
+  @override
+  String get payLaterChargeAdding => 'जोड़ रहे हैं…';
+
+  @override
+  String get payLaterChargeSaveFailed =>
+      'शुल्क नहीं जुड़ सका। खाता नहीं बदला। फिर से कोशिश करें।';
+
+  @override
+  String payLaterChargeAdded(String note, String tab, String owed) {
+    return '$note जुड़ गया। $tab पर अब $owed बकाया है।';
+  }
+
+  @override
+  String payLaterChargeAddedAndSettled(String note, String tab, String paid) {
+    return '$note जुड़ गया और $tab चुकता हुआ: $paid। पहले जैसा करने पर दोनों वापस होंगे।';
+  }
+
+  @override
+  String payLaterChargeSettleFailed(String note) {
+    return '$note जुड़ गया, पर चुकता नहीं हो सका। फिर से चुकता करके देखें।';
+  }
+
+  @override
+  String payLaterChargeBridge(String extra) {
+    return 'इस खाते से $extra ज़्यादा। अगर कुछ जुड़ा है, तो पहले उसे शुल्क के रूप में जोड़ें।';
+  }
+
+  @override
+  String payLaterChargePayOnly(String owed) {
+    return 'सिर्फ़ $owed चुकाएँ';
+  }
+
+  @override
+  String get payLaterNoTabsYet => 'अभी कोई खाता नहीं';
+
+  @override
+  String get payLaterEmptyBody =>
+      'खाता उस जगह का हिसाब रखता है जो आपको बाद में चुकाने देती है, जैसे कैंटीन या मोहल्ले की दुकान।';
+
+  @override
+  String get payLaterCreateTab => 'खाता बनाएँ';
+
+  @override
+  String get payLaterArchivedHasBalance => 'संग्रहित, पर हिसाब बाक़ी';
+
+  @override
+  String get payLaterArchivedTabs => 'संग्रहित खाते';
+
+  @override
+  String payLaterArchivedNothingOwed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count खाते, जिन पर कुछ बकाया नहीं',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterArchivedStillOwe(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$names संग्रहित हैं, पर इन पर अभी भी पैसे बकाया हैं। चुकता होने तक ये आपके कुल में गिने जाते हैं।',
+      one:
+          '$names संग्रहित है, पर इस पर अभी भी पैसे बकाया हैं। चुकता होने तक यह आपके कुल में गिना जाता है।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterArchivedHoldCredit(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$names संग्रहित हैं, पर इनमें आपका पैसा बाक़ी है, इसलिए ये यहाँ दिखते रहेंगे।',
+      one:
+          '$names संग्रहित है, पर इसमें आपका पैसा बाक़ी है, इसलिए यह यहाँ दिखता रहेगा।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterNamesTwo(String first, String second) {
+    return '$first और $second';
+  }
+
+  @override
+  String get payLaterLoadingYourTabs => 'आपके खाते लोड हो रहे हैं';
+
+  @override
+  String get payLaterWhenAskedSub => 'चुकता करने का कोई दिन नहीं, कभी देर नहीं';
+
+  @override
+  String get payLaterMoreSubNew =>
+      'दूसरे दिन, महीने का कोई और दिन, या आपकी चुनी तारीख़ें';
+
+  @override
+  String get payLaterMoreSubEdit => 'दूसरे दिन या आपकी चुनी तारीख़ें';
+
+  @override
+  String get payLaterMoreTitle => 'कुछ और';
+
+  @override
+  String get payLaterSectionSub =>
+      'हर तारीख़ बताती है कि आज ख़रीदी चीज़ कब चुकानी है।';
+
+  @override
+  String get payLaterRhythmWhenAsked => 'माँगे जाने पर';
+
+  @override
+  String get payLaterRhythmEveryDay => 'हर दिन';
+
+  @override
+  String get payLaterRhythmEveryWeek => 'हर हफ़्ते';
+
+  @override
+  String payLaterRhythmEveryDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'हर $count दिन',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterRhythmMonthlyOn(String ordinal) {
+    return 'हर महीने की $ordinal तारीख़';
+  }
+
+  @override
+  String get payLaterRhythmManual => 'आपकी चुनी तारीख़ पर';
+
+  @override
+  String get payLaterUseThisDate => 'यह तारीख़ लें';
+
+  @override
+  String payLaterUseRhythm(String rhythm) {
+    return '$rhythm लें';
+  }
+
+  @override
+  String payLaterOverdueUpTo(String to, String since) {
+    return '$to तक की ख़रीदारी $since से बाक़ी मानी जाएगी।';
+  }
+
+  @override
+  String payLaterOverdueOn(String to, String since) {
+    return '$to की ख़रीदारी $since से बाक़ी मानी जाएगी।';
+  }
+
+  @override
+  String payLaterOverdueFromTo(String from, String to, String since) {
+    return '$from से $to तक की ख़रीदारी $since से बाक़ी मानी जाएगी।';
+  }
+
+  @override
+  String get payLaterOffsetOnTheDay => 'उसी दिन';
+
+  @override
+  String get payLaterOffsetDayBefore => 'एक दिन पहले';
+
+  @override
+  String get payLaterOffsetWeekBefore => 'एक हफ़्ता पहले';
+
+  @override
+  String payLaterOffsetDaysBefore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count दिन पहले',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterOffsetLabelOnTheDay => 'उसी दिन';
+
+  @override
+  String get payLaterOffsetLabelDayBefore => '1 दिन पहले';
+
+  @override
+  String get payLaterOffsetLabelWeekBefore => '1 हफ़्ता पहले';
+
+  @override
+  String payLaterOffsetLabelDaysBefore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count दिन पहले',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterDiscardTab => 'यह खाता छोड़ दें?';
+
+  @override
+  String get payLaterTabSaved => 'खाता सहेजा गया';
+
+  @override
+  String get payLaterTabAdded => 'खाता जुड़ गया';
+
+  @override
+  String get payLaterNoSettleDateSet => 'चुकता करने की तारीख़ तय नहीं';
+
+  @override
+  String payLaterNextWhen(String when) {
+    return 'अगली: $when';
+  }
+
+  @override
+  String payLaterAsNow(String text) {
+    return '$text, अभी जैसा';
+  }
+
+  @override
+  String get payLaterNoReminderWhenAsked =>
+      'चुकता करने का कोई दिन नहीं, इसलिए याद दिलाने को कुछ नहीं।';
+
+  @override
+  String get payLaterPickDateForReminder =>
+      'याद दिलाने के लिए «कुछ और» में चुकता करने की तारीख़ चुनें।';
+
+  @override
+  String get payLaterBeforeSettleDay => 'चुकता करने के दिन से पहले';
+
+  @override
+  String payLaterReminderSub(String day, String time, String offset) {
+    return '$day, $time, $offset';
+  }
+
+  @override
+  String get payLaterNoDefaultCategory => 'कोई तय श्रेणी नहीं';
+
+  @override
+  String payLaterNewPurchasesGoTo(String category) {
+    return 'नई ख़रीदारी $category में जाती है';
+  }
+
+  @override
+  String get payLaterNoContact => 'कोई संपर्क नहीं';
+
+  @override
+  String get payLaterContactSaved => 'संपर्क सहेजा गया';
+
+  @override
+  String get payLaterNoteSaved => 'नोट सहेजा गया';
+
+  @override
+  String get payLaterFixedPurchases => 'तय: इस खाते में ख़रीदारी है।';
+
+  @override
+  String get payLaterFixedPayments => 'तय: इस खाते में भुगतान है।';
+
+  @override
+  String get payLaterFixedBoth => 'तय: इस खाते में ख़रीदारी और भुगतान है।';
+
+  @override
+  String get payLaterNameError => '1 से 100 अक्षरों का नाम भरें।';
+
+  @override
+  String get payLaterCurrency => 'मुद्रा';
+
+  @override
+  String get payLaterCurrencyFixedOnce =>
+      'खाते में ख़रीदारी या भुगतान होते ही तय हो जाती है।';
+
+  @override
+  String get payLaterTabName => 'खाते का नाम';
+
+  @override
+  String get payLaterTabNameHint =>
+      'दफ़्तर की कैंटीन, मोहल्ले की दुकान, कोई दोस्त…';
+
+  @override
+  String get payLaterType => 'प्रकार';
+
+  @override
+  String get payLaterMoreFold => 'संपर्क, नोट और तय विकल्प';
+
+  @override
+  String get payLaterAddTab => 'खाता जोड़ें';
+
+  @override
+  String get payLaterNewPurchasesGoToLabel => 'नई ख़रीदारी यहाँ जाती है';
+
+  @override
+  String get payLaterNoDefaultCategoryLabel => 'कोई तय श्रेणी नहीं';
+
+  @override
+  String get payLaterContact => 'संपर्क';
+
+  @override
+  String get payLaterContactHint => 'फ़ोन, व्यक्ति या जगह';
+
+  @override
+  String get payLaterNote => 'नोट';
+
+  @override
+  String get payLaterReminderComes => 'याद कब दिलाएँ';
+
+  @override
+  String get payLaterKindEveryFewDays => 'हर कुछ दिन';
+
+  @override
+  String get payLaterKindMonthDay => 'हर महीने एक दिन';
+
+  @override
+  String get payLaterKindPickDates => 'मेरी चुनी तारीख़ें';
+
+  @override
+  String get payLaterKindOfRhythm => 'किस तरह का क्रम';
+
+  @override
+  String get payLaterUse => 'लें';
+
+  @override
+  String get payLaterDaysError => '1 से 365 के बीच दिनों की संख्या भरें।';
+
+  @override
+  String get payLaterEvery => 'हर';
+
+  @override
+  String get payLaterDaysSuffix => 'दिन';
+
+  @override
+  String get payLaterStarting => 'शुरुआत';
+
+  @override
+  String get payLaterMonthDayError => 'महीने का 1 से 31 के बीच कोई दिन चुनें।';
+
+  @override
+  String get payLaterDayOfMonth => 'महीने का दिन';
+
+  @override
+  String get payLaterSettleDate => 'चुकता करने की तारीख़';
+
+  @override
+  String get payLaterPickADate => 'तारीख़ चुनें';
+
+  @override
+  String get payLaterHintDays => '1 से 365 तक।';
+
+  @override
+  String get payLaterHintMonth =>
+      '1 से 31 तक। छोटे महीनों में 29 से 31 तारीख़ महीने के आख़िरी दिन पड़ती है।';
+
+  @override
+  String get payLaterHintPick =>
+      'कुछ नहीं दोहराता: हर बार चुकता करने की तारीख़ आप चुनते हैं।';
+
+  @override
+  String payLaterHintNext(String lead) {
+    return '$lead अगली बार चुकता: ';
+  }
+
+  @override
+  String payLaterHintThen(String day) {
+    return ', फिर $day';
+  }
+
+  @override
+  String payLaterHintJoins(String rhythm) {
+    return '। यह सूची में “$rhythm” के रूप में चुना हुआ जुड़ जाएगा।';
+  }
+
+  @override
+  String payLaterPreview(String name, String kind, String title, String sub) {
+    return 'झलक: $name, $kind। $title, $sub';
+  }
+
+  @override
+  String payLaterPreviewValue(
+    String name,
+    String kind,
+    String title,
+    String sub,
+    String value,
+  ) {
+    return 'झलक: $name, $kind। $title, $sub, $value';
+  }
+
+  @override
+  String get payLaterRemindMe => 'मुझे याद दिलाएँ';
+
+  @override
+  String get payLaterImpactCheckFailed =>
+      'इस ख़रीदारी के भुगतान जाँचे नहीं जा सके। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterImpactDeleteFailed =>
+      'ख़र्च मिटाया नहीं जा सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterImpactSaveFailed =>
+      'आपके बदलाव सहेजे नहीं जा सके। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterImpactDeleteTitle => 'यह ख़रीदारी मिटाएँ?';
+
+  @override
+  String get payLaterImpactSaveTitle => 'यह बदलाव सहेजें?';
+
+  @override
+  String payLaterImpactPaid(String amount) {
+    return 'इस ख़रीदारी पर पहले से चुकाए गए $amount';
+  }
+
+  @override
+  String payLaterImpactStays(String amount) {
+    return '$amount चुकाए हुए ही रहेंगे';
+  }
+
+  @override
+  String payLaterImpactKeepCredit(String paid, String stays, String amount) {
+    return '$paid: $stays, और $amount खाते में आपके नाम बाक़ी रहेगा।';
+  }
+
+  @override
+  String payLaterImpactKeepMove(
+    String paid,
+    String stays,
+    String amount,
+    String towards,
+  ) {
+    return '$paid: $stays, और $amount $towards में जाएँगे।';
+  }
+
+  @override
+  String payLaterImpactKeepMoveCredit(
+    String paid,
+    String stays,
+    String moved,
+    String towards,
+    String credit,
+  ) {
+    return '$paid: $stays, $moved $towards में जाएँगे, और $credit खाते में आपके नाम बाक़ी रहेगा।';
+  }
+
+  @override
+  String payLaterImpactCreditOnly(String paid) {
+    return '$paid खाते में आपके नाम बाक़ी रहेगा।';
+  }
+
+  @override
+  String payLaterImpactMoveOnly(String paid, String towards) {
+    return '$paid $towards में जाएँगे।';
+  }
+
+  @override
+  String payLaterImpactMoveCredit(
+    String paid,
+    String moved,
+    String towards,
+    String credit,
+  ) {
+    return '$paid: $moved $towards में जाएँगे, और $credit खाते में आपके नाम बाक़ी रहेगा।';
+  }
+
+  @override
+  String payLaterImpactNoUndo(String outcome) {
+    return '$outcome इसे पहले जैसा नहीं किया जा सकता।';
+  }
+
+  @override
+  String payLaterTargetsMore(String first, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$first और $count दूसरी ख़रीदारी',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterYourDayPurchases(String day) {
+    return '$day की आपकी ख़रीदारी';
+  }
+
+  @override
+  String payLaterYourDayPurchase(String day) {
+    return '$day की आपकी ख़रीदारी';
+  }
+
+  @override
+  String payLaterYourNotePurchases(String note, String day) {
+    return '$day की आपकी \"$note\" ख़रीदारी';
+  }
+
+  @override
+  String payLaterNoteOn(String note, String day) {
+    return '$day की \"$note\"';
+  }
+
+  @override
+  String get payLaterTabsStillHere =>
+      'आपके खाते अभी भी इसी डिवाइस पर हैं। थोड़ी देर में फिर से कोशिश करें।';
+
+  @override
+  String get payLaterTabStillHere =>
+      'यह अभी भी इसी डिवाइस पर है। थोड़ी देर में फिर से कोशिश करें।';
+
+  @override
+  String payLaterTabArchived(String tab) {
+    return '$tab संग्रहित हुआ';
+  }
+
+  @override
+  String get payLaterCouldntArchive =>
+      'खाता संग्रहित नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterTabDeleted => 'खाता मिटाया गया';
+
+  @override
+  String get payLaterCouldntDeleteTab =>
+      'खाता मिटाया नहीं जा सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterPaymentDeleted => 'भुगतान मिटाया गया';
+
+  @override
+  String get payLaterCouldntDeletePayment =>
+      'भुगतान मिटाया नहीं जा सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterCouldntSaveTab =>
+      'खाता सहेजा नहीं जा सका। फिर से कोशिश करें।';
+
+  @override
+  String get payLaterCouldntOpenTabTitle => 'यह खाता नहीं खुल सका';
+
+  @override
+  String get payLaterChooseCurrency => 'मुद्रा चुनें।';
+
+  @override
+  String get payLaterSettleDateNotPast =>
+      'चुकता करने की तारीख़ आज या उसके बाद की चुनें।';
+
+  @override
+  String get payLaterReminderRange => '0 से 7 दिन पहले तक की याद चुनें।';
+
+  @override
+  String get payLaterOtherCurrency => 'इस खाते की रक़में दूसरी मुद्रा में हैं।';
+
+  @override
+  String get payLaterCurrencyCantChange =>
+      'इस खाते में पहले से ख़रीदारी या भुगतान है, इसलिए इसकी मुद्रा नहीं बदल सकती।';
+
+  @override
+  String get payLaterSettleBeforeArchive =>
+      'संग्रहित करने से पहले यह खाता चुकता करें। इस पर अभी पैसे बकाया हैं या इसमें आपका पैसा बाक़ी है।';
+
+  @override
+  String get payLaterCantDeleteUsed =>
+      'इस खाते में ख़रीदारी या भुगतान है, इसलिए इसे मिटाया नहीं जा सकता। इसकी जगह इसे संग्रहित करें।';
+
+  @override
+  String get payLaterChosenNotOnTab =>
+      'चुनी गई कुछ ख़रीदारी इस खाते में नहीं है।';
+
+  @override
+  String get payLaterPaymentCantMove => 'भुगतान दूसरे खाते में नहीं जा सकता।';
+
+  @override
+  String get payLaterPaymentOtherTab => 'यह भुगतान किसी दूसरे खाते का है।';
+
+  @override
+  String get payLaterPaymentNotFound => 'भुगतान नहीं मिला';
+
+  @override
+  String get payLaterPaymentFutureDate =>
+      'भुगतान की तारीख़ आज के बाद की नहीं हो सकती।';
+
+  @override
+  String get payLaterMoreThanOwed => 'यह इस खाते पर बकाया से ज़्यादा है।';
+
+  @override
+  String get payLaterTabArchivedPickAnother =>
+      'यह खाता संग्रहित है। कोई दूसरा खाता चुनें।';
+
+  @override
+  String get payLaterBudgetNotFound => 'बजट नहीं मिला';
+
+  @override
+  String payLaterTabInOtherCurrency(String currency) {
+    return 'यह खाता $currency में है। $currency वाला बजट चुनें।';
+  }
+
+  @override
+  String get payLaterBillNotOnTab =>
+      'बिल का भुगतान «बाद में चुकाएँ» खाते में नहीं जा सकता।';
+
+  @override
+  String get payLaterExpenseNotFound => 'ख़र्च नहीं मिला';
+
+  @override
+  String get payLaterReminderChannelName => 'बाद में चुकाएँ की याद';
+
+  @override
+  String get payLaterReminderChannelDescription =>
+      'खाता चुकता करने के दिन से पहले की याद';
+
+  @override
+  String get payLaterReminderTitle => 'चुकता करने की याद';
+
+  @override
+  String payLaterReminderToday(String tab) {
+    return '$tab: चुकता करने का दिन';
+  }
+
+  @override
+  String payLaterReminderInDays(String tab, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$tab: $count दिन में चुकता करना है',
+    );
+    return '$_temp0';
+  }
 }

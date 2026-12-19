@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../domain/entities/pay_later_tab.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The icon shown for a tab of [category], wherever tabs are listed.
 IconData tabCategoryIcon(PayLaterTabCategory category) => switch (category) {
@@ -18,5 +19,5 @@ String purchaseTitle(ExpenseEntity expense, {String? categoryName}) {
   final note = expense.note?.trim();
   if (note != null && note.isNotEmpty) return note;
   final name = categoryName?.trim();
-  return (name == null || name.isEmpty) ? 'Purchase' : name;
+  return (name == null || name.isEmpty) ? L10n.current.payLaterPurchase : name;
 }

@@ -11,6 +11,7 @@ import '../../domain/entities/settle_rhythm.dart';
 import '../../domain/entities/tab_ledger.dart';
 import 'tab_visuals.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One tab in a list: name and icon, what it owes (or its credit), when
 /// it settles up and an "Overdue" badge when part of it is past due.
@@ -29,8 +30,8 @@ class TabTile extends StatelessWidget {
   /// being shown (its clock), never from `DateTime.now()` at paint time.
   static String relativeDay(DateTime day, {required DateTime today}) =>
       switch (calendarDaysBetween(today, day)) {
-        0 => 'today',
-        1 => 'tomorrow',
+        0 => _t.payLaterToday,
+        1 => _t.payLaterTomorrow,
         _ => formatDay(day, today: today),
       };
 
@@ -40,7 +41,7 @@ class TabTile extends StatelessWidget {
   static String? settleUpLine(TabLedger ledger) {
     final next = ledger.nextSettleUp;
     if (next == null || ledger.owed <= 0) return null;
-    return 'Settle up ${relativeDay(next, today: ledger.asOf)}';
+    return _t.payLaterSettleUpWhen(relativeDay(next, today: ledger.asOf));
   }
 
   @override
@@ -50,9 +51,11 @@ class TabTile extends StatelessWidget {
     final overdue = ledger.overdue > 0;
     final settle = _settleLine();
     final subtitle = [
-      if (tab.isArchived) 'Archived',
+      if (tab.isArchived) _t.payLaterArchived,
       if (overdue)
-        '${AppMoney.format(ledger.overdue, currency: tab.currency)} overdue',
+        _t.payLaterAmountOverdue(
+          AppMoney.format(ledger.overdue, currency: tab.currency),
+        ),
       ?settle,
     ].join(' · ');
 
@@ -65,18 +68,21 @@ class TabTile extends StatelessWidget {
         role: MoneyRole.title,
         textAlign: TextAlign.end,
       );
-      spokenBalance =
-          'owes ${AppMoney.format(ledger.owed, currency: tab.currency)}';
+      spokenBalance = _t.payLaterOwesSpoken(
+        AppMoney.format(ledger.owed, currency: tab.currency),
+      );
     } else if (ledger.credit > 0) {
       final credit = AppMoney.format(ledger.credit, currency: tab.currency);
       balance = Text(
-        'In credit $credit',
+        _t.payLaterInCreditAmount(credit),
         style: theme.textTheme.bodyMedium,
         textAlign: TextAlign.end,
       );
-      spokenBalance = 'in credit $credit';
+      spokenBalance = _t.payLaterInCreditSpoken(credit);
     } else {
-      final label = ledger.purchases.isEmpty ? 'Nothing yet' : 'Settled';
+      final label = ledger.purchases.isEmpty
+          ? _t.payLaterNothingYet
+          : _t.planSettled;
       balance = Text(
         label,
         style: theme.textTheme.bodyMedium?.copyWith(
@@ -102,8 +108,8 @@ class TabTile extends StatelessWidget {
           balance,
           if (overdue) ...[
             const SizedBox(height: AppSpacing.xxs),
-            const StatusChip.tone(
-              label: 'Overdue',
+            StatusChip.tone(
+              label: _t.payLaterOverdue,
               tone: AppTone.critical,
               icon: Icons.schedule_rounded,
             ),
@@ -115,15 +121,18 @@ class TabTile extends StatelessWidget {
         tab.name,
         spokenBalance,
         if (subtitle.isNotEmpty) subtitle,
-      ].join(', '),
+      ].join(_t.commonListSeparator),
     );
   }
 
   /// Every rhythm but on demand has a settle-up day unless a manual date
   /// is needed, so there is no "no date" case left.
   String? _settleLine() {
-    if (ledger.needsSettleDate) return 'Set your next settle-up date';
-    if (ledger.tab.rhythm is OnDemand) return 'Pay when you like';
+    if (ledger.needsSettleDate) return _t.planSetDate;
+    if (ledger.tab.rhythm is OnDemand) return _t.payLaterPayWhenYouLike;
     return settleUpLine(ledger);
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

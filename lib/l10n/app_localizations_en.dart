@@ -11986,4 +11986,1072 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tabletHomeDetails => 'Details';
+
+  @override
+  String get payLaterToday => 'today';
+
+  @override
+  String get payLaterTomorrow => 'tomorrow';
+
+  @override
+  String payLaterSettleUpWhen(String when) {
+    return 'Settle up $when';
+  }
+
+  @override
+  String get payLaterArchived => 'Archived';
+
+  @override
+  String payLaterAmountOverdue(String amount) {
+    return '$amount overdue';
+  }
+
+  @override
+  String payLaterOwesSpoken(String amount) {
+    return 'owes $amount';
+  }
+
+  @override
+  String payLaterInCreditAmount(String amount) {
+    return 'In credit $amount';
+  }
+
+  @override
+  String payLaterInCreditSpoken(String amount) {
+    return 'in credit $amount';
+  }
+
+  @override
+  String get payLaterNothingYet => 'Nothing yet';
+
+  @override
+  String get payLaterOverdue => 'Overdue';
+
+  @override
+  String get payLaterPayWhenYouLike => 'Pay when you like';
+
+  @override
+  String get payLaterSomethingOverdue => 'Something is overdue';
+
+  @override
+  String get payLaterHomeNothingOwedSpoken =>
+      'Pay later, nothing owed. Your tabs are settled';
+
+  @override
+  String get payLaterTabsSettled => 'Your tabs are settled';
+
+  @override
+  String payLaterNextSettleUp(String when) {
+    return 'Next settle-up $when';
+  }
+
+  @override
+  String payLaterHomeOwedSpoken(String amount) {
+    return 'Pay later, owed $amount';
+  }
+
+  @override
+  String get payLaterYouOwe => 'You owe';
+
+  @override
+  String get payLaterPurchase => 'Purchase';
+
+  @override
+  String get payLaterCouldntLoadTabs => 'Couldn\'t load your tabs.';
+
+  @override
+  String get payLaterLoadingTabs => 'Loading tabs';
+
+  @override
+  String get payLaterSelectorEmpty =>
+      'A tab keeps track of what you owe a place that lets you pay later.';
+
+  @override
+  String get payLaterCreateFirstTab => 'Create your first tab';
+
+  @override
+  String get payLaterTab => 'Tab';
+
+  @override
+  String payLaterTabInCurrency(String tab, String currency) {
+    return '$tab · In $currency';
+  }
+
+  @override
+  String get payLaterCouldntSettle => 'Couldn\'t settle up. Try again.';
+
+  @override
+  String get payLaterCouldntUndo => 'Couldn\'t undo. Try again.';
+
+  @override
+  String payLaterSentences(String first, String second) {
+    return '$first. $second';
+  }
+
+  @override
+  String payLaterKindArchived(String kind) {
+    return '$kind, archived';
+  }
+
+  @override
+  String payLaterNothingOwedIn(String currency) {
+    return 'Nothing owed in $currency';
+  }
+
+  @override
+  String payLaterOwedAfter(String amount) {
+    return 'Owed after: $amount';
+  }
+
+  @override
+  String payLaterInCreditAfter(String amount) {
+    return 'In credit after: $amount';
+  }
+
+  @override
+  String payLaterTabUnarchived(String tab) {
+    return '$tab unarchived';
+  }
+
+  @override
+  String get payLaterCouldntUnarchive =>
+      'Couldn\'t unarchive the tab. Try again.';
+
+  @override
+  String get payLaterTabNotFound => 'Tab not found';
+
+  @override
+  String get payLaterMayBeDeleted => 'It may have been deleted.';
+
+  @override
+  String get payLaterBackToPayLater => 'Back to Pay later';
+
+  @override
+  String get payLaterEditTab => 'Edit tab';
+
+  @override
+  String get payLaterMore => 'More';
+
+  @override
+  String get payLaterUnarchive => 'Unarchive';
+
+  @override
+  String get payLaterArchive => 'Archive';
+
+  @override
+  String get payLaterDeleteTab => 'Delete tab';
+
+  @override
+  String get payLaterSettleDatePassed =>
+      'The last settle-up date has passed. Purchases since then aren\'t part of any settle-up until you pick the next date.';
+
+  @override
+  String get payLaterSetDate => 'Set date';
+
+  @override
+  String get payLaterArchivedOwes =>
+      'This tab is archived but still owes money. It counts in your totals until settled.';
+
+  @override
+  String get payLaterArchivedCredit => 'This tab is archived but holds credit.';
+
+  @override
+  String get payLaterArchivedNoPurchases =>
+      'Archived tabs can\'t take new purchases.';
+
+  @override
+  String get payLaterAddToTab => 'Add to tab';
+
+  @override
+  String get payLaterRecordPartPayment => 'Record a part payment';
+
+  @override
+  String payLaterPaymentOf(String amount) {
+    return 'Payment of $amount';
+  }
+
+  @override
+  String payLaterPaidOn(String day) {
+    return 'Paid $day';
+  }
+
+  @override
+  String get payLaterEditPayment => 'Edit payment';
+
+  @override
+  String get payLaterDeletePayment => 'Delete payment';
+
+  @override
+  String get payLaterDeletePaymentTitle => 'Delete this payment?';
+
+  @override
+  String payLaterOwedAgain(String amount, String tab) {
+    return '$amount will be owed again on $tab.';
+  }
+
+  @override
+  String get payLaterNothingOwedAgain => 'Nothing will be owed again.';
+
+  @override
+  String payLaterCreditGoesDown(String tab, String amount) {
+    return '$tab\'s credit goes down by $amount.';
+  }
+
+  @override
+  String payLaterStillOwes(String tab, String amount) {
+    return '$tab still owes $amount. Settle it first, then archive it.';
+  }
+
+  @override
+  String payLaterHoldsCredit(String tab, String amount) {
+    return '$tab holds $amount in credit. Add a purchase to use it, or lower the payment that left it, then archive the tab.';
+  }
+
+  @override
+  String get payLaterCantArchiveYet => 'Can\'t archive yet';
+
+  @override
+  String get payLaterDeleteTabTitle => 'Delete this tab?';
+
+  @override
+  String payLaterDeleteTabBody(String tab) {
+    return '\"$tab\" has no purchases or payments, so nothing else changes.';
+  }
+
+  @override
+  String get payLaterOwedWord => 'owed';
+
+  @override
+  String get payLaterInCreditWord => 'in credit';
+
+  @override
+  String get payLaterCouldntOpenTab => 'Couldn\'t open this tab.';
+
+  @override
+  String get payLaterDiscardChanges => 'Discard changes?';
+
+  @override
+  String get payLaterDiscardPayment => 'Discard this payment?';
+
+  @override
+  String get payLaterChangesNotSaved => 'Your changes haven\'t been saved.';
+
+  @override
+  String get payLaterEnteredNotSaved => 'What you entered hasn\'t been saved.';
+
+  @override
+  String get payLaterEnterAmountAboveZero => 'Enter an amount above zero.';
+
+  @override
+  String payLaterPaymentUpTo(String amount) {
+    return 'This payment can be up to $amount.';
+  }
+
+  @override
+  String payLaterYouOweOnTab(String amount) {
+    return 'You owe $amount on this tab.';
+  }
+
+  @override
+  String get payLaterPaidOnHelp => 'Paid on';
+
+  @override
+  String get payLaterPaymentUpdated => 'Payment updated';
+
+  @override
+  String get payLaterTabSettled => 'Tab settled';
+
+  @override
+  String get payLaterPaymentRecorded => 'Payment recorded';
+
+  @override
+  String get payLaterCouldntSavePayment =>
+      'Couldn\'t save the payment. Try again.';
+
+  @override
+  String get payLaterCouldntRecordPayment =>
+      'Couldn\'t record the payment. Try again.';
+
+  @override
+  String get payLaterRecordPayment => 'Record payment';
+
+  @override
+  String payLaterTabYouOwe(String tab, String amount) {
+    return '$tab · You owe $amount';
+  }
+
+  @override
+  String get payLaterPaidToday => 'Paid today';
+
+  @override
+  String get payLaterNoteOptional => 'Note (optional)';
+
+  @override
+  String get payLaterChooseWhatThisPays => 'Choose what this pays';
+
+  @override
+  String get payLaterOldestFirst =>
+      'Otherwise the oldest purchases are paid first';
+
+  @override
+  String payLaterChosen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count chosen',
+      one: '$count chosen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterSaveChanges => 'Save changes';
+
+  @override
+  String payLaterDayOwes(String day, String amount) {
+    return '$day · owes $amount';
+  }
+
+  @override
+  String get payLaterChargeLink => 'Total is different?';
+
+  @override
+  String get payLaterChargeTitle => 'Check the total';
+
+  @override
+  String get payLaterChargeFieldLabel => 'What they say you owe';
+
+  @override
+  String payLaterChargeThisTab(String amount) {
+    return 'This tab $amount';
+  }
+
+  @override
+  String get payLaterChargeDifference => 'Difference';
+
+  @override
+  String get payLaterChargeEmptyHint => 'Type the total they gave you.';
+
+  @override
+  String get payLaterChargeAddDifference => 'Add the difference';
+
+  @override
+  String payLaterChargeCounted(String category, String day) {
+    return 'Counted as $category spending $day.';
+  }
+
+  @override
+  String payLaterChargeOnDay(String day) {
+    return 'on $day';
+  }
+
+  @override
+  String get payLaterChargeChangeDate => 'Change the date';
+
+  @override
+  String get payLaterChargeDateHelp => 'Charged on';
+
+  @override
+  String payLaterChargeAlreadyOver(String before, String after) {
+    return 'You\'re already over today: $before becomes $after.';
+  }
+
+  @override
+  String payLaterChargeGoesOver(String zero, String over) {
+    return 'Left today goes to $zero, and you\'re $over over today.';
+  }
+
+  @override
+  String payLaterChargeLeftToday(String before, String after) {
+    return 'Left today goes from $before to $after.';
+  }
+
+  @override
+  String get payLaterChargeNoBudget =>
+      'This charge needs a budget in the same currency as the tab.';
+
+  @override
+  String get payLaterChargeReasonLabel => 'What\'s it for? (optional)';
+
+  @override
+  String get payLaterChargeDelivery => 'Delivery';
+
+  @override
+  String get payLaterChargeService => 'Service charge';
+
+  @override
+  String get payLaterChargeOther => 'Other';
+
+  @override
+  String get payLaterChargeExtra => 'Extra charge';
+
+  @override
+  String payLaterChargeAdd(String amount) {
+    return 'Add $amount charge';
+  }
+
+  @override
+  String payLaterChargeAddAndSettle(String total) {
+    return 'Add and settle up $total';
+  }
+
+  @override
+  String get payLaterChargeBigWarning =>
+      'That\'s more than double the tab. Check the total.';
+
+  @override
+  String get payLaterChargeTotalIsRight => 'The total is right';
+
+  @override
+  String get payLaterChargeCheckAmount => 'Check the amount';
+
+  @override
+  String get payLaterChargeBigChecked =>
+      'More than double the tab. You\'ve checked it.';
+
+  @override
+  String payLaterChargeLess(String amount) {
+    return '$amount less than the tab. A purchase may be wrong, or a payment wasn\'t recorded. Tap the wrong one to fix it.';
+  }
+
+  @override
+  String get payLaterChargeShowPurchases => 'Show the purchases';
+
+  @override
+  String payLaterChargeRecordPayment(String amount) {
+    return 'Record a $amount payment';
+  }
+
+  @override
+  String get payLaterChargeKeepAsIs => 'Keep the tab as it is';
+
+  @override
+  String get payLaterChargeSame => 'Same as the tab. Nothing to change.';
+
+  @override
+  String get payLaterChargeAdding => 'Adding…';
+
+  @override
+  String get payLaterChargeSaveFailed =>
+      'Couldn\'t add the charge. The tab hasn\'t changed. Try again.';
+
+  @override
+  String payLaterChargeAdded(String note, String tab, String owed) {
+    return '$note added. $tab now owes $owed.';
+  }
+
+  @override
+  String payLaterChargeAddedAndSettled(String note, String tab, String paid) {
+    return '$note added and $tab settled: $paid. Undo takes back both.';
+  }
+
+  @override
+  String payLaterChargeSettleFailed(String note) {
+    return '$note added, but settling up didn\'t work. Try Settle up again.';
+  }
+
+  @override
+  String payLaterChargeBridge(String extra) {
+    return '$extra more than this tab. If something was added, add it as a charge first.';
+  }
+
+  @override
+  String payLaterChargePayOnly(String owed) {
+    return 'Pay $owed only';
+  }
+
+  @override
+  String get payLaterNoTabsYet => 'No tabs yet';
+
+  @override
+  String get payLaterEmptyBody =>
+      'A tab keeps track of what you owe a place that lets you pay later, like a cafeteria or a corner shop.';
+
+  @override
+  String get payLaterCreateTab => 'Create a tab';
+
+  @override
+  String get payLaterArchivedHasBalance => 'Archived, has a balance';
+
+  @override
+  String get payLaterArchivedTabs => 'Archived tabs';
+
+  @override
+  String payLaterArchivedNothingOwed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tabs with nothing owed',
+      one: '$count tab with nothing owed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterArchivedStillOwe(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$names are archived but still owe money. They count in your totals until settled.',
+      one:
+          '$names is archived but still owes money. It counts in your totals until settled.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterArchivedHoldCredit(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$names are archived but hold credit, so they stay listed here.',
+      one: '$names is archived but holds credit, so it stays listed here.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterNamesTwo(String first, String second) {
+    return '$first and $second';
+  }
+
+  @override
+  String get payLaterLoadingYourTabs => 'Loading your tabs';
+
+  @override
+  String get payLaterWhenAskedSub => 'No settle-up day, never overdue';
+
+  @override
+  String get payLaterMoreSubNew =>
+      'Other days, another day of the month, or dates you pick';
+
+  @override
+  String get payLaterMoreSubEdit => 'Other days or dates you pick';
+
+  @override
+  String get payLaterMoreTitle => 'Something else';
+
+  @override
+  String get payLaterSectionSub =>
+      'Each date is when something bought today is due.';
+
+  @override
+  String get payLaterRhythmWhenAsked => 'When asked';
+
+  @override
+  String get payLaterRhythmEveryDay => 'Every day';
+
+  @override
+  String get payLaterRhythmEveryWeek => 'Every week';
+
+  @override
+  String payLaterRhythmEveryDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Every $count days',
+      one: 'Every $count day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterRhythmMonthlyOn(String ordinal) {
+    return 'Every month on the $ordinal';
+  }
+
+  @override
+  String get payLaterRhythmManual => 'On a date you pick';
+
+  @override
+  String get payLaterUseThisDate => 'Use this date';
+
+  @override
+  String payLaterUseRhythm(String rhythm) {
+    return 'Use $rhythm';
+  }
+
+  @override
+  String payLaterOverdueUpTo(String to, String since) {
+    return 'Purchases up to $to would be overdue since $since.';
+  }
+
+  @override
+  String payLaterOverdueOn(String to, String since) {
+    return 'Purchases on $to would be overdue since $since.';
+  }
+
+  @override
+  String payLaterOverdueFromTo(String from, String to, String since) {
+    return 'Purchases from $from to $to would be overdue since $since.';
+  }
+
+  @override
+  String get payLaterOffsetOnTheDay => 'on the day';
+
+  @override
+  String get payLaterOffsetDayBefore => 'the day before';
+
+  @override
+  String get payLaterOffsetWeekBefore => 'a week before';
+
+  @override
+  String payLaterOffsetDaysBefore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days before',
+      one: '$count day before',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterOffsetLabelOnTheDay => 'On the day';
+
+  @override
+  String get payLaterOffsetLabelDayBefore => '1 day before';
+
+  @override
+  String get payLaterOffsetLabelWeekBefore => '1 week before';
+
+  @override
+  String payLaterOffsetLabelDaysBefore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days before',
+      one: '$count day before',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterDiscardTab => 'Discard this tab?';
+
+  @override
+  String get payLaterTabSaved => 'Tab saved';
+
+  @override
+  String get payLaterTabAdded => 'Tab added';
+
+  @override
+  String get payLaterNoSettleDateSet => 'No settle-up date set';
+
+  @override
+  String payLaterNextWhen(String when) {
+    return 'Next: $when';
+  }
+
+  @override
+  String payLaterAsNow(String text) {
+    return '$text, as now';
+  }
+
+  @override
+  String get payLaterNoReminderWhenAsked =>
+      'No settle-up day, so nothing to remind you about.';
+
+  @override
+  String get payLaterPickDateForReminder =>
+      'Pick a settle-up date under Something else to get a reminder.';
+
+  @override
+  String get payLaterBeforeSettleDay => 'Before the settle-up day';
+
+  @override
+  String payLaterReminderSub(String day, String time, String offset) {
+    return '$day, $time, $offset';
+  }
+
+  @override
+  String get payLaterNoDefaultCategory => 'no default category';
+
+  @override
+  String payLaterNewPurchasesGoTo(String category) {
+    return 'new purchases go to $category';
+  }
+
+  @override
+  String get payLaterNoContact => 'no contact';
+
+  @override
+  String get payLaterContactSaved => 'contact saved';
+
+  @override
+  String get payLaterNoteSaved => 'note saved';
+
+  @override
+  String get payLaterFixedPurchases => 'Fixed: this tab has purchases.';
+
+  @override
+  String get payLaterFixedPayments => 'Fixed: this tab has payments.';
+
+  @override
+  String get payLaterFixedBoth => 'Fixed: this tab has purchases and payments.';
+
+  @override
+  String get payLaterNameError => 'Enter a name of 1 to 100 characters.';
+
+  @override
+  String get payLaterCurrency => 'Currency';
+
+  @override
+  String get payLaterCurrencyFixedOnce =>
+      'Fixed once the tab has purchases or payments.';
+
+  @override
+  String get payLaterTabName => 'Tab name';
+
+  @override
+  String get payLaterTabNameHint => 'Office canteen, corner shop, a friend…';
+
+  @override
+  String get payLaterType => 'Type';
+
+  @override
+  String get payLaterMoreFold => 'Contact, note and defaults';
+
+  @override
+  String get payLaterAddTab => 'Add tab';
+
+  @override
+  String get payLaterNewPurchasesGoToLabel => 'New purchases go to';
+
+  @override
+  String get payLaterNoDefaultCategoryLabel => 'No default category';
+
+  @override
+  String get payLaterContact => 'Contact';
+
+  @override
+  String get payLaterContactHint => 'Phone, person or place';
+
+  @override
+  String get payLaterNote => 'Note';
+
+  @override
+  String get payLaterReminderComes => 'Reminder comes';
+
+  @override
+  String get payLaterKindEveryFewDays => 'Every few days';
+
+  @override
+  String get payLaterKindMonthDay => 'A day each month';
+
+  @override
+  String get payLaterKindPickDates => 'Dates I pick';
+
+  @override
+  String get payLaterKindOfRhythm => 'Kind of rhythm';
+
+  @override
+  String get payLaterUse => 'Use';
+
+  @override
+  String get payLaterDaysError => 'Enter a number of days from 1 to 365.';
+
+  @override
+  String get payLaterEvery => 'Every';
+
+  @override
+  String get payLaterDaysSuffix => 'days';
+
+  @override
+  String get payLaterStarting => 'Starting';
+
+  @override
+  String get payLaterMonthDayError => 'Choose a day of the month from 1 to 31.';
+
+  @override
+  String get payLaterDayOfMonth => 'Day of the month';
+
+  @override
+  String get payLaterSettleDate => 'Settle-up date';
+
+  @override
+  String get payLaterPickADate => 'Pick a date';
+
+  @override
+  String get payLaterHintDays => 'From 1 to 365.';
+
+  @override
+  String get payLaterHintMonth =>
+      'From 1 to 31. Days 29 to 31 fall on the last day of shorter months.';
+
+  @override
+  String get payLaterHintPick =>
+      'Nothing repeats: you pick each settle-up date.';
+
+  @override
+  String payLaterHintNext(String lead) {
+    return '$lead Next settle-up: ';
+  }
+
+  @override
+  String payLaterHintThen(String day) {
+    return ', then $day';
+  }
+
+  @override
+  String payLaterHintJoins(String rhythm) {
+    return '. It joins the list as “$rhythm”, selected.';
+  }
+
+  @override
+  String payLaterPreview(String name, String kind, String title, String sub) {
+    return 'Preview: $name, $kind. $title, $sub';
+  }
+
+  @override
+  String payLaterPreviewValue(
+    String name,
+    String kind,
+    String title,
+    String sub,
+    String value,
+  ) {
+    return 'Preview: $name, $kind. $title, $sub, $value';
+  }
+
+  @override
+  String get payLaterRemindMe => 'Remind me';
+
+  @override
+  String get payLaterImpactCheckFailed =>
+      'Couldn\'t check this purchase\'s payments. Try again.';
+
+  @override
+  String get payLaterImpactDeleteFailed =>
+      'Couldn\'t delete the expense. Try again.';
+
+  @override
+  String get payLaterImpactSaveFailed =>
+      'Couldn\'t save your changes. Try again.';
+
+  @override
+  String get payLaterImpactDeleteTitle => 'Delete this purchase?';
+
+  @override
+  String get payLaterImpactSaveTitle => 'Save this change?';
+
+  @override
+  String payLaterImpactPaid(String amount) {
+    return '$amount already paid on this purchase';
+  }
+
+  @override
+  String payLaterImpactStays(String amount) {
+    return '$amount stays paid';
+  }
+
+  @override
+  String payLaterImpactKeepCredit(String paid, String stays, String amount) {
+    return '$paid: $stays, and $amount will stay on the tab as credit.';
+  }
+
+  @override
+  String payLaterImpactKeepMove(
+    String paid,
+    String stays,
+    String amount,
+    String towards,
+  ) {
+    return '$paid: $stays, and $amount will go towards $towards.';
+  }
+
+  @override
+  String payLaterImpactKeepMoveCredit(
+    String paid,
+    String stays,
+    String moved,
+    String towards,
+    String credit,
+  ) {
+    return '$paid: $stays, $moved will go towards $towards, and $credit will stay on the tab as credit.';
+  }
+
+  @override
+  String payLaterImpactCreditOnly(String paid) {
+    return '$paid will stay on the tab as credit.';
+  }
+
+  @override
+  String payLaterImpactMoveOnly(String paid, String towards) {
+    return '$paid will go towards $towards.';
+  }
+
+  @override
+  String payLaterImpactMoveCredit(
+    String paid,
+    String moved,
+    String towards,
+    String credit,
+  ) {
+    return '$paid: $moved will go towards $towards, and $credit will stay on the tab as credit.';
+  }
+
+  @override
+  String payLaterImpactNoUndo(String outcome) {
+    return '$outcome You can\'t undo this.';
+  }
+
+  @override
+  String payLaterTargetsMore(String first, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$first and $count other purchases',
+      one: '$first and $count other purchase',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterYourDayPurchases(String day) {
+    return 'your $day purchases';
+  }
+
+  @override
+  String payLaterYourDayPurchase(String day) {
+    return 'your $day purchase';
+  }
+
+  @override
+  String payLaterYourNotePurchases(String note, String day) {
+    return 'your \"$note\" purchases on $day';
+  }
+
+  @override
+  String payLaterNoteOn(String note, String day) {
+    return '\"$note\" on $day';
+  }
+
+  @override
+  String get payLaterTabsStillHere =>
+      'Your tabs are still on this device. Try again in a moment.';
+
+  @override
+  String get payLaterTabStillHere =>
+      'It\'s still on this device. Try again in a moment.';
+
+  @override
+  String payLaterTabArchived(String tab) {
+    return '$tab archived';
+  }
+
+  @override
+  String get payLaterCouldntArchive => 'Couldn\'t archive the tab. Try again.';
+
+  @override
+  String get payLaterTabDeleted => 'Tab deleted';
+
+  @override
+  String get payLaterCouldntDeleteTab => 'Couldn\'t delete the tab. Try again.';
+
+  @override
+  String get payLaterPaymentDeleted => 'Payment deleted';
+
+  @override
+  String get payLaterCouldntDeletePayment =>
+      'Couldn\'t delete the payment. Try again.';
+
+  @override
+  String get payLaterCouldntSaveTab => 'Couldn\'t save the tab. Try again.';
+
+  @override
+  String get payLaterCouldntOpenTabTitle => 'Couldn\'t open this tab';
+
+  @override
+  String get payLaterChooseCurrency => 'Choose a currency.';
+
+  @override
+  String get payLaterSettleDateNotPast =>
+      'Choose a settle-up date that is today or later.';
+
+  @override
+  String get payLaterReminderRange =>
+      'Choose a reminder from 0 to 7 days before.';
+
+  @override
+  String get payLaterOtherCurrency =>
+      'This tab\'s figures are in another currency.';
+
+  @override
+  String get payLaterCurrencyCantChange =>
+      'This tab already has purchases or payments, so its currency can\'t change.';
+
+  @override
+  String get payLaterSettleBeforeArchive =>
+      'Settle this tab before archiving it. It still owes money or holds credit.';
+
+  @override
+  String get payLaterCantDeleteUsed =>
+      'This tab has purchases or payments, so it can\'t be deleted. Archive it instead.';
+
+  @override
+  String get payLaterChosenNotOnTab =>
+      'Some chosen purchases are not on this tab.';
+
+  @override
+  String get payLaterPaymentCantMove => 'A payment can\'t move to another tab.';
+
+  @override
+  String get payLaterPaymentOtherTab => 'This payment belongs to another tab.';
+
+  @override
+  String get payLaterPaymentNotFound => 'Payment not found';
+
+  @override
+  String get payLaterPaymentFutureDate =>
+      'The payment date can\'t be after today.';
+
+  @override
+  String get payLaterMoreThanOwed => 'That\'s more than this tab owes.';
+
+  @override
+  String get payLaterTabArchivedPickAnother =>
+      'This tab is archived. Pick another tab.';
+
+  @override
+  String get payLaterBudgetNotFound => 'Budget not found';
+
+  @override
+  String payLaterTabInOtherCurrency(String currency) {
+    return 'This tab is in $currency. Pick a budget in $currency.';
+  }
+
+  @override
+  String get payLaterBillNotOnTab =>
+      'A bill payment can\'t go on a Pay later tab.';
+
+  @override
+  String get payLaterExpenseNotFound => 'Expense not found';
+
+  @override
+  String get payLaterReminderChannelName => 'Pay later reminders';
+
+  @override
+  String get payLaterReminderChannelDescription =>
+      'Reminders before a tab\'s settle-up day';
+
+  @override
+  String get payLaterReminderTitle => 'Settle-up reminder';
+
+  @override
+  String payLaterReminderToday(String tab) {
+    return '$tab: settle-up day';
+  }
+
+  @override
+  String payLaterReminderInDays(String tab, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$tab: settle-up in $count days',
+      one: '$tab: settle-up in $count day',
+    );
+    return '$_temp0';
+  }
 }

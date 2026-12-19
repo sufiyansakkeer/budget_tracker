@@ -36,6 +36,7 @@ import '../bloc/tab_form_state.dart';
 import '../widgets/settle_rhythm_sheet.dart';
 import '../widgets/tab_branch_line.dart';
 import '../widgets/tab_form_parts.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Add/Edit a Pay Later tab. The create route pops the new tab's id.
 class TabFormScreen extends StatefulWidget {
@@ -95,10 +96,10 @@ class _TabFormScreenState extends State<TabFormScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Edit tab' : 'New tab'),
+        title: Text(_isEditing ? _t.payLaterEditTab : _t.planNewTab),
         leading: Builder(
           builder: (button) => IconButton(
-            tooltip: 'Close',
+            tooltip: _t.commonClose,
             icon: const Icon(Icons.close_rounded),
             onPressed: () {
               final box = button.findRenderObject() as RenderBox?;
@@ -117,7 +118,10 @@ class _TabFormScreenState extends State<TabFormScreen> {
           final saved = state.saved;
           if (saved != null) {
             AppHaptics.confirm();
-            AppSnack.show(context, _isEditing ? 'Tab saved' : 'Tab added');
+            AppSnack.show(
+              context,
+              _isEditing ? _t.payLaterTabSaved : _t.payLaterTabAdded,
+            );
             _close(_isEditing ? null : saved.id);
           } else if (state.saveError != null) {
             AppSnack.show(context, state.saveError!);
@@ -130,9 +134,9 @@ class _TabFormScreenState extends State<TabFormScreen> {
             case TabFormStatus.notFound:
               return EmptyState(
                 icon: Icons.receipt_long_outlined,
-                title: 'Tab not found',
-                message: 'It may have been deleted.',
-                actionLabel: 'Back to Pay later',
+                title: _t.payLaterTabNotFound,
+                message: _t.payLaterMayBeDeleted,
+                actionLabel: _t.payLaterBackToPayLater,
                 actionIcon: Icons.arrow_back_rounded,
                 onAction: _close,
               );
@@ -226,12 +230,12 @@ class _TabFormState extends State<_TabForm> {
     final editing = _original != null;
     final discard = await ConfirmationDialog.show(
       context: context,
-      title: editing ? 'Discard changes?' : 'Discard this tab?',
+      title: editing ? _t.payLaterDiscardChanges : _t.payLaterDiscardTab,
       message: editing
-          ? "Your changes haven't been saved."
-          : "What you entered hasn't been saved.",
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+          ? _t.payLaterChangesNotSaved
+          : _t.payLaterEnteredNotSaved,
+      confirmLabel: _t.commonDiscard,
+      cancelLabel: _t.commonKeepEditing,
       isDestructive: true,
       origin: origin,
     );
@@ -330,10 +334,14 @@ class _TabFormState extends State<_TabForm> {
     } else {
       final due = TabFormRhythms.dueFor(r, _today);
       text = due == null
-          ? 'No settle-up date set'
-          : 'Next: ${selected ? PlanCopy.settleWhen(due, _today) : PlanCopy.day(due, _today)}';
+          ? _t.payLaterNoSettleDateSet
+          : _t.payLaterNextWhen(
+              selected
+                  ? PlanCopy.settleWhen(due, _today)
+                  : PlanCopy.day(due, _today),
+            );
     }
-    if (isCurrent) return '$text, as now';
+    if (isCurrent) return _t.payLaterAsNow(text);
     final ledger = widget.state.ledger;
     if (ledger != null && r is! OnDemand) {
       final warning = TabFormRhythms.overdueWarning(
@@ -341,7 +349,7 @@ class _TabFormState extends State<_TabForm> {
         ledger.purchases,
         _today,
       );
-      if (warning != null) return '$text. $warning';
+      if (warning != null) return _t.payLaterSentences(text, warning);
     }
     return text;
   }
@@ -399,13 +407,16 @@ class _TabFormState extends State<_TabForm> {
                   false))
             p.owes,
       ]);
-      final overdue = overdueUnits > 0
-          ? '. ${PlanCopy.overdue(amt(money.toAmount(overdueUnits)))}'
-          : '';
+      final when = PlanCopy.settleWhen(next, _today);
       return BranchRow(
         BranchMark.settle,
         PlanCopy.settleUp,
-        '${PlanCopy.settleWhen(next, _today)}$overdue',
+        overdueUnits > 0
+            ? _t.payLaterSentences(
+                when,
+                PlanCopy.overdue(amt(money.toAmount(overdueUnits))),
+              )
+            : when,
         owed,
         overdue: overdueUnits > 0,
       );
@@ -425,10 +436,10 @@ class _TabFormState extends State<_TabForm> {
   /// asked, none without a settle-up day), or null when one can.
   String? get _reminderUnavailable {
     if (_rhythm is OnDemand) {
-      return 'No settle-up day, so nothing to remind you about.';
+      return _t.payLaterNoReminderWhenAsked;
     }
     if (TabFormRhythms.dueFor(_rhythm, _today) == null) {
-      return 'Pick a settle-up date under Something else to get a reminder.';
+      return _t.payLaterPickDateForReminder;
     }
     return null;
   }
@@ -443,7 +454,7 @@ class _TabFormState extends State<_TabForm> {
     final unavailable = _reminderUnavailable;
     if (unavailable != null) return unavailable;
     final r = TabFormRhythms.reminder(_rhythm, _today, _reminderOffset);
-    if (r == null) return 'Before the settle-up day';
+    if (r == null) return _t.payLaterBeforeSettleDay;
     final fire = r.fireDay;
     final time = AppDates.time(
       context,
@@ -454,8 +465,11 @@ class _TabFormState extends State<_TabForm> {
         TabReminderService.reminderHour,
       ),
     );
-    return '${PlanCopy.day(fire, _today)}, $time, '
-        '${TabFormRhythms.offsetWords(_reminderOffset)}';
+    return _t.payLaterReminderSub(
+      PlanCopy.day(fire, _today),
+      time,
+      TabFormRhythms.offsetWords(_reminderOffset),
+    );
   }
 
   /// "₹ INR · new purchases go to Food · no contact".
@@ -469,11 +483,15 @@ class _TabFormState extends State<_TabForm> {
     }
     parts.add(
       categoryName == null
-          ? 'no default category'
-          : 'new purchases go to $categoryName',
+          ? _t.payLaterNoDefaultCategory
+          : _t.payLaterNewPurchasesGoTo(categoryName),
     );
-    parts.add(_contact.text.trim().isEmpty ? 'no contact' : 'contact saved');
-    if (_note.text.trim().isNotEmpty) parts.add('note saved');
+    parts.add(
+      _contact.text.trim().isEmpty
+          ? _t.payLaterNoContact
+          : _t.payLaterContactSaved,
+    );
+    if (_note.text.trim().isNotEmpty) parts.add(_t.payLaterNoteSaved);
     final text = parts.join(' · ');
     return text[0].toUpperCase() + text.substring(1);
   }
@@ -487,20 +505,22 @@ class _TabFormState extends State<_TabForm> {
     final ledger = widget.state.ledger;
     final purchases = ledger?.purchases.isNotEmpty ?? false;
     final payments = ledger?.payments.isNotEmpty ?? false;
-    final what = purchases && payments
-        ? 'purchases and payments'
+    final fixed = purchases && payments
+        ? _t.payLaterFixedBoth
         : payments
-        ? 'payments'
-        : 'purchases';
-    return '${CurrencyFormatter.symbolFor(_currency)} $name. '
-        'Fixed: this tab has $what.';
+        ? _t.payLaterFixedPayments
+        : _t.payLaterFixedPurchases;
+    return _t.payLaterSentences(
+      '${CurrencyFormatter.symbolFor(_currency)} $name',
+      fixed,
+    );
   }
 
   void _save() {
     final name = _name.text.trim();
     setState(() {
       _nameError = name.isEmpty || name.length > 100
-          ? 'Enter a name of 1 to 100 characters.'
+          ? _t.payLaterNameError
           : null;
     });
     if (_nameError != null) return;
@@ -535,8 +555,8 @@ class _TabFormState extends State<_TabForm> {
     // would close this form as well.
     final picked = await CurrencySelector.show(
       context,
-      title: 'Currency',
-      subtitle: 'Fixed once the tab has purchases or payments.',
+      title: _t.payLaterCurrency,
+      subtitle: _t.payLaterCurrencyFixedOnce,
       selectedCode: _currency,
     );
     if (picked != null && mounted) setState(() => _currency = picked.code);
@@ -600,8 +620,8 @@ class _TabFormState extends State<_TabForm> {
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.done,
                         decoration: InputDecoration(
-                          labelText: 'Tab name',
-                          hintText: 'Office canteen, corner shop, a friend…',
+                          labelText: _t.payLaterTabName,
+                          hintText: _t.payLaterTabNameHint,
                           errorText: _nameError,
                         ),
                         onChanged: (_) => setState(() => _nameError = null),
@@ -610,7 +630,7 @@ class _TabFormState extends State<_TabForm> {
                     const SizedBox(height: 14),
                     side(
                       Text(
-                        'Type',
+                        _t.payLaterType,
                         style: LineType.meta.copyWith(
                           fontWeight: FontWeight.w600,
                           color: muted,
@@ -619,7 +639,7 @@ class _TabFormState extends State<_TabForm> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Semantics(
-                      label: 'Type',
+                      label: _t.payLaterType,
                       container: true,
                       explicitChildNodes: true,
                       child: TabTypeChips(
@@ -638,7 +658,7 @@ class _TabFormState extends State<_TabForm> {
                       Semantics(
                         header: true,
                         child: Text(
-                          'Settle up',
+                          PlanCopy.settleUp,
                           style: LineType.word.copyWith(
                             fontWeight: FontWeight.w700,
                             height: 1.3,
@@ -668,7 +688,7 @@ class _TabFormState extends State<_TabForm> {
                     const SizedBox(height: AppSpacing.xs),
                     side(
                       Semantics(
-                        label: 'Settle up',
+                        label: PlanCopy.settleUp,
                         container: true,
                         explicitChildNodes: true,
                         child: Column(
@@ -709,11 +729,12 @@ class _TabFormState extends State<_TabForm> {
                     side(
                       TabBranchPreview(
                         key: const Key('tabBranchPreview'),
-                        name: name.isEmpty ? 'New tab' : name,
+                        name: name.isEmpty ? _t.planNewTab : name,
                         category: _category,
-                        kind:
-                            '${PlanCopy.categoryLabel(_category)}, settles '
-                            '${PlanCopy.rhythm(_rhythm)}',
+                        kind: L10n.current.planTabKind(
+                          PlanCopy.categoryLabel(_category),
+                          PlanCopy.rhythm(_rhythm),
+                        ),
                         end: _branchEnd(_rhythm),
                       ),
                     ),
@@ -731,7 +752,7 @@ class _TabFormState extends State<_TabForm> {
                       side(
                         TabFormInfoRow(
                           key: const Key('tabCurrencyLocked'),
-                          title: 'Currency',
+                          title: _t.payLaterCurrency,
                           sub: _lockedCurrency(),
                           icon: Icons.lock_outline_rounded,
                         ),
@@ -749,7 +770,7 @@ class _TabFormState extends State<_TabForm> {
                           ),
                           child: AppDisclosure(
                             key: const Key('tabMoreFold'),
-                            title: 'Contact, note and defaults',
+                            title: _t.payLaterMoreFold,
                             summary: _foldSummary(locked: locked),
                             child: _foldFields(
                               locked: locked,
@@ -772,7 +793,9 @@ class _TabFormState extends State<_TabForm> {
               key: const Key('tabSaveButton'),
               onPressed: state.saving ? null : _save,
               isLoading: state.saving,
-              label: _original == null ? 'Add tab' : 'Save changes',
+              label: _original == null
+                  ? _t.payLaterAddTab
+                  : _t.payLaterSaveChanges,
             ),
           ),
         ],
@@ -793,7 +816,7 @@ class _TabFormState extends State<_TabForm> {
         if (!locked) ...[
           _PickerField(
             key: const Key('tabCurrencyField'),
-            label: 'Currency',
+            label: _t.payLaterCurrency,
             value: '${CurrencyFormatter.symbolFor(_currency)} $_currency',
             onTap: _pickCurrency,
           ),
@@ -803,11 +826,13 @@ class _TabFormState extends State<_TabForm> {
           key: const Key('tabDefaultCategory'),
           value: defaultCategoryValue,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'New purchases go to'),
+          decoration: InputDecoration(
+            labelText: _t.payLaterNewPurchasesGoToLabel,
+          ),
           items: [
-            const DropdownMenuItem<String?>(
+            DropdownMenuItem<String?>(
               value: null,
-              child: Text('No default category'),
+              child: Text(_t.payLaterNoDefaultCategoryLabel),
             ),
             for (final c in categories)
               DropdownMenuItem<String?>(value: c.id, child: Text(c.name)),
@@ -819,9 +844,9 @@ class _TabFormState extends State<_TabForm> {
           key: const Key('tabContactField'),
           controller: _contact,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Contact',
-            hintText: 'Phone, person or place',
+          decoration: InputDecoration(
+            labelText: _t.payLaterContact,
+            hintText: _t.payLaterContactHint,
           ),
           onChanged: (_) => setState(() {}),
         ),
@@ -832,7 +857,7 @@ class _TabFormState extends State<_TabForm> {
           maxLines: 3,
           minLines: 1,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(labelText: 'Note'),
+          decoration: InputDecoration(labelText: _t.payLaterNote),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -840,7 +865,7 @@ class _TabFormState extends State<_TabForm> {
           key: const Key('tabReminderOffset'),
           value: _reminderOffset,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Reminder comes'),
+          decoration: InputDecoration(labelText: _t.payLaterReminderComes),
           items: [
             for (final d in TabFormRhythms.offsets)
               DropdownMenuItem(
@@ -876,7 +901,7 @@ class _PickerField extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       button: true,
-      label: '$label, $value',
+      label: [label, value].join(_t.commonListSeparator),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
@@ -902,3 +927,6 @@ class _PickerField extends StatelessWidget {
     );
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

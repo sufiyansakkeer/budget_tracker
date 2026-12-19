@@ -12597,4 +12597,1087 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tabletHomeDetails => 'التفاصيل';
+
+  @override
+  String get payLaterToday => 'اليوم';
+
+  @override
+  String get payLaterTomorrow => 'غدًا';
+
+  @override
+  String payLaterSettleUpWhen(String when) {
+    return 'التسوية ‎$when';
+  }
+
+  @override
+  String get payLaterArchived => 'مؤرشف';
+
+  @override
+  String payLaterAmountOverdue(String amount) {
+    return '‎$amount متأخرة';
+  }
+
+  @override
+  String payLaterOwesSpoken(String amount) {
+    return 'عليه ‎$amount';
+  }
+
+  @override
+  String payLaterInCreditAmount(String amount) {
+    return 'رصيد لصالحك ‎$amount';
+  }
+
+  @override
+  String payLaterInCreditSpoken(String amount) {
+    return 'رصيد لصالحك ‎$amount';
+  }
+
+  @override
+  String get payLaterNothingYet => 'لا شيء بعد';
+
+  @override
+  String get payLaterOverdue => 'متأخر';
+
+  @override
+  String get payLaterPayWhenYouLike => 'ادفع متى شئت';
+
+  @override
+  String get payLaterSomethingOverdue => 'هناك ما تأخر';
+
+  @override
+  String get payLaterHomeNothingOwedSpoken =>
+      'ادفع لاحقًا، لا شيء مستحق. حساباتك مُسوّاة';
+
+  @override
+  String get payLaterTabsSettled => 'حساباتك مُسوّاة';
+
+  @override
+  String payLaterNextSettleUp(String when) {
+    return 'التسوية التالية ‎$when';
+  }
+
+  @override
+  String payLaterHomeOwedSpoken(String amount) {
+    return 'ادفع لاحقًا، المستحق ‎$amount';
+  }
+
+  @override
+  String get payLaterYouOwe => 'عليك';
+
+  @override
+  String get payLaterPurchase => 'مشتريات';
+
+  @override
+  String get payLaterCouldntLoadTabs => 'تعذّر تحميل حساباتك.';
+
+  @override
+  String get payLaterLoadingTabs => 'جارٍ تحميل الحسابات';
+
+  @override
+  String get payLaterSelectorEmpty =>
+      'الحساب يتابع ما عليك لجهة تسمح لك بالدفع لاحقًا.';
+
+  @override
+  String get payLaterCreateFirstTab => 'أنشئ حسابك الأول';
+
+  @override
+  String get payLaterTab => 'الحساب';
+
+  @override
+  String payLaterTabInCurrency(String tab, String currency) {
+    return '‎$tab · بعملة ‎$currency';
+  }
+
+  @override
+  String get payLaterCouldntSettle => 'تعذّرت التسوية. حاول مرة أخرى.';
+
+  @override
+  String get payLaterCouldntUndo => 'تعذّر التراجع. حاول مرة أخرى.';
+
+  @override
+  String payLaterSentences(String first, String second) {
+    return '‎$first. ‎$second';
+  }
+
+  @override
+  String payLaterKindArchived(String kind) {
+    return '‎$kind، مؤرشف';
+  }
+
+  @override
+  String payLaterNothingOwedIn(String currency) {
+    return 'لا شيء مستحق بعملة ‎$currency';
+  }
+
+  @override
+  String payLaterOwedAfter(String amount) {
+    return 'المستحق بعدها: ‎$amount';
+  }
+
+  @override
+  String payLaterInCreditAfter(String amount) {
+    return 'رصيد لصالحك بعدها: ‎$amount';
+  }
+
+  @override
+  String payLaterTabUnarchived(String tab) {
+    return 'أُلغيت أرشفة ‎$tab';
+  }
+
+  @override
+  String get payLaterCouldntUnarchive =>
+      'تعذّر إلغاء أرشفة الحساب. حاول مرة أخرى.';
+
+  @override
+  String get payLaterTabNotFound => 'الحساب غير موجود';
+
+  @override
+  String get payLaterMayBeDeleted => 'ربما حُذف.';
+
+  @override
+  String get payLaterBackToPayLater => 'العودة إلى ادفع لاحقًا';
+
+  @override
+  String get payLaterEditTab => 'تعديل الحساب';
+
+  @override
+  String get payLaterMore => 'المزيد';
+
+  @override
+  String get payLaterUnarchive => 'إلغاء الأرشفة';
+
+  @override
+  String get payLaterArchive => 'أرشفة';
+
+  @override
+  String get payLaterDeleteTab => 'حذف الحساب';
+
+  @override
+  String get payLaterSettleDatePassed =>
+      'مرّ آخر موعد للتسوية. المشتريات منذ ذلك الحين ليست ضمن أي تسوية حتى تختار الموعد التالي.';
+
+  @override
+  String get payLaterSetDate => 'تحديد الموعد';
+
+  @override
+  String get payLaterArchivedOwes =>
+      'هذا الحساب مؤرشف لكن ما زال عليه مال. يُحتسب في مجاميعك حتى يُسوّى.';
+
+  @override
+  String get payLaterArchivedCredit => 'هذا الحساب مؤرشف لكن فيه رصيد لصالحك.';
+
+  @override
+  String get payLaterArchivedNoPurchases =>
+      'لا تقبل الحسابات المؤرشفة مشتريات جديدة.';
+
+  @override
+  String get payLaterAddToTab => 'إضافة إلى الحساب';
+
+  @override
+  String get payLaterRecordPartPayment => 'تسجيل دفعة جزئية';
+
+  @override
+  String payLaterPaymentOf(String amount) {
+    return 'دفعة بقيمة ‎$amount';
+  }
+
+  @override
+  String payLaterPaidOn(String day) {
+    return 'دُفعت ‎$day';
+  }
+
+  @override
+  String get payLaterEditPayment => 'تعديل الدفعة';
+
+  @override
+  String get payLaterDeletePayment => 'حذف الدفعة';
+
+  @override
+  String get payLaterDeletePaymentTitle => 'حذف هذه الدفعة؟';
+
+  @override
+  String payLaterOwedAgain(String amount, String tab) {
+    return 'سيصبح ‎$amount مستحقًا مجددًا على ‎$tab.';
+  }
+
+  @override
+  String get payLaterNothingOwedAgain => 'لن يصبح شيء مستحقًا مجددًا.';
+
+  @override
+  String payLaterCreditGoesDown(String tab, String amount) {
+    return 'ينخفض رصيدك في ‎$tab بمقدار ‎$amount.';
+  }
+
+  @override
+  String payLaterStillOwes(String tab, String amount) {
+    return 'ما زال على ‎$tab مبلغ ‎$amount. سوِّه أولًا، ثم أرشفه.';
+  }
+
+  @override
+  String payLaterHoldsCredit(String tab, String amount) {
+    return 'في ‎$tab رصيد لصالحك قدره ‎$amount. أضف مشتريات لاستخدامه، أو خفّض الدفعة التي تركته، ثم أرشف الحساب.';
+  }
+
+  @override
+  String get payLaterCantArchiveYet => 'لا يمكن الأرشفة بعد';
+
+  @override
+  String get payLaterDeleteTabTitle => 'حذف هذا الحساب؟';
+
+  @override
+  String payLaterDeleteTabBody(String tab) {
+    return 'لا مشتريات ولا دفعات في «‎$tab»، فلن يتغير شيء آخر.';
+  }
+
+  @override
+  String get payLaterOwedWord => 'مستحقة';
+
+  @override
+  String get payLaterInCreditWord => 'رصيد لصالحك';
+
+  @override
+  String get payLaterCouldntOpenTab => 'تعذّر فتح هذا الحساب.';
+
+  @override
+  String get payLaterDiscardChanges => 'تجاهل التغييرات؟';
+
+  @override
+  String get payLaterDiscardPayment => 'تجاهل هذه الدفعة؟';
+
+  @override
+  String get payLaterChangesNotSaved => 'لم تُحفظ تغييراتك.';
+
+  @override
+  String get payLaterEnteredNotSaved => 'لم يُحفظ ما أدخلته.';
+
+  @override
+  String get payLaterEnterAmountAboveZero => 'أدخل مبلغًا أكبر من صفر.';
+
+  @override
+  String payLaterPaymentUpTo(String amount) {
+    return 'يمكن أن تصل هذه الدفعة إلى ‎$amount.';
+  }
+
+  @override
+  String payLaterYouOweOnTab(String amount) {
+    return 'عليك ‎$amount في هذا الحساب.';
+  }
+
+  @override
+  String get payLaterPaidOnHelp => 'تاريخ الدفع';
+
+  @override
+  String get payLaterPaymentUpdated => 'حُدّثت الدفعة';
+
+  @override
+  String get payLaterTabSettled => 'سُوّي الحساب';
+
+  @override
+  String get payLaterPaymentRecorded => 'سُجّلت الدفعة';
+
+  @override
+  String get payLaterCouldntSavePayment => 'تعذّر حفظ الدفعة. حاول مرة أخرى.';
+
+  @override
+  String get payLaterCouldntRecordPayment =>
+      'تعذّر تسجيل الدفعة. حاول مرة أخرى.';
+
+  @override
+  String get payLaterRecordPayment => 'تسجيل دفعة';
+
+  @override
+  String payLaterTabYouOwe(String tab, String amount) {
+    return '‎$tab · عليك ‎$amount';
+  }
+
+  @override
+  String get payLaterPaidToday => 'دُفعت اليوم';
+
+  @override
+  String get payLaterNoteOptional => 'ملاحظة (اختيارية)';
+
+  @override
+  String get payLaterChooseWhatThisPays => 'اختر ما تسدّده هذه الدفعة';
+
+  @override
+  String get payLaterOldestFirst => 'وإلا فتُسدَّد أقدم المشتريات أولًا';
+
+  @override
+  String payLaterChosen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اختير $count',
+      many: 'اختير $count',
+      few: 'اختيرت $count',
+      two: 'اختير اثنان',
+      one: 'اختير واحد',
+      zero: 'لم يُختر شيء',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterSaveChanges => 'حفظ التغييرات';
+
+  @override
+  String payLaterDayOwes(String day, String amount) {
+    return '‎$day · المستحق ‎$amount';
+  }
+
+  @override
+  String get payLaterChargeLink => 'المجموع مختلف؟';
+
+  @override
+  String get payLaterChargeTitle => 'تحقّق من المجموع';
+
+  @override
+  String get payLaterChargeFieldLabel => 'ما يقولون إنه عليك';
+
+  @override
+  String payLaterChargeThisTab(String amount) {
+    return 'هذا الحساب ‎$amount';
+  }
+
+  @override
+  String get payLaterChargeDifference => 'الفرق';
+
+  @override
+  String get payLaterChargeEmptyHint => 'اكتب المجموع الذي أعطوك إياه.';
+
+  @override
+  String get payLaterChargeAddDifference => 'أضف الفرق';
+
+  @override
+  String payLaterChargeCounted(String category, String day) {
+    return 'يُحتسب ضمن إنفاق ‎$category ‎$day.';
+  }
+
+  @override
+  String payLaterChargeOnDay(String day) {
+    return 'في ‎$day';
+  }
+
+  @override
+  String get payLaterChargeChangeDate => 'غيّر التاريخ';
+
+  @override
+  String get payLaterChargeDateHelp => 'تاريخ الرسوم';
+
+  @override
+  String payLaterChargeAlreadyOver(String before, String after) {
+    return 'تجاوزت مبلغ اليوم بالفعل: ‎$before يصبح ‎$after.';
+  }
+
+  @override
+  String payLaterChargeGoesOver(String zero, String over) {
+    return 'يصبح المتبقي اليوم ‎$zero، وتتجاوز مبلغ اليوم بمقدار ‎$over.';
+  }
+
+  @override
+  String payLaterChargeLeftToday(String before, String after) {
+    return 'يتغير المتبقي اليوم من ‎$before إلى ‎$after.';
+  }
+
+  @override
+  String get payLaterChargeNoBudget =>
+      'تحتاج هذه الرسوم إلى ميزانية بعملة الحساب نفسها.';
+
+  @override
+  String get payLaterChargeReasonLabel => 'مقابل ماذا؟ (اختياري)';
+
+  @override
+  String get payLaterChargeDelivery => 'توصيل';
+
+  @override
+  String get payLaterChargeService => 'رسوم خدمة';
+
+  @override
+  String get payLaterChargeOther => 'أخرى';
+
+  @override
+  String get payLaterChargeExtra => 'رسوم إضافية';
+
+  @override
+  String payLaterChargeAdd(String amount) {
+    return 'إضافة رسوم ‎$amount';
+  }
+
+  @override
+  String payLaterChargeAddAndSettle(String total) {
+    return 'إضافة وتسوية ‎$total';
+  }
+
+  @override
+  String get payLaterChargeBigWarning =>
+      'هذا أكثر من ضعف الحساب. تحقّق من المجموع.';
+
+  @override
+  String get payLaterChargeTotalIsRight => 'المجموع صحيح';
+
+  @override
+  String get payLaterChargeCheckAmount => 'تحقّق من المبلغ';
+
+  @override
+  String get payLaterChargeBigChecked => 'أكثر من ضعف الحساب. لقد تحقّقت منه.';
+
+  @override
+  String payLaterChargeLess(String amount) {
+    return 'أقل من الحساب بمقدار ‎$amount. ربما في المشتريات خطأ، أو لم تُسجَّل دفعة. اضغط على الخطأ لتصحيحه.';
+  }
+
+  @override
+  String get payLaterChargeShowPurchases => 'اعرض المشتريات';
+
+  @override
+  String payLaterChargeRecordPayment(String amount) {
+    return 'سجّل دفعة بقيمة ‎$amount';
+  }
+
+  @override
+  String get payLaterChargeKeepAsIs => 'أبقِ الحساب كما هو';
+
+  @override
+  String get payLaterChargeSame => 'مثل الحساب. لا شيء لتغييره.';
+
+  @override
+  String get payLaterChargeAdding => 'جارٍ الإضافة…';
+
+  @override
+  String get payLaterChargeSaveFailed =>
+      'تعذّرت إضافة الرسوم. لم يتغير الحساب. حاول مرة أخرى.';
+
+  @override
+  String payLaterChargeAdded(String note, String tab, String owed) {
+    return 'أُضيفت ‎$note. على ‎$tab الآن ‎$owed.';
+  }
+
+  @override
+  String payLaterChargeAddedAndSettled(String note, String tab, String paid) {
+    return 'أُضيفت ‎$note وسُوّي ‎$tab: ‎$paid. التراجع يلغي الاثنين.';
+  }
+
+  @override
+  String payLaterChargeSettleFailed(String note) {
+    return 'أُضيفت ‎$note، لكن التسوية لم تنجح. جرّب التسوية مرة أخرى.';
+  }
+
+  @override
+  String payLaterChargeBridge(String extra) {
+    return 'أكثر من هذا الحساب بمقدار ‎$extra. إن أُضيف شيء، فأضفه كرسوم أولًا.';
+  }
+
+  @override
+  String payLaterChargePayOnly(String owed) {
+    return 'ادفع ‎$owed فقط';
+  }
+
+  @override
+  String get payLaterNoTabsYet => 'لا حسابات بعد';
+
+  @override
+  String get payLaterEmptyBody =>
+      'الحساب يتابع ما عليك لجهة تسمح لك بالدفع لاحقًا، مثل مقصف أو متجر الحي.';
+
+  @override
+  String get payLaterCreateTab => 'أنشئ حسابًا';
+
+  @override
+  String get payLaterArchivedHasBalance => 'مؤرشف، وفيه رصيد';
+
+  @override
+  String get payLaterArchivedTabs => 'الحسابات المؤرشفة';
+
+  @override
+  String payLaterArchivedNothingOwed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count حساب لا شيء عليها',
+      many: '$count حسابًا لا شيء عليها',
+      few: '$count حسابات لا شيء عليها',
+      two: 'حسابان لا شيء عليهما',
+      one: 'حساب واحد لا شيء عليه',
+      zero: 'لا حسابات',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterArchivedStillOwe(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '‎$names مؤرشفة لكن ما زال عليها مال. تُحتسب في مجاميعك حتى تُسوّى.',
+      one: '‎$names مؤرشف لكن ما زال عليه مال. يُحتسب في مجاميعك حتى يُسوّى.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterArchivedHoldCredit(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '‎$names مؤرشفة لكن فيها رصيد لصالحك، لذا تبقى في هذه القائمة.',
+      one: '‎$names مؤرشف لكن فيه رصيد لصالحك، لذا يبقى في هذه القائمة.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterNamesTwo(String first, String second) {
+    return '‎$first و‎$second';
+  }
+
+  @override
+  String get payLaterLoadingYourTabs => 'جارٍ تحميل حساباتك';
+
+  @override
+  String get payLaterWhenAskedSub => 'دون يوم للتسوية، لا يتأخر أبدًا';
+
+  @override
+  String get payLaterMoreSubNew =>
+      'أيام أخرى، أو يوم آخر من الشهر، أو تواريخ تختارها';
+
+  @override
+  String get payLaterMoreSubEdit => 'أيام أخرى أو تواريخ تختارها';
+
+  @override
+  String get payLaterMoreTitle => 'شيء آخر';
+
+  @override
+  String get payLaterSectionSub => 'كل تاريخ هو موعد استحقاق ما تشتريه اليوم.';
+
+  @override
+  String get payLaterRhythmWhenAsked => 'عند الطلب';
+
+  @override
+  String get payLaterRhythmEveryDay => 'كل يوم';
+
+  @override
+  String get payLaterRhythmEveryWeek => 'كل أسبوع';
+
+  @override
+  String payLaterRhythmEveryDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'كل $count يوم',
+      many: 'كل $count يومًا',
+      few: 'كل $count أيام',
+      two: 'كل يومين',
+      one: 'كل يوم',
+      zero: 'كل $count يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterRhythmMonthlyOn(String ordinal) {
+    return 'كل شهر في اليوم ‎$ordinal';
+  }
+
+  @override
+  String get payLaterRhythmManual => 'في تاريخ تختاره';
+
+  @override
+  String get payLaterUseThisDate => 'استخدم هذا التاريخ';
+
+  @override
+  String payLaterUseRhythm(String rhythm) {
+    return 'استخدم ‎$rhythm';
+  }
+
+  @override
+  String payLaterOverdueUpTo(String to, String since) {
+    return 'ستكون المشتريات حتى ‎$to متأخرة منذ ‎$since.';
+  }
+
+  @override
+  String payLaterOverdueOn(String to, String since) {
+    return 'ستكون مشتريات ‎$to متأخرة منذ ‎$since.';
+  }
+
+  @override
+  String payLaterOverdueFromTo(String from, String to, String since) {
+    return 'ستكون المشتريات من ‎$from إلى ‎$to متأخرة منذ ‎$since.';
+  }
+
+  @override
+  String get payLaterOffsetOnTheDay => 'في اليوم نفسه';
+
+  @override
+  String get payLaterOffsetDayBefore => 'في اليوم السابق';
+
+  @override
+  String get payLaterOffsetWeekBefore => 'قبل أسبوع';
+
+  @override
+  String payLaterOffsetDaysBefore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قبل $count يوم',
+      many: 'قبل $count يومًا',
+      few: 'قبل $count أيام',
+      two: 'قبل يومين',
+      one: 'قبل يوم',
+      zero: 'قبل $count يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterOffsetLabelOnTheDay => 'في اليوم نفسه';
+
+  @override
+  String get payLaterOffsetLabelDayBefore => 'قبل يوم';
+
+  @override
+  String get payLaterOffsetLabelWeekBefore => 'قبل أسبوع';
+
+  @override
+  String payLaterOffsetLabelDaysBefore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قبل $count يوم',
+      many: 'قبل $count يومًا',
+      few: 'قبل $count أيام',
+      two: 'قبل يومين',
+      one: 'قبل يوم',
+      zero: 'قبل $count يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get payLaterDiscardTab => 'تجاهل هذا الحساب؟';
+
+  @override
+  String get payLaterTabSaved => 'حُفظ الحساب';
+
+  @override
+  String get payLaterTabAdded => 'أُضيف الحساب';
+
+  @override
+  String get payLaterNoSettleDateSet => 'لم يُحدَّد موعد للتسوية';
+
+  @override
+  String payLaterNextWhen(String when) {
+    return 'التالي: ‎$when';
+  }
+
+  @override
+  String payLaterAsNow(String text) {
+    return '‎$text، كما هو الآن';
+  }
+
+  @override
+  String get payLaterNoReminderWhenAsked =>
+      'لا يوم للتسوية، فلا شيء نذكّرك به.';
+
+  @override
+  String get payLaterPickDateForReminder =>
+      'اختر موعد تسوية من «شيء آخر» لتصلك تذكرة.';
+
+  @override
+  String get payLaterBeforeSettleDay => 'قبل يوم التسوية';
+
+  @override
+  String payLaterReminderSub(String day, String time, String offset) {
+    return '‎$day، ‎$time، ‎$offset';
+  }
+
+  @override
+  String get payLaterNoDefaultCategory => 'لا فئة افتراضية';
+
+  @override
+  String payLaterNewPurchasesGoTo(String category) {
+    return 'المشتريات الجديدة تذهب إلى ‎$category';
+  }
+
+  @override
+  String get payLaterNoContact => 'لا جهة اتصال';
+
+  @override
+  String get payLaterContactSaved => 'جهة الاتصال محفوظة';
+
+  @override
+  String get payLaterNoteSaved => 'الملاحظة محفوظة';
+
+  @override
+  String get payLaterFixedPurchases => 'ثابتة: في هذا الحساب مشتريات.';
+
+  @override
+  String get payLaterFixedPayments => 'ثابتة: في هذا الحساب دفعات.';
+
+  @override
+  String get payLaterFixedBoth => 'ثابتة: في هذا الحساب مشتريات ودفعات.';
+
+  @override
+  String get payLaterNameError => 'أدخل اسمًا من 1 إلى 100 حرف.';
+
+  @override
+  String get payLaterCurrency => 'العملة';
+
+  @override
+  String get payLaterCurrencyFixedOnce =>
+      'تثبت حين تصير في الحساب مشتريات أو دفعات.';
+
+  @override
+  String get payLaterTabName => 'اسم الحساب';
+
+  @override
+  String get payLaterTabNameHint => 'مقصف المكتب، متجر الحي، صديق…';
+
+  @override
+  String get payLaterType => 'النوع';
+
+  @override
+  String get payLaterMoreFold => 'جهة الاتصال والملاحظة والإعدادات الافتراضية';
+
+  @override
+  String get payLaterAddTab => 'إضافة الحساب';
+
+  @override
+  String get payLaterNewPurchasesGoToLabel => 'المشتريات الجديدة تذهب إلى';
+
+  @override
+  String get payLaterNoDefaultCategoryLabel => 'لا فئة افتراضية';
+
+  @override
+  String get payLaterContact => 'جهة الاتصال';
+
+  @override
+  String get payLaterContactHint => 'هاتف أو شخص أو مكان';
+
+  @override
+  String get payLaterNote => 'ملاحظة';
+
+  @override
+  String get payLaterReminderComes => 'موعد التذكرة';
+
+  @override
+  String get payLaterKindEveryFewDays => 'كل بضعة أيام';
+
+  @override
+  String get payLaterKindMonthDay => 'يوم في كل شهر';
+
+  @override
+  String get payLaterKindPickDates => 'تواريخ أختارها';
+
+  @override
+  String get payLaterKindOfRhythm => 'نوع الإيقاع';
+
+  @override
+  String get payLaterUse => 'استخدم';
+
+  @override
+  String get payLaterDaysError => 'أدخل عدد أيام من 1 إلى 365.';
+
+  @override
+  String get payLaterEvery => 'كل';
+
+  @override
+  String get payLaterDaysSuffix => 'أيام';
+
+  @override
+  String get payLaterStarting => 'بدءًا من';
+
+  @override
+  String get payLaterMonthDayError => 'اختر يومًا من الشهر من 1 إلى 31.';
+
+  @override
+  String get payLaterDayOfMonth => 'يوم الشهر';
+
+  @override
+  String get payLaterSettleDate => 'موعد التسوية';
+
+  @override
+  String get payLaterPickADate => 'اختر تاريخًا';
+
+  @override
+  String get payLaterHintDays => 'من 1 إلى 365.';
+
+  @override
+  String get payLaterHintMonth =>
+      'من 1 إلى 31. الأيام من 29 إلى 31 تقع في آخر يوم من الأشهر الأقصر.';
+
+  @override
+  String get payLaterHintPick => 'لا شيء يتكرر: تختار كل موعد تسوية بنفسك.';
+
+  @override
+  String payLaterHintNext(String lead) {
+    return '‎$lead التسوية التالية: ';
+  }
+
+  @override
+  String payLaterHintThen(String day) {
+    return '، ثم ‎$day';
+  }
+
+  @override
+  String payLaterHintJoins(String rhythm) {
+    return '. يُضاف إلى القائمة باسم «‎$rhythm»، مختارًا.';
+  }
+
+  @override
+  String payLaterPreview(String name, String kind, String title, String sub) {
+    return 'معاينة: ‎$name، ‎$kind. ‎$title، ‎$sub';
+  }
+
+  @override
+  String payLaterPreviewValue(
+    String name,
+    String kind,
+    String title,
+    String sub,
+    String value,
+  ) {
+    return 'معاينة: ‎$name، ‎$kind. ‎$title، ‎$sub، ‎$value';
+  }
+
+  @override
+  String get payLaterRemindMe => 'ذكّرني';
+
+  @override
+  String get payLaterImpactCheckFailed =>
+      'تعذّر التحقق من دفعات هذه المشتريات. حاول مرة أخرى.';
+
+  @override
+  String get payLaterImpactDeleteFailed => 'تعذّر حذف المصروف. حاول مرة أخرى.';
+
+  @override
+  String get payLaterImpactSaveFailed => 'تعذّر حفظ تغييراتك. حاول مرة أخرى.';
+
+  @override
+  String get payLaterImpactDeleteTitle => 'حذف هذه المشتريات؟';
+
+  @override
+  String get payLaterImpactSaveTitle => 'حفظ هذا التغيير؟';
+
+  @override
+  String payLaterImpactPaid(String amount) {
+    return '‎$amount مدفوعة بالفعل على هذه المشتريات';
+  }
+
+  @override
+  String payLaterImpactStays(String amount) {
+    return '‎$amount تبقى مدفوعة';
+  }
+
+  @override
+  String payLaterImpactKeepCredit(String paid, String stays, String amount) {
+    return '‎$paid: ‎$stays، و‎$amount سيبقى في الحساب رصيدًا لصالحك.';
+  }
+
+  @override
+  String payLaterImpactKeepMove(
+    String paid,
+    String stays,
+    String amount,
+    String towards,
+  ) {
+    return '‎$paid: ‎$stays، و‎$amount ستُحتسب لـ‎$towards.';
+  }
+
+  @override
+  String payLaterImpactKeepMoveCredit(
+    String paid,
+    String stays,
+    String moved,
+    String towards,
+    String credit,
+  ) {
+    return '‎$paid: ‎$stays، و‎$moved ستُحتسب لـ‎$towards، و‎$credit سيبقى في الحساب رصيدًا لصالحك.';
+  }
+
+  @override
+  String payLaterImpactCreditOnly(String paid) {
+    return '‎$paid سيبقى في الحساب رصيدًا لصالحك.';
+  }
+
+  @override
+  String payLaterImpactMoveOnly(String paid, String towards) {
+    return '‎$paid ستُحتسب لـ‎$towards.';
+  }
+
+  @override
+  String payLaterImpactMoveCredit(
+    String paid,
+    String moved,
+    String towards,
+    String credit,
+  ) {
+    return '‎$paid: ‎$moved ستُحتسب لـ‎$towards، و‎$credit سيبقى في الحساب رصيدًا لصالحك.';
+  }
+
+  @override
+  String payLaterImpactNoUndo(String outcome) {
+    return '‎$outcome لا يمكنك التراجع عن هذا.';
+  }
+
+  @override
+  String payLaterTargetsMore(String first, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '‎$first و$count من المشتريات الأخرى',
+      many: '‎$first و$count من المشتريات الأخرى',
+      few: '‎$first و$count مشتريات أخرى',
+      two: '‎$first ومشتريان آخران',
+      one: '‎$first ومشتريات أخرى',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String payLaterYourDayPurchases(String day) {
+    return 'مشترياتك في ‎$day';
+  }
+
+  @override
+  String payLaterYourDayPurchase(String day) {
+    return 'مشترياتك في ‎$day';
+  }
+
+  @override
+  String payLaterYourNotePurchases(String note, String day) {
+    return 'مشترياتك «‎$note» في ‎$day';
+  }
+
+  @override
+  String payLaterNoteOn(String note, String day) {
+    return '«‎$note» في ‎$day';
+  }
+
+  @override
+  String get payLaterTabsStillHere =>
+      'حساباتك ما زالت على هذا الجهاز. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get payLaterTabStillHere =>
+      'ما زال على هذا الجهاز. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String payLaterTabArchived(String tab) {
+    return 'أُرشف ‎$tab';
+  }
+
+  @override
+  String get payLaterCouldntArchive => 'تعذّرت أرشفة الحساب. حاول مرة أخرى.';
+
+  @override
+  String get payLaterTabDeleted => 'حُذف الحساب';
+
+  @override
+  String get payLaterCouldntDeleteTab => 'تعذّر حذف الحساب. حاول مرة أخرى.';
+
+  @override
+  String get payLaterPaymentDeleted => 'حُذفت الدفعة';
+
+  @override
+  String get payLaterCouldntDeletePayment => 'تعذّر حذف الدفعة. حاول مرة أخرى.';
+
+  @override
+  String get payLaterCouldntSaveTab => 'تعذّر حفظ الحساب. حاول مرة أخرى.';
+
+  @override
+  String get payLaterCouldntOpenTabTitle => 'تعذّر فتح هذا الحساب';
+
+  @override
+  String get payLaterChooseCurrency => 'اختر عملة.';
+
+  @override
+  String get payLaterSettleDateNotPast => 'اختر موعد تسوية اليوم أو بعده.';
+
+  @override
+  String get payLaterReminderRange => 'اختر تذكرة قبل 0 إلى 7 أيام.';
+
+  @override
+  String get payLaterOtherCurrency => 'أرقام هذا الحساب بعملة أخرى.';
+
+  @override
+  String get payLaterCurrencyCantChange =>
+      'في هذا الحساب مشتريات أو دفعات، فلا يمكن تغيير عملته.';
+
+  @override
+  String get payLaterSettleBeforeArchive =>
+      'سوِّ هذا الحساب قبل أرشفته. ما زال عليه مال أو فيه رصيد لصالحك.';
+
+  @override
+  String get payLaterCantDeleteUsed =>
+      'في هذا الحساب مشتريات أو دفعات، فلا يمكن حذفه. أرشفه بدلًا من ذلك.';
+
+  @override
+  String get payLaterChosenNotOnTab =>
+      'بعض المشتريات المختارة ليست في هذا الحساب.';
+
+  @override
+  String get payLaterPaymentCantMove => 'لا يمكن نقل دفعة إلى حساب آخر.';
+
+  @override
+  String get payLaterPaymentOtherTab => 'هذه الدفعة تخص حسابًا آخر.';
+
+  @override
+  String get payLaterPaymentNotFound => 'الدفعة غير موجودة';
+
+  @override
+  String get payLaterPaymentFutureDate =>
+      'لا يمكن أن يكون تاريخ الدفعة بعد اليوم.';
+
+  @override
+  String get payLaterMoreThanOwed => 'هذا أكثر مما على هذا الحساب.';
+
+  @override
+  String get payLaterTabArchivedPickAnother =>
+      'هذا الحساب مؤرشف. اختر حسابًا آخر.';
+
+  @override
+  String get payLaterBudgetNotFound => 'الميزانية غير موجودة';
+
+  @override
+  String payLaterTabInOtherCurrency(String currency) {
+    return 'هذا الحساب بعملة ‎$currency. اختر ميزانية بعملة ‎$currency.';
+  }
+
+  @override
+  String get payLaterBillNotOnTab =>
+      'لا يمكن وضع دفعة فاتورة في حساب «ادفع لاحقًا».';
+
+  @override
+  String get payLaterExpenseNotFound => 'المصروف غير موجود';
+
+  @override
+  String get payLaterReminderChannelName => 'تذكيرات ادفع لاحقًا';
+
+  @override
+  String get payLaterReminderChannelDescription =>
+      'تذكيرات قبل يوم تسوية الحساب';
+
+  @override
+  String get payLaterReminderTitle => 'تذكير بالتسوية';
+
+  @override
+  String payLaterReminderToday(String tab) {
+    return '‎$tab: يوم التسوية';
+  }
+
+  @override
+  String payLaterReminderInDays(String tab, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '‎$tab: التسوية بعد $count يوم',
+      many: '‎$tab: التسوية بعد $count يومًا',
+      few: '‎$tab: التسوية بعد $count أيام',
+      two: '‎$tab: التسوية بعد يومين',
+      one: '‎$tab: التسوية بعد يوم',
+      zero: '‎$tab: التسوية بعد $count يوم',
+    );
+    return '$_temp0';
+  }
 }

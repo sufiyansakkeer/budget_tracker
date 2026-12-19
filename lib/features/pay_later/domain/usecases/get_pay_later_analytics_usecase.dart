@@ -9,6 +9,7 @@ import '../entities/tab_ledger.dart';
 import 'get_tab_ledger_usecase.dart';
 import 'get_tabs_usecase.dart';
 import 'load_tab_ledgers.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Charts and breakdowns for every tab in one currency, or for one tab
 /// (spec §7). Reads only; archived tabs are included because their history
@@ -51,18 +52,18 @@ class GetPayLaterAnalyticsUseCase {
       }
       if (tabId != null) {
         if (ledgers.isEmpty) {
-          return const PayLaterError(
+          return PayLaterError(
             PayLaterFailure(
               type: PayLaterErrorType.notFound,
-              message: 'Tab not found',
+              message: L10n.current.payLaterTabNotFound,
             ),
           );
         }
         if (ledgers.single.tab.currency != currency) {
-          return const PayLaterError(
+          return PayLaterError(
             PayLaterFailure(
               type: PayLaterErrorType.invalidInput,
-              message: "This tab's figures are in another currency.",
+              message: L10n.current.payLaterOtherCurrency,
             ),
           );
         }

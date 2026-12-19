@@ -9,6 +9,7 @@ import '../../domain/usecases/get_pay_later_overview_usecase.dart';
 import '../pay_later_failure_copy.dart';
 import 'pay_later_overview_event.dart';
 import 'pay_later_overview_state.dart';
+import '../../../../l10n/l10n.dart';
 
 /// The Pay later overview: totals, tabs and recent activity.
 ///
@@ -19,8 +20,7 @@ import 'pay_later_overview_state.dart';
 class PayLaterOverviewBloc
     extends Bloc<PayLaterOverviewEvent, PayLaterOverviewState> {
   /// Shown when the first load fails for a reason not written for people.
-  static const loadFailedMessage =
-      'Your tabs are still on this device. Try again in a moment.';
+  static String get loadFailedMessage => L10n.current.payLaterTabsStillHere;
 
   final GetPayLaterOverviewUseCase getOverview;
 

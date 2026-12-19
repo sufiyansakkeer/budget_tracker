@@ -8,6 +8,7 @@ import '../entities/settle_rhythm.dart';
 import '../repository/pay_later_repository.dart';
 import '../services/pay_later_ledger.dart';
 import '../validators/pay_later_tab_validator.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Creates, edits, archives, unarchives and deletes tabs (spec §3, §7).
 ///
@@ -63,7 +64,7 @@ class ManageTabUseCase {
           await _repository.tabHasActivity(tab.id)) {
         return _fail(
           PayLaterErrorType.inUse,
-          "This tab already has purchases or payments, so its currency can't change.",
+          L10n.current.payLaterCurrencyCantChange,
         );
       }
       final saved = tab.copyWith(
@@ -114,7 +115,7 @@ class ManageTabUseCase {
           money.toUnits(ledger.credit) != 0) {
         return _fail(
           PayLaterErrorType.hasBalance,
-          'Settle this tab before archiving it. It still owes money or holds credit.',
+          L10n.current.payLaterSettleBeforeArchive,
         );
       }
       final saved = tab.copyWith(isArchived: true, updatedAt: _clock());
@@ -140,7 +141,7 @@ class ManageTabUseCase {
       if (await _repository.tabHasActivity(id)) {
         return _fail(
           PayLaterErrorType.inUse,
-          "This tab has purchases or payments, so it can't be deleted. Archive it instead.",
+          L10n.current.payLaterCantDeleteUsed,
         );
       }
       await _repository.deleteTab(id);
@@ -161,7 +162,7 @@ class ManageTabUseCase {
   }
 
   PayLaterResult<T> _notFound<T>() =>
-      _fail(PayLaterErrorType.notFound, 'Tab not found');
+      _fail(PayLaterErrorType.notFound, L10n.current.payLaterTabNotFound);
 
   PayLaterResult<T> _fail<T>(PayLaterErrorType type, String message) =>
       PayLaterError(PayLaterFailure(type: type, message: message));

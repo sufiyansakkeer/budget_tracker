@@ -12903,5 +12903,976 @@
   "converterNoRateBody": "Connect once to get today's rate. It is kept for when you are offline; an older rate shows its date.",
   "tabletHomeShowMap": "Show the budget’s map",
   "tabletHomeHideMap": "Hide the budget’s map",
-  "tabletHomeDetails": "Details"
+  "tabletHomeDetails": "Details",
+  "payLaterToday": "today",
+  "payLaterTomorrow": "tomorrow",
+  "payLaterSettleUpWhen": "Settle up {when}",
+  "@payLaterSettleUpWhen": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterArchived": "Archived",
+  "payLaterAmountOverdue": "{amount} overdue",
+  "@payLaterAmountOverdue": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterOwesSpoken": "owes {amount}",
+  "@payLaterOwesSpoken": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterInCreditAmount": "In credit {amount}",
+  "@payLaterInCreditAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterInCreditSpoken": "in credit {amount}",
+  "@payLaterInCreditSpoken": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNothingYet": "Nothing yet",
+  "payLaterOverdue": "Overdue",
+  "payLaterPayWhenYouLike": "Pay when you like",
+  "payLaterSomethingOverdue": "Something is overdue",
+  "payLaterHomeNothingOwedSpoken": "Pay later, nothing owed. Your tabs are settled",
+  "payLaterTabsSettled": "Your tabs are settled",
+  "payLaterNextSettleUp": "Next settle-up {when}",
+  "@payLaterNextSettleUp": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterHomeOwedSpoken": "Pay later, owed {amount}",
+  "@payLaterHomeOwedSpoken": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterYouOwe": "You owe",
+  "payLaterPurchase": "Purchase",
+  "payLaterCouldntLoadTabs": "Couldn't load your tabs.",
+  "payLaterLoadingTabs": "Loading tabs",
+  "payLaterSelectorEmpty": "A tab keeps track of what you owe a place that lets you pay later.",
+  "payLaterCreateFirstTab": "Create your first tab",
+  "payLaterTab": "Tab",
+  "payLaterTabInCurrency": "{tab} · In {currency}",
+  "@payLaterTabInCurrency": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterCouldntSettle": "Couldn't settle up. Try again.",
+  "payLaterCouldntUndo": "Couldn't undo. Try again.",
+  "payLaterSentences": "{first}. {second}",
+  "@payLaterSentences": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterKindArchived": "{kind}, archived",
+  "@payLaterKindArchived": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNothingOwedIn": "Nothing owed in {currency}",
+  "@payLaterNothingOwedIn": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterOwedAfter": "Owed after: {amount}",
+  "@payLaterOwedAfter": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterInCreditAfter": "In credit after: {amount}",
+  "@payLaterInCreditAfter": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterTabUnarchived": "{tab} unarchived",
+  "@payLaterTabUnarchived": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterCouldntUnarchive": "Couldn't unarchive the tab. Try again.",
+  "payLaterTabNotFound": "Tab not found",
+  "payLaterMayBeDeleted": "It may have been deleted.",
+  "payLaterBackToPayLater": "Back to Pay later",
+  "payLaterEditTab": "Edit tab",
+  "payLaterMore": "More",
+  "payLaterUnarchive": "Unarchive",
+  "payLaterArchive": "Archive",
+  "payLaterDeleteTab": "Delete tab",
+  "payLaterSettleDatePassed": "The last settle-up date has passed. Purchases since then aren't part of any settle-up until you pick the next date.",
+  "payLaterSetDate": "Set date",
+  "payLaterArchivedOwes": "This tab is archived but still owes money. It counts in your totals until settled.",
+  "payLaterArchivedCredit": "This tab is archived but holds credit.",
+  "payLaterArchivedNoPurchases": "Archived tabs can't take new purchases.",
+  "payLaterAddToTab": "Add to tab",
+  "payLaterRecordPartPayment": "Record a part payment",
+  "payLaterPaymentOf": "Payment of {amount}",
+  "@payLaterPaymentOf": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterPaidOn": "Paid {day}",
+  "@payLaterPaidOn": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterEditPayment": "Edit payment",
+  "payLaterDeletePayment": "Delete payment",
+  "payLaterDeletePaymentTitle": "Delete this payment?",
+  "payLaterOwedAgain": "{amount} will be owed again on {tab}.",
+  "@payLaterOwedAgain": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNothingOwedAgain": "Nothing will be owed again.",
+  "payLaterCreditGoesDown": "{tab}'s credit goes down by {amount}.",
+  "@payLaterCreditGoesDown": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterStillOwes": "{tab} still owes {amount}. Settle it first, then archive it.",
+  "@payLaterStillOwes": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterHoldsCredit": "{tab} holds {amount} in credit. Add a purchase to use it, or lower the payment that left it, then archive the tab.",
+  "@payLaterHoldsCredit": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterCantArchiveYet": "Can't archive yet",
+  "payLaterDeleteTabTitle": "Delete this tab?",
+  "payLaterDeleteTabBody": "\"{tab}\" has no purchases or payments, so nothing else changes.",
+  "@payLaterDeleteTabBody": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterOwedWord": "owed",
+  "payLaterInCreditWord": "in credit",
+  "payLaterCouldntOpenTab": "Couldn't open this tab.",
+  "payLaterDiscardChanges": "Discard changes?",
+  "payLaterDiscardPayment": "Discard this payment?",
+  "payLaterChangesNotSaved": "Your changes haven't been saved.",
+  "payLaterEnteredNotSaved": "What you entered hasn't been saved.",
+  "payLaterEnterAmountAboveZero": "Enter an amount above zero.",
+  "payLaterPaymentUpTo": "This payment can be up to {amount}.",
+  "@payLaterPaymentUpTo": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterYouOweOnTab": "You owe {amount} on this tab.",
+  "@payLaterYouOweOnTab": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterPaidOnHelp": "Paid on",
+  "payLaterPaymentUpdated": "Payment updated",
+  "payLaterTabSettled": "Tab settled",
+  "payLaterPaymentRecorded": "Payment recorded",
+  "payLaterCouldntSavePayment": "Couldn't save the payment. Try again.",
+  "payLaterCouldntRecordPayment": "Couldn't record the payment. Try again.",
+  "payLaterRecordPayment": "Record payment",
+  "payLaterTabYouOwe": "{tab} · You owe {amount}",
+  "@payLaterTabYouOwe": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterPaidToday": "Paid today",
+  "payLaterNoteOptional": "Note (optional)",
+  "payLaterChooseWhatThisPays": "Choose what this pays",
+  "payLaterOldestFirst": "Otherwise the oldest purchases are paid first",
+  "payLaterChosen": "{count, plural, =1{{count} chosen} other{{count} chosen}}",
+  "@payLaterChosen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "payLaterSaveChanges": "Save changes",
+  "payLaterDayOwes": "{day} · owes {amount}",
+  "@payLaterDayOwes": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeLink": "Total is different?",
+  "payLaterChargeTitle": "Check the total",
+  "payLaterChargeFieldLabel": "What they say you owe",
+  "payLaterChargeThisTab": "This tab {amount}",
+  "@payLaterChargeThisTab": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeDifference": "Difference",
+  "payLaterChargeEmptyHint": "Type the total they gave you.",
+  "payLaterChargeAddDifference": "Add the difference",
+  "payLaterChargeCounted": "Counted as {category} spending {day}.",
+  "@payLaterChargeCounted": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeOnDay": "on {day}",
+  "@payLaterChargeOnDay": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeChangeDate": "Change the date",
+  "payLaterChargeDateHelp": "Charged on",
+  "payLaterChargeAlreadyOver": "You're already over today: {before} becomes {after}.",
+  "@payLaterChargeAlreadyOver": {
+    "placeholders": {
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeGoesOver": "Left today goes to {zero}, and you're {over} over today.",
+  "@payLaterChargeGoesOver": {
+    "placeholders": {
+      "zero": {
+        "type": "String"
+      },
+      "over": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeLeftToday": "Left today goes from {before} to {after}.",
+  "@payLaterChargeLeftToday": {
+    "placeholders": {
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeNoBudget": "This charge needs a budget in the same currency as the tab.",
+  "payLaterChargeReasonLabel": "What's it for? (optional)",
+  "payLaterChargeDelivery": "Delivery",
+  "payLaterChargeService": "Service charge",
+  "payLaterChargeOther": "Other",
+  "payLaterChargeExtra": "Extra charge",
+  "payLaterChargeAdd": "Add {amount} charge",
+  "@payLaterChargeAdd": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeAddAndSettle": "Add and settle up {total}",
+  "@payLaterChargeAddAndSettle": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeBigWarning": "That's more than double the tab. Check the total.",
+  "payLaterChargeTotalIsRight": "The total is right",
+  "payLaterChargeCheckAmount": "Check the amount",
+  "payLaterChargeBigChecked": "More than double the tab. You've checked it.",
+  "payLaterChargeLess": "{amount} less than the tab. A purchase may be wrong, or a payment wasn't recorded. Tap the wrong one to fix it.",
+  "@payLaterChargeLess": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeShowPurchases": "Show the purchases",
+  "payLaterChargeRecordPayment": "Record a {amount} payment",
+  "@payLaterChargeRecordPayment": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeKeepAsIs": "Keep the tab as it is",
+  "payLaterChargeSame": "Same as the tab. Nothing to change.",
+  "payLaterChargeAdding": "Adding…",
+  "payLaterChargeSaveFailed": "Couldn't add the charge. The tab hasn't changed. Try again.",
+  "payLaterChargeAdded": "{note} added. {tab} now owes {owed}.",
+  "@payLaterChargeAdded": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      },
+      "tab": {
+        "type": "String"
+      },
+      "owed": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeAddedAndSettled": "{note} added and {tab} settled: {paid}. Undo takes back both.",
+  "@payLaterChargeAddedAndSettled": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      },
+      "tab": {
+        "type": "String"
+      },
+      "paid": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeSettleFailed": "{note} added, but settling up didn't work. Try Settle up again.",
+  "@payLaterChargeSettleFailed": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargeBridge": "{extra} more than this tab. If something was added, add it as a charge first.",
+  "@payLaterChargeBridge": {
+    "placeholders": {
+      "extra": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterChargePayOnly": "Pay {owed} only",
+  "@payLaterChargePayOnly": {
+    "placeholders": {
+      "owed": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNoTabsYet": "No tabs yet",
+  "payLaterEmptyBody": "A tab keeps track of what you owe a place that lets you pay later, like a cafeteria or a corner shop.",
+  "payLaterCreateTab": "Create a tab",
+  "payLaterArchivedHasBalance": "Archived, has a balance",
+  "payLaterArchivedTabs": "Archived tabs",
+  "payLaterArchivedNothingOwed": "{count, plural, =1{{count} tab with nothing owed} other{{count} tabs with nothing owed}}",
+  "@payLaterArchivedNothingOwed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "payLaterArchivedStillOwe": "{count, plural, =1{{names} is archived but still owes money. It counts in your totals until settled.} other{{names} are archived but still owe money. They count in your totals until settled.}}",
+  "@payLaterArchivedStillOwe": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterArchivedHoldCredit": "{count, plural, =1{{names} is archived but holds credit, so it stays listed here.} other{{names} are archived but hold credit, so they stay listed here.}}",
+  "@payLaterArchivedHoldCredit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNamesTwo": "{first} and {second}",
+  "@payLaterNamesTwo": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterLoadingYourTabs": "Loading your tabs",
+  "payLaterWhenAskedSub": "No settle-up day, never overdue",
+  "payLaterMoreSubNew": "Other days, another day of the month, or dates you pick",
+  "payLaterMoreSubEdit": "Other days or dates you pick",
+  "payLaterMoreTitle": "Something else",
+  "payLaterSectionSub": "Each date is when something bought today is due.",
+  "payLaterRhythmWhenAsked": "When asked",
+  "payLaterRhythmEveryDay": "Every day",
+  "payLaterRhythmEveryWeek": "Every week",
+  "payLaterRhythmEveryDays": "{count, plural, =1{Every {count} day} other{Every {count} days}}",
+  "@payLaterRhythmEveryDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "payLaterRhythmMonthlyOn": "Every month on the {ordinal}",
+  "@payLaterRhythmMonthlyOn": {
+    "placeholders": {
+      "ordinal": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterRhythmManual": "On a date you pick",
+  "payLaterUseThisDate": "Use this date",
+  "payLaterUseRhythm": "Use {rhythm}",
+  "@payLaterUseRhythm": {
+    "placeholders": {
+      "rhythm": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterOverdueUpTo": "Purchases up to {to} would be overdue since {since}.",
+  "@payLaterOverdueUpTo": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "since": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterOverdueOn": "Purchases on {to} would be overdue since {since}.",
+  "@payLaterOverdueOn": {
+    "placeholders": {
+      "to": {
+        "type": "String"
+      },
+      "since": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterOverdueFromTo": "Purchases from {from} to {to} would be overdue since {since}.",
+  "@payLaterOverdueFromTo": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      },
+      "since": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterOffsetOnTheDay": "on the day",
+  "payLaterOffsetDayBefore": "the day before",
+  "payLaterOffsetWeekBefore": "a week before",
+  "payLaterOffsetDaysBefore": "{count, plural, =1{{count} day before} other{{count} days before}}",
+  "@payLaterOffsetDaysBefore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "payLaterOffsetLabelOnTheDay": "On the day",
+  "payLaterOffsetLabelDayBefore": "1 day before",
+  "payLaterOffsetLabelWeekBefore": "1 week before",
+  "payLaterOffsetLabelDaysBefore": "{count, plural, =1{{count} day before} other{{count} days before}}",
+  "@payLaterOffsetLabelDaysBefore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "payLaterDiscardTab": "Discard this tab?",
+  "payLaterTabSaved": "Tab saved",
+  "payLaterTabAdded": "Tab added",
+  "payLaterNoSettleDateSet": "No settle-up date set",
+  "payLaterNextWhen": "Next: {when}",
+  "@payLaterNextWhen": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterAsNow": "{text}, as now",
+  "@payLaterAsNow": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNoReminderWhenAsked": "No settle-up day, so nothing to remind you about.",
+  "payLaterPickDateForReminder": "Pick a settle-up date under Something else to get a reminder.",
+  "payLaterBeforeSettleDay": "Before the settle-up day",
+  "payLaterReminderSub": "{day}, {time}, {offset}",
+  "@payLaterReminderSub": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      },
+      "offset": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNoDefaultCategory": "no default category",
+  "payLaterNewPurchasesGoTo": "new purchases go to {category}",
+  "@payLaterNewPurchasesGoTo": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNoContact": "no contact",
+  "payLaterContactSaved": "contact saved",
+  "payLaterNoteSaved": "note saved",
+  "payLaterFixedPurchases": "Fixed: this tab has purchases.",
+  "payLaterFixedPayments": "Fixed: this tab has payments.",
+  "payLaterFixedBoth": "Fixed: this tab has purchases and payments.",
+  "payLaterNameError": "Enter a name of 1 to 100 characters.",
+  "payLaterCurrency": "Currency",
+  "payLaterCurrencyFixedOnce": "Fixed once the tab has purchases or payments.",
+  "payLaterTabName": "Tab name",
+  "payLaterTabNameHint": "Office canteen, corner shop, a friend…",
+  "payLaterType": "Type",
+  "payLaterMoreFold": "Contact, note and defaults",
+  "payLaterAddTab": "Add tab",
+  "payLaterNewPurchasesGoToLabel": "New purchases go to",
+  "payLaterNoDefaultCategoryLabel": "No default category",
+  "payLaterContact": "Contact",
+  "payLaterContactHint": "Phone, person or place",
+  "payLaterNote": "Note",
+  "payLaterReminderComes": "Reminder comes",
+  "payLaterKindEveryFewDays": "Every few days",
+  "payLaterKindMonthDay": "A day each month",
+  "payLaterKindPickDates": "Dates I pick",
+  "payLaterKindOfRhythm": "Kind of rhythm",
+  "payLaterUse": "Use",
+  "payLaterDaysError": "Enter a number of days from 1 to 365.",
+  "payLaterEvery": "Every",
+  "payLaterDaysSuffix": "days",
+  "payLaterStarting": "Starting",
+  "payLaterMonthDayError": "Choose a day of the month from 1 to 31.",
+  "payLaterDayOfMonth": "Day of the month",
+  "payLaterSettleDate": "Settle-up date",
+  "payLaterPickADate": "Pick a date",
+  "payLaterHintDays": "From 1 to 365.",
+  "payLaterHintMonth": "From 1 to 31. Days 29 to 31 fall on the last day of shorter months.",
+  "payLaterHintPick": "Nothing repeats: you pick each settle-up date.",
+  "payLaterHintNext": "{lead} Next settle-up: ",
+  "@payLaterHintNext": {
+    "placeholders": {
+      "lead": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterHintThen": ", then {day}",
+  "@payLaterHintThen": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterHintJoins": ". It joins the list as “{rhythm}”, selected.",
+  "@payLaterHintJoins": {
+    "placeholders": {
+      "rhythm": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterPreview": "Preview: {name}, {kind}. {title}, {sub}",
+  "@payLaterPreview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      },
+      "sub": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterPreviewValue": "Preview: {name}, {kind}. {title}, {sub}, {value}",
+  "@payLaterPreviewValue": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      },
+      "sub": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterRemindMe": "Remind me",
+  "payLaterImpactCheckFailed": "Couldn't check this purchase's payments. Try again.",
+  "payLaterImpactDeleteFailed": "Couldn't delete the expense. Try again.",
+  "payLaterImpactSaveFailed": "Couldn't save your changes. Try again.",
+  "payLaterImpactDeleteTitle": "Delete this purchase?",
+  "payLaterImpactSaveTitle": "Save this change?",
+  "payLaterImpactPaid": "{amount} already paid on this purchase",
+  "@payLaterImpactPaid": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterImpactStays": "{amount} stays paid",
+  "@payLaterImpactStays": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterImpactKeepCredit": "{paid}: {stays}, and {amount} will stay on the tab as credit.",
+  "@payLaterImpactKeepCredit": {
+    "placeholders": {
+      "paid": {
+        "type": "String"
+      },
+      "stays": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterImpactKeepMove": "{paid}: {stays}, and {amount} will go towards {towards}.",
+  "@payLaterImpactKeepMove": {
+    "placeholders": {
+      "paid": {
+        "type": "String"
+      },
+      "stays": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "towards": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterImpactKeepMoveCredit": "{paid}: {stays}, {moved} will go towards {towards}, and {credit} will stay on the tab as credit.",
+  "@payLaterImpactKeepMoveCredit": {
+    "placeholders": {
+      "paid": {
+        "type": "String"
+      },
+      "stays": {
+        "type": "String"
+      },
+      "moved": {
+        "type": "String"
+      },
+      "towards": {
+        "type": "String"
+      },
+      "credit": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterImpactCreditOnly": "{paid} will stay on the tab as credit.",
+  "@payLaterImpactCreditOnly": {
+    "placeholders": {
+      "paid": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterImpactMoveOnly": "{paid} will go towards {towards}.",
+  "@payLaterImpactMoveOnly": {
+    "placeholders": {
+      "paid": {
+        "type": "String"
+      },
+      "towards": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterImpactMoveCredit": "{paid}: {moved} will go towards {towards}, and {credit} will stay on the tab as credit.",
+  "@payLaterImpactMoveCredit": {
+    "placeholders": {
+      "paid": {
+        "type": "String"
+      },
+      "moved": {
+        "type": "String"
+      },
+      "towards": {
+        "type": "String"
+      },
+      "credit": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterImpactNoUndo": "{outcome} You can't undo this.",
+  "@payLaterImpactNoUndo": {
+    "placeholders": {
+      "outcome": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterTargetsMore": "{count, plural, =1{{first} and {count} other purchase} other{{first} and {count} other purchases}}",
+  "@payLaterTargetsMore": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "payLaterYourDayPurchases": "your {day} purchases",
+  "@payLaterYourDayPurchases": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterYourDayPurchase": "your {day} purchase",
+  "@payLaterYourDayPurchase": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterYourNotePurchases": "your \"{note}\" purchases on {day}",
+  "@payLaterYourNotePurchases": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterNoteOn": "\"{note}\" on {day}",
+  "@payLaterNoteOn": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterTabsStillHere": "Your tabs are still on this device. Try again in a moment.",
+  "payLaterTabStillHere": "It's still on this device. Try again in a moment.",
+  "payLaterTabArchived": "{tab} archived",
+  "@payLaterTabArchived": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterCouldntArchive": "Couldn't archive the tab. Try again.",
+  "payLaterTabDeleted": "Tab deleted",
+  "payLaterCouldntDeleteTab": "Couldn't delete the tab. Try again.",
+  "payLaterPaymentDeleted": "Payment deleted",
+  "payLaterCouldntDeletePayment": "Couldn't delete the payment. Try again.",
+  "payLaterCouldntSaveTab": "Couldn't save the tab. Try again.",
+  "payLaterCouldntOpenTabTitle": "Couldn't open this tab",
+  "payLaterChooseCurrency": "Choose a currency.",
+  "payLaterSettleDateNotPast": "Choose a settle-up date that is today or later.",
+  "payLaterReminderRange": "Choose a reminder from 0 to 7 days before.",
+  "payLaterOtherCurrency": "This tab's figures are in another currency.",
+  "payLaterCurrencyCantChange": "This tab already has purchases or payments, so its currency can't change.",
+  "payLaterSettleBeforeArchive": "Settle this tab before archiving it. It still owes money or holds credit.",
+  "payLaterCantDeleteUsed": "This tab has purchases or payments, so it can't be deleted. Archive it instead.",
+  "payLaterChosenNotOnTab": "Some chosen purchases are not on this tab.",
+  "payLaterPaymentCantMove": "A payment can't move to another tab.",
+  "payLaterPaymentOtherTab": "This payment belongs to another tab.",
+  "payLaterPaymentNotFound": "Payment not found",
+  "payLaterPaymentFutureDate": "The payment date can't be after today.",
+  "payLaterMoreThanOwed": "That's more than this tab owes.",
+  "payLaterTabArchivedPickAnother": "This tab is archived. Pick another tab.",
+  "payLaterBudgetNotFound": "Budget not found",
+  "payLaterTabInOtherCurrency": "This tab is in {currency}. Pick a budget in {currency}.",
+  "@payLaterTabInOtherCurrency": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterBillNotOnTab": "A bill payment can't go on a Pay later tab.",
+  "payLaterExpenseNotFound": "Expense not found",
+  "payLaterReminderChannelName": "Pay later reminders",
+  "payLaterReminderChannelDescription": "Reminders before a tab's settle-up day",
+  "payLaterReminderTitle": "Settle-up reminder",
+  "payLaterReminderToday": "{tab}: settle-up day",
+  "@payLaterReminderToday": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "payLaterReminderInDays": "{count, plural, =1{{tab}: settle-up in {count} day} other{{tab}: settle-up in {count} days}}",
+  "@payLaterReminderInDays": {
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

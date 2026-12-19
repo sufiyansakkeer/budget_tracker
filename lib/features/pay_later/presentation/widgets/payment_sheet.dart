@@ -26,6 +26,7 @@ import '../pay_later_failure_copy.dart';
 import '../tab_charge_copy.dart';
 import 'tab_tile.dart';
 import 'tab_visuals.dart';
+import '../../../../l10n/l10n.dart';
 
 /// What [PaymentSheet] saved: the notice to show, and the new payment's id
 /// when it paid the tab off ([cleared]).
@@ -193,12 +194,12 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final box = context.findRenderObject() as RenderBox?;
     return ConfirmationDialog.show(
       context: context,
-      title: _isEdit ? 'Discard changes?' : 'Discard this payment?',
+      title: _isEdit ? _t.payLaterDiscardChanges : _t.payLaterDiscardPayment,
       message: _isEdit
-          ? "Your changes haven't been saved."
-          : "What you entered hasn't been saved.",
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+          ? _t.payLaterChangesNotSaved
+          : _t.payLaterEnteredNotSaved,
+      confirmLabel: _t.commonDiscard,
+      cancelLabel: _t.commonKeepEditing,
       isDestructive: true,
       origin: box == null || !box.hasSize
           ? null
@@ -295,7 +296,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
     if (_overBy != null) return null;
     if (typed == null) {
       return _submitted || text.isNotEmpty
-          ? 'Enter an amount above zero.'
+          ? _t.payLaterEnterAmountAboveZero
           : null;
     }
     // An edit is only checked when it raises the amount, as the use case
@@ -306,8 +307,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
         editing == null || typed > _money.toUnits(editing.payment.amount);
     if (raised && typed > _limitUnits) {
       return _isEdit
-          ? 'This payment can be up to ${_format(_limitUnits)}.'
-          : 'You owe ${_format(_owedUnits)} on this tab.';
+          ? _t.payLaterPaymentUpTo(_format(_limitUnits))
+          : _t.payLaterYouOweOnTab(_format(_owedUnits));
     }
     return null;
   }
@@ -347,7 +348,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       initialDate: _date.isAfter(today) ? today : _date,
       firstDate: _date.isBefore(first) ? _date : first,
       lastDate: today,
-      helpText: 'Paid on',
+      helpText: _t.payLaterPaidOnHelp,
     );
     if (picked != null && mounted) {
       setState(() {
@@ -401,10 +402,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
         Navigator.of(context).pop(
           PaymentSaved(
             editing != null
-                ? 'Payment updated'
+                ? _t.payLaterPaymentUpdated
                 : clears
-                ? 'Tab settled'
-                : 'Payment recorded',
+                ? _t.payLaterTabSettled
+                : _t.payLaterPaymentRecorded,
             clearedPaymentId: clears ? _paymentId : null,
           ),
         );
@@ -417,8 +418,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
           _saving = false;
           _saveError = failure.shown(
             editing != null
-                ? "Couldn't save the payment. Try again."
-                : "Couldn't record the payment. Try again.",
+                ? _t.payLaterCouldntSavePayment
+                : _t.payLaterCouldntRecordPayment,
           );
         });
     }
@@ -445,11 +446,11 @@ class _PaymentSheetState extends State<PaymentSheet> {
         AppSheetHeader(
           // Titled as the "Settle up" button that opens it.
           title: _isEdit
-              ? 'Edit payment'
+              ? _t.payLaterEditPayment
               : widget.settleAll
               ? PlanCopy.settleUp
-              : 'Record payment',
-          subtitle: '${tab.name} · You owe ${_format(_owedUnits)}',
+              : _t.payLaterRecordPayment,
+          subtitle: _t.payLaterTabYouOwe(tab.name, _format(_owedUnits)),
           // A new part payment's amount field takes focus instead.
           autofocusClose: _isEdit || widget.settleAll,
         ),
@@ -482,8 +483,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
                     child: overBy == null
                         ? Text(
                             balance < 0
-                                ? 'In credit after: ${_format(-balance)}'
-                                : 'Owed after: ${_format(balance)}',
+                                ? _t.payLaterInCreditAfter(_format(-balance))
+                                : _t.payLaterOwedAfter(_format(balance)),
                             key: const Key('paymentOwedAfter'),
                             style: muted,
                           )
@@ -497,8 +498,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
                   icon: const Icon(Icons.calendar_today_outlined),
                   label: Text(
                     _date == today
-                        ? 'Paid today'
-                        : 'Paid ${TabTile.formatDay(_date, today: today)}',
+                        ? _t.payLaterPaidToday
+                        : _t.payLaterPaidOn(
+                            TabTile.formatDay(_date, today: today),
+                          ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -507,18 +510,18 @@ class _PaymentSheetState extends State<PaymentSheet> {
                   controller: _note,
                   textCapitalization: TextCapitalization.sentences,
                   maxLength: 200,
-                  decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
+                  decoration: InputDecoration(
+                    labelText: _t.payLaterNoteOptional,
                     counterText: '',
                   ),
                 ),
                 if (!_isEdit && owing.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.sm),
                   AppDisclosure(
-                    title: 'Choose what this pays',
+                    title: _t.payLaterChooseWhatThisPays,
                     summary: _chosen.isEmpty
-                        ? 'Otherwise the oldest purchases are paid first'
-                        : '${_chosen.length} chosen',
+                        ? _t.payLaterOldestFirst
+                        : _t.payLaterChosen(_chosen.length),
                     child: Column(
                       children: [
                         for (final line in owing) _choiceRow(line, today),
@@ -554,10 +557,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
                 ? Icons.check_rounded
                 : Icons.add_rounded,
             label: _isEdit
-                ? 'Save changes'
+                ? _t.payLaterSaveChanges
                 : widget.settleAll
                 ? PlanCopy.settleUp
-                : 'Record payment',
+                : _t.payLaterRecordPayment,
           ),
         ),
       ],
@@ -626,8 +629,11 @@ class _PaymentSheetState extends State<PaymentSheet> {
         ),
       ),
       subtitle: Text(
-        '${TabTile.formatDay(expense.date, today: today)} · owes $owes',
+        _t.payLaterDayOwes(TabTile.formatDay(expense.date, today: today), owes),
       ),
     );
   }
 }
+
+/// The strings in the language on screen.
+AppLocalizations get _t => L10n.current;

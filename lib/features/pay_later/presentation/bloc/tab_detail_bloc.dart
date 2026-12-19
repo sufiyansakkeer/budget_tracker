@@ -16,6 +16,7 @@ import '../../domain/usecases/tab_payment_usecase.dart';
 import '../pay_later_failure_copy.dart';
 import 'tab_detail_event.dart';
 import 'tab_detail_state.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One tab: its ledger, category breakdown and the actions on it (archive,
 /// unarchive, delete, delete a payment). Recording and editing a payment
@@ -28,8 +29,7 @@ import 'tab_detail_state.dart';
 /// notifies [RefreshBuses.payLater] itself.
 class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
   /// Shown when the first load fails for a reason not written for people.
-  static const loadFailedMessage =
-      "It's still on this device. Try again in a moment.";
+  static String get loadFailedMessage => L10n.current.payLaterTabStillHere;
 
   final GetTabLedgerUseCase getLedger;
   final TabPaymentUseCase payments;
@@ -72,9 +72,11 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
       (event, emit) => _write(
         emit,
         (id) => manageTab.archive(id),
-        done: '${state.ledger?.tab.name ?? 'Tab'} archived',
+        done: L10n.current.payLaterTabArchived(
+          state.ledger?.tab.name ?? L10n.current.payLaterTab,
+        ),
         archives: true,
-        failed: "Couldn't archive the tab. Try again.",
+        failed: L10n.current.payLaterCouldntArchive,
         what: 'Archiving a tab',
       ),
     );
@@ -82,8 +84,10 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
       (event, emit) => _write(
         emit,
         (id) => manageTab.unarchive(id),
-        done: '${state.ledger?.tab.name ?? 'Tab'} unarchived',
-        failed: "Couldn't unarchive the tab. Try again.",
+        done: L10n.current.payLaterTabUnarchived(
+          state.ledger?.tab.name ?? L10n.current.payLaterTab,
+        ),
+        failed: L10n.current.payLaterCouldntUnarchive,
         what: 'Unarchiving a tab',
       ),
     );
@@ -91,8 +95,8 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
       (event, emit) => _write(
         emit,
         (id) => manageTab.delete(id),
-        done: 'Tab deleted',
-        failed: "Couldn't delete the tab. Try again.",
+        done: L10n.current.payLaterTabDeleted,
+        failed: L10n.current.payLaterCouldntDeleteTab,
         what: 'Deleting a tab',
         closes: true,
       ),
@@ -101,8 +105,8 @@ class TabDetailBloc extends Bloc<TabDetailEvent, TabDetailState> {
       (event, emit) => _write(
         emit,
         (_) => payments.delete(event.paymentId),
-        done: 'Payment deleted',
-        failed: "Couldn't delete the payment. Try again.",
+        done: L10n.current.payLaterPaymentDeleted,
+        failed: L10n.current.payLaterCouldntDeletePayment,
         what: 'Deleting a payment',
       ),
     );

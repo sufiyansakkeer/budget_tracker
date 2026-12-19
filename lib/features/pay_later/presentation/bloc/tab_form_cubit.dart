@@ -12,13 +12,13 @@ import '../../domain/usecases/get_tab_ledger_usecase.dart';
 import '../../domain/usecases/manage_tab_usecase.dart';
 import '../pay_later_failure_copy.dart';
 import 'tab_form_state.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Loads what the tab form needs and saves the tab.
 class TabFormCubit extends Cubit<TabFormState> {
-  static const saveFailedMessage = "Couldn't save the tab. Try again.";
-  static const loadFailedTitle = "Couldn't open this tab";
-  static const loadFailedMessage =
-      "It's still on this device. Try again in a moment.";
+  static String get saveFailedMessage => L10n.current.payLaterCouldntSaveTab;
+  static String get loadFailedTitle => L10n.current.payLaterCouldntOpenTabTitle;
+  static String get loadFailedMessage => L10n.current.payLaterTabStillHere;
 
   final ManageTabUseCase _manageTab;
   final GetTabLedgerUseCase _getLedger;
