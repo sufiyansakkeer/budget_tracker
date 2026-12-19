@@ -11,6 +11,7 @@ import '../../../settings/domain/entities/app_settings.dart';
 import '../../../settings/domain/entities/notification_settings.dart';
 import '../../../settings/domain/entities/settings_failure.dart';
 import '../../../settings/domain/usecases/load_settings_usecase.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Home's one-time offer to allow notifications.
 ///
@@ -113,23 +114,21 @@ class _NotificationPrimingCardState extends State<NotificationPrimingCard> {
         tone: AppTone.info,
         icon: Icons.notifications_outlined,
         title: morning != null
-            ? "Get Today's Safe Spending each morning"
-            : 'Get reminders from Monivo',
+            ? context.l10n.homePrimingTitleMorning
+            : context.l10n.homePrimingTitle,
         message: morning != null
-            ? 'Monivo sends it at $morning and reminds you before bills are '
-                  'due. Allow notifications to get them.'
-            : 'Monivo reminds you before bills are due. Allow notifications '
-                  'to get them.',
+            ? context.l10n.homePrimingMessageMorning(morning)
+            : context.l10n.homePrimingMessage,
         action: Wrap(
           spacing: AppSpacing.sm,
           children: [
             TextButton(
               onPressed: () => _answer(allow: true),
-              child: const Text('Allow notifications'),
+              child: Text(context.l10n.homePrimingAllow),
             ),
             TextButton(
               onPressed: () => _answer(allow: false),
-              child: const Text('Not now'),
+              child: Text(context.l10n.commonNotNow),
             ),
           ],
         ),

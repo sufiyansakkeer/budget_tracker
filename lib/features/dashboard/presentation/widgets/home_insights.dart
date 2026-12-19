@@ -5,6 +5,7 @@ import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_tone.dart';
 import '../../../../core/widgets/app_section.dart';
 import '../../domain/entities/smart_insight_entity.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Decides which smart insights earn a place on Home.
 ///
@@ -128,7 +129,7 @@ class HomeInsightsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppSection(
-      title: 'Worth knowing',
+      title: context.l10n.insightWorthKnowing,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

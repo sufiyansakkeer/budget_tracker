@@ -16,6 +16,7 @@ import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/services/period_ending.dart';
 import 'home_ending.dart';
+import 'line_direction.dart';
 import 'line_row_layout.dart';
 import 'line_stop.dart';
 
@@ -523,19 +524,26 @@ class HandoverLine extends StatelessWidget {
     final shown = p == null ? kAlwaysCompleteAnimation : p.platform;
     final w = p?.widening;
     final s = p?.strip.at(width);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    double scale() {
+      if (s == null || w == null || p!.reduced) return 1;
+      final k = s.dayOneScale;
+      return k + (1 - k) * w.value;
+    }
+
     final row = FadeTransition(
       opacity: shown,
       child: PaintShift(
         animation: w ?? kAlwaysCompleteAnimation,
         offset: (_) {
           if (s == null || w == null || p!.reduced) return Offset.zero;
-          return Offset(s.x0, HandoverStrip.drop.toDouble()) * (1 - w.value);
+          final o = Offset(s.x0, HandoverStrip.drop.toDouble()) * (1 - w.value);
+          if (!rtl) return o;
+          // Right to left it widens from the right edge: PaintShift
+          // stretches from the left, so the stretch is moved back.
+          return Offset(width * (1 - scale()) - o.dx, o.dy);
         },
-        scaleX: () {
-          if (s == null || w == null || p!.reduced) return 1;
-          final k = s.dayOneScale;
-          return k + (1 - k) * w.value;
-        },
+        scaleX: scale,
         child: child,
       ),
     );
@@ -738,7 +746,10 @@ class HandoverStripPainter extends CustomPainter {
     ..isAntiAlias = true;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paintLtr(canvas, size));
+
+  void _paintLtr(Canvas canvas, Size size) {
     final ms = playback.ms;
     final s = playback.strip.at(size.width);
     final reduced = playback.reduced;
@@ -971,21 +982,32 @@ class HandoverStripPainter extends CustomPainter {
       textScaler: scaler,
       maxLines: 1,
     )..layout();
+    // The canvas is mirrored right to left (paintInDirection); words are
+    // painted unmirrored, each at its mirrored place.
+    final rtl = direction == TextDirection.rtl;
+    if (rtl) {
+      canvas.save();
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    void put(TextPainter t, double x, double y) =>
+        t.paint(canvas, Offset(rtl ? size.width - x - t.width : x, y));
     const top = above + row + 6;
     final end = text(s.endLabel, quiet);
-    end.paint(canvas, Offset(size.width - end.width, top));
+    put(end, size.width - end.width, top);
     final start = text(s.startLabel, bold);
     final startX = big ? 0.0 : math.max(0.0, s.x0 - 10);
     if (startX + start.width + 8 < size.width - end.width) {
-      start.paint(canvas, Offset(startX, top));
+      put(start, startX, top);
     }
     if (!big) {
       final ended = text(s.endedLabel, quiet);
-      if (ended.width + 8 < startX) ended.paint(canvas, Offset(0, top));
+      if (ended.width + 8 < startX) put(ended, 0, top);
       ended.dispose();
     }
     start.dispose();
     end.dispose();
+    if (rtl) canvas.restore();
   }
 
   @override
@@ -995,5 +1017,6 @@ class HandoverStripPainter extends CustomPainter {
       old.ink != ink ||
       old.muted != muted ||
       old.ground != ground ||
-      old.scaler != scaler;
+      old.scaler != scaler ||
+      old.direction != direction;
 }

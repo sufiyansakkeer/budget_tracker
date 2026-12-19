@@ -17,6 +17,7 @@ import 'line_list_row.dart';
 import 'line_motion.dart';
 import 'line_stop.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../l10n/l10n.dart';
 
 /// One thing due before the budget ends, as Home's Coming up lists it, or
 /// a pay later tab that owes something.
@@ -899,10 +900,11 @@ class ComingUpRow extends StatelessWidget {
     final day = i.day;
     if (day == null) return HomeCopy.anyTime;
     final n = calendarDaysBetween(today, day);
-    if (n == 0) return 'Today';
+    final t = L10n.current;
+    if (n == 0) return t.commonToday;
     final date = AppDates.weekdayMonth(day);
-    if (n < 0) return '$date, ${-n} ${n == -1 ? 'day' : 'days'} ago';
-    return '$date, ${n == 1 ? 'tomorrow' : 'in $n days'}';
+    if (n < 0) return t.homeDaysAgo(-n, date);
+    return n == 1 ? t.homeTomorrowOn(date) : t.homeInDays(n, date);
   }
 
   /// "Set aside", "Settle up", "Owed", "Not set aside", "Overdue",
@@ -937,8 +939,10 @@ class ComingUpRow extends StatelessWidget {
           i.title,
           ?amount,
           when,
-          '${state[0].toLowerCase()}${state.substring(1)}. Open details',
-        ].join(', '),
+          context.l10n.homeOpenDetails(
+            '${state[0].toLowerCase()}${state.substring(1)}',
+          ),
+        ].join(context.l10n.commonListSeparator),
       ),
       leading: done
           ? BranchDot(

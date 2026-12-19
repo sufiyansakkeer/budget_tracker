@@ -6,6 +6,7 @@ import '../../../../core/constants/app_motion.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/widgets/change_motion.dart';
 import 'line_copy.dart';
+import 'line_direction.dart';
 import 'line_geometry.dart';
 import 'line_row.dart';
 import 'platform_painter.dart';
@@ -930,9 +931,10 @@ class DayShifted extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = playback;
     if (p == null) return child;
+    final direction = Directionality.of(context);
     return PaintShift(
       animation: p.move,
-      offset: (_) => Offset(p.dayOffset(x), 0),
+      offset: (_) => Offset(directionalDx(p.dayOffset(x), direction), 0),
       child: child,
     );
   }

@@ -6,6 +6,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_reason.dart'
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart';
 import '../../../budget/domain/entities/safe_to_spend/unlinked_commitment_summary.dart';
 import '../../../../core/dates/date_range_format.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Every user-facing string about Today's Safe Spending, built from the
 /// engine's [SafeToSpendEntity]. Pure presentation: it formats figures the
@@ -50,21 +51,21 @@ abstract final class SafeToSpendCopy {
     return f;
   }
 
-  static String _count(int n, String singular, [String? plural]) =>
-      '$n ${n == 1 ? singular : (plural ?? '${singular}s')}';
-
   // ── Status ───────────────────────────────────────────────────────────────
 
   static String statusLabel(SafeToSpendStatus status) => switch (status) {
-    SafeToSpendStatus.onTrack => 'On track',
-    SafeToSpendStatus.spendingCarefully => 'Spend carefully',
-    SafeToSpendStatus.overDailyAllowance => "Over today's amount",
-    SafeToSpendStatus.budgetAtRisk => 'At risk',
-    SafeToSpendStatus.overcommitted => 'Overcommitted',
-    SafeToSpendStatus.overBudget => 'Over budget',
-    SafeToSpendStatus.notStarted => 'Not started',
-    SafeToSpendStatus.periodEnded => 'Ended',
+    SafeToSpendStatus.onTrack => _t.statusOnTrack,
+    SafeToSpendStatus.spendingCarefully => _t.statusSpendCarefully,
+    SafeToSpendStatus.overDailyAllowance => _t.statusOverToday,
+    SafeToSpendStatus.budgetAtRisk => _t.statusAtRisk,
+    SafeToSpendStatus.overcommitted => _t.statusOvercommitted,
+    SafeToSpendStatus.overBudget => _t.statusOverBudget,
+    SafeToSpendStatus.notStarted => _t.statusNotStarted,
+    SafeToSpendStatus.periodEnded => _t.statusEnded,
   };
+
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
 
   // ── Reasons ──────────────────────────────────────────────────────────────
 
@@ -73,18 +74,16 @@ abstract final class SafeToSpendCopy {
   static String? reason(SafeToSpendReason reason, SafeToSpendEntity e) {
     final cur = e.currency;
     return switch (reason) {
-      BillsUnavailableReason() =>
-        "Bills couldn't be loaded, so they aren't included. Today's amount "
-            'may be too high.',
-      OverBudgetByReason(:final amount) =>
-        "You've spent ${SafeToSpendCopy.amount(amount, cur)} more than this "
-            "budget's amount.",
-      OvercommittedByReason(:final amount) =>
-        'Bills and money set aside are ${SafeToSpendCopy.amount(amount, cur)} '
-            "more than what's left in this budget.",
-      OverTodayReason(:final amount) =>
-        "You've spent ${SafeToSpendCopy.amount(amount, cur)} more than "
-            "today's safe amount. Tomorrow's amount will be lower.",
+      BillsUnavailableReason() => _t.homeReasonBillsUnavailable,
+      OverBudgetByReason(:final amount) => _t.homeReasonOverBudget(
+        SafeToSpendCopy.amount(amount, cur),
+      ),
+      OvercommittedByReason(:final amount) => _t.homeReasonOvercommitted(
+        SafeToSpendCopy.amount(amount, cur),
+      ),
+      OverTodayReason(:final amount) => _t.homeReasonOverToday(
+        SafeToSpendCopy.amount(amount, cur),
+      ),
       AtRiskReason(:final averageDaily, :final deficit) => atRisk(
         averageDaily: averageDaily,
         deficit: deficit,
@@ -104,11 +103,11 @@ abstract final class SafeToSpendCopy {
         ),
       NothingFreeToSpendReason() =>
         e.totalDeductions > 0
-            ? 'Nothing is free to spend after bills and money set aside.'
-            : 'Nothing is left to spend in this budget.',
-      AllowanceReducedReason(:final amount) =>
-        "Today's amount is ${SafeToSpendCopy.amount(amount, cur)} lower "
-            'because of bills and money set aside.',
+            ? _t.homeReasonNothingFreeAfter
+            : _t.homeReasonNothingLeft,
+      AllowanceReducedReason(:final amount) => _t.homeReasonReduced(
+        SafeToSpendCopy.amount(amount, cur),
+      ),
       BillPaymentsTodayReason() => null,
       BillsDueReason() => null,
       ForecastInsufficientReason() => null,
@@ -127,22 +126,20 @@ abstract final class SafeToSpendCopy {
   }) {
     final cur = e.currency;
     // The forecast's average: completed days, bill payments left out.
-    final pace =
-        'At your average so far (${amount(averageDaily, cur)} a day, not '
-        'counting bill payments or today)';
+    final average = amount(averageDaily, cur);
     final endBalance = e.forecast?.projectedEndBalance;
     if (endBalance == null || endBalance < 0) {
       final short = endBalance == null ? deficit : -endBalance;
-      return '$pace, this budget would end about ${amount(short, cur)} short.';
+      return _t.homeAtRiskShort(average, amount(short, cur));
     }
     final kept = (e.reservedAmount ?? 0) > 0;
     final savings = (e.remainingSavingsTarget ?? 0) > 0;
-    final what = kept && savings
-        ? 'the money kept aside and your savings goal'
+    final used = amount(deficit, cur);
+    return kept && savings
+        ? _t.homeAtRiskKeptAndSavings(average, used)
         : savings
-        ? 'your savings goal'
-        : 'the money kept aside';
-    return "$pace, you'd use about ${amount(deficit, cur)} of $what.";
+        ? _t.homeAtRiskSavings(average, used)
+        : _t.homeAtRiskKept(average, used);
   }
 
   /// The hero's one explanation line: the most important reason (engine
@@ -176,25 +173,19 @@ abstract final class SafeToSpendCopy {
         decimalDigits: digits,
       );
       return e.totalDeductions > 0
-          ? 'Less than $unit a day is left after bills and money set aside.'
-          : 'Less than $unit a day is left in this budget.';
+          ? _t.homeLessThanUnitAfter(unit)
+          : _t.homeLessThanUnit(unit);
     }
     return null;
   }
 
   /// Caption under the hero metrics when set-aside bills were paid today.
   static String billPaymentsToday(SafeToSpendEntity e) =>
-      'Bill payments today (${amount(e.committedSpentToday, e.currency)}) are '
-      "already counted in your bills and don't use today's amount.";
+      _t.homeBillPaymentsToday(amount(e.committedSpentToday, e.currency));
 
   /// "{n} upcoming bills (₹1,500) aren't linked to a budget, …".
-  static String notLinked(UnlinkedCommitmentSummary s, String currency) {
-    final one = s.count == 1;
-    return '${_count(s.count, 'upcoming bill')} '
-        '(${amount(s.total, currency)}) ${one ? "isn't" : "aren't"} linked '
-        'to a budget, so nothing is set aside for '
-        '${one ? 'it' : 'them'}.';
-  }
+  static String notLinked(UnlinkedCommitmentSummary s, String currency) =>
+      _t.homeUnlinkedBills(s.count, amount(s.total, currency));
 
   /// "1 linked bill in USD isn't included because this budget uses INR."
   static String currencyExcluded(
@@ -202,26 +193,39 @@ abstract final class SafeToSpendCopy {
     String budgetCurrency,
   ) {
     final codes = s.totalsByCurrency.keys.toList()..sort();
-    final one = s.count == 1;
-    return '${_count(s.count, 'linked bill')} in ${codes.join(', ')} '
-        "${one ? "isn't" : "aren't"} included because this budget uses "
-        '$budgetCurrency.';
+    return _t.homeCurrencyExcluded(
+      s.count,
+      codes.join(_t.commonListSeparator),
+      budgetCurrency,
+    );
   }
 
   // ── Hero ─────────────────────────────────────────────────────────────────
 
   /// One label for the hero's figures, read as a single unit.
   static String heroSemantics(SafeToSpendEntity e) {
+    final figure = safeAmount(e.dailySafeToSpend, e.currency);
+    final status = statusLabel(e.status);
+    final until = spokenDate(e.endDate);
+    final spent = amount(e.todayDiscretionary, e.currency);
     final buffer = StringBuffer(
-      "Today's Safe Spending, ${safeAmount(e.dailySafeToSpend, e.currency)}. "
-      '${statusLabel(e.status)}. '
-      '${e.budgetName}, until ${spokenDate(e.endDate)}. '
-      'Spent today ${amount(e.todayDiscretionary, e.currency)}, ',
-    );
-    buffer.write(
       e.overToday > 0
-          ? 'over today ${amount(e.overToday, e.currency)}.'
-          : 'left today ${safeAmount(e.remainingToday, e.currency)}.',
+          ? _t.homeHeroSemanticsOver(
+              figure,
+              status,
+              e.budgetName,
+              until,
+              spent,
+              amount(e.overToday, e.currency),
+            )
+          : _t.homeHeroSemanticsLeft(
+              figure,
+              status,
+              e.budgetName,
+              until,
+              spent,
+              safeAmount(e.remainingToday, e.currency),
+            ),
     );
     if (e.committedSpentToday > 0) buffer.write(' ${billPaymentsToday(e)}');
     final explanation = heroExplanation(e);
@@ -238,12 +242,12 @@ abstract final class SafeToSpendCopy {
     final percent = (e.todayDiscretionary / e.dailySafeToSpend * 100)
         .floor()
         .clamp(0, 999);
-    return "$percent% of today's amount used";
+    return _t.homeTodayUsed('$percent');
   }
 
   /// "Day 8 of 31".
   static String dayOfPeriod(SafeToSpendEntity e) =>
-      'Day ${e.daysPassed} of ${e.totalDays}';
+      _t.homeDayOfPeriod('${e.daysPassed}', '${e.totalDays}');
 
   /// "24 days left" / "Last day". [withToday] says that today is one of
   /// them, for beside [dayOfPeriod], which counts today too: "Day 8 of 31"
@@ -251,15 +255,20 @@ abstract final class SafeToSpendCopy {
   /// keeps "incl. today" on one line.
   static String daysLeft(SafeToSpendEntity e, {bool withToday = false}) =>
       e.remainingDays <= 1
-      ? 'Last day'
-      : '${e.remainingDays} days left${withToday ? ', incl.\u00A0today' : ''}';
+      ? _t.lineLastDay
+      : withToday
+      ? _t.homeDaysLeftInclToday(e.remainingDays)
+      : _t.homeDaysLeft(e.remainingDays);
 
   /// "₹25,103 left of ₹60,000" / "₹1,200 over ₹60,000".
   static String budgetLeftLine(SafeToSpendEntity e) {
     final total = amount(e.budgetAmount, e.currency);
     return e.availableBalance < 0
-        ? '${amount(-e.availableBalance, e.currency)} over $total'
-        : '${amount(e.availableBalance, e.currency)} left of $total';
+        ? _t.homeAmountOverTotal(amount(-e.availableBalance, e.currency), total)
+        : _t.homeAmountLeftOfTotal(
+            amount(e.availableBalance, e.currency),
+            total,
+          );
   }
 
   /// "That's about ₹12 less on each of the next 23 days." when today's
@@ -268,43 +277,42 @@ abstract final class SafeToSpendCopy {
     final perDay = e.overTodayPerRemainingDay;
     if (perDay == null || perDay <= 0) return null;
     final days = e.remainingDays - 1;
-    return "That's about ${amount(perDay, e.currency)} less on each of the "
-        'next ${_count(days, 'day')}.';
+    return _t.homeOverSpread(days, amount(perDay, e.currency));
   }
 
   /// Over today's amount on the last day of the period: there is no later
   /// day to share it (Home, in place of the share line and strip).
-  static const String overOnLastDay =
-      'Today is the last day of the period, so no later day shares the '
-      'overspend.';
+  static String get overOnLastDay => _t.statusOverOnLastDay;
 
   /// "Spend nothing more today and tomorrow's amount is about ₹880." from
   /// the engine's preview; null on the last day.
   static String? tomorrowPreview(SafeToSpendEntity e) {
     final tomorrow = e.tomorrowIfNoMoreSpending;
     if (tomorrow == null) return null;
-    return "Spend nothing more today and tomorrow's amount is about "
-        '${safeAmount(tomorrow, e.currency)}.';
+    return _t.homeTomorrowPreview(safeAmount(tomorrow, e.currency));
   }
 
   /// What today's amount leaves out of the budget, for the line under
   /// "Free to spend": "After ₹1,850 in bills and a ₹3,000 savings goal".
   static String deductionsSummary(SafeToSpendEntity e) {
-    if (!e.commitmentsAvailable) return "Bills couldn't be loaded";
+    if (!e.commitmentsAvailable) return _t.homeBillsNotLoaded;
     final cur = e.currency;
     final parts = <String>[
       if (e.upcomingCommitments > 0)
-        '${amount(e.upcomingCommitments, cur)} in bills',
+        _t.homePartBills(amount(e.upcomingCommitments, cur)),
       if ((e.reservedAmount ?? 0) > 0)
-        '${amount(e.reservedAmount!, cur)} kept aside',
+        _t.homePartKept(amount(e.reservedAmount!, cur)),
       if ((e.remainingSavingsTarget ?? 0) > 0)
-        'a ${amount(e.remainingSavingsTarget!, cur)} savings goal',
+        _t.homePartSavings(amount(e.remainingSavingsTarget!, cur)),
     ];
-    if (parts.isEmpty) return 'Nothing is set aside from this budget';
+    if (parts.isEmpty) return _t.homeNothingSetAside;
     final joined = parts.length == 1
         ? parts.single
-        : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
-    return 'After $joined';
+        : _t.homeListAnd(
+            parts.sublist(0, parts.length - 1).join(_t.commonListSeparator),
+            parts.last,
+          );
+    return _t.homeAfterParts(joined);
   }
 
   /// The line under "Free to spend": "Until 31 Oct, after ₹1,850 in bills
@@ -314,7 +322,7 @@ abstract final class SafeToSpendCopy {
     final lowered = deductions.isEmpty
         ? deductions
         : deductions[0].toLowerCase() + deductions.substring(1);
-    return 'Until ${date(e.endDate)}, $lowered';
+    return _t.homeUntilAfter(date(e.endDate), lowered);
   }
 
   // ── Forecast ─────────────────────────────────────────────────────────────
@@ -327,10 +335,8 @@ abstract final class SafeToSpendCopy {
   /// this budget."
   static String forecastInsufficient(SafeToSpendForecast f) {
     final n = f.daysNeeded;
-    if (n <= 0) return 'Ready after your first expense in this budget.';
-    if (!f.hasAnyExpense) {
-      return 'Needs your first expense and ${_count(n, 'more day')}.';
-    }
-    return n == 1 ? 'Ready tomorrow.' : 'Ready in ${_count(n, 'more day')}.';
+    if (n <= 0) return _t.homeReadyAfterFirst;
+    if (!f.hasAnyExpense) return _t.homeNeedsFirstAndDays(n);
+    return n == 1 ? _t.homeReadyTomorrow : _t.homeReadyInDays(n);
   }
 }

@@ -9,6 +9,7 @@ import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/chart_reveal.dart';
 import '../../domain/entities/spending_pace.dart';
 import 'safe_to_spend_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// "Am I spending faster or slower than I should?" as one sentence and one
 /// small chart: discretionary spending so far (solid) against an even pace
@@ -31,18 +32,21 @@ class SpendingPaceSection extends StatelessWidget {
       decimalDigits: 0,
     );
     final zero = CurrencyFormatter.format(0, code: pace.currency);
-    if (gap == zero) return 'Right on an even pace so far';
-    return pace.aheadOfPlan > 0
-        ? 'About $gap more than an even pace by today'
-        : 'About $gap less than an even pace by today';
+    final t = L10n.current;
+    if (gap == zero) return t.homePaceEven;
+    return pace.aheadOfPlan > 0 ? t.homePaceMore(gap) : t.homePaceLess(gap);
   }
 
   static String _semantics(SpendingPace pace) {
     final spent = SafeToSpendCopy.amount(pace.actualToDate, pace.currency);
     final planned = SafeToSpendCopy.amount(pace.plannedToDate, pace.currency);
-    return 'Spending pace. ${caption(pace)}. Spent $spent by day '
-        '${pace.daysPassed} of ${pace.totalDays}; an even pace would be '
-        '$planned by today.';
+    return L10n.current.homePaceSemantics(
+      caption(pace),
+      spent,
+      '${pace.daysPassed}',
+      '${pace.totalDays}',
+      planned,
+    );
   }
 
   @override
@@ -53,7 +57,7 @@ class SpendingPaceSection extends StatelessWidget {
     final line = context.tone(ahead ? AppTone.caution : AppTone.positive);
 
     return AppSection(
-      title: 'Spending pace',
+      title: context.l10n.homePaceTitle,
       child: Semantics(
         container: true,
         label: CurrencyFormatter.forSpeech(_semantics(pace)),
@@ -87,10 +91,10 @@ class SpendingPaceSection extends StatelessWidget {
                 spacing: AppSpacing.md,
                 runSpacing: AppSpacing.xs,
                 children: [
-                  _Key(color: line.accent, label: 'Spent so far'),
+                  _Key(color: line.accent, label: context.l10n.homeSpentSoFar),
                   _Key(
                     color: colorScheme.onSurfaceVariant,
-                    label: 'Even pace',
+                    label: context.l10n.homePaceEvenKey,
                     dashed: true,
                   ),
                 ],

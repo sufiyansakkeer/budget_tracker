@@ -7,6 +7,7 @@ import '../../../../core/constants/app_motion.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/change_motion.dart';
 import 'line_copy.dart';
+import 'line_direction.dart';
 import 'line_geometry.dart';
 import 'line_labels.dart';
 import 'line_motion.dart';
@@ -88,6 +89,7 @@ class LineRow extends StatelessWidget {
     final line = context.line;
     final dark = theme.brightness == Brightness.dark;
     final g = geometry;
+    final direction = Directionality.of(context);
 
     PlatformPainter painter({Set<int> poles = const {}}) => PlatformPainter(
       geometry: g,
@@ -107,6 +109,7 @@ class LineRow extends StatelessWidget {
             s.dayIndex,
       },
       branchSquares: shapesOnly,
+      direction: direction,
     );
 
     if (_preview) {
@@ -150,29 +153,39 @@ class LineRow extends StatelessWidget {
       child: child,
     );
 
+    // The layout is worked out left to right; each box is placed from the
+    // row's start, so right to left the row mirrors and its words don't.
+    Widget at(Rect r, Widget child) => PositionedDirectional(
+      start: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+      child: child,
+    );
+
     final children = <Widget>[
       if (!shapesOnly)
-        Positioned(
-          left: 0,
+        PositionedDirectional(
+          start: 0,
           top: rowTop - 4 - layout.thenSize.height,
           child: sorted(ThenBlock(copy: copy, styles: styles)),
         ),
       for (final a in layout.above) ...[
-        Positioned.fromRect(
-          rect: a.label,
-          child: shifted(
+        at(
+          a.label,
+          shifted(
             a.stop.mark.x,
             ExcludeSemantics(
               child: Align(
-                alignment: Alignment.bottomRight,
+                alignment: AlignmentDirectional.bottomEnd,
                 child: AboveLabel(stop: a.stop, styles: styles),
               ),
             ),
           ),
         ),
         if (a.stop.mark.stops.single.kind == LineStopKind.notLinked)
-          Positioned(
-            left: a.stop.mark.x - 1,
+          PositionedDirectional(
+            start: a.stop.mark.x - 1,
             top: a.label.top + 16,
             width: 2,
             height: math.max(0, rowTop - a.label.top - 16),
@@ -180,14 +193,14 @@ class LineRow extends StatelessWidget {
           ),
       ],
       if (layout.billsNa != null)
-        Positioned.fromRect(
-          rect: layout.billsNa!,
-          child: sorted(BillsUnavailableLabel(copy: copy, styles: styles)),
+        at(
+          layout.billsNa!,
+          sorted(BillsUnavailableLabel(copy: copy, styles: styles)),
         ),
       for (final a in layout.above)
-        Positioned.fromRect(
-          rect: a.target!,
-          child: shifted(
+        at(
+          a.target!,
+          shifted(
             a.stop.mark.x,
             sorted(
               _StopTarget(
@@ -198,8 +211,8 @@ class LineRow extends StatelessWidget {
             ),
           ),
         ),
-      Positioned(
-        left: 0,
+      PositionedDirectional(
+        start: 0,
         top: rowTop,
         width: g.rowWidth,
         height: PlatformPainter.height,
@@ -217,8 +230,8 @@ class LineRow extends StatelessWidget {
         ),
       ),
       if (hasOptions)
-        Positioned(
-          left: 0,
+        PositionedDirectional(
+          start: 0,
           top: rowTop - PlatformListbox.reach,
           child: sorted(
             PlatformListbox(
@@ -229,13 +242,13 @@ class LineRow extends StatelessWidget {
             ),
           ),
         ),
-      Positioned(
-        left: 0,
+      PositionedDirectional(
+        start: 0,
         top: layout.underTop,
         width: layout.bracketRight,
         child: sorted(
           Align(
-            alignment: Alignment.topRight,
+            alignment: AlignmentDirectional.topEnd,
             // The words cross-fade (160 ms); only the new copy is said.
             child: FadeSwap(
               swapKey: (
@@ -243,15 +256,15 @@ class LineRow extends StatelessWidget {
                 copy.bracketFigure,
                 copy.bracketWords,
               ),
-              alignment: Alignment.topRight,
+              alignment: AlignmentDirectional.topEnd,
               child: BracketWords(copy: copy, styles: styles, closed: closing),
             ),
           ),
         ),
       ),
       for (final b in layout.below)
-        Positioned(
-          left: b.label.left,
+        PositionedDirectional(
+          start: b.label.left,
           top: b.label.top,
           width: b.label.width + 1,
           child: shifted(
@@ -267,9 +280,9 @@ class LineRow extends StatelessWidget {
         ),
       for (final b in layout.below)
         if (b.target != null)
-          Positioned.fromRect(
-            rect: b.target!,
-            child: shifted(
+          at(
+            b.target!,
+            shifted(
               b.stop.mark.x,
               sorted(
                 _StopTarget(
@@ -327,6 +340,7 @@ extension on LineRow {
   ) {
     final g = geometry;
     final w = g.rowWidth;
+    final direction = measure.direction;
     final hasOptions = g.pieces.any((p) => !p.isDraft && p.expenseId != null);
     final big = measure.scaler.scale(1) >= 1.5;
     final words = BracketWords.measure(copy, styles, measure, w);
@@ -355,7 +369,7 @@ extension on LineRow {
         copy.bracketFigure,
         copy.bracketWords,
       ),
-      alignment: Alignment.topLeft,
+      alignment: AlignmentDirectional.topStart,
       child: BracketWords(
         copy: copy,
         styles: styles,
@@ -364,10 +378,13 @@ extension on LineRow {
       ),
     );
     final p = playback;
+    // The words move in from the row's start: rightwards left to right,
+    // leftwards right to left.
+    Offset shift() => Offset(directionalDx(wordsX(), direction), 0);
 
     final children = <Widget>[
-      Positioned(
-        left: 0,
+      PositionedDirectional(
+        start: 0,
         top: rowTop,
         width: w,
         height: PlatformPainter.height,
@@ -381,8 +398,8 @@ extension on LineRow {
         ),
       ),
       if (hasOptions)
-        Positioned(
-          left: 0,
+        PositionedDirectional(
+          start: 0,
           top: rowTop - PlatformListbox.reach,
           child: sorted(
             PlatformListbox(
@@ -393,26 +410,23 @@ extension on LineRow {
             ),
           ),
         ),
-      Positioned(
-        left: 0,
+      PositionedDirectional(
+        start: 0,
         top: wordsTop,
         width: w,
         child: sorted(
           Align(
-            alignment: Alignment.topLeft,
+            alignment: AlignmentDirectional.topStart,
             // A new period's words arrive as its platform settles
             // ([NewPeriodHandoverHost]).
             child: FadeTransition(
               opacity:
                   HandoverScope.of(context)?.words ?? kAlwaysCompleteAnimation,
               child: p == null
-                  ? Transform.translate(
-                      offset: Offset(wordsX(), 0),
-                      child: bracketWords,
-                    )
+                  ? Transform.translate(offset: shift(), child: bracketWords)
                   : PaintShift(
                       animation: p.move,
-                      offset: (_) => Offset(wordsX(), 0),
+                      offset: (_) => shift(),
                       child: bracketWords,
                     ),
             ),

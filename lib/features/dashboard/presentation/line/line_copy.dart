@@ -1,10 +1,9 @@
-import 'package:intl/intl.dart';
-
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../../l10n/l10n.dart';
 import '../widgets/safe_to_spend_copy.dart';
 import 'line_geometry.dart';
 import 'line_stop.dart';
@@ -105,9 +104,12 @@ class LineCopy {
 
   /// "Closed" and "under", around [closedFigure]; a day that went over
   /// closes too (the spec's "closed at midnight"): "Closed ₹131.82 over".
-  static const String closedLead = 'Closed';
-  static const String closedTail = 'under';
-  static const String closedOverTail = 'over';
+  static String get closedLead => _t.lineClosedLead;
+  static String get closedTail => _t.lineClosedTail;
+  static String get closedOverTail => _t.lineClosedOverTail;
+
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
 
   /// "Then 21 days" / "1 mark = 1 day".
   final String thenTitle;
@@ -200,51 +202,57 @@ class LineCopy {
     final safe = safeFull(e.dailySafeToSpend, code);
 
     // The platform said in words (spec §2.7 barAria).
+    final sep = _t.commonListSeparator;
     final spent = <String>[
       for (final p in g.pieces)
         p.isDraft
-            ? 'this expense ${amount(draft, code)}'
-            : 'spent ${amount(byId[p.expenseId]?.amount ?? p.width / g.pxPerRupee, code)}',
+            ? _t.lineThisExpense(amount(draft, code))
+            : _t.lineSpentPiece(
+                amount(
+                  byId[p.expenseId]?.amount ?? p.width / g.pxPerRupee,
+                  code,
+                ),
+              ),
     ];
-    final parts = [...spent, if (left > 0) '${safeFull(left, code)} left'];
+    final parts = [
+      ...spent,
+      if (left > 0) _t.lineAmountLeft(safeFull(left, code)),
+    ];
     // Home's map: the platform is the whole row, and no days are drawn.
     final head = g.isMap
-        ? 'Today’s $safe drawn to scale'
-        : 'Today’s $safe drawn to scale as the platform at the start of the '
-              'line';
-    final bar = StringBuffer('$head: ${parts.join(', ')}');
-    if (isOver) {
-      bar.write(
-        ', then ${amount(over, code)} over, past the end of today’s amount',
-      );
-    }
+        ? _t.lineDrawnToScale(safe)
+        : _t.lineDrawnToScaleRow(safe);
+    final bar = StringBuffer('$head: ${parts.join(sep)}');
+    if (isOver) bar.write('$sep${_t.lineThenOver(amount(over, code))}');
     // Home's row: the bracket words right after it say what's left or over,
     // so the row names only what was spent.
     final row = StringBuffer(
-      spent.isEmpty ? '$head, nothing spent yet' : '$head: ${spent.join(', ')}',
+      spent.isEmpty
+          ? _t.lineNothingSpentYet(head)
+          : '$head: ${spent.join(sep)}',
     );
-    if (isOver) row.write(', past the end of today’s amount');
+    if (isOver) row.write('$sep${_t.linePastEnd}');
     final tail = StringBuffer();
     final days = g.daysAfterToday;
     final weekly = g.weeklyMarks;
     if (days > 0) {
+      final date = _spoken(e.endDate);
       tail.write(
-        '. Then ${_days(days)} to ${_spoken(e.endDate)}, one mark per '
-        '${weekly ? 'week' : 'day'}',
+        '. ${weekly ? _t.lineThenDaysWeekly(days, date) : _t.lineThenDaysDaily(days, date)}',
       );
       if (isOver && g.strip != null) {
         tail.write(
           days == 1
-              ? '; tomorrow takes all of the overspend'
-              : '; the overspend is shared by all $days of them',
+              ? '; ${_t.lineTomorrowTakesAll}'
+              : '; ${_t.lineSharedByAll(days)}',
         );
       }
     } else {
-      tail.write('. Today is the last day of the period');
+      tail.write('. ${_t.lineLastDayOfPeriod}');
     }
     bar.write(tail);
     if (g.isMap) {
-      if (days == 0) row.write('. Today is the last day of the period');
+      if (days == 0) row.write('. ${_t.lineLastDayOfPeriod}');
     } else {
       row.write(tail);
     }
@@ -258,10 +266,14 @@ class LineCopy {
     if (isOver && strip != null && perDay != null) {
       final each = amount(perDay, code);
       stripLabel = CurrencyFormatter.forSpeech(
-        '${amount(over, code)} over today cut into ${strip.pieces} '
-        '${strip.pieces == 1 ? 'piece' : 'pieces'} of about $each, one for '
-        'each day after today, '
-        '${strip.compressed ? 'shortened to fit, not to scale' : 'drawn at ${strip.magnify} times the platform’s scale'}',
+        strip.compressed
+            ? _t.lineStripCompressed(strip.pieces, amount(over, code), each)
+            : _t.lineStripScaled(
+                strip.pieces,
+                amount(over, code),
+                each,
+                '${strip.magnify}',
+              ),
       );
       stripMagnify = strip.compressed ? null : '×${strip.magnify}';
       final tomorrow = e.tomorrowIfNoMoreSpending;
@@ -269,10 +281,12 @@ class LineCopy {
       // With one day left after today, that day takes all of it: "about
       // ₹X less" would repeat the bracket's figure (said once per screen).
       stripSentence = strip.pieces == 1
-          ? 'All of it comes off tomorrow’s amount'
-                '${next == null ? '' : ', leaving about $next'}.'
-          : 'Shared by the next ${strip.pieces} days: about $each less each'
-                '${next == null ? '' : ', tomorrow about $next'}.';
+          ? (next == null
+                ? _t.lineAllOffTomorrow
+                : _t.lineAllOffTomorrowLeaving(next))
+          : next == null
+          ? _t.lineStripShared(strip.pieces, each)
+          : _t.lineStripSharedTomorrow(strip.pieces, each, next);
     }
 
     // Home's map says how the overspend is shared in one sentence.
@@ -281,10 +295,12 @@ class LineCopy {
       final tomorrow = e.tomorrowIfNoMoreSpending;
       final next = tomorrow == null ? null : safeFull(tomorrow, code);
       shareSentence = days == 1
-          ? 'All of it comes off tomorrow’s amount'
-                '${next == null ? '' : ', leaving about $next'}.'
-          : 'The overspend is shared by the next ${_days(days)}'
-                '${next == null ? '' : ', so tomorrow is about $next'}.';
+          ? (next == null
+                ? _t.lineAllOffTomorrow
+                : _t.lineAllOffTomorrowLeaving(next))
+          : next == null
+          ? _t.lineShareSentence(days)
+          : _t.lineShareSentenceTomorrow(days, next);
     }
 
     final unavailable = !e.commitmentsAvailable;
@@ -292,25 +308,25 @@ class LineCopy {
     final spokenSymbol = CurrencyFormatter.forSpeech(symbol).trim();
     return LineCopy._(
       figure: safe,
-      today: 'today',
+      today: _t.lineToday,
       status: isOver ? null : SafeToSpendCopy.statusLabel(e.status),
-      fixedLine: 'Today’s Safe Spending in $symbol, fixed until midnight',
+      fixedLine: _t.lineFixedLine(symbol),
       fixedLineSpoken: spokenSymbol == symbol
           ? null
-          : 'Today’s Safe Spending in $spokenSymbol, fixed until midnight',
+          : _t.lineFixedLine(spokenSymbol),
       isOver: isOver,
       // Morning too reads "₹868.18 left today": the rows under Today
       // already say nothing is spent.
       bracketFigure: isOver ? amount(over, code) : safeFull(left, code),
-      bracketWords: isOver ? 'over today' : 'left today',
+      bracketWords: isOver ? _t.lineOverToday : _t.lineLeftToday,
       closedFigure: isOver ? amount(over, code) : safeFull(left, code),
-      thenTitle: days > 0 ? 'Then ${_days(days)}' : 'Last day',
-      thenSub: days > 0 ? '1 mark = 1 ${weekly ? 'week' : 'day'}' : null,
+      thenTitle: days > 0 ? _t.lineThenDays(days) : _t.lineLastDay,
+      thenSub: days > 0 ? (weekly ? _t.lineMarkWeek : _t.lineMarkDay) : null,
       groupLabel: CurrencyFormatter.forSpeech(bar.toString()),
       homeLabel: CurrencyFormatter.forSpeech(row.toString()),
       // No gesture or key instructions: the node is adjustable, so
       // TalkBack and VoiceOver say how to move through it themselves.
-      listboxLabel: 'Today’s expenses on the platform',
+      listboxLabel: _t.lineListboxLabel,
       options: {
         for (final x in expenses)
           x.id: CurrencyFormatter.forSpeech(
@@ -324,8 +340,8 @@ class LineCopy {
           ? SafeToSpendCopy.overOnLastDay
           : null,
       shareSentence: shareSentence,
-      billsUnavailableTitle: unavailable ? 'Bills unavailable' : null,
-      billsUnavailableSub: unavailable ? 'Amount may be high' : null,
+      billsUnavailableTitle: unavailable ? _t.lineBillsUnavailableTitle : null,
+      billsUnavailableSub: unavailable ? _t.lineBillsUnavailableSub : null,
       stops: [for (final m in g.stopMarks) _stop(m, e, code)],
     );
   }
@@ -348,29 +364,31 @@ class LineCopy {
     final over = after.overToday;
     final isOver = over > 0;
     final safe = safeFull(after.dailySafeToSpend, code);
+    final sep = _t.commonListSeparator;
     final parts = <String>[
       for (final p in g.pieces)
         p.isDraft
-            ? 'this expense ${amount(draft, code)}'
-            : 'spent ${amount(byId[p.expenseId]?.amount ?? p.width / g.pxPerRupee, code)}',
-      if (left > 0) '${safeFull(left, code)} left',
+            ? _t.lineThisExpense(amount(draft, code))
+            : _t.lineSpentPiece(
+                amount(
+                  byId[p.expenseId]?.amount ?? p.width / g.pxPerRupee,
+                  code,
+                ),
+              ),
+      if (left > 0) _t.lineAmountLeft(safeFull(left, code)),
     ];
     final bar = StringBuffer(
-      'Today’s $safe drawn to scale: ${parts.join(', ')}',
+      '${_t.lineDrawnToScale(safe)}: ${parts.join(sep)}',
     );
-    if (isOver) {
-      bar.write(
-        ', then ${amount(over, code)} over, past the end of today’s amount',
-      );
-    }
+    if (isOver) bar.write('$sep${_t.lineThenOver(amount(over, code))}');
     return LineCopy._(
       figure: safe,
-      today: 'today',
+      today: _t.lineToday,
       status: null,
       fixedLine: '',
       isOver: isOver,
       bracketFigure: isOver ? amount(over, code) : safeFull(left, code),
-      bracketWords: isOver ? 'over today' : 'left today',
+      bracketWords: isOver ? _t.lineOverToday : _t.lineLeftToday,
       thenTitle: '',
       thenSub: null,
       groupLabel: CurrencyFormatter.forSpeech(bar.toString()),
@@ -407,12 +425,8 @@ class LineCopy {
   static String safeShort(double v, String code) =>
       amount(CurrencyFormatter.floorForDisplay(v, code: code).amount, code);
 
-  static String _days(int n) => n == 1 ? '1 day' : '$n days';
-
-  static final DateFormat _spokenFmt = DateFormat('d MMMM');
-
-  /// "30 December".
-  static String _spoken(DateTime d) => _spokenFmt.format(d);
+  /// "30 December", never with the year.
+  static String _spoken(DateTime d) => AppDates.spokenDayMonth(d);
 
   /// "Ravi’s" from "Ravi's canteen"; otherwise "Anil’s".
   static String possessive(String name) {
@@ -447,44 +461,50 @@ class LineCopy {
       final s = m.stops.single;
       if (s.kind == LineStopKind.end) {
         aboveTitle = short;
-        aboveSub = 'end';
+        aboveSub = _t.lineStopEnd;
       } else {
         aboveTitle = '${s.title} ${amount(s.amount ?? 0, code)}';
-        aboveSub = '$short, not set aside';
+        aboveSub = _t.lineStopNotSetAside(short);
       }
     }
 
     String part(LineStop s) => switch (s.kind) {
-      LineStopKind.bill =>
-        '${s.title} ${amount(s.amount ?? 0, code)}, set aside',
-      LineStopKind.tab => '${_curly(s.title)} settle-up, already counted',
-      LineStopKind.notLinked =>
-        '${s.title} ${amount(s.amount ?? 0, code)}, not set aside',
-      LineStopKind.end => 'end of the period',
+      LineStopKind.bill => _t.lineStopBillPart(
+        s.title,
+        amount(s.amount ?? 0, code),
+      ),
+      LineStopKind.tab => _t.lineStopTabPart(_curly(s.title)),
+      LineStopKind.notLinked => _t.lineStopNotLinkedPart(
+        s.title,
+        amount(s.amount ?? 0, code),
+      ),
+      LineStopKind.end => _t.lineEndOfPeriod,
     };
     final spoken = _spoken(day);
     final joined = switch (others.length) {
       0 => '',
       1 => part(others.single),
-      2 => '${part(others[0])}, and ${part(others[1])}',
-      _ =>
-        '${others.sublist(0, others.length - 1).map(part).join(', ')}, and '
-            '${part(others.last)}',
+      _ => _t.lineListAndOxford(
+        others
+            .sublist(0, others.length - 1)
+            .map(part)
+            .join(_t.commonListSeparator),
+        part(others.last),
+      ),
     };
     final semantics = hasEnd
         ? (others.isEmpty
-              ? '$spoken, end of the period. Open details'
-              : '$spoken, end of the period: $joined. Open details')
-        : '$spoken: $joined. Open details';
+              ? _t.lineStopEndSemantics(spoken)
+              : _t.lineStopEndWithSemantics(spoken, joined))
+        : _t.lineStopSemantics(spoken, joined);
 
     final inDays = calendarDaysBetween(e.today, day);
-    final sheetTitle =
-        '${AppDates.weekdayMonth(day)}, '
-        '${hasEnd
-            ? 'end of period'
-            : inDays == 1
-            ? 'tomorrow'
-            : 'in $inDays days'}';
+    final date = AppDates.weekdayMonth(day);
+    final sheetTitle = hasEnd
+        ? _t.lineSheetEnd(date)
+        : inDays == 1
+        ? _t.homeTomorrowOn(date)
+        : _t.homeInDays(inDays, date);
 
     return StopCopy(
       mark: m,
@@ -498,8 +518,8 @@ class LineCopy {
             kind: s.kind,
             label: switch (s.kind) {
               LineStopKind.bill || LineStopKind.notLinked => s.title,
-              LineStopKind.tab => '${possessive(s.title)} tab',
-              LineStopKind.end => 'end',
+              LineStopKind.tab => _t.lineStopTab(possessive(s.title), s.title),
+              LineStopKind.end => _t.lineStopEnd,
             },
           ),
       ],
@@ -511,13 +531,19 @@ class LineCopy {
             kind: s.kind,
             date: short,
             text: switch (s.kind) {
-              LineStopKind.bill =>
-                '${s.title} ${amount(s.amount ?? 0, code)}, set aside',
-              LineStopKind.tab =>
-                '${possessive(s.title)} settle-up, already counted',
-              LineStopKind.notLinked =>
-                '${s.title} ${amount(s.amount ?? 0, code)}, not set aside',
-              LineStopKind.end => 'end of the period',
+              LineStopKind.bill => _t.lineStopBillPart(
+                s.title,
+                amount(s.amount ?? 0, code),
+              ),
+              LineStopKind.tab => _t.lineStopTabList(
+                possessive(s.title),
+                s.title,
+              ),
+              LineStopKind.notLinked => _t.lineStopNotLinkedPart(
+                s.title,
+                amount(s.amount ?? 0, code),
+              ),
+              LineStopKind.end => _t.lineEndOfPeriod,
             },
           ),
       ],

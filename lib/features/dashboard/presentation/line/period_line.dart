@@ -8,6 +8,8 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import 'line_stop.dart';
 import 'not_running_copy.dart';
+import '../../../../l10n/l10n.dart';
+import 'line_direction.dart';
 
 /// A budget's period as a line, for a budget that isn't running today (one
 /// that hasn't started, or the period after one that ended): today as a
@@ -65,6 +67,7 @@ class PeriodLine extends StatelessWidget {
                   ink: ink,
                   muted: muted,
                   ground: theme.scaffoldBackgroundColor,
+                  direction: Directionality.of(context),
                 ),
               ),
             ),
@@ -72,7 +75,7 @@ class PeriodLine extends StatelessWidget {
             _Labels(
               lead: TextSpan(
                 children: [
-                  TextSpan(text: 'Today', style: bold),
+                  TextSpan(text: L10n.current.commonToday, style: bold),
                   if (ahead > 0) ...[
                     const TextSpan(text: '   '),
                     // "Tue 1 Dec, in 3 days" stays together.
@@ -81,9 +84,11 @@ class PeriodLine extends StatelessWidget {
                       style: bold,
                     ),
                     TextSpan(
+                      // The list comma, kept with what follows it.
                       text: AppDates.keepTogether(
-                        ', ${NotRunningCopy.whenIn(ahead)}',
-                      ).replaceFirst(', ', ',\u00A0'),
+                        '${L10n.current.commonListSeparator}'
+                        '${NotRunningCopy.whenIn(ahead)}',
+                      ).replaceFirst(' ', '\u00A0'),
                     ),
                   ],
                 ],
@@ -161,6 +166,8 @@ class _PeriodPainter extends CustomPainter {
   final Color muted;
   final Color ground;
 
+  /// Right to left, the drawing is mirrored (paintInDirection).
+  final TextDirection direction;
   _PeriodPainter({
     required this.today,
     required this.start,
@@ -170,6 +177,7 @@ class _PeriodPainter extends CustomPainter {
     required this.ink,
     required this.muted,
     required this.ground,
+    this.direction = TextDirection.ltr,
   });
 
   static const double height = 40;
@@ -182,7 +190,10 @@ class _PeriodPainter extends CustomPainter {
     ..isAntiAlias = true;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paintLtr(canvas, size));
+
+  void _paintLtr(Canvas canvas, Size size) {
     final w = size.width;
     final x0 = PeriodLine.startX(today, start, w);
     final x1 = w - 4;
@@ -329,5 +340,6 @@ class _PeriodPainter extends CustomPainter {
       old.line != line ||
       old.ink != ink ||
       old.muted != muted ||
-      old.ground != ground;
+      old.ground != ground ||
+      old.direction != direction;
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/money_shape.dart';
+import 'line_direction.dart';
 import 'line_geometry.dart';
 import 'line_motion.dart';
 import 'line_stop.dart';
@@ -62,6 +63,10 @@ class PlatformPainter extends CustomPainter {
   /// own 14 dp dashed square above the line, where a label would carry it.
   final bool branchSquares;
 
+  /// The reading direction: right to left, the line is drawn mirrored, so
+  /// it fills from the right (see [paintInDirection]).
+  final TextDirection direction;
+
   PlatformPainter({
     required this.geometry,
     required this.line,
@@ -73,6 +78,7 @@ class PlatformPainter extends CustomPainter {
     this.branches = const {},
     this.playback,
     this.branchSquares = false,
+    this.direction = TextDirection.ltr,
   }) : super(repaint: playback?.repaint);
 
   /// The platform's marks as they would be drawn now.
@@ -89,7 +95,10 @@ class PlatformPainter extends CustomPainter {
     ..isAntiAlias = true;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paint(canvas));
+
+  void _paint(Canvas canvas) {
     final g = geometry;
     final frame = debugFrame;
     final play = playback;
@@ -521,7 +530,8 @@ class PlatformPainter extends CustomPainter {
       old.dark != dark ||
       !_sameSet(old.poles, poles) ||
       !_sameSet(old.branches, branches) ||
-      old.branchSquares != branchSquares;
+      old.branchSquares != branchSquares ||
+      old.direction != direction;
 
   static bool _sameSet(Set<int> a, Set<int> b) =>
       a.length == b.length && a.containsAll(b);

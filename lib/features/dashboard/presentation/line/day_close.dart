@@ -14,6 +14,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/money_shape.dart';
+import '../../../../l10n/l10n.dart';
 import '../bloc/dashboard_state.dart';
 import 'line_copy.dart';
 import 'line_geometry.dart';
@@ -23,6 +24,7 @@ import 'line_row_layout.dart';
 import 'line_styles.dart';
 import 'platform_painter.dart';
 import 'the_sum.dart';
+import 'line_direction.dart';
 
 /// The day Home was last looked at, so the day close plays once, at the
 /// first look of a new day (spec §5 demo 7, and the spec's "closed at
@@ -186,9 +188,27 @@ class ClosedDay {
 /// The words of the day close at the first look (the spec's "closed at
 /// midnight").
 abstract final class DayCloseCopy {
-  /// "Wed closed": the held platform's lead, naming the day that ended.
-  static String closedLead(DateTime day) =>
-      '${AppDates.weekdayShort(day)} closed';
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
+
+  /// Stands in for the figure while a sentence is split around it.
+  static const String _slot = '\uFFFC';
+
+  /// "Wed closed ₹568.18 under" as the words before the figure, the
+  /// figure, and the words after it, so the figure can be set in bold
+  /// wherever the language puts it.
+  static (String, String, String) closedWords(ClosedDay d, String code) {
+    final day = AppDates.weekdayShort(d.day);
+    final sentence = d.over
+        ? _t.closeDayOver(day, _slot)
+        : _t.closeDayUnder(day, _slot);
+    final at = sentence.indexOf(_slot);
+    return (
+      sentence.substring(0, at),
+      result(d, code),
+      sentence.substring(at + _slot.length),
+    );
+  }
 
   /// "₹568.18" under (what was left of a safe amount, with its decimals),
   /// "₹131.82" over.
@@ -196,34 +216,39 @@ abstract final class DayCloseCopy {
       ? LineCopy.amount(-d.difference, code)
       : LineCopy.safeFull(d.difference, code);
 
-  static String tail(ClosedDay d) => d.over ? 'over' : 'under';
-
   /// "Yesterday closed ₹568.18 under".
-  static String yesterday(ClosedDay d, String code) =>
-      'Yesterday closed ${result(d, code)} ${tail(d)}';
+  static String yesterday(ClosedDay d, String code) => d.over
+      ? _t.closeYesterdayOver(result(d, code))
+      : _t.closeYesterdayUnder(result(d, code));
 
   /// "So today is ₹27.05 more." ([delta]: today's shown target − yesterday's).
   static String change(double delta, String code) {
-    if (delta == 0) return 'So today is the same.';
+    if (delta == 0) return _t.closeTodaySame;
     final v = CurrencyFormatter.format(
       delta.abs(),
       code: code,
       decimalDigits: CurrencyFormatter.decimalDigitsFor(code),
     );
-    return 'So today is $v ${delta > 0 ? 'more' : 'less'}.';
+    return delta > 0 ? _t.closeTodayMore(v) : _t.closeTodayLess(v);
   }
 
   /// "Since you last looked, Sat 5 Dec".
   static String sinceTitle(DateTime since) =>
-      'Since you last looked, ${AppDates.weekdayMonth(since)}';
+      _t.closeSince(AppDates.weekdayMonth(since));
 
   /// "Sat 5 Dec closed ₹119.23 under".
-  static String dayTitle(ClosedDay d, String code) =>
-      '${AppDates.weekdayMonth(d.day)} closed ${result(d, code)} ${tail(d)}';
+  static String dayTitle(ClosedDay d, String code) {
+    final day = AppDates.weekdayMonth(d.day);
+    return d.over
+        ? _t.closeDayOver(day, result(d, code))
+        : _t.closeDayUnder(day, result(d, code));
+  }
 
   /// "₹640 of ₹759.23".
-  static String daySub(ClosedDay d, String code) =>
-      '${LineCopy.amount(d.spent, code)} of ${LineCopy.safeFull(d.target, code)}';
+  static String daySub(ClosedDay d, String code) => _t.closeSpentOf(
+    LineCopy.amount(d.spent, code),
+    LineCopy.safeFull(d.target, code),
+  );
 
   /// "Sun 6, Mon 7 and Tue 8 Dec" for [days], oldest first.
   static String quietTitle(List<DateTime> days) {
@@ -231,27 +256,27 @@ abstract final class DayCloseCopy {
     for (var i = 0; i < days.length; i++) {
       final d = days[i];
       final monthEnds = i == days.length - 1 || days[i + 1].month != d.month;
+      final weekday = AppDates.weekdayShort(d);
       parts.add(
-        '${AppDates.weekdayShort(d)} ${d.day}'
-        '${monthEnds ? ' ${AppDates.month(d)}' : ''}',
+        monthEnds
+            ? _t.closeQuietDayMonth(weekday, '${d.day}', AppDates.month(d))
+            : _t.closeQuietDay(weekday, '${d.day}'),
       );
     }
     if (parts.length == 1) return parts.single;
-    return '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+    return _t.homeListAnd(
+      parts.sublist(0, parts.length - 1).join(_t.commonListSeparator),
+      parts.last,
+    );
   }
 
-  static String quietSub(int days) => days == 1
-      ? 'Nothing recorded, so it closed with nothing spent.'
-      : 'Nothing recorded, so each closed with nothing spent.';
+  static String quietSub(int days) => _t.closeQuietSub(days);
 
-  static const String addForgotten = 'Add an expense from those days';
-  static const String goesNote =
-      'These go once you record today’s first expense.';
+  static String get addForgotten => _t.closeAddForgotten;
+  static String get goesNote => _t.closeGoesNote;
 
   /// Under the evening review's Done: what happens to the day.
-  static const String reviewDone =
-      'Today closes itself at midnight. Your first look tomorrow shows how it '
-      'ended.';
+  static String get reviewDone => _t.closeReviewDone;
 }
 
 /// What Home shows of the closed days at the first look: the [days]
@@ -477,8 +502,8 @@ class _DayCloseLookState extends State<DayCloseLook>
                   ),
                 ),
                 if (platformOpacity > 0 || wordsOpacity > 0)
-                  Positioned(
-                    left: 0,
+                  PositionedDirectional(
+                    start: 0,
                     top: 0,
                     width: widget.width,
                     child: IgnorePointer(
@@ -602,18 +627,19 @@ class _ClosedDayMapState extends State<ClosedDayMap>
     final startX = big
         ? 0.0
         : frame.bracket?.x ?? g.overrun?.start ?? g.restStart;
+    final (before, figure, after) = DayCloseCopy.closedWords(d, code);
     final span = TextSpan(
       children: [
         TextSpan(
-          text: '${DayCloseCopy.closedLead(d.day)} ',
+          text: before,
           style: d.over ? styles.overWords : styles.bracketWords,
         ),
         TextSpan(
-          text: DayCloseCopy.result(d, code),
+          text: figure,
           style: d.over ? styles.overFigure : styles.bracketFigure,
         ),
         TextSpan(
-          text: ' ${DayCloseCopy.tail(d)}',
+          text: after,
           style: d.over ? styles.overWords : styles.bracketWords,
         ),
       ],
@@ -634,7 +660,7 @@ class _ClosedDayMapState extends State<ClosedDayMap>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 6, right: 6),
+          padding: const EdgeInsetsDirectional.only(top: 6, end: 6),
           child: d.over
               ? const MoneyShape(kind: MoneyShapeKind.over)
               : Icon(
@@ -674,6 +700,7 @@ class _ClosedDayMapState extends State<ClosedDayMap>
                   muted: theme.colorScheme.onSurfaceVariant,
                   dark: theme.brightness == Brightness.dark,
                   playback: _playback,
+                  direction: Directionality.of(context),
                 ),
               ),
             ),
@@ -685,10 +712,13 @@ class _ClosedDayMapState extends State<ClosedDayMap>
           child: FadeTransition(
             opacity: widget.wordsReveal ?? kAlwaysCompleteAnimation,
             child: Padding(
-              padding: EdgeInsets.only(
-                left: startX.clamp(0.0, math.max(0.0, room)),
+              padding: EdgeInsetsDirectional.only(
+                start: startX.clamp(0.0, math.max(0.0, room)),
               ),
-              child: Align(alignment: Alignment.topLeft, child: words),
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: words,
+              ),
             ),
           ),
         ),
@@ -723,6 +753,7 @@ class MiniDayPlatform extends StatelessWidget {
             ink: theme.colorScheme.onSurface,
             muted: theme.colorScheme.onSurfaceVariant,
             dark: theme.brightness == Brightness.dark,
+            direction: Directionality.of(context),
           ),
         ),
       ),
@@ -738,6 +769,8 @@ class _MiniPainter extends CustomPainter {
   final Color muted;
   final bool dark;
 
+  /// Right to left, the drawing is mirrored (paintInDirection).
+  final TextDirection direction;
   const _MiniPainter({
     required this.day,
     required this.line,
@@ -745,12 +778,16 @@ class _MiniPainter extends CustomPainter {
     required this.ink,
     required this.muted,
     required this.dark,
+    this.direction = TextDirection.ltr,
   });
 
   static const double _w = 84;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paintLtr(canvas, size));
+
+  void _paintLtr(Canvas canvas, Size size) {
     Paint fill(Color c) => Paint()..color = c;
     const top = 3.0;
     const bar = 8.0;
@@ -836,7 +873,8 @@ class _MiniPainter extends CustomPainter {
       old.line != line ||
       old.ground != ground ||
       old.ink != ink ||
-      old.dark != dark;
+      old.dark != dark ||
+      old.direction != direction;
 }
 
 /// "Yesterday closed ₹568.18 under / So today is ₹27.05 more.", with

@@ -23,6 +23,7 @@ import 'new_period_handover.dart';
 import 'the_sum.dart';
 import 'today_rows.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Today on Home (spec §3.1 items 2–4): the figure with "today" and the
 /// status, "fixed until midnight", the map (today's amount drawn as the
@@ -517,7 +518,7 @@ class _FigureLineState extends State<_FigureLine>
       child: RepaintBoundary(
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Text.rich(
             TextSpan(
               children: [
@@ -545,6 +546,9 @@ class _FigureLineState extends State<_FigureLine>
                 if (suffix.isNotEmpty) TextSpan(text: ' $suffix', style: paise),
               ],
             ),
+            // An amount reads left to right in every language: the sign
+            // stays before the digits.
+            textDirection: TextDirection.ltr,
             softWrap: false,
             maxLines: 1,
             textScaler: TextScaler.noScaling,
@@ -656,21 +660,21 @@ class LineStatusChip extends StatelessWidget {
 
 /// The words of Today's slot without figures (the spec).
 abstract final class TodayUnavailableCopy {
-  static const String label = 'Today’s Safe Spending';
-  static const String title = 'Can’t be worked out right now';
-  static const String tryAgain = 'Try again';
-  static const String tryingAgain = 'Trying again…';
+  static AppLocalizations get _t => L10n.current;
+
+  static String get label => _t.homeTodaysSafe;
+  static String get title => _t.todayUnavailableTitle;
+  static String get tryAgain => _t.commonTryAgain;
+  static String get tryingAgain => _t.todayUnavailableTryingAgain;
 
   /// "December’s figures couldn’t be read, so there’s no amount for today.
   /// Expenses you add are still saved."
-  static String why(String? name) =>
-      '${name == null ? 'This budget’s' : LineCopy.possessive(name)} '
-      'figures couldn’t be read, so there’s no amount for today. Expenses '
-      'you add are still saved.';
+  static String why(String? name) => name == null
+      ? _t.todayUnavailableWhy
+      : _t.todayUnavailableWhyNamed(LineCopy.possessive(name), name);
 
   /// "Tried again at 2:05 PM. Still can’t be worked out."
-  static String triedAt(String time) =>
-      'Tried again at $time. Still can’t be worked out.';
+  static String triedAt(String time) => _t.todayUnavailableTriedAt(time);
 }
 
 /// Today's slot when the active budget's figures can't be worked out (the

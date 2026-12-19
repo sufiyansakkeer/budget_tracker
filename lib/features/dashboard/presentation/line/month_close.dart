@@ -13,6 +13,7 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
@@ -29,6 +30,7 @@ import 'line_styles.dart';
 import 'not_running_copy.dart';
 import 'platform_painter.dart';
 import 'the_sum.dart';
+import 'line_direction.dart';
 
 /// The ending of a period with a savings goal that wasn't overspent past
 /// its end (the spec's "the last day closes into the month"): what the
@@ -376,9 +378,9 @@ class _MonthCloseBlockState extends State<MonthCloseBlock>
                 child: FadeTransition(
                   opacity: _out(_part(t.month, 100, AppMotion.lineIn)),
                   child: Text(
-                    'Today’s Safe Spending in '
-                    '${CurrencyFormatter.symbolFor(code)}, fixed until '
-                    'midnight',
+                    L10n.current.lineFixedLine(
+                      CurrencyFormatter.symbolFor(code),
+                    ),
                     style: captionStyle,
                   ),
                 ),
@@ -627,6 +629,7 @@ class _MonthCloseBlockState extends State<MonthCloseBlock>
       bracketFrom: dayBracket,
       stop: _part(t.from, 300, AppMotion.lineInOut),
       stopFrom: dayStop,
+      direction: Directionality.of(context),
     );
 
     final wordsStart = row.bracket.left
@@ -679,6 +682,7 @@ class _MonthCloseBlockState extends State<MonthCloseBlock>
                     line: context.line,
                     ink: theme.colorScheme.onSurface,
                     track: theme.colorScheme.outlineVariant,
+                    direction: Directionality.of(context),
                   ),
                 ),
               ),
@@ -717,7 +721,7 @@ class _MonthCloseBlockState extends State<MonthCloseBlock>
                       child: FadeTransition(
                         opacity: dayOut,
                         child: OverflowBox(
-                          alignment: Alignment.topLeft,
+                          alignment: AlignmentDirectional.topStart,
                           minHeight: 0,
                           maxHeight: double.infinity,
                           // Remade when the close starts, so the day closes
@@ -843,23 +847,24 @@ class MonthRow {
 
   /// The row, said once.
   static String spoken(PeriodEnding r, String Function(double) amt) {
+    final t = L10n.current;
     final name = r.e.budgetName;
     if (!r.savingsMet) {
       final kept = keptLeft(r);
       final rest = r.savings - r.savingsShortBy;
       return [
-        '$name’s ${amt(r.savings)} savings goal, enlarged: '
-            '${amt(r.savingsShortBy)} of it spent',
-        if (kept > 0) '${amt(kept)} kept aside',
-        if (rest > 0) '${amt(rest)} of it left by the stop',
-      ].join(', ');
+        t.closeMonthGoalShort(name, amt(r.savings), amt(r.savingsShortBy)),
+        if (kept > 0) t.homePartKept(amt(kept)),
+        if (rest > 0) t.closeMonthLeftByStop(amt(rest)),
+      ].join(t.commonListSeparator);
     }
-    return [
-      'What $name left, enlarged',
-      if (r.notSpent > 0) '${amt(r.notSpent)} more not spent',
-      if (keptLeft(r) > 0) '${amt(keptLeft(r))} kept aside',
-      'then the ${amt(r.savings)} savings goal by the stop',
-    ].join(': ').replaceFirst(': then', ', then');
+    final enlarged = [
+      t.closeMonthWhatLeft(name),
+      if (r.notSpent > 0) t.closeMoreNotSpentAmount(amt(r.notSpent)),
+      if (keptLeft(r) > 0) t.homePartKept(amt(keptLeft(r))),
+    ].join(': ');
+    return '$enlarged${t.commonListSeparator}'
+        '${t.closeMonthThenGoal(amt(r.savings))}';
   }
 }
 
@@ -872,16 +877,22 @@ class MonthStripPainter extends CustomPainter {
   final Color ink;
   final Color track;
 
+  /// Right to left, the drawing is mirrored (paintInDirection).
+  final TextDirection direction;
   const MonthStripPainter({
     required this.row,
     required this.ending,
     required this.line,
     required this.ink,
     required this.track,
+    this.direction = TextDirection.ltr,
   });
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paintLtr(canvas, size));
+
+  void _paintLtr(Canvas canvas, Size size) {
     final w = size.width;
     final room = w - 6;
     final sliceX = room * row.slice;
@@ -922,7 +933,10 @@ class MonthStripPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(MonthStripPainter old) =>
-      old.row != row || old.line != line || old.ink != ink;
+      old.row != row ||
+      old.line != line ||
+      old.ink != ink ||
+      old.direction != direction;
 }
 
 Color _colour(MoneyShapeKind kind, LineTokens line) => switch (kind) {
@@ -950,6 +964,8 @@ class MonthRowPainter extends CustomPainter {
   final Animation<double> stop;
   final double? stopFrom;
 
+  /// Right to left, the drawing is mirrored (paintInDirection).
+  final TextDirection direction;
   MonthRowPainter({
     required this.row,
     required this.line,
@@ -963,10 +979,14 @@ class MonthRowPainter extends CustomPainter {
     this.firstFrom,
     this.bracketFrom,
     this.stopFrom,
+    this.direction = TextDirection.ltr,
   }) : super(repaint: Listenable.merge([firstMove, grow, bracket, stop]));
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paintLtr(canvas, size));
+
+  void _paintLtr(Canvas canvas, Size size) {
     RRect shape(Rect r) => r.left < 0.5
         ? RRect.fromRectAndCorners(
             r,
@@ -1038,7 +1058,8 @@ class MonthRowPainter extends CustomPainter {
       old.ink != ink ||
       old.firstFrom != firstFrom ||
       old.bracketFrom != bracketFrom ||
-      old.stopFrom != stopFrom;
+      old.stopFrom != stopFrom ||
+      old.direction != direction;
 }
 
 /// The savings ring, closing clockwise from 12 o'clock to [share] of a

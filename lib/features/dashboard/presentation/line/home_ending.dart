@@ -20,6 +20,7 @@ import '../../../../core/widgets/money_shape.dart';
 import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
+import '../../../../l10n/l10n.dart';
 import '../../domain/services/period_ending.dart';
 import 'home_ended.dart';
 import 'line_copy.dart';
@@ -27,6 +28,7 @@ import 'line_list_row.dart';
 import 'month_close.dart';
 import 'not_running_copy.dart';
 import 'the_sum.dart';
+import 'line_direction.dart';
 
 /// Whether an ended period's ending has been seen on Home, and when it
 /// folded into one row (the spec's "the ending waits on Home"). One stored
@@ -157,101 +159,104 @@ abstract final class EndingStore {
 
 /// The words of the ending on Home.
 abstract final class EndingCopy {
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
+
   static String verdict(EndingVerdict v, String name, String amount) =>
       switch (v) {
-        EndingVerdict.savingsMet => 'Savings goal met',
-        EndingVerdict.savingsShort => 'Savings goal $amount short',
-        EndingVerdict.under => '$name closed $amount under',
-        EndingVerdict.over => '$name ran $amount over',
+        EndingVerdict.savingsMet => _t.closeSavingsMet,
+        EndingVerdict.savingsShort => _t.closeSavingsShort(amount),
+        EndingVerdict.under => _t.closeClosedUnder(name, amount),
+        EndingVerdict.over => _t.closeRanOver(name, amount),
       };
 
-  /// The folded row: "November: savings goal met".
-  static String row(EndingVerdict v, String name, String amount) => switch (v) {
-    EndingVerdict.savingsMet => '$name: savings goal met',
-    EndingVerdict.savingsShort => '$name: savings goal $amount short',
-    EndingVerdict.under => '$name: closed $amount under',
-    EndingVerdict.over => '$name: ran $amount over',
+  /// What the period did, for after its name: "savings goal met".
+  static String result(EndingVerdict v, String amount) => switch (v) {
+    EndingVerdict.savingsMet => _t.closeResultSavingsMet,
+    EndingVerdict.savingsShort => _t.closeResultSavingsShort(amount),
+    EndingVerdict.under => _t.closeResultUnder(amount),
+    EndingVerdict.over => _t.closeResultOver(amount),
   };
 
+  /// The folded row: "November: savings goal met".
+  static String row(EndingVerdict v, String name, String amount) =>
+      _t.closeRow(name, result(v, amount));
+
   static String rowSub(DateTime end) =>
-      'Ended ${AppDates.weekdayMonth(end)}. Here until midnight, then in '
-      'Reports.';
+      _t.closeRowSub(AppDates.weekdayMonth(end));
 
-  static String rowSpoken(String name, DateTime end, String title) =>
-      CurrencyFormatter.forSpeech(
-        '$name ended ${AppDates.longWeekday(end)}: '
-        '${title.substring(name.length + 2)}. See how it went',
-      );
+  /// The folded row, said once: "November ended Monday 30 November:
+  /// savings goal met. See how it went".
+  static String rowSpoken(
+    String name,
+    DateTime end,
+    EndingVerdict v,
+    String amount,
+  ) => CurrencyFormatter.forSpeech(
+    _t.closeRowSpoken(name, AppDates.longWeekday(end), result(v, amount)),
+  );
 
-  static const String seeDays = 'See day by day';
+  static String get seeDays => _t.closeSeeDays;
 
   /// Under the bracket at the close: "₹3,240 left at the close".
-  static const String leftAtClose = 'left at the close';
+  static String get leftAtClose => _t.closeLeftAtClose;
 
   /// The labels under the month's end, enlarged.
-  static const String moreNotSpent = 'more not spent';
-  static const String keptAside = 'kept aside';
-  static const String savingsGoal = 'savings goal';
-  static const String spentFromGoal = 'spent';
+  static String get moreNotSpent => _t.closeMoreNotSpent;
+  static String get keptAside => _t.closeKeptAside;
+  static String get savingsGoal => _t.closeSavingsGoal;
+  static String get spentFromGoal => _t.closeSpent;
 
   /// Beside Spent: "of ₹28,000".
-  static String ofAmount(String amount) => 'of $amount';
+  static String ofAmount(String amount) => _t.lineOfAmount(amount);
 
   /// Bills set aside that were never marked paid count as left in the
   /// result: "Water (₹350) wasn’t marked paid, so it counts as left. It’s
   /// still owed, so December sets it aside." [next] names the period that
   /// sets them aside now, if one does.
   static String unpaidNote(List<String> names, String sum, {String? next}) {
-    final one = names.length == 1;
     final list = NotRunningCopy.andList(names);
-    final first =
-        '$list ($sum) ${one ? 'wasn’t' : 'weren’t'} marked paid, so '
-        '${one ? 'it counts' : 'they count'} as left.';
+    final first = _t.closeUnpaid(names.length, list, sum);
     if (next == null) return first;
-    return '$first ${one ? 'It’s' : 'They’re'} still owed, so $next sets '
-        '${one ? 'it' : 'them'} aside.';
+    return '$first ${_t.closeUnpaidOwed(names.length, next)}';
   }
 
-  static String billsInSpent(String bills) => '$bills of it bills set aside';
+  static String billsInSpent(String bills) => _t.closeBillsInSpent(bills);
 
   static String overWhy({required bool kept, required bool savings}) =>
       kept && savings
       ? NotRunningCopy.overWhy
       : savings
-      ? 'The savings goal was spent too'
-      : 'Kept aside was spent too';
+      ? _t.closeSavingsSpentToo
+      : _t.closeKeptSpentToo;
 
   /// The period's bar, said once.
   static String bar(PeriodEnding r, String Function(double) amt) {
     final e = r.e;
-    final whole = '${e.budgetName}’s ${amt(e.budgetAmount)} drawn to scale';
-    if (r.over) {
-      return '$whole: all of it spent, then ${amt(r.overBy)} over past the '
-          'end';
-    }
-    final parts = ['${amt(e.periodSpent)} spent'];
+    final whole = _t.closeBarWhole(e.budgetName, amt(e.budgetAmount));
+    if (r.over) return _t.closeBarOver(whole, amt(r.overBy));
+    final parts = [_t.homeSpentAmount(amt(e.periodSpent))];
     if (r.notSpent > 0) {
       parts.add(
         r.savings > 0 || r.kept > 0
-            ? '${amt(r.notSpent)} more not spent'
-            : '${amt(r.notSpent)} not spent',
+            ? _t.closeMoreNotSpentAmount(amt(r.notSpent))
+            : _t.closeNotSpentAmount(amt(r.notSpent)),
       );
     }
     // Spending past the goal eats into what was kept aside.
     final kept = math.min(r.kept, math.max(0.0, r.left));
-    if (kept > 0) parts.add('${amt(kept)} kept aside');
+    if (kept > 0) parts.add(_t.homePartKept(amt(kept)));
     if (r.savings > 0) {
       parts.add(
         r.savingsMet
-            ? 'the ${amt(r.savings)} savings goal by the end'
-            : '${amt(r.savings - r.savingsShortBy)} of the '
-                  '${amt(r.savings)} savings goal by the end',
+            ? _t.closeGoalByEnd(amt(r.savings))
+            : _t.closeGoalPartByEnd(
+                amt(r.savings - r.savingsShortBy),
+                amt(r.savings),
+              ),
       );
     }
-    final list = parts.length == 1
-        ? parts.single
-        : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
-    return '$whole: $list';
+    return _t.closeBarParts(whole, NotRunningCopy.andList(parts));
   }
 }
 
@@ -638,6 +643,7 @@ class _PeriodEndingBlockState extends State<PeriodEndingBlock>
                     rest: _part(300, 160, AppMotion.lineOut),
                     over: _part(320, 200, AppMotion.lineOut),
                     goal: _part(420, 200, AppMotion.lineOut),
+                    direction: Directionality.of(context),
                   ),
                 ),
               ),
@@ -780,6 +786,8 @@ class PeriodBarPainter extends CustomPainter {
   final Animation<double> over;
   final Animation<double> goal;
 
+  /// Right to left, the drawing is mirrored (paintInDirection).
+  final TextDirection direction;
   PeriodBarPainter({
     required this.ending,
     required this.line,
@@ -789,6 +797,7 @@ class PeriodBarPainter extends CustomPainter {
     required this.rest,
     required this.over,
     required this.goal,
+    this.direction = TextDirection.ltr,
   }) : super(repaint: Listenable.merge([spent, rest, over, goal]));
 
   static const double _top = 6;
@@ -797,7 +806,10 @@ class PeriodBarPainter extends CustomPainter {
   static const double _gap = 2;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paintLtr(canvas, size));
+
+  void _paintLtr(Canvas canvas, Size size) {
     final e = ending.e;
     final amount = e.budgetAmount;
     if (amount <= 0) return;
@@ -875,7 +887,8 @@ class PeriodBarPainter extends CustomPainter {
       old.ending.e != ending.e ||
       old.line != line ||
       old.ink != ink ||
-      old.ground != ground;
+      old.ground != ground ||
+      old.direction != direction;
 }
 
 /// The closed ring the day close uses: a `brand` ring with its centre
@@ -939,11 +952,8 @@ class EndingFoldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = record;
-    final title = EndingCopy.row(
-      r.verdict,
-      r.name,
-      LineCopy.amount(r.amount, r.currency),
-    );
+    final amount = LineCopy.amount(r.amount, r.currency);
+    final title = EndingCopy.row(r.verdict, r.name, amount);
     final shape = switch (r.verdict) {
       EndingVerdict.savingsMet => const MoneyShape(
         kind: MoneyShapeKind.save,
@@ -958,7 +968,7 @@ class EndingFoldRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: LineListRow(
-        semantics: EndingCopy.rowSpoken(r.name, r.end, title),
+        semantics: EndingCopy.rowSpoken(r.name, r.end, r.verdict, amount),
         leading: shape,
         title: title,
         sub: EndingCopy.rowSub(r.end),

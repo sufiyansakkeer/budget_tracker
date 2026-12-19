@@ -5,6 +5,7 @@ import '../../../../core/theme/app_tone.dart';
 import '../../../../core/widgets/app_notice.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'safe_to_spend_copy.dart';
+import '../../../../l10n/l10n.dart';
 
 /// What today's amount does not include, each as a quiet notice with its
 /// own action:
@@ -50,32 +51,34 @@ class SafeToSpendNotices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = safeToSpend;
+    final l10n = context.l10n;
     final notices = <Widget>[
       if (includeBillsUnavailable && !e.commitmentsAvailable)
         AppNotice(
           key: const ValueKey('notice_bills_unavailable'),
           tone: AppTone.caution,
           icon: Icons.cloud_off_rounded,
-          title: 'Bills not included',
-          message:
-              "Bills couldn't be loaded, so they aren't included. Today's "
-              'amount may be too high.',
+          title: l10n.homeBillsNotIncluded,
+          message: l10n.homeReasonBillsUnavailable,
           action: onRetry == null
               ? null
-              : TextButton(onPressed: onRetry, child: const Text('Try again')),
+              : TextButton(
+                  onPressed: onRetry,
+                  child: Text(l10n.commonTryAgain),
+                ),
         ),
       if (includeNotLinked && !e.unlinked.isEmpty)
         AppNotice(
           key: const ValueKey('notice_bills_not_linked'),
           tone: AppTone.info,
           icon: Icons.link_off_rounded,
-          title: 'Bills not linked',
+          title: l10n.homeNotLinkedTitle,
           message: SafeToSpendCopy.notLinked(e.unlinked, e.currency),
           action: onLinkBills == null
               ? null
               : TextButton(
                   onPressed: onLinkBills,
-                  child: const Text('Link bills'),
+                  child: Text(l10n.homeLinkBills),
                 ),
         ),
       if (!e.currencyExcluded.isEmpty)
@@ -83,7 +86,7 @@ class SafeToSpendNotices extends StatelessWidget {
           key: const ValueKey('notice_bills_other_currency'),
           tone: AppTone.info,
           icon: Icons.currency_exchange_rounded,
-          title: 'Bills in another currency',
+          title: l10n.homeBillsOtherCurrency,
           message: SafeToSpendCopy.currencyExcluded(
             e.currencyExcluded,
             e.currency,

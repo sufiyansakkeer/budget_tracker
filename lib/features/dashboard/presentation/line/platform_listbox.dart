@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/line_tokens.dart';
 import 'line_copy.dart';
+import 'line_direction.dart';
 import 'line_geometry.dart';
 
 /// The keyboard route over the platform (spec §2.6): one focusable listbox,
 /// [platformWidth] × 48, whose options are today's pieces. Focusing it
-/// selects the first; Right/Down and Left/Up move (clamped), Home and End
+/// selects the first; Right/Down and Left/Up move (clamped; right to left,
+/// Left moves on and Right back, as the pieces run), Home and End
 /// jump, Enter or Space opens the active one. Semantics announce the active
 /// option as the value. Pointer taps on a piece open it too (a shortcut;
 /// the rows are the main accessible path).
@@ -89,6 +91,19 @@ class _PlatformListboxState extends State<PlatformListbox> {
     SingleActivator(LogicalKeyboardKey.space): _OpenIntent(),
   };
 
+  /// Right to left the pieces run leftwards, so Left moves on.
+  static const _shortcutsRtl = <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.arrowLeft): _MoveIntent(1),
+    SingleActivator(LogicalKeyboardKey.arrowDown): _MoveIntent(1),
+    SingleActivator(LogicalKeyboardKey.arrowRight): _MoveIntent(-1),
+    SingleActivator(LogicalKeyboardKey.arrowUp): _MoveIntent(-1),
+    SingleActivator(LogicalKeyboardKey.home): _EdgeIntent(last: false),
+    SingleActivator(LogicalKeyboardKey.end): _EdgeIntent(last: true),
+    SingleActivator(LogicalKeyboardKey.enter): _OpenIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter): _OpenIntent(),
+    SingleActivator(LogicalKeyboardKey.space): _OpenIntent(),
+  };
+
   @override
   Widget build(BuildContext context) {
     final g = widget.geometry;
@@ -104,6 +119,7 @@ class _PlatformListboxState extends State<PlatformListbox> {
           );
     final line = context.line;
     final ground = Theme.of(context).scaffoldBackgroundColor;
+    final direction = Directionality.of(context);
     return Semantics(
       container: true,
       focusable: true,
@@ -120,7 +136,9 @@ class _PlatformListboxState extends State<PlatformListbox> {
         height: PlatformListbox.height,
         child: FocusableActionDetector(
           focusNode: _node,
-          shortcuts: _shortcuts,
+          shortcuts: direction == TextDirection.ltr
+              ? _shortcuts
+              : _shortcutsRtl,
           actions: {
             _MoveIntent: CallbackAction<_MoveIntent>(
               onInvoke: (i) => _move(_active + i.by),
@@ -140,8 +158,8 @@ class _PlatformListboxState extends State<PlatformListbox> {
               clipBehavior: Clip.none,
               children: [
                 for (final p in options)
-                  Positioned(
-                    left: p.x,
+                  PositionedDirectional(
+                    start: p.x,
                     top: 15,
                     width: p.width,
                     height: 18,
@@ -158,6 +176,7 @@ class _PlatformListboxState extends State<PlatformListbox> {
                           active: active,
                           focus: line.focus,
                           ground: ground,
+                          direction: direction,
                         ),
                       ),
                     ),
@@ -177,15 +196,20 @@ class _FocusPainter extends CustomPainter {
   final PlatformPiece? active;
   final Color focus;
   final Color ground;
+  final TextDirection direction;
 
   const _FocusPainter({
     required this.active,
     required this.focus,
     required this.ground,
+    required this.direction,
   });
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      paintInDirection(canvas, size, direction, () => _paint(canvas, size));
+
+  void _paint(Canvas canvas, Size size) {
     Paint stroke(Color c, double w) => Paint()
       ..color = c
       ..style = PaintingStyle.stroke
@@ -213,5 +237,8 @@ class _FocusPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FocusPainter old) =>
-      old.active != active || old.focus != focus || old.ground != ground;
+      old.active != active ||
+      old.focus != focus ||
+      old.ground != ground ||
+      old.direction != direction;
 }

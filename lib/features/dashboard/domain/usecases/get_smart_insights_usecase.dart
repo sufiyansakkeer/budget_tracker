@@ -6,6 +6,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart'
 import '../entities/budget_daily_limit_entity.dart';
 import '../entities/smart_insight_entity.dart';
 import '../entities/spending_target_status.dart';
+import '../../../../l10n/l10n.dart';
 
 /// Deterministic, rule-based Smart Insights engine (no AI, no network).
 ///
@@ -37,11 +38,10 @@ class GetSmartInsightsUseCase {
     SafeToSpendEntity? safeToSpend,
   }) {
     if (summary.monthlyAmount <= 0) {
-      return const [
+      return [
         SmartInsight(
           id: 'no_budget',
-          message:
-              'Set a budget amount to unlock spending insights for this period.',
+          message: _t.insightNoBudget,
           type: InsightType.info,
         ),
       ];
@@ -100,9 +100,10 @@ class GetSmartInsightsUseCase {
       insights.add(
         SmartInsight(
           id: 'general',
-          message:
-              "You've spent ${_money(summary.totalSpent, summary.currency)} "
-              'of your ${_money(summary.monthlyAmount, summary.currency)} budget.',
+          message: _t.insightGeneral(
+            _money(summary.totalSpent, summary.currency),
+            _money(summary.monthlyAmount, summary.currency),
+          ),
           type: InsightType.info,
         ),
       );
@@ -124,10 +125,10 @@ class GetSmartInsightsUseCase {
         insights.add(
           SmartInsight(
             id: 'per_budget_over_${bl.budgetId}',
-            message:
-                "${bl.budgetName}: you've spent "
-                "${_money(bl.exceededToday, bl.currency)} over Today's Safe "
-                'Spending.',
+            message: _t.insightBudgetOver(
+              bl.budgetName,
+              _money(bl.exceededToday, bl.currency),
+            ),
             type: InsightType.negative,
           ),
         );
@@ -142,9 +143,11 @@ class GetSmartInsightsUseCase {
         insights.add(
           SmartInsight(
             id: 'per_budget_near_${bl.budgetId}',
-            message:
-                "${bl.budgetName} is at $pct% of Today's Safe Spending "
-                '(${_money(bl.remainingToday, bl.currency)} left today).',
+            message: _t.insightBudgetNear(
+              bl.budgetName,
+              '$pct',
+              _money(bl.remainingToday, bl.currency),
+            ),
             type: InsightType.warning,
           ),
         );
@@ -162,10 +165,10 @@ class GetSmartInsightsUseCase {
         insights.add(
           SmartInsight(
             id: 'per_budget_weekly_over_${bl.budgetId}',
-            message:
-                "${bl.budgetName}: this week's spending is "
-                '${_money(bl.weeklyExceeded, bl.currency)} over its weekly '
-                'share of the budget.',
+            message: _t.insightBudgetWeeklyOver(
+              bl.budgetName,
+              _money(bl.weeklyExceeded, bl.currency),
+            ),
             type: InsightType.warning,
           ),
         );
@@ -181,14 +184,15 @@ class GetSmartInsightsUseCase {
       if (insights.length >= 3) return;
       if (bl.budgetUtilization > 0 && bl.budgetUtilization < 1.0) {
         final usedPercent = (bl.budgetUtilization * 100).round();
-        final dayLabel = bl.remainingDays == 1 ? 'day' : 'days';
         insights.add(
           SmartInsight(
             id: 'per_budget_progress_${bl.budgetId}',
-            message:
-                '${bl.budgetName} has used $usedPercent% of its '
-                '${_money(bl.monthlyAmount, bl.currency)} budget '
-                'with ${bl.remainingDays} $dayLabel remaining.',
+            message: _t.insightBudgetProgress(
+              bl.remainingDays,
+              bl.budgetName,
+              '$usedPercent',
+              _money(bl.monthlyAmount, bl.currency),
+            ),
             type: usedPercent >= 80
                 ? InsightType.warning
                 : InsightType.positive,
@@ -210,10 +214,7 @@ class GetSmartInsightsUseCase {
     insights.add(
       SmartInsight(
         id: 'over_budget',
-        message:
-            "You've spent ${_money(overspent, summary.currency)} more than "
-            "this budget's total amount. There is no safe amount left to "
-            'spend for the rest of this period.',
+        message: _t.insightOverBudget(_money(overspent, summary.currency)),
         type: InsightType.negative,
       ),
     );
@@ -228,11 +229,7 @@ class GetSmartInsightsUseCase {
     insights.add(
       SmartInsight(
         id: 'budget_progress',
-        message:
-            "You've used $usedPercent% of this budget with "
-            '${summary.remainingDays} '
-            '${summary.remainingDays == 1 ? 'day' : 'days'} left in its '
-            'period.',
+        message: _t.insightProgress(summary.remainingDays, '$usedPercent'),
         type: usedPercent >= 80 ? InsightType.warning : InsightType.info,
       ),
     );
@@ -256,12 +253,12 @@ class GetSmartInsightsUseCase {
       SmartInsight(
         id: 'safe_spend_forecast_short',
         message:
-            'At your recent pace of about '
-            '${_money(forecast.averageDaily!, engine.currency)} a day, this '
-            'budget may end its period '
-            '${_money(-margin, engine.currency)} short'
-            '${protects ? ' of what it needs for bills and money set aside' : ''}'
-            '.',
+            (protects
+            ? _t.insightForecastShortProtected
+            : _t.insightForecastShort)(
+              _money(forecast.averageDaily!, engine.currency),
+              _money(-margin, engine.currency),
+            ),
         type: InsightType.warning,
       ),
     );
@@ -282,25 +279,26 @@ class GetSmartInsightsUseCase {
         SmartInsight(
           id: 'safe_spend_forecast_ok',
           message:
-              'At your recent pace of about '
-              '${_money(forecast.averageDaily!, engine.currency)} a day, this '
-              'budget should end its period with about '
-              '${_money(margin, engine.currency)} free to spend'
-              '${protects ? ' after bills and money set aside' : ''}'
-              '.',
+              (protects ? _t.insightForecastOkProtected : _t.insightForecastOk)(
+                _money(forecast.averageDaily!, engine.currency),
+                _money(margin, engine.currency),
+              ),
           type: InsightType.positive,
         ),
       );
     } else if (engine.status == SafeToSpendStatus.onTrack) {
       insights.add(
-        const SmartInsight(
+        SmartInsight(
           id: 'under_budget',
-          message: "You're within this budget. Keep it up!",
+          message: _t.insightWithin,
           type: InsightType.positive,
         ),
       );
     }
   }
+
+  /// The strings in the app's language (lib/l10n/).
+  static AppLocalizations get _t => L10n.current;
 
   String _money(double amount, String currency) {
     return CurrencyFormatter.format(amount, code: currency);
