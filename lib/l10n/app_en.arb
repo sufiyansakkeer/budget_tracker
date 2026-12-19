@@ -190,7 +190,6 @@
     }
   },
   "homeRecordAgainTitle": "Record again",
-  "homeRecordAgainAside": "One tap, with Undo",
   "homeRecordAgainFailed": "Couldn’t record {title}. Try again.",
   "@homeRecordAgainFailed": {
     "placeholders": {
@@ -248,14 +247,12 @@
       }
     }
   },
-  "homeTomorrowAbout": "Tomorrow about",
-  "homeTomorrowWhy": "If nothing more is spent today. Each {step} more today takes about {per} off every day after.",
-  "@homeTomorrowWhy": {
+  "homeTomorrowAbout": "Tomorrow and every day after, about",
+  "homeTomorrowIfNothingMore": "If nothing more today",
+  "homeTomorrowWithMore": "With {step} more today",
+  "@homeTomorrowWithMore": {
     "placeholders": {
       "step": {
-        "type": "String"
-      },
-      "per": {
         "type": "String"
       }
     }
@@ -457,7 +454,7 @@
       }
     }
   },
-  "homeDraftToday": "Outlined: this payment. Paid today, it comes out of today.",
+  "homeDraftToday": "Paid today, it comes out of today.",
   "homeDatedEffect": "{count, plural, other{Paid on {date}, it counts as that day’s spending, shared over the {count} days left: today’s amount becomes {amount}.}}",
   "@homeDatedEffect": {
     "placeholders": {
@@ -522,7 +519,7 @@
   "homeSettledSub": "Settled today, nothing owed",
   "homeSettled": "Settled",
   "homePayFailed": "Couldn’t record it. Try again.",
-  "homeForecastFree": "Forecast, a guide only: about {margin} free on {date} if you keep your average of {average} a day.",
+  "homeForecastFree": "About {margin} free on {date} if you keep your average of {average} a day.",
   "@homeForecastFree": {
     "placeholders": {
       "margin": {
@@ -536,7 +533,7 @@
       }
     }
   },
-  "homeForecastShort": "Forecast, a guide only: about {margin} short on {date} if you keep your average of {average} a day.",
+  "homeForecastShort": "About {margin} short on {date} if you keep your average of {average} a day.",
   "@homeForecastShort": {
     "placeholders": {
       "margin": {
@@ -927,15 +924,8 @@
       }
     }
   },
-  "addNote": "Outlined: this expense. Today’s amount stays {amount} until midnight.",
-  "@addNote": {
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      }
-    }
-  },
   "addPastToday": "Past today’s amount.",
+  "addThisExpense": "this expense",
   "addBackUnder": "Back within today’s amount.",
   "addSpokenWords": "{figure} {words}.",
   "@addSpokenWords": {
@@ -2372,23 +2362,6 @@
       }
     }
   },
-  "billNoteOutlinedPlain": "Outlined: this payment. As it’s a plain expense, it comes out of today like any expense.",
-  "billNoteOutlinedNotLinked": "Outlined: this payment. As {title} isn’t linked, it comes out of today like any expense.",
-  "@billNoteOutlinedNotLinked": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "billNoteOutlinedNotSetAside": "Outlined: this payment. As {budget} didn’t set it aside, it comes out of today like any expense.",
-  "@billNoteOutlinedNotSetAside": {
-    "placeholders": {
-      "budget": {
-        "type": "String"
-      }
-    }
-  },
   "billEffectUnchangedTail": "{words}, unchanged: it was set aside",
   "@billEffectUnchangedTail": {
     "description": "After the bold figure: “left today, unchanged…”.",
@@ -2508,6 +2481,24 @@
     }
   },
   "billUnchanged": "unchanged",
+  "billThisPayment": "this payment",
+  "billNoteFromTodayPlain": "As it’s a plain expense, it comes out of today like any expense.",
+  "billNoteFromTodayNotLinked": "As {title} isn’t linked, it comes out of today like any expense.",
+  "billNoteFromTodayNotSetAside": "As {budget} didn’t set it aside, it comes out of today like any expense.",
+  "@billNoteFromTodayNotSetAside": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "@billNoteFromTodayNotLinked": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "billPayFrom": "Pay from",
   "billPayFromSetAside": "Where it’s set aside. Today’s amount only moves if you paid a different amount.",
   "billPayFromNotSetAside": "Not set aside there, so it counts as {budget}’s spending.",
@@ -3070,7 +3061,6 @@
   "categoriesLoading": "Loading categories",
   "categoriesLoadFailedTitle": "Couldn't load your categories",
   "categoriesLoadFailedMessage": "They are still on this device. Try again in a moment.",
-  "categoriesIntro": "Every expense has one. Tap a category to rename it or change its icon.",
   "categoriesNew": "New category",
   "categoriesAvailable": "Available",
   "categoriesArchived": "Archived",
@@ -3217,6 +3207,15 @@
   },
   "categoryEdit": "Edit category",
   "categoryName": "Name",
+  "categoryEditNameAndIcon": "Edit name and icon",
+  "categoryNameOf": "Name of {name}",
+  "@categoryNameOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "categoryIcon": "Icon",
   "categorySaveChanges": "Save changes",
   "categoryAdd": "Add category",
@@ -3473,10 +3472,17 @@
       }
     }
   },
-  "planDaysCaption": "One mark for each day of the period. Today is outlined.",
   "planEditBudget": "Edit budget",
   "planStartNewPeriod": "Start new budget period",
-  "planPaidEarly": "Paid early? Start new budget period is under More actions, at the top.",
+  "planPaidEarly": "Paid early? Start new budget period",
+  "planStripToday": "Today, day {day}",
+  "@planStripToday": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
   "planOtherBudgets": "Other budgets",
   "planAllBudgets": "All budgets",
   "planNoOtherBudgets": "No other budget is running or coming up.",
@@ -3538,6 +3544,7 @@
     }
   },
   "planTabsLabel": "Tabs",
+  "planAlreadyCountedWhenBought": "Already counted when bought",
   "planTabKind": "{category}, settles {rhythm}",
   "@planTabKind": {
     "placeholders": {
@@ -10717,7 +10724,7 @@
       }
     }
   },
-  "reportDaysOverIntro": "{total, plural, =1{{over} of {total} day went over. Tap one to see what was bought.} other{{over} of {total} days went over. Tap one to see what was bought.}}",
+  "reportDaysOverIntro": "{total, plural, =1{{over} of {total} day went over.} other{{over} of {total} days went over.}}",
   "@reportDaysOverIntro": {
     "placeholders": {
       "total": {
@@ -10728,7 +10735,7 @@
       }
     }
   },
-  "reportDaysOverIntroTop": "{total, plural, =1{{over} of {total} day went over; these three by the most. Tap one to see what was bought.} other{{over} of {total} days went over; these three by the most. Tap one to see what was bought.}}",
+  "reportDaysOverIntroTop": "{total, plural, =1{{over} of {total} day went over; these three by the most.} other{{over} of {total} days went over; these three by the most.}}",
   "@reportDaysOverIntroTop": {
     "description": "More days went over than the three listed (the three by the most).",
     "placeholders": {
@@ -11220,11 +11227,12 @@
     }
   },
   "reportDayByDay": "Day by day",
-  "reportDayByDayIntro": "Each dot is what you spent that day. The thick line is that day’s Safe Spending. In the table, each day’s bar fills up to its end mark; anything past the mark is over.",
   "reportLegendTarget": "That day’s Safe Spending",
   "reportLegendUnder": "Under",
   "reportLegendOver": "Over",
   "reportLegendToday": "Today, so far",
+  "reportThatDaysAmount": "That day’s amount",
+  "reportTableKeyOver": "Past it: over",
   "reportTableLabel": "Day by day: spent, that day's amount and the result",
   "reportTableDay": "Day",
   "reportTableSpentOf": "Spent of that day’s amount",
@@ -11322,29 +11330,7 @@
       }
     }
   },
-  "reportAboutFreeLine": "About {amount} free on {date}.",
-  "@reportAboutFreeLine": {
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      },
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "reportAboutShortLine": "About {amount} short on {date}.",
-  "@reportAboutShortLine": {
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      },
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "reportForecastNote": "Forecast, a guide only. It assumes you keep your average of {average} a day, and it never changes today’s amount.",
+  "reportForecastNote": "if you keep your average of {average} a day.",
   "@reportForecastNote": {
     "placeholders": {
       "average": {
@@ -11353,15 +11339,6 @@
     }
   },
   "reportWhereItWent": "Where it went",
-  "reportWhereSub": "Bars are to scale.",
-  "reportWhereSubCompared": "Bars are to scale. The comparison is with {previous}.",
-  "@reportWhereSubCompared": {
-    "placeholders": {
-      "previous": {
-        "type": "String"
-      }
-    }
-  },
   "reportShowTop": "{count, plural, other{Show the top {count}}}",
   "@reportShowTop": {
     "placeholders": {
@@ -11474,12 +11451,16 @@
     }
   },
   "reportNoDayChosen": "No day chosen",
-  "reportAverageShort": "avg",
-  "@reportAverageShort": {
-    "description": "Beside the chart’s dashed average line."
+  "reportAverageLabel": "Average {amount}",
+  "reportAverageADay": "Average {amount} a day",
+  "@reportAverageADay": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
   },
-  "reportDashedLine": "Dashed line: {amount} a day on average. Tap a day to see its total.",
-  "@reportDashedLine": {
+  "@reportAverageLabel": {
     "placeholders": {
       "amount": {
         "type": "String"
@@ -12922,6 +12903,5 @@
   "converterNoRateBody": "Connect once to get today's rate. It is kept for when you are offline; an older rate shows its date.",
   "tabletHomeShowMap": "Show the budget’s map",
   "tabletHomeHideMap": "Hide the budget’s map",
-  "tabletHomeIfNothingMore": "if nothing more is spent today",
   "tabletHomeDetails": "Details"
 }

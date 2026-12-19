@@ -24,8 +24,7 @@ notification, reminders, shortcuts, tile, the outside window).
 Kept in English on purpose:
 
 - **Pay later** (`lib/features/pay_later/**`): not extracted yet; its copy
-  is still literals (and `PlanCopy.alreadyCounted`/`alreadyCountedBody`
-  stay `const` English for a `const TextSpan` there).
+  is still literals, apart from the strings it reads from `PlanCopy`.
 - **Stored data:** the seeded category names (`default_categories.dart`,
   renamable rows), budget names (`BudgetNames`, compared when the next
   period is named), the "Personal Budget" default, a paid bill's note

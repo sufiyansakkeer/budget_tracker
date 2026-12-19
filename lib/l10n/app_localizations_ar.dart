@@ -240,9 +240,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeRecordAgainTitle => 'سجّل مرة أخرى';
 
   @override
-  String get homeRecordAgainAside => 'بلمسة واحدة، مع إمكانية التراجع';
-
-  @override
   String homeRecordAgainFailed(String title) {
     return 'تعذّر تسجيل ‎$title. حاول مرة أخرى.';
   }
@@ -273,11 +270,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get homeTomorrowAbout => 'غدًا نحو';
+  String get homeTomorrowAbout => 'غدًا وكل يوم بعده، نحو';
 
   @override
-  String homeTomorrowWhy(String step, String per) {
-    return 'إذا لم يُصرف شيء آخر اليوم. كل ‎$step إضافية اليوم تُنقص نحو ‎$per من كل يوم بعده.';
+  String get homeTomorrowIfNothingMore => 'إذا لم يُصرف شيء آخر اليوم';
+
+  @override
+  String homeTomorrowWithMore(String step) {
+    return 'مع ‎$step إضافية اليوم';
   }
 
   @override
@@ -444,8 +444,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get homeDraftToday =>
-      'المحدَّد: هذه الدفعة. إذا دُفعت اليوم، تُخصم من اليوم.';
+  String get homeDraftToday => 'إذا دُفعت اليوم، تُخصم من اليوم.';
 
   @override
   String homeDatedEffect(int count, String date, String amount) {
@@ -495,12 +494,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String homeForecastFree(String margin, String date, String average) {
-    return 'توقّع للاسترشاد فقط: يتبقى نحو ‎$margin في ‎$date إذا حافظت على متوسطك البالغ ‎$average في اليوم.';
+    return 'يتبقى نحو ‎$margin في ‎$date إذا حافظت على متوسطك البالغ ‎$average في اليوم.';
   }
 
   @override
   String homeForecastShort(String margin, String date, String average) {
-    return 'توقّع للاسترشاد فقط: ينقصك نحو ‎$margin في ‎$date إذا حافظت على متوسطك البالغ ‎$average في اليوم.';
+    return 'ينقصك نحو ‎$margin في ‎$date إذا حافظت على متوسطك البالغ ‎$average في اليوم.';
   }
 
   @override
@@ -976,12 +975,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String addNote(String amount) {
-    return 'المحدَّد: هذا المصروف. يبقى مبلغ اليوم ‎$amount حتى منتصف الليل.';
-  }
+  String get addPastToday => 'تجاوز مبلغ اليوم.';
 
   @override
-  String get addPastToday => 'تجاوز مبلغ اليوم.';
+  String get addThisExpense => 'هذا المصروف';
 
   @override
   String get addBackUnder => 'عاد ضمن مبلغ اليوم.';
@@ -2556,20 +2553,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get billNoteOutlinedPlain =>
-      'المحدَّد: هذه الدفعة. بما أنها مصروف عادي، تُخصم من اليوم كأي مصروف.';
-
-  @override
-  String billNoteOutlinedNotLinked(String title) {
-    return 'المحدَّد: هذه الدفعة. بما أن ‎$title غير مربوطة، تُخصم من اليوم كأي مصروف.';
-  }
-
-  @override
-  String billNoteOutlinedNotSetAside(String budget) {
-    return 'المحدَّد: هذه الدفعة. بما أن ‎$budget لم تجنّبها، تُخصم من اليوم كأي مصروف.';
-  }
-
-  @override
   String billEffectUnchangedTail(String words) {
     return '‎$words، دون تغيير: كانت مُجنَّبة';
   }
@@ -2634,6 +2617,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get billUnchanged => 'دون تغيير';
+
+  @override
+  String get billThisPayment => 'هذه الدفعة';
+
+  @override
+  String get billNoteFromTodayPlain =>
+      'بما أنها مصروف عادي، تُخصم من اليوم كأي مصروف.';
+
+  @override
+  String billNoteFromTodayNotLinked(String title) {
+    return 'بما أن ‎$title غير مربوطة، تُخصم من اليوم كأي مصروف.';
+  }
+
+  @override
+  String billNoteFromTodayNotSetAside(String budget) {
+    return 'بما أن ‎$budget لم تجنّبها، تُخصم من اليوم كأي مصروف.';
+  }
 
   @override
   String get billPayFrom => 'الدفع من';
@@ -3216,10 +3216,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا تزال على هذا الجهاز. حاول مرة أخرى بعد قليل.';
 
   @override
-  String get categoriesIntro =>
-      'لكل مصروف فئة. المس فئة لتغيير اسمها أو أيقونتها.';
-
-  @override
   String get categoriesNew => 'فئة جديدة';
 
   @override
@@ -3398,6 +3394,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get categoryName => 'الاسم';
+
+  @override
+  String get categoryEditNameAndIcon => 'تعديل الاسم والأيقونة';
+
+  @override
+  String categoryNameOf(String name) {
+    return 'اسم ‎$name';
+  }
 
   @override
   String get categoryIcon => 'الأيقونة';
@@ -3615,17 +3619,18 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get planDaysCaption => 'علامة لكل يوم في الفترة. اليوم محاط بإطار.';
-
-  @override
   String get planEditBudget => 'تعديل الميزانية';
 
   @override
   String get planStartNewPeriod => 'ابدأ فترة ميزانية جديدة';
 
   @override
-  String get planPaidEarly =>
-      'قبضت مبكرًا؟ «ابدأ فترة ميزانية جديدة» تجدها في «إجراءات أخرى» بالأعلى.';
+  String get planPaidEarly => 'قبضت مبكرًا؟ ابدأ فترة ميزانية جديدة';
+
+  @override
+  String planStripToday(int day) {
+    return 'اليوم، يوم $day';
+  }
 
   @override
   String get planOtherBudgets => 'ميزانيات أخرى';
@@ -3681,6 +3686,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get planTabsLabel => 'الحسابات';
+
+  @override
+  String get planAlreadyCountedWhenBought => 'محتسَب عند الشراء';
 
   @override
   String planTabKind(String category, String rhythm) {
@@ -10393,11 +10401,11 @@ class AppLocalizationsAr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       total,
       locale: localeName,
-      other: 'تجاوز ‎$over من $total يوم الحد. اضغط على يوم لترى ما اشتُري.',
-      many: 'تجاوز ‎$over من $total يومًا الحد. اضغط على يوم لترى ما اشتُري.',
-      few: 'تجاوز ‎$over من $total أيام الحد. اضغط على يوم لترى ما اشتُري.',
-      two: 'تجاوز ‎$over من يومين الحد. اضغط على يوم لترى ما اشتُري.',
-      one: 'تجاوز ‎$over من يوم واحد الحد. اضغط على يوم لترى ما اشتُري.',
+      other: 'تجاوز ‎$over من $total يوم الحد.',
+      many: 'تجاوز ‎$over من $total يومًا الحد.',
+      few: 'تجاوز ‎$over من $total أيام الحد.',
+      two: 'تجاوز ‎$over من يومين الحد.',
+      one: 'تجاوز ‎$over من يوم واحد الحد.',
     );
     return '$_temp0';
   }
@@ -10407,16 +10415,11 @@ class AppLocalizationsAr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       total,
       locale: localeName,
-      other:
-          'تجاوز ‎$over من $total يوم الحد؛ هذه الثلاثة بأكبر فرق. اضغط على يوم لترى ما اشتُري.',
-      many:
-          'تجاوز ‎$over من $total يومًا الحد؛ هذه الثلاثة بأكبر فرق. اضغط على يوم لترى ما اشتُري.',
-      few:
-          'تجاوز ‎$over من $total أيام الحد؛ هذه الثلاثة بأكبر فرق. اضغط على يوم لترى ما اشتُري.',
-      two:
-          'تجاوز ‎$over من يومين الحد؛ هذه الثلاثة بأكبر فرق. اضغط على يوم لترى ما اشتُري.',
-      one:
-          'تجاوز ‎$over من يوم واحد الحد؛ هذه الثلاثة بأكبر فرق. اضغط على يوم لترى ما اشتُري.',
+      other: 'تجاوز ‎$over من $total يوم الحد؛ هذه الثلاثة بأكبر فرق.',
+      many: 'تجاوز ‎$over من $total يومًا الحد؛ هذه الثلاثة بأكبر فرق.',
+      few: 'تجاوز ‎$over من $total أيام الحد؛ هذه الثلاثة بأكبر فرق.',
+      two: 'تجاوز ‎$over من يومين الحد؛ هذه الثلاثة بأكبر فرق.',
+      one: 'تجاوز ‎$over من يوم واحد الحد؛ هذه الثلاثة بأكبر فرق.',
     );
     return '$_temp0';
   }
@@ -10774,10 +10777,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get reportDayByDay => 'يومًا بيوم';
 
   @override
-  String get reportDayByDayIntro =>
-      'كل نقطة هي ما صرفته في ذلك اليوم. الخط السميك هو الصرف الآمن لذلك اليوم. في الجدول، يمتلئ شريط كل يوم حتى علامة نهايته؛ وما يتجاوز العلامة فوق الحد.';
-
-  @override
   String get reportLegendTarget => 'الصرف الآمن لذلك اليوم';
 
   @override
@@ -10788,6 +10787,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get reportLegendToday => 'اليوم حتى الآن';
+
+  @override
+  String get reportThatDaysAmount => 'مبلغ ذلك اليوم';
+
+  @override
+  String get reportTableKeyOver => 'ما بعده: تجاوز';
 
   @override
   String get reportTableLabel =>
@@ -10858,30 +10863,12 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String reportAboutFreeLine(String amount, String date) {
-    return 'يتبقى نحو ‎$amount في ‎$date.';
-  }
-
-  @override
-  String reportAboutShortLine(String amount, String date) {
-    return 'ينقصك نحو ‎$amount في ‎$date.';
-  }
-
-  @override
   String reportForecastNote(String average) {
-    return 'توقّع للاسترشاد فقط. يفترض أنك تحافظ على متوسطك البالغ ‎$average في اليوم، ولا يغيّر مبلغ اليوم أبدًا.';
+    return 'إذا حافظت على متوسطك البالغ ‎$average في اليوم.';
   }
 
   @override
   String get reportWhereItWent => 'أين ذهب المال';
-
-  @override
-  String get reportWhereSub => 'الأشرطة بمقياس حقيقي.';
-
-  @override
-  String reportWhereSubCompared(String previous) {
-    return 'الأشرطة بمقياس حقيقي. المقارنة مع ‎$previous.';
-  }
 
   @override
   String reportShowTop(int count) {
@@ -11019,11 +11006,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get reportNoDayChosen => 'لم يُختر يوم';
 
   @override
-  String get reportAverageShort => 'المتوسط';
+  String reportAverageLabel(String amount) {
+    return 'المتوسط ‎$amount';
+  }
 
   @override
-  String reportDashedLine(String amount) {
-    return 'الخط المتقطع: ‎$amount في اليوم في المتوسط. اضغط على يوم لترى مجموعه.';
+  String reportAverageADay(String amount) {
+    return 'المتوسط ‎$amount في اليوم';
   }
 
   @override
@@ -12605,9 +12594,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tabletHomeHideMap => 'أخفِ خريطة الميزانية';
-
-  @override
-  String get tabletHomeIfNothingMore => 'إذا لم يُصرف شيء آخر اليوم';
 
   @override
   String get tabletHomeDetails => 'التفاصيل';

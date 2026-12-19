@@ -388,12 +388,6 @@ abstract class AppLocalizations {
   /// **'Record again'**
   String get homeRecordAgainTitle;
 
-  /// No description provided for @homeRecordAgainAside.
-  ///
-  /// In en, this message translates to:
-  /// **'One tap, with Undo'**
-  String get homeRecordAgainAside;
-
   /// No description provided for @homeRecordAgainFailed.
   ///
   /// In en, this message translates to:
@@ -433,14 +427,20 @@ abstract class AppLocalizations {
   /// No description provided for @homeTomorrowAbout.
   ///
   /// In en, this message translates to:
-  /// **'Tomorrow about'**
+  /// **'Tomorrow and every day after, about'**
   String get homeTomorrowAbout;
 
-  /// No description provided for @homeTomorrowWhy.
+  /// No description provided for @homeTomorrowIfNothingMore.
   ///
   /// In en, this message translates to:
-  /// **'If nothing more is spent today. Each {step} more today takes about {per} off every day after.'**
-  String homeTomorrowWhy(String step, String per);
+  /// **'If nothing more today'**
+  String get homeTomorrowIfNothingMore;
+
+  /// No description provided for @homeTomorrowWithMore.
+  ///
+  /// In en, this message translates to:
+  /// **'With {step} more today'**
+  String homeTomorrowWithMore(String step);
 
   /// No description provided for @homeBudgetCount.
   ///
@@ -649,7 +649,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeDraftToday.
   ///
   /// In en, this message translates to:
-  /// **'Outlined: this payment. Paid today, it comes out of today.'**
+  /// **'Paid today, it comes out of today.'**
   String get homeDraftToday;
 
   /// No description provided for @homeDatedEffect.
@@ -703,13 +703,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeForecastFree.
   ///
   /// In en, this message translates to:
-  /// **'Forecast, a guide only: about {margin} free on {date} if you keep your average of {average} a day.'**
+  /// **'About {margin} free on {date} if you keep your average of {average} a day.'**
   String homeForecastFree(String margin, String date, String average);
 
   /// No description provided for @homeForecastShort.
   ///
   /// In en, this message translates to:
-  /// **'Forecast, a guide only: about {margin} short on {date} if you keep your average of {average} a day.'**
+  /// **'About {margin} short on {date} if you keep your average of {average} a day.'**
   String homeForecastShort(String margin, String date, String average);
 
   /// No description provided for @homeWorkingNote.
@@ -1330,17 +1330,17 @@ abstract class AppLocalizations {
   /// **'About {amount}'**
   String addAbout(String amount);
 
-  /// No description provided for @addNote.
-  ///
-  /// In en, this message translates to:
-  /// **'Outlined: this expense. Today’s amount stays {amount} until midnight.'**
-  String addNote(String amount);
-
   /// No description provided for @addPastToday.
   ///
   /// In en, this message translates to:
   /// **'Past today’s amount.'**
   String get addPastToday;
+
+  /// No description provided for @addThisExpense.
+  ///
+  /// In en, this message translates to:
+  /// **'this expense'**
+  String get addThisExpense;
 
   /// No description provided for @addBackUnder.
   ///
@@ -3591,24 +3591,6 @@ abstract class AppLocalizations {
   /// **'Paid on {day}, so it counts in {budget}’s spending but not in today’s: today’s amount is {today}.'**
   String billNotePastDay(String day, String budget, String today);
 
-  /// No description provided for @billNoteOutlinedPlain.
-  ///
-  /// In en, this message translates to:
-  /// **'Outlined: this payment. As it’s a plain expense, it comes out of today like any expense.'**
-  String get billNoteOutlinedPlain;
-
-  /// No description provided for @billNoteOutlinedNotLinked.
-  ///
-  /// In en, this message translates to:
-  /// **'Outlined: this payment. As {title} isn’t linked, it comes out of today like any expense.'**
-  String billNoteOutlinedNotLinked(String title);
-
-  /// No description provided for @billNoteOutlinedNotSetAside.
-  ///
-  /// In en, this message translates to:
-  /// **'Outlined: this payment. As {budget} didn’t set it aside, it comes out of today like any expense.'**
-  String billNoteOutlinedNotSetAside(String budget);
-
   /// After the bold figure: “left today, unchanged…”.
   ///
   /// In en, this message translates to:
@@ -3692,6 +3674,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'unchanged'**
   String get billUnchanged;
+
+  /// No description provided for @billThisPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'this payment'**
+  String get billThisPayment;
+
+  /// No description provided for @billNoteFromTodayPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'As it’s a plain expense, it comes out of today like any expense.'**
+  String get billNoteFromTodayPlain;
+
+  /// No description provided for @billNoteFromTodayNotLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'As {title} isn’t linked, it comes out of today like any expense.'**
+  String billNoteFromTodayNotLinked(String title);
+
+  /// No description provided for @billNoteFromTodayNotSetAside.
+  ///
+  /// In en, this message translates to:
+  /// **'As {budget} didn’t set it aside, it comes out of today like any expense.'**
+  String billNoteFromTodayNotSetAside(String budget);
 
   /// No description provided for @billPayFrom.
   ///
@@ -4425,12 +4431,6 @@ abstract class AppLocalizations {
   /// **'They are still on this device. Try again in a moment.'**
   String get categoriesLoadFailedMessage;
 
-  /// No description provided for @categoriesIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Every expense has one. Tap a category to rename it or change its icon.'**
-  String get categoriesIntro;
-
   /// No description provided for @categoriesNew.
   ///
   /// In en, this message translates to:
@@ -4682,6 +4682,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Name'**
   String get categoryName;
+
+  /// No description provided for @categoryEditNameAndIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit name and icon'**
+  String get categoryEditNameAndIcon;
+
+  /// No description provided for @categoryNameOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Name of {name}'**
+  String categoryNameOf(String name);
 
   /// No description provided for @categoryIcon.
   ///
@@ -4953,12 +4965,6 @@ abstract class AppLocalizations {
   /// **'Day {day} of {total}'**
   String planDayOf(String day, String total);
 
-  /// No description provided for @planDaysCaption.
-  ///
-  /// In en, this message translates to:
-  /// **'One mark for each day of the period. Today is outlined.'**
-  String get planDaysCaption;
-
   /// No description provided for @planEditBudget.
   ///
   /// In en, this message translates to:
@@ -4974,8 +4980,14 @@ abstract class AppLocalizations {
   /// No description provided for @planPaidEarly.
   ///
   /// In en, this message translates to:
-  /// **'Paid early? Start new budget period is under More actions, at the top.'**
+  /// **'Paid early? Start new budget period'**
   String get planPaidEarly;
+
+  /// No description provided for @planStripToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today, day {day}'**
+  String planStripToday(int day);
 
   /// No description provided for @planOtherBudgets.
   ///
@@ -5041,6 +5053,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tabs'**
   String get planTabsLabel;
+
+  /// No description provided for @planAlreadyCountedWhenBought.
+  ///
+  /// In en, this message translates to:
+  /// **'Already counted when bought'**
+  String get planAlreadyCountedWhenBought;
 
   /// No description provided for @planTabKind.
   ///
@@ -13666,13 +13684,13 @@ abstract class AppLocalizations {
   /// No description provided for @reportDaysOverIntro.
   ///
   /// In en, this message translates to:
-  /// **'{total, plural, =1{{over} of {total} day went over. Tap one to see what was bought.} other{{over} of {total} days went over. Tap one to see what was bought.}}'**
+  /// **'{total, plural, =1{{over} of {total} day went over.} other{{over} of {total} days went over.}}'**
   String reportDaysOverIntro(int total, String over);
 
   /// More days went over than the three listed (the three by the most).
   ///
   /// In en, this message translates to:
-  /// **'{total, plural, =1{{over} of {total} day went over; these three by the most. Tap one to see what was bought.} other{{over} of {total} days went over; these three by the most. Tap one to see what was bought.}}'**
+  /// **'{total, plural, =1{{over} of {total} day went over; these three by the most.} other{{over} of {total} days went over; these three by the most.}}'**
   String reportDaysOverIntroTop(int total, String over);
 
   /// No description provided for @reportSeeAllDays.
@@ -14061,12 +14079,6 @@ abstract class AppLocalizations {
   /// **'Day by day'**
   String get reportDayByDay;
 
-  /// No description provided for @reportDayByDayIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Each dot is what you spent that day. The thick line is that day’s Safe Spending. In the table, each day’s bar fills up to its end mark; anything past the mark is over.'**
-  String get reportDayByDayIntro;
-
   /// No description provided for @reportLegendTarget.
   ///
   /// In en, this message translates to:
@@ -14090,6 +14102,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Today, so far'**
   String get reportLegendToday;
+
+  /// No description provided for @reportThatDaysAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'That day’s amount'**
+  String get reportThatDaysAmount;
+
+  /// No description provided for @reportTableKeyOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Past it: over'**
+  String get reportTableKeyOver;
 
   /// No description provided for @reportTableLabel.
   ///
@@ -14187,22 +14211,10 @@ abstract class AppLocalizations {
   /// **'About {amount} short on {date}'**
   String reportAboutShort(String amount, String date);
 
-  /// No description provided for @reportAboutFreeLine.
-  ///
-  /// In en, this message translates to:
-  /// **'About {amount} free on {date}.'**
-  String reportAboutFreeLine(String amount, String date);
-
-  /// No description provided for @reportAboutShortLine.
-  ///
-  /// In en, this message translates to:
-  /// **'About {amount} short on {date}.'**
-  String reportAboutShortLine(String amount, String date);
-
   /// No description provided for @reportForecastNote.
   ///
   /// In en, this message translates to:
-  /// **'Forecast, a guide only. It assumes you keep your average of {average} a day, and it never changes today’s amount.'**
+  /// **'if you keep your average of {average} a day.'**
   String reportForecastNote(String average);
 
   /// No description provided for @reportWhereItWent.
@@ -14210,18 +14222,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Where it went'**
   String get reportWhereItWent;
-
-  /// No description provided for @reportWhereSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Bars are to scale.'**
-  String get reportWhereSub;
-
-  /// No description provided for @reportWhereSubCompared.
-  ///
-  /// In en, this message translates to:
-  /// **'Bars are to scale. The comparison is with {previous}.'**
-  String reportWhereSubCompared(String previous);
 
   /// No description provided for @reportShowTop.
   ///
@@ -14307,17 +14307,17 @@ abstract class AppLocalizations {
   /// **'No day chosen'**
   String get reportNoDayChosen;
 
-  /// Beside the chart’s dashed average line.
+  /// No description provided for @reportAverageLabel.
   ///
   /// In en, this message translates to:
-  /// **'avg'**
-  String get reportAverageShort;
+  /// **'Average {amount}'**
+  String reportAverageLabel(String amount);
 
-  /// No description provided for @reportDashedLine.
+  /// No description provided for @reportAverageADay.
   ///
   /// In en, this message translates to:
-  /// **'Dashed line: {amount} a day on average. Tap a day to see its total.'**
-  String reportDashedLine(String amount);
+  /// **'Average {amount} a day'**
+  String reportAverageADay(String amount);
 
   /// A key entry under the budget track: its name, then its amount.
   ///
@@ -16404,12 +16404,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hide the budget’s map'**
   String get tabletHomeHideMap;
-
-  /// No description provided for @tabletHomeIfNothingMore.
-  ///
-  /// In en, this message translates to:
-  /// **'if nothing more is spent today'**
-  String get tabletHomeIfNothingMore;
 
   /// No description provided for @tabletHomeDetails.
   ///

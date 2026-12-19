@@ -220,9 +220,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get homeRecordAgainTitle => 'फिर से दर्ज करें';
 
   @override
-  String get homeRecordAgainAside => 'एक टैप में, वापस लेने के विकल्प के साथ';
-
-  @override
   String homeRecordAgainFailed(String title) {
     return '$title दर्ज नहीं हो सका। फिर से कोशिश करें।';
   }
@@ -253,11 +250,14 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get homeTomorrowAbout => 'कल लगभग';
+  String get homeTomorrowAbout => 'कल और उसके बाद हर दिन, लगभग';
 
   @override
-  String homeTomorrowWhy(String step, String per) {
-    return 'अगर आज और कुछ ख़र्च न हो। आज हर $step ज़्यादा ख़र्च करने पर आगे के हर दिन से लगभग $per कम होंगे।';
+  String get homeTomorrowIfNothingMore => 'अगर आज और कुछ ख़र्च न हो';
+
+  @override
+  String homeTomorrowWithMore(String step) {
+    return 'आज $step ज़्यादा ख़र्च करने पर';
   }
 
   @override
@@ -421,8 +421,7 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get homeDraftToday =>
-      'रेखांकित: यह भुगतान। आज चुकाने पर यह आज की रक़म से जाएगा।';
+  String get homeDraftToday => 'आज चुकाने पर यह आज की रक़म से जाएगा।';
 
   @override
   String homeDatedEffect(int count, String date, String amount) {
@@ -466,12 +465,12 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String homeForecastFree(String margin, String date, String average) {
-    return 'अनुमान, सिर्फ़ अंदाज़े के लिए: रोज़ औसतन $average ख़र्च करते रहें तो $date को लगभग $margin बचेंगे।';
+    return 'रोज़ औसतन $average ख़र्च करते रहें तो $date को लगभग $margin बचेंगे।';
   }
 
   @override
   String homeForecastShort(String margin, String date, String average) {
-    return 'अनुमान, सिर्फ़ अंदाज़े के लिए: रोज़ औसतन $average ख़र्च करते रहें तो $date को लगभग $margin कम पड़ेंगे।';
+    return 'रोज़ औसतन $average ख़र्च करते रहें तो $date को लगभग $margin कम पड़ेंगे।';
   }
 
   @override
@@ -912,12 +911,10 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String addNote(String amount) {
-    return 'रेखांकित: यह ख़र्च। आज की रक़म आधी रात तक $amount ही रहेगी।';
-  }
+  String get addPastToday => 'आज की रक़म से आगे।';
 
   @override
-  String get addPastToday => 'आज की रक़म से आगे।';
+  String get addThisExpense => 'यह ख़र्च';
 
   @override
   String get addBackUnder => 'फिर से आज की रक़म के भीतर।';
@@ -2430,20 +2427,6 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get billNoteOutlinedPlain =>
-      'रेखांकित: यह भुगतान। यह सामान्य ख़र्च है, इसलिए किसी भी ख़र्च की तरह आज की रक़म से जाएगा।';
-
-  @override
-  String billNoteOutlinedNotLinked(String title) {
-    return 'रेखांकित: यह भुगतान। $title जुड़ा नहीं है, इसलिए किसी भी ख़र्च की तरह आज की रक़म से जाएगा।';
-  }
-
-  @override
-  String billNoteOutlinedNotSetAside(String budget) {
-    return 'रेखांकित: यह भुगतान। $budget ने इसे अलग नहीं रखा, इसलिए किसी भी ख़र्च की तरह आज की रक़म से जाएगा।';
-  }
-
-  @override
   String billEffectUnchangedTail(String words) {
     return '$words, कोई बदलाव नहीं: यह अलग रखा था';
   }
@@ -2508,6 +2491,23 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get billUnchanged => 'कोई बदलाव नहीं';
+
+  @override
+  String get billThisPayment => 'यह भुगतान';
+
+  @override
+  String get billNoteFromTodayPlain =>
+      'यह सामान्य ख़र्च है, इसलिए किसी भी ख़र्च की तरह आज की रक़म से जाएगा।';
+
+  @override
+  String billNoteFromTodayNotLinked(String title) {
+    return '$title जुड़ा नहीं है, इसलिए किसी भी ख़र्च की तरह आज की रक़म से जाएगा।';
+  }
+
+  @override
+  String billNoteFromTodayNotSetAside(String budget) {
+    return '$budget ने इसे अलग नहीं रखा, इसलिए किसी भी ख़र्च की तरह आज की रक़म से जाएगा।';
+  }
 
   @override
   String get billPayFrom => 'किस बजट से चुकाएँ';
@@ -3062,10 +3062,6 @@ class AppLocalizationsHi extends AppLocalizations {
       'वे अब भी इसी फ़ोन पर हैं। थोड़ी देर में फिर से कोशिश करें।';
 
   @override
-  String get categoriesIntro =>
-      'हर ख़र्च की एक श्रेणी होती है। नाम या आइकन बदलने के लिए किसी श्रेणी पर टैप करें।';
-
-  @override
   String get categoriesNew => 'नई श्रेणी';
 
   @override
@@ -3232,6 +3228,14 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get categoryName => 'नाम';
+
+  @override
+  String get categoryEditNameAndIcon => 'नाम और आइकन बदलें';
+
+  @override
+  String categoryNameOf(String name) {
+    return '$name का नाम';
+  }
 
   @override
   String get categoryIcon => 'आइकन';
@@ -3438,18 +3442,18 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get planDaysCaption =>
-      'अवधि के हर दिन के लिए एक निशान। आज वाला घेरे में है।';
-
-  @override
   String get planEditBudget => 'बजट बदलें';
 
   @override
   String get planStartNewPeriod => 'बजट की नई अवधि शुरू करें';
 
   @override
-  String get planPaidEarly =>
-      'पैसे जल्दी मिल गए? «बजट की नई अवधि शुरू करें» ऊपर «और विकल्प» में है।';
+  String get planPaidEarly => 'पैसे जल्दी मिल गए? बजट की नई अवधि शुरू करें';
+
+  @override
+  String planStripToday(int day) {
+    return 'आज, दिन $day';
+  }
 
   @override
   String get planOtherBudgets => 'दूसरे बजट';
@@ -3500,6 +3504,9 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get planTabsLabel => 'खाते';
+
+  @override
+  String get planAlreadyCountedWhenBought => 'ख़रीदते समय ही गिना गया';
 
   @override
   String planTabKind(String category, String rhythm) {
@@ -9848,8 +9855,7 @@ class AppLocalizationsHi extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       total,
       locale: localeName,
-      other:
-          '$total में से $over दिन ज़्यादा ख़र्च हुआ। कोई दिन टैप करके देखें कि क्या ख़रीदा गया।',
+      other: '$total में से $over दिन ज़्यादा ख़र्च हुआ।',
     );
     return '$_temp0';
   }
@@ -9859,8 +9865,7 @@ class AppLocalizationsHi extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       total,
       locale: localeName,
-      other:
-          '$total में से $over दिन ज़्यादा ख़र्च हुआ; ये तीन सबसे ज़्यादा। कोई दिन टैप करके देखें कि क्या ख़रीदा गया।',
+      other: '$total में से $over दिन ज़्यादा ख़र्च हुआ; ये तीन सबसे ज़्यादा।',
     );
     return '$_temp0';
   }
@@ -10191,10 +10196,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get reportDayByDay => 'दिन-ब-दिन';
 
   @override
-  String get reportDayByDayIntro =>
-      'हर बिंदु उस दिन का ख़र्च है। मोटी रेखा उस दिन का सुरक्षित ख़र्च है। तालिका में हर दिन की पट्टी अपने आख़िरी निशान तक भरती है; निशान से आगे का हिस्सा ज़्यादा ख़र्च है।';
-
-  @override
   String get reportLegendTarget => 'उस दिन का सुरक्षित ख़र्च';
 
   @override
@@ -10205,6 +10206,12 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get reportLegendToday => 'आज, अब तक';
+
+  @override
+  String get reportThatDaysAmount => 'उस दिन की रक़म';
+
+  @override
+  String get reportTableKeyOver => 'उसके आगे: ज़्यादा';
 
   @override
   String get reportTableLabel => 'दिन-ब-दिन: ख़र्च, उस दिन की रक़म और नतीजा';
@@ -10274,30 +10281,12 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String reportAboutFreeLine(String amount, String date) {
-    return '$date को लगभग $amount बचेंगे।';
-  }
-
-  @override
-  String reportAboutShortLine(String amount, String date) {
-    return '$date को लगभग $amount कम पड़ेंगे।';
-  }
-
-  @override
   String reportForecastNote(String average) {
-    return 'अनुमान, सिर्फ़ अंदाज़े के लिए। यह मानता है कि आप रोज़ $average का औसत बनाए रखेंगे, और यह आज की रक़म कभी नहीं बदलता।';
+    return 'अगर आप रोज़ औसतन $average ख़र्च करते रहें।';
   }
 
   @override
   String get reportWhereItWent => 'पैसा कहाँ गया';
-
-  @override
-  String get reportWhereSub => 'पट्टियाँ सही अनुपात में हैं।';
-
-  @override
-  String reportWhereSubCompared(String previous) {
-    return 'पट्टियाँ सही अनुपात में हैं। तुलना $previous से है।';
-  }
 
   @override
   String reportShowTop(int count) {
@@ -10403,11 +10392,13 @@ class AppLocalizationsHi extends AppLocalizations {
   String get reportNoDayChosen => 'कोई दिन नहीं चुना';
 
   @override
-  String get reportAverageShort => 'औसत';
+  String reportAverageLabel(String amount) {
+    return 'औसत $amount';
+  }
 
   @override
-  String reportDashedLine(String amount) {
-    return 'टूटी रेखा: औसतन रोज़ $amount। किसी दिन का कुल देखने के लिए उसे टैप करें।';
+  String reportAverageADay(String amount) {
+    return 'औसत $amount प्रति दिन';
   }
 
   @override
@@ -11908,9 +11899,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get tabletHomeHideMap => 'बजट का नक़्शा छिपाएँ';
-
-  @override
-  String get tabletHomeIfNothingMore => 'अगर आज और कुछ ख़र्च न हो';
 
   @override
   String get tabletHomeDetails => 'ब्योरा';
