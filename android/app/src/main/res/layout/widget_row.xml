@@ -142,6 +142,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
+                android:padding="@dimen/widget_icon_button_inset"
                 android:src="@drawable/widget_circle"
                 android:scaleType="fitXY"
                 android:tint="@color/widget_accent" />

@@ -20,8 +20,20 @@ class MainActivity : FlutterFragmentActivity() {
 		setIntent(intent)
 	}
 
+	// outside: P4 ── the app is in front, so rate limiting is reset: a
+	// shortcuts menu held back in the background goes out now.
+	override fun onResume() {
+		super.onResume()
+		ShortcutPublisher.flushPending(this)
+	}
+	// end outside: P4
+
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
+
+		// outside: P4 ── monivo/outside: the app icon's shortcuts.
+		ShortcutPublisher.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+		// end outside: P4
 
 		MethodChannel(
 			flutterEngine.dartExecutor.binaryMessenger,

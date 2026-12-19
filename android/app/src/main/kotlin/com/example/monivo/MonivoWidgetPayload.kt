@@ -299,3 +299,359 @@ internal data class WidgetColors(
         }
     }
 }
+
+// ── outside: P1 ─────────────────────────────────────────────────────────────
+// Record again on the widget (IMPLEMENT.md §3.1). The app writes a second
+// payload, `monivo_outside` (lib/features/outside/data/outside_payload.dart),
+// beside the widget's v3 one; RecordAgainReceiver adds a pending overlay at
+// the tap, and the background engine leaves each tap's reply under
+// `monivo_outside_reply.<token>` (OutsideReplies in outside_background.dart).
+
+/** A string field, or null when it is missing, JSON null or empty. */
+internal fun JSONObject.text(key: String): String? =
+    if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
+
+/** The words and fill for left today: now, or after a Record again item. */
+internal data class OutsideFigures(
+    val over: Boolean,
+    /** "₹448.18", or how far over: "₹51.82". */
+    val figure: String,
+    /** "left today" | "over today". */
+    val words: String,
+    /** How much of today's amount is used, 0–1. */
+    val progress: Float,
+    /** "Over today’s amount", when over. */
+    val title: String?,
+    /** "Today’s amount stays ₹868.18", when over. */
+    val stays: String?,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("over", over)
+        .put("figure", figure)
+        .put("words", words)
+        .put("progress", progress.toDouble())
+        .apply {
+            title?.let { put("title", it) }
+            stays?.let { put("stays", it) }
+        }
+
+    companion object {
+        fun parse(json: JSONObject?): OutsideFigures? {
+            if (json == null) return null
+            val figure = json.text("figure") ?: return null
+            return OutsideFigures(
+                over = json.optBoolean("over"),
+                figure = figure,
+                words = json.text("words") ?: "",
+                progress = json.optDouble("progress", 0.0).toFloat()
+                    .takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
+                title = json.text("title"),
+                stays = json.text("stays"),
+            )
+        }
+    }
+}
+
+/** One Record again button, worded by the app. */
+internal data class RecordAgainItem(
+    val slot: Int,
+    /** `monivo://record?…` without a key; the receiver adds one at the tap. */
+    val uri: String,
+    val amount: String,
+    /** The description, or its category while App lock is on. */
+    val name: String,
+    /** The category icon's MaterialIcons code point; 0 when there is none. */
+    val glyph: Int,
+    val spoken: String,
+    val undoSpoken: String?,
+    /** "Lunch ₹120 added, on Ravi’s canteen tab". */
+    val added: String,
+    val after: OutsideFigures?,
+) {
+    companion object {
+        fun parse(json: JSONObject): RecordAgainItem? {
+            val uri = json.text("uri") ?: return null
+            val amount = json.text("amount") ?: return null
+            return RecordAgainItem(
+                slot = json.optInt("slot", -1),
+                uri = uri,
+                amount = amount,
+                name = json.text("name") ?: "",
+                glyph = json.optInt("glyph", 0),
+                spoken = json.text("spoken") ?: amount,
+                undoSpoken = json.text("undoSpoken"),
+                added = json.text("added") ?: amount,
+                after = OutsideFigures.parse(json.optJSONObject("after")),
+            )
+        }
+    }
+}
+
+/** The line's colours for one brightness (Home's: spent, what is left, over). */
+internal data class LineColors(val spent: Int, val rest: Int, val over: Int, val track: Int) {
+    companion object {
+        fun parse(json: JSONObject?): LineColors? {
+            if (json == null) return null
+            return try {
+                fun c(key: String) = Color.parseColor(json.getString(key))
+                LineColors(spent = c("spent"), rest = c("rest"), over = c("over"), track = c("track"))
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+}
+
+/** What the app wrote for the surfaces outside it (the widget reads Record again). */
+internal class OutsidePayload private constructor(
+    val asOf: String,
+    /** Changes with every refresh: tells the overlay the payload has caught up. */
+    val updatedAt: String,
+    val state: String,
+    val locked: Boolean,
+    /** The app's text is large: the widget offers its one-button layout. */
+    val large: Boolean,
+    /** Today's figures as they stand (ready only). */
+    val now: OutsideFigures?,
+    val title: String,
+    val failed: String,
+    val undo: String,
+    /** "names hidden", while App lock is on. */
+    val namesHidden: String?,
+    /** Nothing to offer yet: "What you buy on two days or more shows here." */
+    val empty: String?,
+    val items: List<RecordAgainItem>,
+    val lineLight: LineColors?,
+    val lineDark: LineColors?,
+) {
+    /** Whether the widget can offer Record again today. */
+    fun readyFor(today: String): Boolean = asOf == today && state == "ready" && now != null
+
+    companion object {
+        const val KEY = "monivo_outside"
+        private const val VERSION = 1
+
+        fun read(prefs: SharedPreferences): OutsidePayload? = try {
+            (prefs.all[KEY] as? String)?.let(::parse)
+        } catch (e: Exception) {
+            null
+        }
+
+        fun parse(raw: String): OutsidePayload? {
+            val json = JSONObject(NewCurrencySigns.forSystemFonts(raw))
+            // A format this version doesn't know: no Record again.
+            if (json.optInt("v") != VERSION) return null
+            val ra = json.optJSONObject("recordAgain") ?: return null
+            val list = ra.optJSONArray("items")
+            val items = buildList {
+                if (list != null) {
+                    for (i in 0 until list.length()) {
+                        list.optJSONObject(i)?.let(RecordAgainItem::parse)?.let(::add)
+                    }
+                }
+            }
+            val lines = json.optJSONObject("lineColors")
+            return OutsidePayload(
+                asOf = json.optString("asOf"),
+                updatedAt = json.optString("updatedAt"),
+                state = json.optString("state"),
+                locked = json.optBoolean("locked", true),
+                large = json.optString("layout") == "large",
+                now = OutsideFigures.parse(json.optJSONObject("now")),
+                title = ra.text("title") ?: "",
+                failed = ra.text("failed") ?: "",
+                undo = ra.text("undo") ?: "",
+                namesHidden = ra.text("namesHidden"),
+                empty = ra.text("empty"),
+                // At most three buttons, as the app offers.
+                items = items.take(3),
+                lineLight = LineColors.parse(lines?.optJSONObject("light")),
+                lineDark = LineColors.parse(lines?.optJSONObject("dark")),
+            )
+        }
+    }
+}
+
+/**
+ * What the widget shows between a tap and the app catching up: written by
+ * [RecordAgainReceiver] at the tap, read by every redraw, ignored once
+ * [until] has passed or the day has turned.
+ *
+ * - `record`: the tapped item's after-figures and its "added" row with Undo,
+ *   until the reply says it was saved and the payload has been rewritten
+ *   (then the payload's own figures, still with Undo, until [until]).
+ * - `undo`: the figures from before the tap and Record again, until the
+ *   reply says it was undone and the payload has been rewritten.
+ */
+internal data class WidgetPending(
+    val op: String,
+    /** The reply token the tap asked for (the tap key, or "undo-<id>"). */
+    val token: String,
+    val expenseId: String,
+    val slot: Int,
+    val asOf: String,
+    /** [OutsidePayload.updatedAt] when this was written. */
+    val base: String,
+    /** Epoch ms when the overlay ends (about 10 s on). */
+    val until: Long,
+    /** What to show until the payload catches up. */
+    val figures: OutsideFigures?,
+    /** Record only: today's figures at the tap, which an Undo goes back to. */
+    val before: OutsideFigures?,
+    val added: String?,
+    val stays: String?,
+    val undoSpoken: String?,
+) {
+    fun isActive(nowMs: Long, today: String): Boolean = asOf == today && nowMs < until
+
+    fun write(prefs: SharedPreferences) {
+        val json = JSONObject()
+            .put("op", op)
+            .put("token", token)
+            .put("expenseId", expenseId)
+            .put("slot", slot)
+            .put("asOf", asOf)
+            .put("base", base)
+            .put("until", until)
+            .apply {
+                figures?.let { put("figures", it.toJson()) }
+                before?.let { put("before", it.toJson()) }
+                added?.let { put("added", it) }
+                stays?.let { put("stays", it) }
+                undoSpoken?.let { put("undoSpoken", it) }
+            }
+        prefs.edit().putString(KEY, json.toString()).commit()
+    }
+
+    companion object {
+        const val KEY = "monivo_widget_pending"
+        const val RECORD = "record"
+        const val UNDO = "undo"
+
+        fun read(prefs: SharedPreferences): WidgetPending? = try {
+            (prefs.all[KEY] as? String)?.let { raw ->
+                val json = JSONObject(raw)
+                WidgetPending(
+                    op = json.getString("op"),
+                    token = json.getString("token"),
+                    expenseId = json.getString("expenseId"),
+                    slot = json.optInt("slot", -1),
+                    asOf = json.getString("asOf"),
+                    base = json.optString("base"),
+                    until = json.getLong("until"),
+                    figures = OutsideFigures.parse(json.optJSONObject("figures")),
+                    before = OutsideFigures.parse(json.optJSONObject("before")),
+                    added = json.text("added"),
+                    stays = json.text("stays"),
+                    undoSpoken = json.text("undoSpoken"),
+                )
+            }
+        } catch (e: Exception) {
+            null
+        }
+
+        fun clear(prefs: SharedPreferences) {
+            prefs.edit().remove(KEY).commit()
+        }
+    }
+}
+
+/** What came of a tap, as the background engine stored it (OutsideReplies). */
+internal data class WidgetReply(val ok: Boolean, val status: String) {
+    companion object {
+        /** OutsideReplies.keyPrefix in outside_background.dart. */
+        const val PREFIX = "monivo_outside_reply."
+
+        fun read(prefs: SharedPreferences, token: String): WidgetReply? = try {
+            (prefs.all["$PREFIX$token"] as? String)?.let { raw ->
+                val json = JSONObject(raw)
+                WidgetReply(ok = json.optBoolean("ok"), status = json.optString("status"))
+            }
+        } catch (e: Exception) {
+            null
+        }
+
+        /** Removes every stored reply but [keep]'s (Android's are all the widget's). */
+        fun sweep(prefs: SharedPreferences, keep: String? = null) {
+            val stale = prefs.all.keys.filter { it.startsWith(PREFIX) && it != "$PREFIX$keep" }
+            if (stale.isEmpty()) return
+            val edit = prefs.edit()
+            for (key in stale) edit.remove(key)
+            edit.commit()
+        }
+    }
+}
+
+/** What the Record again layouts draw: figures, status and the row under them. */
+internal data class RecordAgainView(
+    val title: String,
+    val namesHidden: String?,
+    val large: Boolean,
+    val figures: OutsideFigures,
+    val row: RecordAgainRow,
+    val lineLight: LineColors?,
+    val lineDark: LineColors?,
+) {
+    companion object {
+        /**
+         * The view for [outside] with [pending] applied, or null when the
+         * widget can't offer Record again today.
+         */
+        fun of(
+            outside: OutsidePayload?,
+            pending: WidgetPending?,
+            reply: WidgetReply?,
+            nowMs: Long,
+            today: String,
+        ): RecordAgainView? {
+            if (outside == null || !outside.readyFor(today)) return null
+            val base = outside.now ?: return null
+            val buttons: RecordAgainRow = if (outside.items.isEmpty()) {
+                RecordAgainRow.Empty(outside.empty ?: "")
+            } else {
+                RecordAgainRow.Buttons(outside.items)
+            }
+            val active = pending?.takeIf { it.isActive(nowMs, today) }
+            // The payload was rewritten after the tap: it holds the result.
+            val caughtUp = active != null && reply != null && outside.updatedAt != active.base
+            val (figures, row) = when {
+                active == null -> base to buttons
+                reply?.ok == false -> base to RecordAgainRow.Failed(outside.failed)
+                active.op == WidgetPending.RECORD -> {
+                    val shown = if (caughtUp) base else active.figures ?: base
+                    shown to RecordAgainRow.Added(
+                        text = active.added ?: "",
+                        stays = if (shown.over) shown.stays ?: active.stays else null,
+                        undo = outside.undo,
+                        undoSpoken = active.undoSpoken ?: outside.undo,
+                        expenseId = active.expenseId,
+                    )
+                }
+                else -> (if (caughtUp) base else active.figures ?: base) to buttons
+            }
+            return RecordAgainView(
+                title = outside.title,
+                namesHidden = outside.namesHidden,
+                large = outside.large,
+                figures = figures,
+                row = row,
+                lineLight = outside.lineLight,
+                lineDark = outside.lineDark,
+            )
+        }
+    }
+}
+
+internal sealed interface RecordAgainRow {
+    data class Buttons(val items: List<RecordAgainItem>) : RecordAgainRow
+    data class Empty(val text: String) : RecordAgainRow
+    data class Added(
+        val text: String,
+        val stays: String?,
+        val undo: String,
+        val undoSpoken: String,
+        val expenseId: String,
+    ) : RecordAgainRow
+    data class Failed(val text: String) : RecordAgainRow
+}
+// ── end outside: P1 ─────────────────────────────────────────────────────────

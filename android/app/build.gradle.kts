@@ -67,6 +67,14 @@ android {
 }
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // outside: P1 — the widget queues its saves itself (APPEND_OR_REPLACE);
+    // the version home_widget 0.9.2+1 already brings in.
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
+    // outside: P4 — the app icon's shortcuts (ShortcutManagerCompat:
+    // getShortcuts, disable/enableShortcuts, isRateLimitingActive need
+    // 1.5+). 1.16.0's AAR asks for compileSdk 35 and AGP 8.6; 1.17.0 asks
+    // for compileSdk 36, which the app now has, but isn't needed.
+    implementation("androidx.core:core-ktx:1.16.0")
 }
 
 flutter {

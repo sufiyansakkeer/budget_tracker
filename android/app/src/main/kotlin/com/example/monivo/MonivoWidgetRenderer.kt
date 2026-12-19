@@ -4,6 +4,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.Build
 import android.text.Layout
 import android.text.SpannableStringBuilder
@@ -38,7 +44,57 @@ internal enum class WidgetLayout(
     val forFigures: Boolean,
     val minWidthDp: Float,
     val mustFit: IntArray,
+    /** outside: P1 — offered only when the app wrote Record again for today. */
+    val recordAgain: Boolean = false,
 ) {
+    // ── outside: P1 ── Record again, one tap (IMPLEMENT.md §3.1). First, so
+    // any widget with room for it records on the home screen.
+
+    /**
+     * Today's Safe Spending with its status, left today beside +, the line,
+     * and up to three Record again buttons (or the added row with Undo).
+     * Names may be shortened; amounts and figures may not.
+     */
+    RECORD_AGAIN(
+        R.layout.widget_record_again, true, 220f,
+        intArrayOf(
+            R.id.widget_amount, R.id.widget_status, R.id.widget_rest,
+            R.id.widget_rest_label, R.id.widget_ra_amount_0,
+            R.id.widget_ra_amount_1, R.id.widget_ra_amount_2,
+        ),
+        recordAgain = true,
+    ),
+
+    /**
+     * Large text: left today first, Today's Safe Spending smaller under it,
+     * one button (the top item) beside +. Also the fallback when the
+     * three-button layout doesn't fit.
+     */
+    RECORD_AGAIN_LARGE(
+        R.layout.widget_record_again_large, true, 150f,
+        intArrayOf(R.id.widget_rest, R.id.widget_ra_amount_0),
+        recordAgain = true,
+    ),
+
+    /**
+     * The same, short (a 4×2 at 200 %): no Today's Safe Spending line under
+     * the figure, and the button on one line, amount first, name cut at the
+     * end. Left today's label must show in full here...
+     */
+    RECORD_AGAIN_LARGE_TIGHT(
+        R.layout.widget_record_again_large, true, 150f,
+        intArrayOf(R.id.widget_rest, R.id.widget_rest_label, R.id.widget_ra_amount_0),
+        recordAgain = true,
+    ),
+
+    /** ...or it goes: the figure, the button and + only. */
+    RECORD_AGAIN_LARGE_FIGURE(
+        R.layout.widget_record_again_large, true, 150f,
+        intArrayOf(R.id.widget_rest, R.id.widget_ra_amount_0),
+        recordAgain = true,
+    ),
+    // ── end outside: P1 ──
+
     /**
      * Large: budget, amount, status, today's ring beside what was spent,
      * budget left and its track, Add expense. The ring's centre text sizes
@@ -124,6 +180,12 @@ internal enum class WidgetLayout(
 
     /** Last resort for messages: the title, sized to fit. */
     MESSAGE_GLANCE(R.layout.widget_message_glance, false, 0f, intArrayOf()),
+    ;
+
+    /** outside: P1 — one Record again button beside + (large text, or short). */
+    val oneButton: Boolean
+        get() = this == RECORD_AGAIN_LARGE || this == RECORD_AGAIN_LARGE_TIGHT ||
+            this == RECORD_AGAIN_LARGE_FIGURE
 }
 
 /** A layout, filled in, and the smallest size (dp) that shows its content. */
@@ -144,6 +206,9 @@ internal class WidgetRenderer(
     private val dark: WidgetColors,
     private val openApp: PendingIntent,
     private val addExpense: PendingIntent,
+    // outside: P1 — Record again, when the app offers it today.
+    private val recordAgain: RecordAgainView? = null,
+    private val actions: RecordAgainActions? = null,
 ) {
     private val current: WidgetColors =
         if ((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -159,6 +224,7 @@ internal class WidgetRenderer(
     fun sizedLayouts(content: WidgetContent): List<SizedLayout> =
         WidgetLayout.values()
             .filter { it.forFigures == (content is WidgetFigures) }
+            .filter { offers(it) }
             .mapNotNull { layout ->
                 val views = build(layout, content)
                 requiredSize(layout, views)?.let { SizedLayout(layout, it, views) }
@@ -168,12 +234,203 @@ internal class WidgetRenderer(
         val views = RemoteViews(context.packageName, layout.res)
         image(views, R.id.widget_surface) { it.surface }
         views.setOnClickPendingIntent(android.R.id.background, openApp)
-        when (content) {
-            is WidgetFigures -> figures(views, layout, content)
-            is WidgetMessage -> message(views, layout, content)
+        val ra = recordAgain
+        when {
+            layout.recordAgain && content is WidgetFigures && ra != null ->
+                recordAgain(views, layout, content, ra)
+            content is WidgetFigures -> figures(views, layout, content)
+            content is WidgetMessage -> message(views, layout, content)
         }
         return views
     }
+
+    // ── outside: P1 ── Record again ─────────────────────────────────────────
+
+    /**
+     * Whether [layout] is offered: the Record again layouts only when the app
+     * offers it today, and the three-button one not when the app's text is
+     * large (the one-button layout takes its place, IMPLEMENT.md §3.1).
+     */
+    private fun offers(layout: WidgetLayout): Boolean {
+        if (!layout.recordAgain) return true
+        val ra = recordAgain ?: return false
+        if (actions == null) return false
+        return !(layout == WidgetLayout.RECORD_AGAIN && ra.large)
+    }
+
+    private fun recordAgain(
+        views: RemoteViews,
+        layout: WidgetLayout,
+        f: WidgetFigures,
+        ra: RecordAgainView,
+    ) {
+        val actions = actions ?: return
+        views.setContentDescription(android.R.id.background, f.summary)
+        val figures = ra.figures
+        val lineLight = ra.lineLight
+        val lineDark = ra.lineDark
+        fun overColor(c: WidgetColors) =
+            (if (c === light) lineLight else lineDark)?.over ?: c.critical
+
+        text(views, R.id.widget_label, f.label) { it.muted }
+        // The hero's half-size symbol and minor units only where it is the
+        // hero; in the large layout it is a small line under left today.
+        val amount = if (layout == WidgetLayout.RECORD_AGAIN) f.safe.styled() else f.safe.text
+        text(views, R.id.widget_amount, amount) { it.ink }
+
+        // Status: the app's words, or "Over today’s amount" with its mark.
+        val added = ra.row as? RecordAgainRow.Added
+        if (layout.oneButton && added != null) {
+            // The large layout has no row for the result: the status line
+            // carries it, and Undo takes the button's place.
+            views.setImageViewResource(R.id.widget_status_dot, R.drawable.ic_widget_tick_mark)
+            image(views, R.id.widget_status_dot) { it.ink }
+            text(views, R.id.widget_status, added.text) { it.ink }
+        } else if (figures.over) {
+            views.setImageViewResource(R.id.widget_status_dot, R.drawable.widget_status_over)
+            image(views, R.id.widget_status_dot) { overColor(it) }
+            text(views, R.id.widget_status, figures.title ?: f.statusLabel) { overColor(it) }
+        } else {
+            image(views, R.id.widget_status_dot) { it.tone(f.statusTone) }
+            text(views, R.id.widget_status, f.statusLabel) { it.ink }
+        }
+
+        // Left today (or how far over), and the line.
+        if (figures.over) {
+            text(views, R.id.widget_rest, figures.figure) { overColor(it) }
+            text(views, R.id.widget_rest_label, figures.words) { overColor(it) }
+        } else {
+            text(views, R.id.widget_rest, figures.figure) { it.ink }
+            text(views, R.id.widget_rest_label, figures.words) { it.muted }
+        }
+        line(views, figures, lineLight, lineDark)
+        addButton(views, short = false)
+
+        // The row: buttons, nothing yet, the result with Undo, or the failure.
+        text(views, R.id.widget_ra_title, ra.title) { it.muted }
+        // Every view this row hides is shown again explicitly: the launcher
+        // reapplies a new RemoteViews onto the views it already has when the
+        // layout is the same, so a GONE from the last state would stick.
+        val hidden = ra.namesHidden
+        show(views, R.id.widget_ra_hidden_group, hidden != null)
+        if (hidden != null) {
+            text(views, R.id.widget_ra_hidden, hidden) { it.muted }
+            image(views, R.id.widget_ra_lock) { it.muted }
+        }
+        val row = ra.row
+        val slots = if (layout.oneButton) 1 else SLOTS.size
+        val items = (row as? RecordAgainRow.Buttons)?.items.orEmpty().take(slots)
+        for ((i, slot) in SLOTS.withIndex()) {
+            val item = items.getOrNull(i)
+            if (item == null) {
+                views.setViewVisibility(slot.button, View.GONE)
+            } else {
+                recordButton(views, slot, item, actions)
+            }
+        }
+        show(views, R.id.widget_ra_buttons, row is RecordAgainRow.Buttons)
+        show(views, R.id.widget_ra_empty, row is RecordAgainRow.Empty)
+        show(views, R.id.widget_ra_failed, row is RecordAgainRow.Failed)
+        show(views, R.id.widget_ra_done, row is RecordAgainRow.Added)
+        show(views, R.id.widget_undo, row is RecordAgainRow.Added)
+        when (row) {
+            is RecordAgainRow.Empty -> text(views, R.id.widget_ra_empty, row.text) { it.muted }
+            is RecordAgainRow.Failed -> text(views, R.id.widget_ra_failed, row.text) { it.ink }
+            is RecordAgainRow.Added -> {
+                text(views, R.id.widget_done_text, row.text) { it.ink }
+                image(views, R.id.widget_done_bg) { it.ink }
+                image(views, R.id.widget_done_tick) { it.surface }
+                val stays = row.stays
+                show(views, R.id.widget_done_meta, stays != null)
+                if (stays != null) {
+                    text(views, R.id.widget_done_meta, stays) { it.muted }
+                }
+                views.setOnClickPendingIntent(R.id.widget_undo, actions.undo(row.expenseId))
+                views.setContentDescription(R.id.widget_undo, row.undoSpoken)
+                image(views, R.id.widget_undo_bg) { it.ink }
+                text(views, R.id.widget_undo_label, row.undo) { it.ink }
+            }
+            is RecordAgainRow.Buttons -> Unit
+        }
+        // The large layout's head row only shows while there is something to
+        // record (its buttons have no room for it otherwise).
+        if (layout.oneButton) {
+            views.setViewVisibility(R.id.widget_ra_head, View.GONE)
+            shorten(views, layout, items.firstOrNull())
+        }
+    }
+
+    /**
+     * The one-button layouts share one layout file, so each sets every view
+     * it drops both ways (the launcher reapplies onto the views it has).
+     * Short: Today's Safe Spending's line goes and the button's name moves
+     * onto the amount's line; shortest: left today's label goes too.
+     */
+    private fun shorten(views: RemoteViews, layout: WidgetLayout, item: RecordAgainItem?) {
+        val short = layout != WidgetLayout.RECORD_AGAIN_LARGE
+        show(views, R.id.widget_ra_secondary, !short)
+        show(views, R.id.widget_rest_label, layout != WidgetLayout.RECORD_AGAIN_LARGE_FIGURE)
+        show(views, R.id.widget_ra_name_0, !short)
+        show(views, R.id.widget_ra_name_inline_0, short && item != null)
+        if (item != null) text(views, R.id.widget_ra_name_inline_0, item.name) { it.muted }
+    }
+
+    private fun recordButton(
+        views: RemoteViews,
+        slot: RecordSlot,
+        item: RecordAgainItem,
+        actions: RecordAgainActions,
+    ) {
+        show(views, slot.button, true)
+        views.setOnClickPendingIntent(slot.button, actions.record(item))
+        views.setContentDescription(slot.button, item.spoken)
+        image(views, slot.background) { it.divider }
+        text(views, slot.amount, item.amount) { it.ink }
+        text(views, slot.name, item.name) { it.muted }
+        val glyph = CategoryGlyphs.bitmap(context, item.glyph)
+        show(views, slot.icon, glyph != null)
+        if (glyph != null) {
+            views.setImageViewBitmap(slot.icon, glyph)
+            image(views, slot.icon) { it.ink }
+        }
+    }
+
+    /**
+     * Home's line: navy for what is spent, the brand colour for what is left,
+     * a stop at today's amount, and the overrun past it in crimson.
+     */
+    private fun line(
+        views: RemoteViews,
+        figures: OutsideFigures,
+        lineLight: LineColors?,
+        lineDark: LineColors?,
+    ) {
+        val value = if (figures.over) 1f else figures.progress
+        views.setProgressBar(
+            R.id.widget_line_bar, PROGRESS_MAX, (value.coerceIn(0f, 1f) * PROGRESS_MAX).roundToInt(), false,
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val spentDay = lineLight?.spent ?: light.ink
+            val spentNight = lineDark?.spent ?: dark.ink
+            val restDay = lineLight?.rest ?: light.accent
+            val restNight = lineDark?.rest ?: dark.accent
+            setDayNight(views, R.id.widget_line_bar, "setProgressTintList", spentDay, spentNight, list = true)
+            setDayNight(views, R.id.widget_line_bar, "setProgressBackgroundTintList", restDay, restNight, list = true)
+        }
+        image(views, R.id.widget_line_stop) { it.ink }
+        show(views, R.id.widget_line_over, figures.over)
+        if (figures.over) {
+            image(views, R.id.widget_line_over) { c ->
+                (if (c === light) lineLight else lineDark)?.over ?: c.critical
+            }
+        }
+    }
+
+    private fun show(views: RemoteViews, id: Int, visible: Boolean) {
+        views.setViewVisibility(id, if (visible) View.VISIBLE else View.GONE)
+    }
+
+    // ── end outside: P1 ─────────────────────────────────────────────────────
 
     private fun figures(views: RemoteViews, layout: WidgetLayout, f: WidgetFigures) {
         views.setContentDescription(android.R.id.background, f.summary)
@@ -419,3 +676,86 @@ internal class WidgetRenderer(
             ceil(widget.width) + 1 > layout.width && ceil(widget.height) + 1 > layout.height
     }
 }
+
+// ── outside: P1 ─────────────────────────────────────────────────────────────
+
+/** Where a Record again tap and its Undo go (RecordAgainReceiver). */
+internal interface RecordAgainActions {
+    fun record(item: RecordAgainItem): PendingIntent
+    fun undo(expenseId: String): PendingIntent
+}
+
+/** The views of one Record again button. */
+internal data class RecordSlot(
+    val button: Int,
+    val background: Int,
+    val icon: Int,
+    val amount: Int,
+    val name: Int,
+)
+
+/** The three buttons, in Record again's order. */
+internal val SLOTS = listOf(
+    RecordSlot(
+        R.id.widget_ra_0, R.id.widget_ra_bg_0, R.id.widget_ra_icon_0,
+        R.id.widget_ra_amount_0, R.id.widget_ra_name_0,
+    ),
+    RecordSlot(
+        R.id.widget_ra_1, R.id.widget_ra_bg_1, R.id.widget_ra_icon_1,
+        R.id.widget_ra_amount_1, R.id.widget_ra_name_1,
+    ),
+    RecordSlot(
+        R.id.widget_ra_2, R.id.widget_ra_bg_2, R.id.widget_ra_icon_2,
+        R.id.widget_ra_amount_2, R.id.widget_ra_name_2,
+    ),
+)
+
+/**
+ * The category icons, as the app draws them: glyphs from the app's own
+ * MaterialIcons font (shipped in its Flutter assets), drawn white into small
+ * bitmaps and tinted like the text. A launcher can't load an app's font, so
+ * the widget draws them itself. One bitmap per glyph, so every layout and
+ * size shares it in the update.
+ */
+internal object CategoryGlyphs {
+    private const val TAG = "MonivoWidget"
+    private const val FONT = "flutter_assets/fonts/MaterialIcons-Regular.otf"
+    private const val SIZE_DP = 16f
+
+    private val cache = HashMap<Int, Bitmap>()
+    private var typeface: Typeface? = null
+    private var failed = false
+
+    @Synchronized
+    fun bitmap(context: Context, glyph: Int): Bitmap? {
+        if (glyph <= 0 || failed) return null
+        cache[glyph]?.let { return it }
+        val face = typeface ?: try {
+            Typeface.createFromAsset(context.assets, FONT).also { typeface = it }
+        } catch (e: Exception) {
+            Log.w(TAG, "No icon font; buttons show no icon", e)
+            failed = true
+            return null
+        }
+        val size = ceil(SIZE_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = face
+            color = Color.WHITE
+            textSize = size.toFloat()
+        }
+        val text = String(Character.toChars(glyph))
+        if (!paint.hasGlyph(text)) return null
+        val bounds = Rect()
+        paint.getTextBounds(text, 0, text.length, bounds)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawText(
+            text,
+            size / 2f - bounds.exactCenterX(),
+            size / 2f - bounds.exactCenterY(),
+            paint,
+        )
+        cache[glyph] = bitmap
+        return bitmap
+    }
+}
+// ── end outside: P1 ─────────────────────────────────────────────────────────

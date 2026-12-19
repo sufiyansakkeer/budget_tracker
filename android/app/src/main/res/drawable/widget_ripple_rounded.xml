@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- outside: P1 — the press ripple for a widget button, kept inside its
+     shape. A fixed grey that shows on light and dark surfaces: theme
+     attributes would resolve against the launcher's theme, and the widget's
+     own measuring pass (WidgetRenderer.requiredSize) has no theme. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#3D808080">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle"><solid android:color="#FFFFFFFF" /><corners android:radius="@dimen/widget_ra_radius" /></shape>
+    </item>
+</ripple>

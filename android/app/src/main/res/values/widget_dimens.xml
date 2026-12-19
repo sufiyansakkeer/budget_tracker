@@ -31,8 +31,10 @@
     <dimen name="widget_hairline">1dp</dimen>
     <dimen name="widget_icon">20dp</dimen>
     <dimen name="widget_icon_small">18dp</dimen>
-    <!-- Touch targets. -->
-    <dimen name="widget_icon_button">40dp</dimen>
+    <!-- Touch targets. The round + is 48dp to touch (outside: P1, was 40)
+         and still draws its 40dp circle: widget_icon_button_inset each side. -->
+    <dimen name="widget_icon_button">48dp</dimen>
+    <dimen name="widget_icon_button_inset">4dp</dimen>
     <dimen name="widget_button_height">44dp</dimen>
 
     <dimen name="widget_text_hero_compact">30sp</dimen>
@@ -50,4 +52,27 @@
     <!-- Last-resort layouts only: in dp, so the amount or message shrinks to
          fit a very small slot at a very large font size instead of being cut. -->
     <dimen name="widget_text_last_resort">10dp</dimen>
+
+    <!-- outside: P1 — Record again (widget_record_again*.xml). -->
+    <dimen name="widget_ra_pad_h">14dp</dimen>
+    <dimen name="widget_ra_pad_v">12dp</dimen>
+    <dimen name="widget_ra_button_height">48dp</dimen>
+    <dimen name="widget_ra_button_gap">6dp</dimen>
+    <dimen name="widget_ra_radius">16dp</dimen>
+    <dimen name="widget_ra_icon">16dp</dimen>
+    <dimen name="widget_outline">1.5dp</dimen>
+    <dimen name="widget_line">6dp</dimen>
+    <dimen name="widget_line_stop_w">2dp</dimen>
+    <dimen name="widget_line_stop_h">12dp</dimen>
+    <dimen name="widget_line_over">24dp</dimen>
+    <dimen name="widget_done_mark">22dp</dimen>
+    <dimen name="widget_done_tick">14dp</dimen>
+    <dimen name="widget_status_mark">12dp</dimen>
+    <dimen name="widget_lock">12dp</dimen>
+    <dimen name="widget_undo_min_width">72dp</dimen>
+    <dimen name="widget_text_hero_ra">32sp</dimen>
+    <dimen name="widget_text_left">16sp</dimen>
+    <dimen name="widget_text_left_large">30sp</dimen>
+    <dimen name="widget_text_ra_title">12sp</dimen>
+    <dimen name="widget_text_done">14sp</dimen>
 </resources>

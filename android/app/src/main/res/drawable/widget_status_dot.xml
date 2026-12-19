@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- outside: P1 — the status dot (8dp) inside the 12dp mark slot the over
+     mark and the tick share. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="2dp">
+    <shape android:shape="oval">
+        <solid android:color="#FFFFFFFF" />
+    </shape>
+</inset>
