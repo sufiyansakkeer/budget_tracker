@@ -163,15 +163,16 @@ abstract final class PlanCopy {
   /// "Day 9 of 30".
   static String dayOf(int day, int total) => _t.planDayOf('$day', '$total');
 
-  static String get daysCaption => _t.planDaysCaption;
-
   static String get editBudget => _t.planEditBudget;
   static String get startNewPeriod => _t.planStartNewPeriod;
 
-  /// Under a running budget's track before its last 7 days, when "Start
-  /// new budget period" is only in the More actions menu: where to find it,
-  /// in words, the menu named as its button is.
+  /// The link under the track, worded as the sheet it opens: "Paid
+  /// early? Start new budget period".
   static String get paidEarly => _t.planPaidEarly;
+
+  /// Above today's mark on the strip of days: "Today, day 9".
+  static String stripToday(int day) => _t.planStripToday(day);
+
   static String get otherBudgets => _t.planOtherBudgets;
   static String get allBudgets => _t.planAllBudgets;
   static String get noOtherBudgets => _t.planNoOtherBudgets;
@@ -203,12 +204,9 @@ abstract final class PlanCopy {
       ? _t.planMonthMeta(month(today), added, paid)
       : _t.planMonthMetaOverdue(month(today), added, paid, overdue);
 
-  // Read in a const TextSpan on the Pay later tab (lib/features/pay_later,
-  // which this pass doesn't touch), so they stay constants for now.
-  static const String alreadyCounted = 'Already counted.';
-  static const String alreadyCountedBody =
-      ' Tab purchases came out of your budget when you bought them. Paying '
-      'a tab later doesn’t change today’s amount.';
+  /// "Already counted when bought": the label under what tabs owe, with
+  /// the spent dot (the spec).
+  static String get alreadyCountedWhenBought => _t.planAlreadyCountedWhenBought;
 
   static String get tabsLabel => _t.planTabsLabel;
 

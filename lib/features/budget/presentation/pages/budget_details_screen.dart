@@ -980,6 +980,9 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                     }
                   },
             onStartNewPeriod: _busy ? null : () => _startNew(budget),
+            onPaidEarly: _busy
+                ? null
+                : () => _startNew(budget, preferToday: true),
             onChangeTarget: () => _changeTarget(budget),
             onOpenBills: () => context.go(PlanTab.bills.location),
             onOpenSpent: () => _openSpent(budget),

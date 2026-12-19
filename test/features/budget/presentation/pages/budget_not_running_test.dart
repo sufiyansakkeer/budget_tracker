@@ -354,6 +354,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('budgetMenuStartNew')), findsOneWidget);
     });
+
+    testWidgets('“Paid early? Start new budget period” opens the sheet on '
+        'Today', (tester) async {
+      await register([december], 'dec', DateTime(2026, 12, 19));
+      await pump(tester, 'dec');
+
+      final link = find.byKey(const Key('budgetPaidEarly'));
+      expect(
+        find.descendant(
+          of: link,
+          matching: find.text('Paid early? Start new budget period'),
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(StartPeriodSheet), findsOneWidget);
+      // Today is chosen, so the button starts January today.
+      expect(find.text('Start January today'), findsOneWidget);
+      expect(find.text('Set up January for 31 Dec'), findsNothing);
+    });
   });
 
   testWidgets('not started: the dashed track, when Today follows it, and '

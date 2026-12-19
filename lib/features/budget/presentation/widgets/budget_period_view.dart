@@ -50,9 +50,14 @@ class BudgetPeriodView extends StatelessWidget {
   final VoidCallback? onEdit;
 
   /// "Start new budget period": in the period's last 7 days an outline
-  /// button under the track; before then one line says it is in the ⋯
-  /// menu. Hidden when null.
+  /// button under the track. Hidden when null.
   final VoidCallback? onStartNewPeriod;
+
+  /// Before the last 7 days, the action itself under the track (the
+  /// spec): the link "Paid early? Start new budget period", which opens the
+  /// sheet on Today, as "paid early" asks. Falls back to
+  /// [onStartNewPeriod] when null.
+  final VoidCallback? onPaidEarly;
 
   /// Notes and notices that stay with the budget, after the actions.
   final List<Widget> footer;
@@ -72,6 +77,7 @@ class BudgetPeriodView extends StatelessWidget {
     required this.onOpenOther,
     this.onEdit,
     this.onStartNewPeriod,
+    this.onPaidEarly,
     this.footer = const [],
     this.note,
     this.showDaily = false,
@@ -161,9 +167,15 @@ class BudgetPeriodView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 12),
-              BudgetDayCells(totalDays: e.totalDays, day: e.daysPassed),
-              const SizedBox(height: 10),
-              _Measure(child: Text(PlanCopy.daysCaption, style: sub)),
+              // The strip says what it shows on itself: today's mark and
+              // the period's two ends, labelled (no caption).
+              BudgetDayCells(
+                totalDays: e.totalDays,
+                day: e.daysPassed,
+                todayLabel: PlanCopy.stripToday(e.daysPassed),
+                startLabel: AppDates.dayMonth(e.startDate),
+                endLabel: AppDates.dayMonth(e.endDate),
+              ),
             ],
           ),
         ),
@@ -244,17 +256,16 @@ extension on BudgetPeriodView {
         ),
       );
     }
-    final ink = Theme.of(context).colorScheme.onSurface;
+    // The action itself, worded as the sheet it opens, in the page's link
+    // style. It opens on Today: "Paid early?" asks to end this period now.
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        PlanCopy.paidEarly,
-        key: const Key('budgetPaidEarly'),
-        style: TextStyle(
-          fontSize: 14,
-          height: 1.45,
-          fontWeight: FontWeight.w600,
-          color: ink,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: LineTextLink(
+          key: const Key('budgetPaidEarly'),
+          label: PlanCopy.paidEarly,
+          onTap: onPaidEarly ?? onStartNewPeriod,
         ),
       ),
     );

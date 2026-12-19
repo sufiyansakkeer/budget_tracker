@@ -1490,10 +1490,9 @@ void main() {
       expect(find.text('₹34,897'), findsWidgets);
       expect(find.text('How it’s worked out'), findsOneWidget);
       expect(find.byKey(const Key('budgetDay_0')), findsOneWidget);
-      expect(
-        find.text('One mark for each day of the period. Today is outlined.'),
-        findsOneWidget,
-      );
+      // The strip is labelled where it is, with no caption under it.
+      expect(find.byKey(const Key('budgetDayTodayLabel')), findsOneWidget);
+      expect(find.textContaining('One mark for each day'), findsNothing);
       expect(find.text('Edit budget'), findsOneWidget);
       // 23 days left: starting early is in ⋯, said in one line.
       expect(find.byKey(const Key('budgetPaidEarly')), findsOneWidget);

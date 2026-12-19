@@ -223,10 +223,15 @@ void main() {
       expect(find.byKey(Key('budgetDay_$i')), findsOneWidget, reason: '$i');
     }
     expect(find.byKey(const Key('budgetDay_30')), findsNothing);
+    // The strip is labelled where it is: today above its cell, the
+    // period's first and last days at its ends.
     expect(
-      find.text('One mark for each day of the period. Today is outlined.'),
-      findsOneWidget,
+      tester.widget<Text>(find.byKey(const Key('budgetDayTodayLabel'))).data,
+      'Today, day 9',
     );
+    expect(find.text('1 Dec'), findsOneWidget);
+    expect(find.text('30 Dec'), findsWidgets);
+    expect(find.textContaining('One mark for each day'), findsNothing);
     // The spec's order: total, track, key, working, days, forecast,
     // actions, other budgets.
     double y(Finder f) => tester.getTopLeft(f.first).dy;
