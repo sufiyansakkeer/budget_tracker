@@ -16,6 +16,7 @@ import '../dashboard/presentation/line/not_running_copy.dart';
 import '../dashboard/presentation/widgets/safe_to_spend_copy.dart';
 import '../dashboard/presentation/widgets/spending_status.dart';
 import '../settings/domain/entities/color_palette_entity.dart';
+import '../../l10n/l10n.dart';
 
 /// What the home-screen widget shows, worded and formatted by the app.
 ///
@@ -52,14 +53,17 @@ abstract final class HomeWidgetPayload {
 
   static final DateFormat _day = DateFormat('yyyy-MM-dd');
 
+  /// The strings in the app's language (lib/l10n/); a background engine
+  /// sets it first (`OutsideStrings.prepare`).
+  static AppLocalizations get _t => L10n.current;
+
   static String encode(Map<String, Object?> payload) => jsonEncode(payload);
 
   /// The status when bills couldn't be read: Home's "Amount may be high".
-  static const String mayBeHighLabel = 'Amount may be high';
+  static String get mayBeHighLabel => _t.widgetMayBeHigh;
 
   /// Added to the spoken summary when bills couldn't be read.
-  static const String billsUnavailableSentence =
-      "Bills unavailable, so today's amount may be high.";
+  static String get billsUnavailableSentence => _t.widgetBillsUnavailable;
 
   /// The active budget's figures for [now]'s day.
   ///
@@ -82,24 +86,28 @@ abstract final class HomeWidgetPayload {
     // too high: the status says so in every size, as Home's "Bills
     // unavailable / Amount may be high" does.
     final billsUnavailable = !e.commitmentsAvailable;
-    final summary = StringBuffer(SafeToSpendCopy.heroSemantics(e))
-      ..write(' ${SafeToSpendCopy.budgetLeftLine(e)}, ')
-      ..write('${SafeToSpendCopy.daysLeft(e).toLowerCase()}.');
+    final summary = StringBuffer(
+      _t.widgetSummary(
+        SafeToSpendCopy.heroSemantics(e),
+        SafeToSpendCopy.budgetLeftLine(e),
+        SafeToSpendCopy.daysLeft(e).toLowerCase(),
+      ),
+    );
     if (billsUnavailable) summary.write(' $billsUnavailableSentence');
 
     return {
       ..._common('ready', now, palette),
-      'label': "Today's Safe Spending",
-      'shortLabel': 'Safe today',
+      'label': _t.outsideSafeSpendingTitle,
+      'shortLabel': _t.widgetSafeToday,
       'safe': _money(e.dailySafeToSpend, e.currency, floored: true),
       'status': billsUnavailable
           ? {'label': mayBeHighLabel, 'tone': AppTone.caution.name}
           : {'label': SafeToSpendCopy.statusLabel(e.status), 'tone': tone.name},
       'today': {
         'progress': _fraction(todayUsed),
-        'spentLabel': 'Spent today',
+        'spentLabel': _t.widgetSpentToday,
         'spent': SafeToSpendCopy.amount(e.todayDiscretionary, e.currency),
-        'restLabel': over ? 'Over today' : 'Left today',
+        'restLabel': over ? _t.widgetOverToday : _t.widgetLeftToday,
         'rest': over
             ? SafeToSpendCopy.amount(e.overToday, e.currency)
             : SafeToSpendCopy.safeAmount(e.remainingToday, e.currency),
@@ -127,9 +135,9 @@ abstract final class HomeWidgetPayload {
   }) => {
     ..._common('noBudget', now, palette),
     'message': {
-      'title': 'No budget running',
-      'body': 'Open Monivo to start or choose a budget.',
-      'short': 'No budget',
+      'title': _t.widgetNoBudgetTitle,
+      'body': _t.widgetNoBudgetBody,
+      'short': _t.tileNoBudget,
     },
   };
 
@@ -159,7 +167,7 @@ abstract final class HomeWidgetPayload {
         'title': NotRunningCopy.startsOn(name, start),
         'body': body,
         'short': [
-          'Starts ${AppDates.dayMonth(start)}',
+          _t.tileStarts(AppDates.dayMonth(start)),
           if (running != null) running.short,
         ].join('\n'),
       },
@@ -178,13 +186,13 @@ abstract final class HomeWidgetPayload {
     required DateTime now,
     required ColorPalette palette,
   }) {
-    final start = 'Start $next';
+    final start = _t.widgetStart(next);
     return {
       ..._common('ended', now, palette),
       'message': {
         'title': NotRunningCopy.endedOn(name, end),
         'body': [
-          '${NotRunningCopy.readyToStart(next)}.',
+          _t.outsideSentenceEnd(NotRunningCopy.readyToStart(next)),
           if (running != null) running.sentence,
         ].join(' '),
         'short': start,
@@ -200,9 +208,9 @@ abstract final class HomeWidgetPayload {
   }) => {
     ..._common('error', now, palette),
     'message': {
-      'title': "Couldn't load your budget",
-      'body': 'Open Monivo and try again.',
-      'short': "Couldn't load",
+      'title': _t.widgetErrorTitle,
+      'body': _t.widgetErrorBody,
+      'short': _t.widgetErrorShort,
     },
   };
 
@@ -216,9 +224,9 @@ abstract final class HomeWidgetPayload {
     'asOf': _day.format(now),
     'updatedAt': now.toIso8601String(),
     'stale': {
-      'title': 'Tap to update',
-      'body': "Open Monivo to see today's safe spending.",
-      'short': 'Tap to update',
+      'title': _t.tileStale,
+      'body': _t.outsideOpenToSee,
+      'short': _t.tileStale,
     },
     'colors': {
       'light': _colors(AppTheme.buildLightTheme(palette)),

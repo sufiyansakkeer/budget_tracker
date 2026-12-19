@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/currency/currency_provider.dart';
 import 'core/database/app_database.dart';
 import 'core/notifications/notification_bloc.dart';
+import 'core/notifications/notification_event.dart';
 import 'core/constants/build_flags.dart';
 import 'core/di/injection.dart' as di;
 import 'core/events/day_change_watcher.dart';
@@ -38,13 +39,24 @@ import 'features/settings/presentation/bloc/theme/theme_state.dart';
 import 'features/widgets/home_widget_service.dart';
 import 'features/widgets/home_widget_startup.dart';
 import 'features/widgets/widget_refresh_listener.dart';
+import 'l10n/l10n.dart';
+// outside: P0
+import 'features/outside/data/outside_channel.dart';
+import 'features/outside/outside_background.dart';
+import 'features/outside/outside_host.dart';
+import 'features/outside/outside_surfaces.dart';
+// outside: P3
+import 'features/outside/presentation/outside_app.dart';
+// outside: P5
+import 'features/outside/presentation/control_launch.dart';
+// outside: P4
+import 'features/outside/shortcut_launch.dart';
 
-/// Callback dispatcher for home_widget interactivity.
-/// Must be a top-level or static function with `@pragma('vm:entry-point')`.
+/// outside: P3 ── Monivo's outside window (`OutsideActivity.kt`) runs its
+/// own engine from here: the shortcuts' card, Quick add over other apps and
+/// the lock paths.
 @pragma('vm:entry-point')
-void homeWidgetCallbackDispatcher(Uri? uri) {
-  // Handle background widget taps if needed in the future.
-}
+Future<void> outsideMain() => runOutsideWindow();
 
 /// The bundled Bricolage Grotesque font is under the SIL Open Font License, which asks
 /// for its notice to travel with the font; this lists it under Settings →
@@ -61,17 +73,60 @@ void _registerFontLicense() {
     );
     yield LicenseEntryWithLineBreaks(const ['Noto Sans'], text);
   });
+  // Arabic and Devanagari, the fallbacks for العربية and हिन्दी (OFL).
+  for (final (name, dir) in const [
+    ('Noto Sans Arabic', 'noto_arabic'),
+    ('Noto Sans Devanagari', 'noto_devanagari'),
+  ]) {
+    LicenseRegistry.addLicense(() async* {
+      final text = await rootBundle.loadString('assets/fonts/$dir/OFL.txt');
+      yield LicenseEntryWithLineBreaks([name], text);
+    });
+  }
 }
 
-/// Global widget refresh listener — keeps the home-screen widget current
-/// after every expense or budget change.
-WidgetRefreshListener? _widgetRefreshListener;
+/// Global refresh listener — keeps the home-screen widget and the other
+/// surfaces outside the app current after every data change.
+OutsideRefreshListener? _outsideRefreshListener;
+
+/// Settings → Language changes: the scheduled notifications (and the bill
+/// reminders they put back) are written again in the new language.
+StreamSubscription<Object?>? _languageSubscription;
+
+/// The app's end of the outside hand-off (widget taps, notification
+/// actions and shortcuts save through the app while it is alive).
+OutsideHost? _outsideHost;
+
+// outside: P5
+/// The iOS 18 control's requests to open Quick add (iOS only).
+ControlLaunch? _controlLaunch;
+
+// outside: P4
+/// The iOS Home Screen quick actions: a usual recorded on Today, or Quick
+/// add (iOS only; Android's open Monivo's outside window).
+ShortcutLaunch? _shortcutLaunch;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _registerFontLicense();
   await di.initDependencyInjection();
   AppHaptics.load(di.getIt<SharedPreferences>());
+
+  // ── outside: P0 ── Outside engines hand their saves to the app from
+  // here on. On iOS a widget tap may start the app in the background with
+  // no UI: the port and the database are all that needs; the lock gate,
+  // splash and reminders wait until the person opens the app.
+  final outside = di.getIt<OutsideSurfaces>();
+  _outsideHost = OutsideHost.fromDI(refresh: outside.refresh)..start();
+  if (await OutsideChannel.isBackgroundLaunch()) {
+    await _configureHomeWidget();
+    // outside: P2 ── home_widget starts its iOS background engine (the one
+    // that runs the widget's tap) only when the callback is registered, and
+    // the intent that woke the app waits for that engine: register before
+    // waiting for the foreground, or the cold tap never runs.
+    await _registerWidgetCallbacks();
+    await untilForeground();
+  }
 
   // ── Home Widget: App Group, launch check and callback ─────────────────
   // Platform calls only, started now so they overlap the theme read below;
@@ -119,22 +174,58 @@ Future<void> main() async {
 
   await homeWidgetReady;
 
+  // ── outside: P5 ── The iOS 18 control opens the app into Quick add (or
+  // Today): a cold start's request is set before the first frame, so the
+  // router opens there; later ones on each return to the app.
+  _controlLaunch = await ControlLaunch.start();
+
+  // ── outside: P4 ── A quick action that started the app is taken before
+  // the first frame (Quick add opens through the router; a usual is
+  // recorded once Today is up); later ones as they come.
+  _shortcutLaunch = ShortcutLaunch.forApp();
+  await _shortcutLaunch!.takeAtStart();
+  _shortcutLaunch!.listen();
+  // end outside: P4
+
   // ── Home Widget: update widget data on every app start ────────────────
-  // One service for the app: its updates queue, so an older one can never
-  // overwrite a newer one. Two instances had two queues.
-  final widgetService = HomeWidgetService.fromDI();
-  _updateWidgetDataOnStartup(widgetService);
+  // One service for the app (`outside.widget`): its updates queue, so an
+  // older one can never overwrite a newer one. Two instances had two
+  // queues.
+  _updateWidgetDataOnStartup(outside);
 
   // ── Home Widget: listen for data changes and refresh widget ───────────
-  _widgetRefreshListener = WidgetRefreshListener(
-    widgetService: widgetService,
+  final lock = di.getIt<AppLockBloc>();
+  _outsideRefreshListener = OutsideRefreshListener(
+    refresh: outside.refresh,
     // The widget is drawn in the user's palette.
     appearanceChanges: di
         .getIt<ThemeBloc>()
         .stream
         .map((state) => state.palette)
         .distinct(),
+    // Locked surfaces show categories, never names.
+    lockChanges: lock.stream.map((_) => lock.lockEnabled).distinct(),
+    // The surfaces speak the app's language (lib/l10n/README.md).
+    languageChanges: di
+        .getIt<ThemeBloc>()
+        .stream
+        .map((state) => state.language)
+        .distinct(),
   )..startListening();
+  // After the frame that rebuilds the app in the new language, so
+  // `L10n.current` already speaks it.
+  _languageSubscription = di
+      .getIt<ThemeBloc>()
+      .stream
+      .map((state) => state.language)
+      .distinct()
+      .listen(
+        (_) => WidgetsBinding.instance.addPostFrameCallback(
+          (_) => di.getIt<NotificationBloc>().add(
+            const NotificationRefreshSchedule(),
+          ),
+        ),
+      );
 
   runApp(
     SmartBudgetApp(
@@ -180,12 +271,13 @@ Future<void> _handleWidgetLaunch() async {
   }
 }
 
-/// Updates widget data on app startup so the widget shows fresh values.
-void _updateWidgetDataOnStartup(HomeWidgetService service) {
+/// Updates widget data on app startup so the widget (and every other
+/// surface outside the app) shows fresh values.
+void _updateWidgetDataOnStartup(OutsideSurfaces surfaces) {
   // Run asynchronously — don't block app launch.
   Future.microtask(() async {
     try {
-      await service.updateWidgetData();
+      await surfaces.refresh(reason: 'app start');
     } catch (e) {
       // Best-effort: the next data change updates the widget.
       debugPrint('[error] Updating the widget on startup: $e');
@@ -223,12 +315,20 @@ void _repairStoredRemainingAmountsOnStartup() {
   });
 }
 
+// outside: P2
+bool _widgetCallbacksRegistered = false;
+
 /// Registers the interactivity callback so widget taps can trigger Dart code.
 Future<void> _registerWidgetCallbacks() async {
+  // outside: P2 ── once per launch: each registration starts a new iOS
+  // background engine and drops the old one, with any tap still running in
+  // it.
+  if (_widgetCallbacksRegistered) return;
   try {
     await HomeWidget.registerInteractivityCallback(
       homeWidgetCallbackDispatcher,
     );
+    _widgetCallbacksRegistered = true; // outside: P2
   } catch (e) {
     // Widget interactivity won't work.
     debugPrint('[error] Registering the widget callback: $e');
@@ -315,7 +415,11 @@ class _SmartBudgetAppState extends State<SmartBudgetApp> {
   @override
   void dispose() {
     _widgetClickedSubscription?.cancel();
-    _widgetRefreshListener?.stopListening();
+    _outsideRefreshListener?.stopListening();
+    _languageSubscription?.cancel();
+    _outsideHost?.stop();
+    _controlLaunch?.dispose(); // outside: P5
+    _shortcutLaunch?.dispose(); // outside: P4
     _dayChangeWatcher.dispose();
     super.dispose();
   }
@@ -343,6 +447,12 @@ class _SmartBudgetAppState extends State<SmartBudgetApp> {
                     // The spec changes colours instantly (never animated),
                     // so light ↔ dark and palette switches swap at once.
                     themeAnimationDuration: Duration.zero,
+                    // Settings → Language; null follows the phone, English
+                    // when the app doesn't speak its language. Arabic turns
+                    // the app right to left (lib/l10n/README.md).
+                    locale: state.language.locale,
+                    localizationsDelegates: L10n.delegates,
+                    supportedLocales: L10n.supportedLocales,
                     routerConfig: AppRouter.router,
                     // The builder places a BlocListener *inside* the
                     // MaterialApp tree.  The context here is below
@@ -380,7 +490,9 @@ class _SmartBudgetAppState extends State<SmartBudgetApp> {
                             }
                           },
                           child: ScrollEdgeHaptics(
-                            child: child ?? const SizedBox.shrink(),
+                            child: L10nScope(
+                              child: child ?? const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                       );

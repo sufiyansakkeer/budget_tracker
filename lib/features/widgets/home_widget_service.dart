@@ -28,6 +28,11 @@ class WidgetDataKeys {
 
   /// The whole widget state as one JSON string ([HomeWidgetPayload]).
   static const String payload = 'home_widget_payload';
+
+  /// What the surfaces outside the app read (Record again, the tile, the
+  /// shortcuts), as one JSON string (`OutsidePayload`, its own version).
+  /// [payload] stays as it is beside it.
+  static const String outside = 'monivo_outside';
 }
 
 /// Stores the route the user navigated to from a home-screen widget tap.
@@ -125,6 +130,30 @@ class HomeWidgetService {
     _queue = next.catchError((Object _) {});
     return next;
   }
+
+  /// Stores the outside surfaces' payload ([WidgetDataKeys.outside]) in
+  /// the same queue as [updateWidgetData], so a redraw asked for after it
+  /// reads both. Doesn't redraw by itself.
+  Future<void> saveOutsidePayload(String json) {
+    final next = _queue.then((_) => _saveOutside(json));
+    _queue = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _saveOutside(String json) async {
+    try {
+      await HomeWidget.saveWidgetData<String>(WidgetDataKeys.outside, json);
+    } catch (e) {
+      developer.log(
+        '[HomeWidgetService] Error saving the outside payload: $e',
+        name: 'HomeWidgetService',
+      );
+    }
+  }
+
+  /// The palette the widget is drawn in (the default when it can't be
+  /// read).
+  Future<ColorPalette> currentPalette() => _safePalette();
 
   Future<void> _update(DateTime? referenceDate) async {
     final now = referenceDate ?? DateTime.now();

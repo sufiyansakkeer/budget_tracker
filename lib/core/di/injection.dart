@@ -158,6 +158,11 @@ import '../../features/currency_converter/domain/usecases/get_exchange_rate_usec
 import '../../features/currency_converter/domain/usecases/get_supported_currencies_usecase.dart';
 import '../../features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
 import '../../features/currency_converter/presentation/widgets/convert_sheet.dart';
+// outside: P0
+import '../../features/outside/outside_injection.dart';
+// outside: P6
+import '../../features/outside/notification/today_notification.dart';
+import '../../features/outside/notification/today_open.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -568,6 +573,12 @@ Future<void> initDependencyInjection({
       // Resolved on use: BillRepository is registered further down.
       onBillTap: (tap) => openBillFromNotification(tap),
       onMorningTap: openTodayFromNotification,
+      // outside: P6 – the mornings' Record again and typed reply, the
+      // re-post after a save, and where its Quick add / Convert open.
+      today: () => getIt.isRegistered<TodayNotification>()
+          ? getIt<TodayNotification>()
+          : null,
+      onTodayOpen: openFromTodayNotification,
     ),
   );
   getIt.registerLazySingleton<BiometricService>(() => BiometricService());
@@ -975,6 +986,10 @@ Future<void> initDependencyInjection({
   );
   // A money field's "convert it" after a paste in another currency.
   AppAmountField.convertPasted = ConvertSheet.fillField;
+
+  // outside: P0 – recording from outside the app (widget, notification,
+  // shortcuts, tile): the save, the snapshot and the surfaces' refresh.
+  registerOutsideServices(getIt, inApp: true);
 }
 
 /// An engine result as an import's preview and result say it.
