@@ -263,6 +263,44 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  /// The row's bar sits above its words and both start at the row's edge,
+  /// so the words get the row's width.
+  void expectBarAbove(WidgetTester tester, Finder row, String title) {
+    final bar = tester.getRect(
+      find.descendant(of: row, matching: find.byType(MiniDayPlatform)),
+    );
+    final words = tester.getRect(find.text(title));
+    expect(bar.left, tester.getRect(row).left);
+    expect(words.left, bar.left);
+    expect(words.top, greaterThan(bar.bottom));
+  }
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('a closed day\'s bar is above its words, not beside them, at '
+        '${scale}x text', (tester) async {
+      await _lastLook('2026-12-10|2026-12-09');
+      await pumpHome(tester, _thursday(), textScale: scale);
+      expectBarAbove(
+        tester,
+        find.byKey(const Key('yesterdayRow')),
+        'Yesterday closed ₹568.18 under',
+      );
+
+      HomeDayHold.clock = () => DateTime(2026, 12, 9, 8);
+      await _lastLook('2026-12-09|2026-12-05');
+      await tester.pumpWidget(const SizedBox());
+      await pumpHome(tester, _away(), textScale: scale);
+      expectBarAbove(
+        tester,
+        find.byKey(
+          ValueKey('closedDay_${DateTime(2026, 12, 8).toIso8601String()}'),
+        ),
+        'Sun 6, Mon 7 and Tue 8 Dec',
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('never looked before: nothing is named', (tester) async {
     SharedPreferences.setMockInitialValues({});
     _prefs = await SharedPreferences.getInstance();
