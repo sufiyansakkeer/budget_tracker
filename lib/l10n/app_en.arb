@@ -13874,5 +13874,1385 @@
         "type": "int"
       }
     }
+  },
+  "loanNotFound": "This loan is no longer here.",
+  "loanEnterAmount": "Enter an amount above zero.",
+  "loanNameError": "Enter a name of up to 100 characters.",
+  "loanDateInFuture": "The date can’t be in the future.",
+  "loanDueBeforeStart": "The due date can’t be before the loan.",
+  "loanNothingOwed": "Nothing is owed on this loan.",
+  "loanTooMuch": "Only {amount} is still owed.",
+  "@loanTooMuch": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanBelowRepaid": "{amount} is already repaid or let go, so the loan can’t be less than that.",
+  "@loanBelowRepaid": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRepaymentBeforeStart": "A repayment can’t be before the loan itself, on {date}.",
+  "@loanRepaymentBeforeStart": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "loanStartAfterRepayment": "The first repayment was on {date}, so the loan can’t be later than that.",
+  "@loanStartAfterRepayment": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "loanLockedByRepayments": "This can’t change once something was repaid.",
+  "loanCantDeleteRepaid": "This loan has repayments, so it can’t be deleted. Cancel it instead.",
+  "loanIsCancelled": "This loan is cancelled. Bring it back first.",
+  "loanBudgetGone": "That budget is no longer here.",
+  "loanBudgetCurrency": "{budget} uses another currency.",
+  "@loanBudgetCurrency": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanBudgetDates": "{date} is outside {budget}, which runs {range}.",
+  "@loanBudgetDates": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "loanSaveFailed": "Couldn’t save this. Try again.",
+  "budgetLoanCurrencyLocked": "{count, plural, =1{{count} loan movement in this budget is in {currency}, so its currency can't change.} other{{count} loan movements in this budget are in {currency}, so its currency can't change.}}",
+  "@budgetLoanCurrencyLocked": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetDeleteLoansLine": "{count, plural, =1{{count} payment for money lent or borrowed stays on its loan, no longer from a budget.} other{{count} payments for money lent or borrowed stay on their loans, no longer from a budget.}}",
+  "@budgetDeleteLoansLine": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "closeClosedLeft": "{name} closed with {amount} left",
+  "@closeClosedLeft": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "closeClosedShort": "{name} closed {amount} short",
+  "@closeClosedShort": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "closeResultLeft": "closed with {amount} left",
+  "@closeResultLeft": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "closeResultShort": "closed {amount} short",
+  "@closeResultShort": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "lineStopLoanPart": "pay {title} back {amount}, set aside",
+  "@lineStopLoanPart": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "homeReasonLoansShort": "After money lent and paid back, this budget is {amount} short.",
+  "@homeReasonLoansShort": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "homeAmountLeftBorrowed": "{amount} left, with borrowed money",
+  "@homeAmountLeftBorrowed": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "homePartLoans": "{amount} to pay back",
+  "@homePartLoans": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLentAndBorrowed": "Lent and borrowed",
+  "homeToPayBack": "To pay back",
+  "homeOpenLoan": "Open loan",
+  "homeLoanSub": "Money you borrowed. Set aside, so today’s amount already allows for it",
+  "homePayBackLine": "Pay {title} back, {date}",
+  "@homePayBackLine": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyLoansShort": "{budget} is {amount} short after money lent and paid back. Nothing is free to spend today.",
+  "@notifyLoansShort": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyEndedLeft": "{name} ended with {amount} left",
+  "@notifyEndedLeft": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyEndedShort": "{name} ended {amount} short",
+  "@notifyEndedShort": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "planTrackLent": "{label}, lent out {amount}",
+  "@planTrackLent": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetLeftAtClose": "{amount} left at the close",
+  "@budgetLeftAtClose": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetShortAtClose": "{amount} short at the close",
+  "@budgetShortAtClose": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetClosedTrackShort": "Of {budget}: spent {spent}, then {left} short when {name} closed",
+  "@budgetClosedTrackShort": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      },
+      "spent": {
+        "type": "String"
+      },
+      "left": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetNewEndsEarlyShort": "{name} ends {date}, {left} short. Anything you add today goes to {next}.",
+  "@budgetNewEndsEarlyShort": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      },
+      "left": {
+        "type": "String"
+      },
+      "next": {
+        "type": "String"
+      }
+    }
+  },
+  "reportHandOverShort": "{amount} to {date}. Today’s Safe Spending is {today}, worked out from {active} alone; the {result} {ended} was short isn’t taken off.",
+  "@reportHandOverShort": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      },
+      "today": {
+        "type": "String"
+      },
+      "active": {
+        "type": "String"
+      },
+      "ended": {
+        "type": "String"
+      },
+      "result": {
+        "type": "String"
+      }
+    }
+  },
+  "reportHandOverToStartShort": "{amount} to {date}, {daily} a day from then. The {result} {ended} was short isn’t taken off.",
+  "@reportHandOverToStartShort": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      },
+      "daily": {
+        "type": "String"
+      },
+      "ended": {
+        "type": "String"
+      },
+      "result": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetRowShort": "short",
+  "budgetRowShortSpoken": "{amount} short",
+  "@budgetRowShortSpoken": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsDataLoans": "{count, plural, =1{{count} loan} other{{count} loans}}",
+  "@settingsDataLoans": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsKindLoans": "Loans",
+  "settingsImportLoansKept": "{names} stayed as it was: with the file’s repayments, more would be repaid than was lent.",
+  "@settingsImportLoansKept": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "loansTab": "Loans",
+  "loansOwedToYou": "Owed to you",
+  "loansYouOwe": "You owe",
+  "loansOfLent": "of {amount} lent",
+  "@loansOfLent": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loansOfBorrowed": "of {amount} borrowed",
+  "@loansOfBorrowed": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loansOverdueAmount": "{amount} overdue",
+  "@loansOverdueAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loansNext": "Next {day}",
+  "@loansNext": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loansNextToday": "Next is today",
+  "loansNothingSoon": "Nothing due soon",
+  "loansWhichSide": "Money lent or borrowed",
+  "loansMoneyLent": "Money lent",
+  "loansMoneyBorrowed": "Money borrowed",
+  "loansLend": "Lend",
+  "loansBorrow": "Borrow",
+  "loansAnd": "{first} and {second}",
+  "@loansAnd": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "loansFilterShow": "Show",
+  "loansFilterAll": "All",
+  "loansFilterActive": "Active",
+  "loansFilterOverdue": "Overdue",
+  "loansFilterSettled": "Settled",
+  "loansFilterSpoken": "{count, plural, =1{{filter}, {count} loan} other{{filter}, {count} loans}}",
+  "@loansFilterSpoken": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "filter": {
+        "type": "String"
+      }
+    }
+  },
+  "loanLeft": "{amount} left",
+  "@loanLeft": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRepaidAmount": "{amount} repaid",
+  "@loanRepaidAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanLetGoAmount": "{amount} let go",
+  "@loanLetGoAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanNotCounted": "not counted",
+  "loanDaysLate": "{count, plural, =1{{count} day late} other{{count} days late}}",
+  "@loanDaysLate": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "loanLateDue": "{late}, due {day}",
+  "@loanLateDue": {
+    "placeholders": {
+      "late": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanDueInDays": "{count, plural, =1{Due {day}, in {count} day} other{Due {day}, in {count} days}}",
+  "@loanDueInDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanDue": "Due {day}",
+  "@loanDue": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanDueToday": "Due today",
+  "loanAlsoSetAside": "{due} · set aside",
+  "@loanAlsoSetAside": {
+    "placeholders": {
+      "due": {
+        "type": "String"
+      }
+    }
+  },
+  "loanNoDueDate": "No due date",
+  "loanSettledOn": "Settled {day}",
+  "@loanSettledOn": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanCancelledOn": "Cancelled {day}",
+  "@loanCancelledOn": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanOfRepaid": "{repaid} of {original} repaid",
+  "@loanOfRepaid": {
+    "placeholders": {
+      "repaid": {
+        "type": "String"
+      },
+      "original": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRecordRepayment": "Record repayment",
+  "loanRecordRepaymentFor": "Record repayment, {name}",
+  "@loanRecordRepaymentFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loansTodayStop": "Today, {day}",
+  "@loansTodayStop": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loansFinished": "Finished",
+  "loansNoneOverdue": "Nothing is overdue.",
+  "loansNoneSettled": "Nothing settled yet.",
+  "loansNoneOwesYou": "Nobody owes you anything.",
+  "loansNoneYouOwe": "You owe nothing.",
+  "loansNoneLent": "You haven’t lent anything.",
+  "loansNoneBorrowed": "You haven’t borrowed anything.",
+  "loansSearch": "Search loans by name",
+  "loansSearchHint": "Search by name",
+  "loansNoOne": "No one called “{query}”.",
+  "@loansNoOne": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "loansNoOneHere": "No one called “{query}” here.",
+  "@loansNoOneHere": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "loansClearSearch": "Clear search",
+  "loansEmptyTitle": "Nothing lent or borrowed yet",
+  "loansEmptyBody": "Keep track of money between you and someone else. It never counts as spending or income, but it does change what’s left in your budget.",
+  "loansILentMoney": "I lent money",
+  "loansIBorrowedMoney": "I borrowed money",
+  "loansErrorTitle": "Your loans didn’t open",
+  "loansErrorBody": "Nothing is lost: they’re saved on this phone. Your budget figures still count them.",
+  "loansLoading": "Loading your loans",
+  "loanStillToComeBack": "still to come back",
+  "loanStillToPayBack": "still to pay back",
+  "loanRepaidWord": "repaid",
+  "loanLetGoWord": "let go",
+  "loanLentCancelled": "lent, then cancelled",
+  "loanBorrowedCancelled": "borrowed, then cancelled",
+  "loanGiveMoreTime": "Give more time",
+  "loanChangeDate": "Change the date",
+  "loanNewDueDate": "New due date",
+  "loanLeftOut": "Left out of every total",
+  "loanYouLent": "You lent",
+  "loanYouBorrowed": "You borrowed",
+  "loanDayFrom": "{day}, from {budget}",
+  "@loanDayFrom": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanDayInto": "{day}, into {budget}",
+  "@loanDayInto": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanDayNoBudget": "{day}, no budget",
+  "@loanDayNoBudget": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanTheyRepaid": "{name} repaid",
+  "@loanTheyRepaid": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanYouRepaid": "You repaid",
+  "loanNothingLeft": "Nothing left",
+  "loanEarlier": "Earlier repayments",
+  "loanSpan": "{first} to {last}",
+  "@loanSpan": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
+  "loanLetGo": "Let go",
+  "loanNoMoneyMoved": "{day}, no money moved",
+  "@loanNoMoneyMoved": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanDueBack": "Due back {day}",
+  "@loanDueBack": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanPayBackBy": "Pay back by {day}",
+  "@loanPayBackBy": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWasDue": "Was due {day}",
+  "@loanWasDue": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanInDays": "{count, plural, =1{In {count} day} other{In {count} days}}",
+  "@loanInDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "loanThatsToday": "That’s today",
+  "loanWheneverSuits": "Repaid whenever suits",
+  "loanWhenAsked": "Pay back when asked",
+  "loanSetAsideIn": "{amount} set aside in {budget}",
+  "@loanSetAsideIn": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRepaymentsCount": "{count, plural, =1{{count} repayment} other{{count} repayments}}",
+  "@loanRepaymentsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "loanDaysAfterLent": "{count, plural, =1{{count} day after you lent it} other{{count} days after you lent it}}",
+  "@loanDaysAfterLent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "loanDaysAfterBorrowed": "{count, plural, =1{{count} day after you borrowed it} other{{count} days after you borrowed it}}",
+  "@loanDaysAfterBorrowed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "loanSameDay": "the same day",
+  "loanRecordLeft": "Record repayment, {amount} left",
+  "@loanRecordLeft": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanReminderAt": "{day}, {time}",
+  "@loanReminderAt": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "loanReminderOff": "Off",
+  "loanLastReminder": "Last one sent {day}",
+  "@loanLastReminder": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanContact": "Contact",
+  "loanCopied": "Copied",
+  "loanAlsoOwesYou": "{name} also owes you {amount}",
+  "@loanAlsoOwesYou": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanYouAlsoOwe": "You also owe {name} {amount}",
+  "@loanYouAlsoOwe": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanEdit": "Edit loan",
+  "loanMarkSettled": "Mark as settled",
+  "loanCancel": "Cancel loan",
+  "loanCancelHint": "Stops counting it, keeps the history",
+  "loanDelete": "Delete loan",
+  "loanDeleteHint": "Added by mistake? This removes it",
+  "loanBringBack": "Bring it back",
+  "loanBringBackHint": "It counts in your budgets again",
+  "loanMore": "More for this loan",
+  "loanBackToLoans": "Back to loans",
+  "loanGoneTitle": "Loan not found",
+  "loanGoneBody": "It may have been deleted.",
+  "loanTodaysAmount": "Today’s amount",
+  "loanTodaysAmountIn": "Today’s amount in {budget}",
+  "@loanTodaysAmountIn": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanNoChange": "no change",
+  "loanBecomes": "{label}: {before} becomes {after}",
+  "@loanBecomes": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "loanStays": "{label}: stays {amount}",
+  "@loanStays": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWillBeShort": "{budget} will be {amount} short.",
+  "@loanWillBeShort": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanCanStillSave": "You can still save this.",
+  "loanCancelTitle": "Cancel this loan?",
+  "loanCancelBody": "It stays in your list with its full history, but nothing on it counts. You can bring it back.",
+  "loanKeepIt": "Keep it",
+  "loanEndedRecord": "Its record changes. It has ended",
+  "loanCountAgainTitle": "Count it again?",
+  "loanOwesAgain": "{name} will owe you {amount} again.",
+  "@loanOwesAgain": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanYouOweAgain": "You’ll owe {name} {amount} again.",
+  "@loanYouOweAgain": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanLeaveIt": "Leave it",
+  "loanCountAgain": "Count it again",
+  "loanNew": "New loan",
+  "loanILent": "I lent",
+  "loanIBorrowed": "I borrowed",
+  "loanWhichWay": "Which way the money went",
+  "loanYouLentThis": "You lent this",
+  "loanYouBorrowedThis": "You borrowed this",
+  "loanFixed": "Fixed, because part of it is settled",
+  "loanCashOnly": "Cash only. A purchase to pay off goes in Pay later.",
+  "loanFromBudget": "From {budget}",
+  "@loanFromBudget": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanIntoBudget": "Into {budget}",
+  "@loanIntoBudget": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanNoBudget": "No budget",
+  "loanOn": "On",
+  "loanLentTo": "Lent to",
+  "loanBorrowedFrom": "Borrowed from",
+  "loanPeople": "People you’ve used before",
+  "loanEffectLeaves": "It leaves {budget}, but it isn’t spending.",
+  "@loanEffectLeaves": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanEffectAdds": "It adds to {budget}, but it isn’t income.",
+  "@loanEffectAdds": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanEffectNone": "No budget changes. The loan is still tracked here.",
+  "loanEffectEnded": "{budget} has ended. Only its record changes; today’s amount stays as it is.",
+  "@loanEffectEnded": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanEffectNoChange": "No budget changes.",
+  "loanInAWeek": "In a week",
+  "loanInAMonth": "In a month",
+  "loanEndOf": "End of {budget}",
+  "@loanEndOf": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanDueDate": "Due date",
+  "loanSetItAside": "Set it aside to repay",
+  "loanSetItAsideSub": "Held back in {budget} until {day}, like a bill",
+  "@loanSetItAsideSub": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanMoreTitle": "Reminder, contact and note",
+  "loanReminderOn": "Reminder {day}",
+  "@loanReminderOn": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRemindSub": "Before it’s due, on the day, and once more if it’s late",
+  "loanRemindNeedsDate": "Add a due date to get a reminder.",
+  "loanContactLabel": "Phone or email (optional)",
+  "loanNoteLabel": "Note (optional)",
+  "loanSaveLent": "Save as lent",
+  "loanSaveBorrowed": "Save as borrowed",
+  "loanSaveLentAmount": "Save {amount} as lent",
+  "@loanSaveLentAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanSaveBorrowedAmount": "Save {amount} as borrowed",
+  "@loanSaveBorrowedAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanSaveChanges": "Save changes",
+  "loanAddName": "Add a name.",
+  "loanAddAmount": "Add an amount.",
+  "loanMinSettled": "{amount} of it is already settled, so it can’t be less.",
+  "@loanMinSettled": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanDiscardNew": "Discard this loan?",
+  "loanFormFailed": "This didn’t open",
+  "loanFormFailedBody": "Nothing is lost. Try again.",
+  "loanNameRepays": "{name} repays",
+  "@loanNameRepays": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRepayName": "Repay {name}",
+  "@loanRepayName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanEditRepayment": "Edit repayment",
+  "loanNameOwes": "{name} owes",
+  "@loanNameOwes": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanStillOwed": "Still owed",
+  "loanLetRestGo": "Let the rest go",
+  "loanTooMuchThey": "That’s {amount} more than {name} still owes.",
+  "@loanTooMuchThey": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanTooMuchYou": "That’s {amount} more than you still owe {name}.",
+  "@loanTooMuchYou": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanUse": "Use {amount}",
+  "@loanUse": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanOnlyOwed": "Only {amount} was owed.",
+  "@loanOnlyOwed": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWhyOwnMoney": "Not income: it’s your own money coming back.",
+  "loanWhyFromSetAside": "Paid from what {budget} set aside. Not spending.",
+  "@loanWhyFromSetAside": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWhyOtherPays": "Paid by {budget}, so {holder} no longer holds it back.",
+  "@loanWhyOtherPays": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      },
+      "holder": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWhyGivingBack": "Not spending: you’re giving back what you borrowed.",
+  "loanWhyNoBudgetHeld": "No budget pays this. {holder} no longer holds it back.",
+  "@loanWhyNoBudgetHeld": {
+    "placeholders": {
+      "holder": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWhyEnded": "{budget} has ended, so today’s amount stays as it is.",
+  "@loanWhyEnded": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWhyEndedHeld": "{budget} has ended, so only its record changes. {holder} no longer holds it back.",
+  "@loanWhyEndedHeld": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      },
+      "holder": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWhyNoMoney": "No money moves. The history stays.",
+  "loanWhyNoMoneyHeld": "No money moves. {holder} no longer holds {amount} back.",
+  "@loanWhyNoMoneyHeld": {
+    "placeholders": {
+      "holder": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRecordAmount": "Record {amount}",
+  "@loanRecordAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRecordAndLetGo": "Record {amount}, let {rest} go",
+  "@loanRecordAndLetGo": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "rest": {
+        "type": "String"
+      }
+    }
+  },
+  "loanLetAmountGo": "Let {amount} go",
+  "@loanLetAmountGo": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRemoveRepayment": "Remove this repayment",
+  "loanPaidOnHelp": "Repaid on",
+  "loanDiscardRepayment": "Discard this repayment?",
+  "loanSettleTitle": "Settle this loan",
+  "loanWhatHappened": "What happened",
+  "loanTheyRepaidRest": "{name} repaid the rest",
+  "@loanTheyRepaidRest": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanIRepaidRest": "I repaid the rest",
+  "loanRecordedAsRepayment": "It’s recorded as a repayment",
+  "loanILetGo": "I’m letting the rest go",
+  "loanTheyLetGo": "{name} let the rest go",
+  "@loanTheyLetGo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanSettledNoMoney": "Settled without money moving",
+  "loanWhichBudgetLeave": "Which budget did it leave?",
+  "loanWhichBudgetInto": "Which budget did it go into?",
+  "loanADayFor": "{count, plural, =1{{amount} a day for {count} day} other{{amount} a day for {count} days}}",
+  "@loanADayFor": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanBudgetEnded": "This budget has ended",
+  "loanMoneyElsewhere": "Money from somewhere else. Nothing changes.",
+  "loanRecorded": "{amount} recorded. {left} left.",
+  "@loanRecorded": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRepaidFullThey": "{name} has repaid this loan in full.",
+  "@loanRepaidFullThey": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRepaidFullYou": "You’ve repaid this loan in full.",
+  "loanSettledLetGo": "Settled. {amount} let go.",
+  "@loanSettledLetGo": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanSettledBoth": "Settled. {amount} repaid, {rest} let go.",
+  "@loanSettledBoth": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "rest": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRepaymentChanged": "Repayment changed.",
+  "loanRepaymentRemoved": "Repayment removed.",
+  "loanCancelledNotice": "Loan cancelled. Its history is kept.",
+  "loanCountingAgain": "Counting it again.",
+  "loanDeleted": "Loan deleted.",
+  "loanLentNotice": "{amount} lent to {name}.",
+  "@loanLentNotice": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanBorrowedNotice": "{amount} borrowed from {name}.",
+  "@loanBorrowedNotice": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanChangesSaved": "Changes saved.",
+  "loanNowDue": "Now due {day}.",
+  "@loanNowDue": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanTailToday": "Today’s amount is {amount}.",
+  "@loanTailToday": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanTailBudget": "{budget} is {amount} a day.",
+  "@loanTailBudget": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanTailShort": "{budget} is {amount} short.",
+  "@loanTailShort": {
+    "placeholders": {
+      "budget": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanReminderChannelName": "Loan reminders",
+  "loanReminderChannelDescription": "When money you lent or borrowed is due",
+  "loanRemindBackTomorrow": "Due back tomorrow: {name}",
+  "@loanRemindBackTomorrow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRemindBackToday": "Due back today: {name}",
+  "@loanRemindBackToday": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRemindPayTomorrow": "Pay back tomorrow: {name}",
+  "@loanRemindPayTomorrow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRemindPayToday": "Pay back today: {name}",
+  "@loanRemindPayToday": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRemindLate": "One day late: {name}",
+  "@loanRemindLate": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loanRemindBodyLent": "Repaid already? Record it. Or give more time.",
+  "loanRemindBodyBorrowed": "Paid it back? Record it in Monivo.",
+  "homeLessSetAside": "{count, plural, =1{{total} less {amount} for bills and money to pay back, over {count} day, today to {end}.} other{{total} less {amount} for bills and money to pay back, over {count} days, today to {end}.}}",
+  "@homeLessSetAside": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "planTrackPayBack": "{label}, to pay back {amount}",
+  "@planTrackPayBack": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanOpenPayLater": "Open Pay later",
+  "loanOwesInAll": "{name} owes you {amount} in all",
+  "@loanOwesInAll": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanYouOweInAll": "You owe {name} {amount} in all",
+  "@loanYouOweInAll": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanWhyMoved": "{wanted} doesn’t cover this date, so {budget} is used.",
+  "@loanWhyMoved": {
+    "placeholders": {
+      "wanted": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetFormOutsideLoans": "{count, plural, =1{{count} payment for money lent or borrowed falls outside these dates, so it no longer counts here} other{{count} payments for money lent or borrowed fall outside these dates, so they no longer count here}}",
+  "@budgetFormOutsideLoans": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "budgetDeleteAsideLine": "{count, plural, =1{It stops keeping money aside for {count} loan you owe.} other{It stops keeping money aside for {count} loans you owe.}}",
+  "@budgetDeleteAsideLine": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

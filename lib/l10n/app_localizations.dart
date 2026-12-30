@@ -18016,6 +18016,1763 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{{tab}: settle-up in {count} day} other{{tab}: settle-up in {count} days}}'**
   String payLaterReminderInDays(String tab, int count);
+
+  /// No description provided for @loanNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This loan is no longer here.'**
+  String get loanNotFound;
+
+  /// No description provided for @loanEnterAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount above zero.'**
+  String get loanEnterAmount;
+
+  /// No description provided for @loanNameError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name of up to 100 characters.'**
+  String get loanNameError;
+
+  /// No description provided for @loanDateInFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'The date can’t be in the future.'**
+  String get loanDateInFuture;
+
+  /// No description provided for @loanDueBeforeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'The due date can’t be before the loan.'**
+  String get loanDueBeforeStart;
+
+  /// No description provided for @loanNothingOwed.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is owed on this loan.'**
+  String get loanNothingOwed;
+
+  /// No description provided for @loanTooMuch.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {amount} is still owed.'**
+  String loanTooMuch(String amount);
+
+  /// No description provided for @loanBelowRepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} is already repaid or let go, so the loan can’t be less than that.'**
+  String loanBelowRepaid(String amount);
+
+  /// No description provided for @loanRepaymentBeforeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'A repayment can’t be before the loan itself, on {date}.'**
+  String loanRepaymentBeforeStart(String date);
+
+  /// No description provided for @loanStartAfterRepayment.
+  ///
+  /// In en, this message translates to:
+  /// **'The first repayment was on {date}, so the loan can’t be later than that.'**
+  String loanStartAfterRepayment(String date);
+
+  /// No description provided for @loanLockedByRepayments.
+  ///
+  /// In en, this message translates to:
+  /// **'This can’t change once something was repaid.'**
+  String get loanLockedByRepayments;
+
+  /// No description provided for @loanCantDeleteRepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'This loan has repayments, so it can’t be deleted. Cancel it instead.'**
+  String get loanCantDeleteRepaid;
+
+  /// No description provided for @loanIsCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'This loan is cancelled. Bring it back first.'**
+  String get loanIsCancelled;
+
+  /// No description provided for @loanBudgetGone.
+  ///
+  /// In en, this message translates to:
+  /// **'That budget is no longer here.'**
+  String get loanBudgetGone;
+
+  /// No description provided for @loanBudgetCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'{budget} uses another currency.'**
+  String loanBudgetCurrency(String budget);
+
+  /// No description provided for @loanBudgetDates.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} is outside {budget}, which runs {range}.'**
+  String loanBudgetDates(String date, String budget, String range);
+
+  /// No description provided for @loanSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save this. Try again.'**
+  String get loanSaveFailed;
+
+  /// No description provided for @budgetLoanCurrencyLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} loan movement in this budget is in {currency}, so its currency can\'t change.} other{{count} loan movements in this budget are in {currency}, so its currency can\'t change.}}'**
+  String budgetLoanCurrencyLocked(int count, String currency);
+
+  /// No description provided for @budgetDeleteLoansLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} payment for money lent or borrowed stays on its loan, no longer from a budget.} other{{count} payments for money lent or borrowed stay on their loans, no longer from a budget.}}'**
+  String budgetDeleteLoansLine(int count);
+
+  /// No description provided for @closeClosedLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} closed with {amount} left'**
+  String closeClosedLeft(String name, String amount);
+
+  /// No description provided for @closeClosedShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} closed {amount} short'**
+  String closeClosedShort(String name, String amount);
+
+  /// No description provided for @closeResultLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'closed with {amount} left'**
+  String closeResultLeft(String amount);
+
+  /// No description provided for @closeResultShort.
+  ///
+  /// In en, this message translates to:
+  /// **'closed {amount} short'**
+  String closeResultShort(String amount);
+
+  /// No description provided for @lineStopLoanPart.
+  ///
+  /// In en, this message translates to:
+  /// **'pay {title} back {amount}, set aside'**
+  String lineStopLoanPart(String title, String amount);
+
+  /// No description provided for @homeReasonLoansShort.
+  ///
+  /// In en, this message translates to:
+  /// **'After money lent and paid back, this budget is {amount} short.'**
+  String homeReasonLoansShort(String amount);
+
+  /// No description provided for @homeAmountLeftBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} left, with borrowed money'**
+  String homeAmountLeftBorrowed(String amount);
+
+  /// No description provided for @homePartLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} to pay back'**
+  String homePartLoans(String amount);
+
+  /// No description provided for @homeLentAndBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Lent and borrowed'**
+  String get homeLentAndBorrowed;
+
+  /// No description provided for @homeToPayBack.
+  ///
+  /// In en, this message translates to:
+  /// **'To pay back'**
+  String get homeToPayBack;
+
+  /// No description provided for @homeOpenLoan.
+  ///
+  /// In en, this message translates to:
+  /// **'Open loan'**
+  String get homeOpenLoan;
+
+  /// No description provided for @homeLoanSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Money you borrowed. Set aside, so today’s amount already allows for it'**
+  String get homeLoanSub;
+
+  /// No description provided for @homePayBackLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay {title} back, {date}'**
+  String homePayBackLine(String title, String date);
+
+  /// No description provided for @notifyLoansShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{budget} is {amount} short after money lent and paid back. Nothing is free to spend today.'**
+  String notifyLoansShort(String budget, String amount);
+
+  /// No description provided for @notifyEndedLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} ended with {amount} left'**
+  String notifyEndedLeft(String name, String amount);
+
+  /// No description provided for @notifyEndedShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} ended {amount} short'**
+  String notifyEndedShort(String name, String amount);
+
+  /// No description provided for @planTrackLent.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}, lent out {amount}'**
+  String planTrackLent(String label, String amount);
+
+  /// No description provided for @budgetLeftAtClose.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} left at the close'**
+  String budgetLeftAtClose(String amount);
+
+  /// No description provided for @budgetShortAtClose.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} short at the close'**
+  String budgetShortAtClose(String amount);
+
+  /// No description provided for @budgetClosedTrackShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Of {budget}: spent {spent}, then {left} short when {name} closed'**
+  String budgetClosedTrackShort(
+    String budget,
+    String spent,
+    String left,
+    String name,
+  );
+
+  /// No description provided for @budgetNewEndsEarlyShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} ends {date}, {left} short. Anything you add today goes to {next}.'**
+  String budgetNewEndsEarlyShort(
+    String name,
+    String date,
+    String left,
+    String next,
+  );
+
+  /// No description provided for @reportHandOverShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} to {date}. Today’s Safe Spending is {today}, worked out from {active} alone; the {result} {ended} was short isn’t taken off.'**
+  String reportHandOverShort(
+    String amount,
+    String date,
+    String today,
+    String active,
+    String ended,
+    String result,
+  );
+
+  /// No description provided for @reportHandOverToStartShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} to {date}, {daily} a day from then. The {result} {ended} was short isn’t taken off.'**
+  String reportHandOverToStartShort(
+    String amount,
+    String date,
+    String daily,
+    String ended,
+    String result,
+  );
+
+  /// No description provided for @budgetRowShort.
+  ///
+  /// In en, this message translates to:
+  /// **'short'**
+  String get budgetRowShort;
+
+  /// No description provided for @budgetRowShortSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} short'**
+  String budgetRowShortSpoken(String amount);
+
+  /// No description provided for @settingsDataLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} loan} other{{count} loans}}'**
+  String settingsDataLoans(int count);
+
+  /// No description provided for @settingsKindLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'Loans'**
+  String get settingsKindLoans;
+
+  /// No description provided for @settingsImportLoansKept.
+  ///
+  /// In en, this message translates to:
+  /// **'{names} stayed as it was: with the file’s repayments, more would be repaid than was lent.'**
+  String settingsImportLoansKept(String names);
+
+  /// No description provided for @loansTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Loans'**
+  String get loansTab;
+
+  /// No description provided for @loansOwedToYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Owed to you'**
+  String get loansOwedToYou;
+
+  /// No description provided for @loansYouOwe.
+  ///
+  /// In en, this message translates to:
+  /// **'You owe'**
+  String get loansYouOwe;
+
+  /// No description provided for @loansOfLent.
+  ///
+  /// In en, this message translates to:
+  /// **'of {amount} lent'**
+  String loansOfLent(String amount);
+
+  /// No description provided for @loansOfBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'of {amount} borrowed'**
+  String loansOfBorrowed(String amount);
+
+  /// No description provided for @loansOverdueAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} overdue'**
+  String loansOverdueAmount(String amount);
+
+  /// No description provided for @loansNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next {day}'**
+  String loansNext(String day);
+
+  /// No description provided for @loansNextToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Next is today'**
+  String get loansNextToday;
+
+  /// No description provided for @loansNothingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing due soon'**
+  String get loansNothingSoon;
+
+  /// No description provided for @loansWhichSide.
+  ///
+  /// In en, this message translates to:
+  /// **'Money lent or borrowed'**
+  String get loansWhichSide;
+
+  /// No description provided for @loansMoneyLent.
+  ///
+  /// In en, this message translates to:
+  /// **'Money lent'**
+  String get loansMoneyLent;
+
+  /// No description provided for @loansMoneyBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Money borrowed'**
+  String get loansMoneyBorrowed;
+
+  /// No description provided for @loansLend.
+  ///
+  /// In en, this message translates to:
+  /// **'Lend'**
+  String get loansLend;
+
+  /// No description provided for @loansBorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Borrow'**
+  String get loansBorrow;
+
+  /// No description provided for @loansAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'{first} and {second}'**
+  String loansAnd(String first, String second);
+
+  /// No description provided for @loansFilterShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get loansFilterShow;
+
+  /// No description provided for @loansFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get loansFilterAll;
+
+  /// No description provided for @loansFilterActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get loansFilterActive;
+
+  /// No description provided for @loansFilterOverdue.
+  ///
+  /// In en, this message translates to:
+  /// **'Overdue'**
+  String get loansFilterOverdue;
+
+  /// No description provided for @loansFilterSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'Settled'**
+  String get loansFilterSettled;
+
+  /// No description provided for @loansFilterSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{filter}, {count} loan} other{{filter}, {count} loans}}'**
+  String loansFilterSpoken(int count, String filter);
+
+  /// No description provided for @loanLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} left'**
+  String loanLeft(String amount);
+
+  /// No description provided for @loanRepaidAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} repaid'**
+  String loanRepaidAmount(String amount);
+
+  /// No description provided for @loanLetGoAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} let go'**
+  String loanLetGoAmount(String amount);
+
+  /// No description provided for @loanNotCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'not counted'**
+  String get loanNotCounted;
+
+  /// No description provided for @loanDaysLate.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} day late} other{{count} days late}}'**
+  String loanDaysLate(int count);
+
+  /// No description provided for @loanLateDue.
+  ///
+  /// In en, this message translates to:
+  /// **'{late}, due {day}'**
+  String loanLateDue(String late, String day);
+
+  /// No description provided for @loanDueInDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Due {day}, in {count} day} other{Due {day}, in {count} days}}'**
+  String loanDueInDays(int count, String day);
+
+  /// No description provided for @loanDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Due {day}'**
+  String loanDue(String day);
+
+  /// No description provided for @loanDueToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Due today'**
+  String get loanDueToday;
+
+  /// No description provided for @loanAlsoSetAside.
+  ///
+  /// In en, this message translates to:
+  /// **'{due} · set aside'**
+  String loanAlsoSetAside(String due);
+
+  /// No description provided for @loanNoDueDate.
+  ///
+  /// In en, this message translates to:
+  /// **'No due date'**
+  String get loanNoDueDate;
+
+  /// No description provided for @loanSettledOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Settled {day}'**
+  String loanSettledOn(String day);
+
+  /// No description provided for @loanCancelledOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled {day}'**
+  String loanCancelledOn(String day);
+
+  /// No description provided for @loanOfRepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'{repaid} of {original} repaid'**
+  String loanOfRepaid(String repaid, String original);
+
+  /// No description provided for @loanRecordRepayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Record repayment'**
+  String get loanRecordRepayment;
+
+  /// No description provided for @loanRecordRepaymentFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Record repayment, {name}'**
+  String loanRecordRepaymentFor(String name);
+
+  /// No description provided for @loansTodayStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Today, {day}'**
+  String loansTodayStop(String day);
+
+  /// No description provided for @loansFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get loansFinished;
+
+  /// No description provided for @loansNoneOverdue.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is overdue.'**
+  String get loansNoneOverdue;
+
+  /// No description provided for @loansNoneSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing settled yet.'**
+  String get loansNoneSettled;
+
+  /// No description provided for @loansNoneOwesYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody owes you anything.'**
+  String get loansNoneOwesYou;
+
+  /// No description provided for @loansNoneYouOwe.
+  ///
+  /// In en, this message translates to:
+  /// **'You owe nothing.'**
+  String get loansNoneYouOwe;
+
+  /// No description provided for @loansNoneLent.
+  ///
+  /// In en, this message translates to:
+  /// **'You haven’t lent anything.'**
+  String get loansNoneLent;
+
+  /// No description provided for @loansNoneBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'You haven’t borrowed anything.'**
+  String get loansNoneBorrowed;
+
+  /// No description provided for @loansSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search loans by name'**
+  String get loansSearch;
+
+  /// No description provided for @loansSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name'**
+  String get loansSearchHint;
+
+  /// No description provided for @loansNoOne.
+  ///
+  /// In en, this message translates to:
+  /// **'No one called “{query}”.'**
+  String loansNoOne(String query);
+
+  /// No description provided for @loansNoOneHere.
+  ///
+  /// In en, this message translates to:
+  /// **'No one called “{query}” here.'**
+  String loansNoOneHere(String query);
+
+  /// No description provided for @loansClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get loansClearSearch;
+
+  /// No description provided for @loansEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing lent or borrowed yet'**
+  String get loansEmptyTitle;
+
+  /// No description provided for @loansEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep track of money between you and someone else. It never counts as spending or income, but it does change what’s left in your budget.'**
+  String get loansEmptyBody;
+
+  /// No description provided for @loansILentMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'I lent money'**
+  String get loansILentMoney;
+
+  /// No description provided for @loansIBorrowedMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'I borrowed money'**
+  String get loansIBorrowedMoney;
+
+  /// No description provided for @loansErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your loans didn’t open'**
+  String get loansErrorTitle;
+
+  /// No description provided for @loansErrorBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is lost: they’re saved on this phone. Your budget figures still count them.'**
+  String get loansErrorBody;
+
+  /// No description provided for @loansLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your loans'**
+  String get loansLoading;
+
+  /// No description provided for @loanStillToComeBack.
+  ///
+  /// In en, this message translates to:
+  /// **'still to come back'**
+  String get loanStillToComeBack;
+
+  /// No description provided for @loanStillToPayBack.
+  ///
+  /// In en, this message translates to:
+  /// **'still to pay back'**
+  String get loanStillToPayBack;
+
+  /// No description provided for @loanRepaidWord.
+  ///
+  /// In en, this message translates to:
+  /// **'repaid'**
+  String get loanRepaidWord;
+
+  /// No description provided for @loanLetGoWord.
+  ///
+  /// In en, this message translates to:
+  /// **'let go'**
+  String get loanLetGoWord;
+
+  /// No description provided for @loanLentCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'lent, then cancelled'**
+  String get loanLentCancelled;
+
+  /// No description provided for @loanBorrowedCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'borrowed, then cancelled'**
+  String get loanBorrowedCancelled;
+
+  /// No description provided for @loanGiveMoreTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Give more time'**
+  String get loanGiveMoreTime;
+
+  /// No description provided for @loanChangeDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the date'**
+  String get loanChangeDate;
+
+  /// No description provided for @loanNewDueDate.
+  ///
+  /// In en, this message translates to:
+  /// **'New due date'**
+  String get loanNewDueDate;
+
+  /// No description provided for @loanLeftOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Left out of every total'**
+  String get loanLeftOut;
+
+  /// No description provided for @loanYouLent.
+  ///
+  /// In en, this message translates to:
+  /// **'You lent'**
+  String get loanYouLent;
+
+  /// No description provided for @loanYouBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'You borrowed'**
+  String get loanYouBorrowed;
+
+  /// No description provided for @loanDayFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, from {budget}'**
+  String loanDayFrom(String day, String budget);
+
+  /// No description provided for @loanDayInto.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, into {budget}'**
+  String loanDayInto(String day, String budget);
+
+  /// No description provided for @loanDayNoBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, no budget'**
+  String loanDayNoBudget(String day);
+
+  /// No description provided for @loanTheyRepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} repaid'**
+  String loanTheyRepaid(String name);
+
+  /// No description provided for @loanYouRepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'You repaid'**
+  String get loanYouRepaid;
+
+  /// No description provided for @loanNothingLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing left'**
+  String get loanNothingLeft;
+
+  /// No description provided for @loanEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier repayments'**
+  String get loanEarlier;
+
+  /// No description provided for @loanSpan.
+  ///
+  /// In en, this message translates to:
+  /// **'{first} to {last}'**
+  String loanSpan(String first, String last);
+
+  /// No description provided for @loanLetGo.
+  ///
+  /// In en, this message translates to:
+  /// **'Let go'**
+  String get loanLetGo;
+
+  /// No description provided for @loanNoMoneyMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, no money moved'**
+  String loanNoMoneyMoved(String day);
+
+  /// No description provided for @loanDueBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Due back {day}'**
+  String loanDueBack(String day);
+
+  /// No description provided for @loanPayBackBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay back by {day}'**
+  String loanPayBackBy(String day);
+
+  /// No description provided for @loanWasDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Was due {day}'**
+  String loanWasDue(String day);
+
+  /// No description provided for @loanInDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{In {count} day} other{In {count} days}}'**
+  String loanInDays(int count);
+
+  /// No description provided for @loanThatsToday.
+  ///
+  /// In en, this message translates to:
+  /// **'That’s today'**
+  String get loanThatsToday;
+
+  /// No description provided for @loanWheneverSuits.
+  ///
+  /// In en, this message translates to:
+  /// **'Repaid whenever suits'**
+  String get loanWheneverSuits;
+
+  /// No description provided for @loanWhenAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay back when asked'**
+  String get loanWhenAsked;
+
+  /// No description provided for @loanSetAsideIn.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} set aside in {budget}'**
+  String loanSetAsideIn(String amount, String budget);
+
+  /// No description provided for @loanRepaymentsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} repayment} other{{count} repayments}}'**
+  String loanRepaymentsCount(int count);
+
+  /// No description provided for @loanDaysAfterLent.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} day after you lent it} other{{count} days after you lent it}}'**
+  String loanDaysAfterLent(int count);
+
+  /// No description provided for @loanDaysAfterBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} day after you borrowed it} other{{count} days after you borrowed it}}'**
+  String loanDaysAfterBorrowed(int count);
+
+  /// No description provided for @loanSameDay.
+  ///
+  /// In en, this message translates to:
+  /// **'the same day'**
+  String get loanSameDay;
+
+  /// No description provided for @loanRecordLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Record repayment, {amount} left'**
+  String loanRecordLeft(String amount);
+
+  /// No description provided for @loanReminderAt.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, {time}'**
+  String loanReminderAt(String day, String time);
+
+  /// No description provided for @loanReminderOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get loanReminderOff;
+
+  /// No description provided for @loanLastReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Last one sent {day}'**
+  String loanLastReminder(String day);
+
+  /// No description provided for @loanContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact'**
+  String get loanContact;
+
+  /// No description provided for @loanCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get loanCopied;
+
+  /// No description provided for @loanAlsoOwesYou.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} also owes you {amount}'**
+  String loanAlsoOwesYou(String name, String amount);
+
+  /// No description provided for @loanYouAlsoOwe.
+  ///
+  /// In en, this message translates to:
+  /// **'You also owe {name} {amount}'**
+  String loanYouAlsoOwe(String name, String amount);
+
+  /// No description provided for @loanEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit loan'**
+  String get loanEdit;
+
+  /// No description provided for @loanMarkSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as settled'**
+  String get loanMarkSettled;
+
+  /// No description provided for @loanCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel loan'**
+  String get loanCancel;
+
+  /// No description provided for @loanCancelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops counting it, keeps the history'**
+  String get loanCancelHint;
+
+  /// No description provided for @loanDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete loan'**
+  String get loanDelete;
+
+  /// No description provided for @loanDeleteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Added by mistake? This removes it'**
+  String get loanDeleteHint;
+
+  /// No description provided for @loanBringBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring it back'**
+  String get loanBringBack;
+
+  /// No description provided for @loanBringBackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'It counts in your budgets again'**
+  String get loanBringBackHint;
+
+  /// No description provided for @loanMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More for this loan'**
+  String get loanMore;
+
+  /// No description provided for @loanBackToLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to loans'**
+  String get loanBackToLoans;
+
+  /// No description provided for @loanGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan not found'**
+  String get loanGoneTitle;
+
+  /// No description provided for @loanGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been deleted.'**
+  String get loanGoneBody;
+
+  /// No description provided for @loanTodaysAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Today’s amount'**
+  String get loanTodaysAmount;
+
+  /// No description provided for @loanTodaysAmountIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Today’s amount in {budget}'**
+  String loanTodaysAmountIn(String budget);
+
+  /// No description provided for @loanNoChange.
+  ///
+  /// In en, this message translates to:
+  /// **'no change'**
+  String get loanNoChange;
+
+  /// No description provided for @loanBecomes.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: {before} becomes {after}'**
+  String loanBecomes(String label, String before, String after);
+
+  /// No description provided for @loanStays.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: stays {amount}'**
+  String loanStays(String label, String amount);
+
+  /// No description provided for @loanWillBeShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{budget} will be {amount} short.'**
+  String loanWillBeShort(String budget, String amount);
+
+  /// No description provided for @loanCanStillSave.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still save this.'**
+  String get loanCanStillSave;
+
+  /// No description provided for @loanCancelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this loan?'**
+  String get loanCancelTitle;
+
+  /// No description provided for @loanCancelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It stays in your list with its full history, but nothing on it counts. You can bring it back.'**
+  String get loanCancelBody;
+
+  /// No description provided for @loanKeepIt.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get loanKeepIt;
+
+  /// No description provided for @loanEndedRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Its record changes. It has ended'**
+  String get loanEndedRecord;
+
+  /// No description provided for @loanCountAgainTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Count it again?'**
+  String get loanCountAgainTitle;
+
+  /// No description provided for @loanOwesAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will owe you {amount} again.'**
+  String loanOwesAgain(String name, String amount);
+
+  /// No description provided for @loanYouOweAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'You’ll owe {name} {amount} again.'**
+  String loanYouOweAgain(String name, String amount);
+
+  /// No description provided for @loanLeaveIt.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave it'**
+  String get loanLeaveIt;
+
+  /// No description provided for @loanCountAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Count it again'**
+  String get loanCountAgain;
+
+  /// No description provided for @loanNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New loan'**
+  String get loanNew;
+
+  /// No description provided for @loanILent.
+  ///
+  /// In en, this message translates to:
+  /// **'I lent'**
+  String get loanILent;
+
+  /// No description provided for @loanIBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'I borrowed'**
+  String get loanIBorrowed;
+
+  /// No description provided for @loanWhichWay.
+  ///
+  /// In en, this message translates to:
+  /// **'Which way the money went'**
+  String get loanWhichWay;
+
+  /// No description provided for @loanYouLentThis.
+  ///
+  /// In en, this message translates to:
+  /// **'You lent this'**
+  String get loanYouLentThis;
+
+  /// No description provided for @loanYouBorrowedThis.
+  ///
+  /// In en, this message translates to:
+  /// **'You borrowed this'**
+  String get loanYouBorrowedThis;
+
+  /// No description provided for @loanFixed.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed, because part of it is settled'**
+  String get loanFixed;
+
+  /// No description provided for @loanCashOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash only. A purchase to pay off goes in Pay later.'**
+  String get loanCashOnly;
+
+  /// No description provided for @loanFromBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'From {budget}'**
+  String loanFromBudget(String budget);
+
+  /// No description provided for @loanIntoBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'Into {budget}'**
+  String loanIntoBudget(String budget);
+
+  /// No description provided for @loanNoBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'No budget'**
+  String get loanNoBudget;
+
+  /// No description provided for @loanOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get loanOn;
+
+  /// No description provided for @loanLentTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Lent to'**
+  String get loanLentTo;
+
+  /// No description provided for @loanBorrowedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Borrowed from'**
+  String get loanBorrowedFrom;
+
+  /// No description provided for @loanPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'People you’ve used before'**
+  String get loanPeople;
+
+  /// No description provided for @loanEffectLeaves.
+  ///
+  /// In en, this message translates to:
+  /// **'It leaves {budget}, but it isn’t spending.'**
+  String loanEffectLeaves(String budget);
+
+  /// No description provided for @loanEffectAdds.
+  ///
+  /// In en, this message translates to:
+  /// **'It adds to {budget}, but it isn’t income.'**
+  String loanEffectAdds(String budget);
+
+  /// No description provided for @loanEffectNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No budget changes. The loan is still tracked here.'**
+  String get loanEffectNone;
+
+  /// No description provided for @loanEffectEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'{budget} has ended. Only its record changes; today’s amount stays as it is.'**
+  String loanEffectEnded(String budget);
+
+  /// No description provided for @loanEffectNoChange.
+  ///
+  /// In en, this message translates to:
+  /// **'No budget changes.'**
+  String get loanEffectNoChange;
+
+  /// No description provided for @loanInAWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'In a week'**
+  String get loanInAWeek;
+
+  /// No description provided for @loanInAMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'In a month'**
+  String get loanInAMonth;
+
+  /// No description provided for @loanEndOf.
+  ///
+  /// In en, this message translates to:
+  /// **'End of {budget}'**
+  String loanEndOf(String budget);
+
+  /// No description provided for @loanDueDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Due date'**
+  String get loanDueDate;
+
+  /// No description provided for @loanSetItAside.
+  ///
+  /// In en, this message translates to:
+  /// **'Set it aside to repay'**
+  String get loanSetItAside;
+
+  /// No description provided for @loanSetItAsideSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Held back in {budget} until {day}, like a bill'**
+  String loanSetItAsideSub(String budget, String day);
+
+  /// No description provided for @loanMoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder, contact and note'**
+  String get loanMoreTitle;
+
+  /// No description provided for @loanReminderOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder {day}'**
+  String loanReminderOn(String day);
+
+  /// No description provided for @loanRemindSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Before it’s due, on the day, and once more if it’s late'**
+  String get loanRemindSub;
+
+  /// No description provided for @loanRemindNeedsDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a due date to get a reminder.'**
+  String get loanRemindNeedsDate;
+
+  /// No description provided for @loanContactLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone or email (optional)'**
+  String get loanContactLabel;
+
+  /// No description provided for @loanNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get loanNoteLabel;
+
+  /// No description provided for @loanSaveLent.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as lent'**
+  String get loanSaveLent;
+
+  /// No description provided for @loanSaveBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as borrowed'**
+  String get loanSaveBorrowed;
+
+  /// No description provided for @loanSaveLentAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Save {amount} as lent'**
+  String loanSaveLentAmount(String amount);
+
+  /// No description provided for @loanSaveBorrowedAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Save {amount} as borrowed'**
+  String loanSaveBorrowedAmount(String amount);
+
+  /// No description provided for @loanSaveChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get loanSaveChanges;
+
+  /// No description provided for @loanAddName.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a name.'**
+  String get loanAddName;
+
+  /// No description provided for @loanAddAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an amount.'**
+  String get loanAddAmount;
+
+  /// No description provided for @loanMinSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} of it is already settled, so it can’t be less.'**
+  String loanMinSettled(String amount);
+
+  /// No description provided for @loanDiscardNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this loan?'**
+  String get loanDiscardNew;
+
+  /// No description provided for @loanFormFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This didn’t open'**
+  String get loanFormFailed;
+
+  /// No description provided for @loanFormFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is lost. Try again.'**
+  String get loanFormFailedBody;
+
+  /// No description provided for @loanNameRepays.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} repays'**
+  String loanNameRepays(String name);
+
+  /// No description provided for @loanRepayName.
+  ///
+  /// In en, this message translates to:
+  /// **'Repay {name}'**
+  String loanRepayName(String name);
+
+  /// No description provided for @loanEditRepayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit repayment'**
+  String get loanEditRepayment;
+
+  /// No description provided for @loanNameOwes.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} owes'**
+  String loanNameOwes(String name);
+
+  /// No description provided for @loanStillOwed.
+  ///
+  /// In en, this message translates to:
+  /// **'Still owed'**
+  String get loanStillOwed;
+
+  /// No description provided for @loanLetRestGo.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the rest go'**
+  String get loanLetRestGo;
+
+  /// No description provided for @loanTooMuchThey.
+  ///
+  /// In en, this message translates to:
+  /// **'That’s {amount} more than {name} still owes.'**
+  String loanTooMuchThey(String amount, String name);
+
+  /// No description provided for @loanTooMuchYou.
+  ///
+  /// In en, this message translates to:
+  /// **'That’s {amount} more than you still owe {name}.'**
+  String loanTooMuchYou(String amount, String name);
+
+  /// No description provided for @loanUse.
+  ///
+  /// In en, this message translates to:
+  /// **'Use {amount}'**
+  String loanUse(String amount);
+
+  /// No description provided for @loanOnlyOwed.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {amount} was owed.'**
+  String loanOnlyOwed(String amount);
+
+  /// No description provided for @loanWhyOwnMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Not income: it’s your own money coming back.'**
+  String get loanWhyOwnMoney;
+
+  /// No description provided for @loanWhyFromSetAside.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid from what {budget} set aside. Not spending.'**
+  String loanWhyFromSetAside(String budget);
+
+  /// No description provided for @loanWhyOtherPays.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid by {budget}, so {holder} no longer holds it back.'**
+  String loanWhyOtherPays(String budget, String holder);
+
+  /// No description provided for @loanWhyGivingBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Not spending: you’re giving back what you borrowed.'**
+  String get loanWhyGivingBack;
+
+  /// No description provided for @loanWhyNoBudgetHeld.
+  ///
+  /// In en, this message translates to:
+  /// **'No budget pays this. {holder} no longer holds it back.'**
+  String loanWhyNoBudgetHeld(String holder);
+
+  /// No description provided for @loanWhyEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'{budget} has ended, so today’s amount stays as it is.'**
+  String loanWhyEnded(String budget);
+
+  /// No description provided for @loanWhyEndedHeld.
+  ///
+  /// In en, this message translates to:
+  /// **'{budget} has ended, so only its record changes. {holder} no longer holds it back.'**
+  String loanWhyEndedHeld(String budget, String holder);
+
+  /// No description provided for @loanWhyNoMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'No money moves. The history stays.'**
+  String get loanWhyNoMoney;
+
+  /// No description provided for @loanWhyNoMoneyHeld.
+  ///
+  /// In en, this message translates to:
+  /// **'No money moves. {holder} no longer holds {amount} back.'**
+  String loanWhyNoMoneyHeld(String holder, String amount);
+
+  /// No description provided for @loanRecordAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Record {amount}'**
+  String loanRecordAmount(String amount);
+
+  /// No description provided for @loanRecordAndLetGo.
+  ///
+  /// In en, this message translates to:
+  /// **'Record {amount}, let {rest} go'**
+  String loanRecordAndLetGo(String amount, String rest);
+
+  /// No description provided for @loanLetAmountGo.
+  ///
+  /// In en, this message translates to:
+  /// **'Let {amount} go'**
+  String loanLetAmountGo(String amount);
+
+  /// No description provided for @loanRemoveRepayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this repayment'**
+  String get loanRemoveRepayment;
+
+  /// No description provided for @loanPaidOnHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Repaid on'**
+  String get loanPaidOnHelp;
+
+  /// No description provided for @loanDiscardRepayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this repayment?'**
+  String get loanDiscardRepayment;
+
+  /// No description provided for @loanSettleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settle this loan'**
+  String get loanSettleTitle;
+
+  /// No description provided for @loanWhatHappened.
+  ///
+  /// In en, this message translates to:
+  /// **'What happened'**
+  String get loanWhatHappened;
+
+  /// No description provided for @loanTheyRepaidRest.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} repaid the rest'**
+  String loanTheyRepaidRest(String name);
+
+  /// No description provided for @loanIRepaidRest.
+  ///
+  /// In en, this message translates to:
+  /// **'I repaid the rest'**
+  String get loanIRepaidRest;
+
+  /// No description provided for @loanRecordedAsRepayment.
+  ///
+  /// In en, this message translates to:
+  /// **'It’s recorded as a repayment'**
+  String get loanRecordedAsRepayment;
+
+  /// No description provided for @loanILetGo.
+  ///
+  /// In en, this message translates to:
+  /// **'I’m letting the rest go'**
+  String get loanILetGo;
+
+  /// No description provided for @loanTheyLetGo.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} let the rest go'**
+  String loanTheyLetGo(String name);
+
+  /// No description provided for @loanSettledNoMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Settled without money moving'**
+  String get loanSettledNoMoney;
+
+  /// No description provided for @loanWhichBudgetLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Which budget did it leave?'**
+  String get loanWhichBudgetLeave;
+
+  /// No description provided for @loanWhichBudgetInto.
+  ///
+  /// In en, this message translates to:
+  /// **'Which budget did it go into?'**
+  String get loanWhichBudgetInto;
+
+  /// No description provided for @loanADayFor.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{amount} a day for {count} day} other{{amount} a day for {count} days}}'**
+  String loanADayFor(int count, String amount);
+
+  /// No description provided for @loanBudgetEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'This budget has ended'**
+  String get loanBudgetEnded;
+
+  /// No description provided for @loanMoneyElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Money from somewhere else. Nothing changes.'**
+  String get loanMoneyElsewhere;
+
+  /// No description provided for @loanRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} recorded. {left} left.'**
+  String loanRecorded(String amount, String left);
+
+  /// No description provided for @loanRepaidFullThey.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has repaid this loan in full.'**
+  String loanRepaidFullThey(String name);
+
+  /// No description provided for @loanRepaidFullYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You’ve repaid this loan in full.'**
+  String get loanRepaidFullYou;
+
+  /// No description provided for @loanSettledLetGo.
+  ///
+  /// In en, this message translates to:
+  /// **'Settled. {amount} let go.'**
+  String loanSettledLetGo(String amount);
+
+  /// No description provided for @loanSettledBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Settled. {amount} repaid, {rest} let go.'**
+  String loanSettledBoth(String amount, String rest);
+
+  /// No description provided for @loanRepaymentChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment changed.'**
+  String get loanRepaymentChanged;
+
+  /// No description provided for @loanRepaymentRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment removed.'**
+  String get loanRepaymentRemoved;
+
+  /// No description provided for @loanCancelledNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan cancelled. Its history is kept.'**
+  String get loanCancelledNotice;
+
+  /// No description provided for @loanCountingAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Counting it again.'**
+  String get loanCountingAgain;
+
+  /// No description provided for @loanDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan deleted.'**
+  String get loanDeleted;
+
+  /// No description provided for @loanLentNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} lent to {name}.'**
+  String loanLentNotice(String amount, String name);
+
+  /// No description provided for @loanBorrowedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} borrowed from {name}.'**
+  String loanBorrowedNotice(String amount, String name);
+
+  /// No description provided for @loanChangesSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes saved.'**
+  String get loanChangesSaved;
+
+  /// No description provided for @loanNowDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Now due {day}.'**
+  String loanNowDue(String day);
+
+  /// No description provided for @loanTailToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today’s amount is {amount}.'**
+  String loanTailToday(String amount);
+
+  /// No description provided for @loanTailBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'{budget} is {amount} a day.'**
+  String loanTailBudget(String budget, String amount);
+
+  /// No description provided for @loanTailShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{budget} is {amount} short.'**
+  String loanTailShort(String budget, String amount);
+
+  /// No description provided for @loanReminderChannelName.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan reminders'**
+  String get loanReminderChannelName;
+
+  /// No description provided for @loanReminderChannelDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'When money you lent or borrowed is due'**
+  String get loanReminderChannelDescription;
+
+  /// No description provided for @loanRemindBackTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Due back tomorrow: {name}'**
+  String loanRemindBackTomorrow(String name);
+
+  /// No description provided for @loanRemindBackToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Due back today: {name}'**
+  String loanRemindBackToday(String name);
+
+  /// No description provided for @loanRemindPayTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay back tomorrow: {name}'**
+  String loanRemindPayTomorrow(String name);
+
+  /// No description provided for @loanRemindPayToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay back today: {name}'**
+  String loanRemindPayToday(String name);
+
+  /// No description provided for @loanRemindLate.
+  ///
+  /// In en, this message translates to:
+  /// **'One day late: {name}'**
+  String loanRemindLate(String name);
+
+  /// No description provided for @loanRemindBodyLent.
+  ///
+  /// In en, this message translates to:
+  /// **'Repaid already? Record it. Or give more time.'**
+  String get loanRemindBodyLent;
+
+  /// No description provided for @loanRemindBodyBorrowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid it back? Record it in Monivo.'**
+  String get loanRemindBodyBorrowed;
+
+  /// No description provided for @homeLessSetAside.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{total} less {amount} for bills and money to pay back, over {count} day, today to {end}.} other{{total} less {amount} for bills and money to pay back, over {count} days, today to {end}.}}'**
+  String homeLessSetAside(int count, String total, String amount, String end);
+
+  /// No description provided for @planTrackPayBack.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}, to pay back {amount}'**
+  String planTrackPayBack(String label, String amount);
+
+  /// No description provided for @loanOpenPayLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Pay later'**
+  String get loanOpenPayLater;
+
+  /// No description provided for @loanOwesInAll.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} owes you {amount} in all'**
+  String loanOwesInAll(String name, String amount);
+
+  /// No description provided for @loanYouOweInAll.
+  ///
+  /// In en, this message translates to:
+  /// **'You owe {name} {amount} in all'**
+  String loanYouOweInAll(String name, String amount);
+
+  /// No description provided for @loanWhyMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{wanted} doesn’t cover this date, so {budget} is used.'**
+  String loanWhyMoved(String wanted, String budget);
+
+  /// No description provided for @budgetFormOutsideLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} payment for money lent or borrowed falls outside these dates, so it no longer counts here} other{{count} payments for money lent or borrowed fall outside these dates, so they no longer count here}}'**
+  String budgetFormOutsideLoans(int count);
+
+  /// No description provided for @budgetDeleteAsideLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{It stops keeping money aside for {count} loan you owe.} other{It stops keeping money aside for {count} loans you owe.}}'**
+  String budgetDeleteAsideLine(int count);
 }
 
 class _AppLocalizationsDelegate

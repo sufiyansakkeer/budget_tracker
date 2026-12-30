@@ -13054,4 +13054,1255 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get loanNotFound => 'This loan is no longer here.';
+
+  @override
+  String get loanEnterAmount => 'Enter an amount above zero.';
+
+  @override
+  String get loanNameError => 'Enter a name of up to 100 characters.';
+
+  @override
+  String get loanDateInFuture => 'The date can’t be in the future.';
+
+  @override
+  String get loanDueBeforeStart => 'The due date can’t be before the loan.';
+
+  @override
+  String get loanNothingOwed => 'Nothing is owed on this loan.';
+
+  @override
+  String loanTooMuch(String amount) {
+    return 'Only $amount is still owed.';
+  }
+
+  @override
+  String loanBelowRepaid(String amount) {
+    return '$amount is already repaid or let go, so the loan can’t be less than that.';
+  }
+
+  @override
+  String loanRepaymentBeforeStart(String date) {
+    return 'A repayment can’t be before the loan itself, on $date.';
+  }
+
+  @override
+  String loanStartAfterRepayment(String date) {
+    return 'The first repayment was on $date, so the loan can’t be later than that.';
+  }
+
+  @override
+  String get loanLockedByRepayments =>
+      'This can’t change once something was repaid.';
+
+  @override
+  String get loanCantDeleteRepaid =>
+      'This loan has repayments, so it can’t be deleted. Cancel it instead.';
+
+  @override
+  String get loanIsCancelled => 'This loan is cancelled. Bring it back first.';
+
+  @override
+  String get loanBudgetGone => 'That budget is no longer here.';
+
+  @override
+  String loanBudgetCurrency(String budget) {
+    return '$budget uses another currency.';
+  }
+
+  @override
+  String loanBudgetDates(String date, String budget, String range) {
+    return '$date is outside $budget, which runs $range.';
+  }
+
+  @override
+  String get loanSaveFailed => 'Couldn’t save this. Try again.';
+
+  @override
+  String budgetLoanCurrencyLocked(int count, String currency) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count loan movements in this budget are in $currency, so its currency can\'t change.',
+      one:
+          '$count loan movement in this budget is in $currency, so its currency can\'t change.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String budgetDeleteLoansLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count payments for money lent or borrowed stay on their loans, no longer from a budget.',
+      one:
+          '$count payment for money lent or borrowed stays on its loan, no longer from a budget.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String closeClosedLeft(String name, String amount) {
+    return '$name closed with $amount left';
+  }
+
+  @override
+  String closeClosedShort(String name, String amount) {
+    return '$name closed $amount short';
+  }
+
+  @override
+  String closeResultLeft(String amount) {
+    return 'closed with $amount left';
+  }
+
+  @override
+  String closeResultShort(String amount) {
+    return 'closed $amount short';
+  }
+
+  @override
+  String lineStopLoanPart(String title, String amount) {
+    return 'pay $title back $amount, set aside';
+  }
+
+  @override
+  String homeReasonLoansShort(String amount) {
+    return 'After money lent and paid back, this budget is $amount short.';
+  }
+
+  @override
+  String homeAmountLeftBorrowed(String amount) {
+    return '$amount left, with borrowed money';
+  }
+
+  @override
+  String homePartLoans(String amount) {
+    return '$amount to pay back';
+  }
+
+  @override
+  String get homeLentAndBorrowed => 'Lent and borrowed';
+
+  @override
+  String get homeToPayBack => 'To pay back';
+
+  @override
+  String get homeOpenLoan => 'Open loan';
+
+  @override
+  String get homeLoanSub =>
+      'Money you borrowed. Set aside, so today’s amount already allows for it';
+
+  @override
+  String homePayBackLine(String title, String date) {
+    return 'Pay $title back, $date';
+  }
+
+  @override
+  String notifyLoansShort(String budget, String amount) {
+    return '$budget is $amount short after money lent and paid back. Nothing is free to spend today.';
+  }
+
+  @override
+  String notifyEndedLeft(String name, String amount) {
+    return '$name ended with $amount left';
+  }
+
+  @override
+  String notifyEndedShort(String name, String amount) {
+    return '$name ended $amount short';
+  }
+
+  @override
+  String planTrackLent(String label, String amount) {
+    return '$label, lent out $amount';
+  }
+
+  @override
+  String budgetLeftAtClose(String amount) {
+    return '$amount left at the close';
+  }
+
+  @override
+  String budgetShortAtClose(String amount) {
+    return '$amount short at the close';
+  }
+
+  @override
+  String budgetClosedTrackShort(
+    String budget,
+    String spent,
+    String left,
+    String name,
+  ) {
+    return 'Of $budget: spent $spent, then $left short when $name closed';
+  }
+
+  @override
+  String budgetNewEndsEarlyShort(
+    String name,
+    String date,
+    String left,
+    String next,
+  ) {
+    return '$name ends $date, $left short. Anything you add today goes to $next.';
+  }
+
+  @override
+  String reportHandOverShort(
+    String amount,
+    String date,
+    String today,
+    String active,
+    String ended,
+    String result,
+  ) {
+    return '$amount to $date. Today’s Safe Spending is $today, worked out from $active alone; the $result $ended was short isn’t taken off.';
+  }
+
+  @override
+  String reportHandOverToStartShort(
+    String amount,
+    String date,
+    String daily,
+    String ended,
+    String result,
+  ) {
+    return '$amount to $date, $daily a day from then. The $result $ended was short isn’t taken off.';
+  }
+
+  @override
+  String get budgetRowShort => 'short';
+
+  @override
+  String budgetRowShortSpoken(String amount) {
+    return '$amount short';
+  }
+
+  @override
+  String settingsDataLoans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count loans',
+      one: '$count loan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsKindLoans => 'Loans';
+
+  @override
+  String settingsImportLoansKept(String names) {
+    return '$names stayed as it was: with the file’s repayments, more would be repaid than was lent.';
+  }
+
+  @override
+  String get loansTab => 'Loans';
+
+  @override
+  String get loansOwedToYou => 'Owed to you';
+
+  @override
+  String get loansYouOwe => 'You owe';
+
+  @override
+  String loansOfLent(String amount) {
+    return 'of $amount lent';
+  }
+
+  @override
+  String loansOfBorrowed(String amount) {
+    return 'of $amount borrowed';
+  }
+
+  @override
+  String loansOverdueAmount(String amount) {
+    return '$amount overdue';
+  }
+
+  @override
+  String loansNext(String day) {
+    return 'Next $day';
+  }
+
+  @override
+  String get loansNextToday => 'Next is today';
+
+  @override
+  String get loansNothingSoon => 'Nothing due soon';
+
+  @override
+  String get loansWhichSide => 'Money lent or borrowed';
+
+  @override
+  String get loansMoneyLent => 'Money lent';
+
+  @override
+  String get loansMoneyBorrowed => 'Money borrowed';
+
+  @override
+  String get loansLend => 'Lend';
+
+  @override
+  String get loansBorrow => 'Borrow';
+
+  @override
+  String loansAnd(String first, String second) {
+    return '$first and $second';
+  }
+
+  @override
+  String get loansFilterShow => 'Show';
+
+  @override
+  String get loansFilterAll => 'All';
+
+  @override
+  String get loansFilterActive => 'Active';
+
+  @override
+  String get loansFilterOverdue => 'Overdue';
+
+  @override
+  String get loansFilterSettled => 'Settled';
+
+  @override
+  String loansFilterSpoken(int count, String filter) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$filter, $count loans',
+      one: '$filter, $count loan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanLeft(String amount) {
+    return '$amount left';
+  }
+
+  @override
+  String loanRepaidAmount(String amount) {
+    return '$amount repaid';
+  }
+
+  @override
+  String loanLetGoAmount(String amount) {
+    return '$amount let go';
+  }
+
+  @override
+  String get loanNotCounted => 'not counted';
+
+  @override
+  String loanDaysLate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days late',
+      one: '$count day late',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanLateDue(String late, String day) {
+    return '$late, due $day';
+  }
+
+  @override
+  String loanDueInDays(int count, String day) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Due $day, in $count days',
+      one: 'Due $day, in $count day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDue(String day) {
+    return 'Due $day';
+  }
+
+  @override
+  String get loanDueToday => 'Due today';
+
+  @override
+  String loanAlsoSetAside(String due) {
+    return '$due · set aside';
+  }
+
+  @override
+  String get loanNoDueDate => 'No due date';
+
+  @override
+  String loanSettledOn(String day) {
+    return 'Settled $day';
+  }
+
+  @override
+  String loanCancelledOn(String day) {
+    return 'Cancelled $day';
+  }
+
+  @override
+  String loanOfRepaid(String repaid, String original) {
+    return '$repaid of $original repaid';
+  }
+
+  @override
+  String get loanRecordRepayment => 'Record repayment';
+
+  @override
+  String loanRecordRepaymentFor(String name) {
+    return 'Record repayment, $name';
+  }
+
+  @override
+  String loansTodayStop(String day) {
+    return 'Today, $day';
+  }
+
+  @override
+  String get loansFinished => 'Finished';
+
+  @override
+  String get loansNoneOverdue => 'Nothing is overdue.';
+
+  @override
+  String get loansNoneSettled => 'Nothing settled yet.';
+
+  @override
+  String get loansNoneOwesYou => 'Nobody owes you anything.';
+
+  @override
+  String get loansNoneYouOwe => 'You owe nothing.';
+
+  @override
+  String get loansNoneLent => 'You haven’t lent anything.';
+
+  @override
+  String get loansNoneBorrowed => 'You haven’t borrowed anything.';
+
+  @override
+  String get loansSearch => 'Search loans by name';
+
+  @override
+  String get loansSearchHint => 'Search by name';
+
+  @override
+  String loansNoOne(String query) {
+    return 'No one called “$query”.';
+  }
+
+  @override
+  String loansNoOneHere(String query) {
+    return 'No one called “$query” here.';
+  }
+
+  @override
+  String get loansClearSearch => 'Clear search';
+
+  @override
+  String get loansEmptyTitle => 'Nothing lent or borrowed yet';
+
+  @override
+  String get loansEmptyBody =>
+      'Keep track of money between you and someone else. It never counts as spending or income, but it does change what’s left in your budget.';
+
+  @override
+  String get loansILentMoney => 'I lent money';
+
+  @override
+  String get loansIBorrowedMoney => 'I borrowed money';
+
+  @override
+  String get loansErrorTitle => 'Your loans didn’t open';
+
+  @override
+  String get loansErrorBody =>
+      'Nothing is lost: they’re saved on this phone. Your budget figures still count them.';
+
+  @override
+  String get loansLoading => 'Loading your loans';
+
+  @override
+  String get loanStillToComeBack => 'still to come back';
+
+  @override
+  String get loanStillToPayBack => 'still to pay back';
+
+  @override
+  String get loanRepaidWord => 'repaid';
+
+  @override
+  String get loanLetGoWord => 'let go';
+
+  @override
+  String get loanLentCancelled => 'lent, then cancelled';
+
+  @override
+  String get loanBorrowedCancelled => 'borrowed, then cancelled';
+
+  @override
+  String get loanGiveMoreTime => 'Give more time';
+
+  @override
+  String get loanChangeDate => 'Change the date';
+
+  @override
+  String get loanNewDueDate => 'New due date';
+
+  @override
+  String get loanLeftOut => 'Left out of every total';
+
+  @override
+  String get loanYouLent => 'You lent';
+
+  @override
+  String get loanYouBorrowed => 'You borrowed';
+
+  @override
+  String loanDayFrom(String day, String budget) {
+    return '$day, from $budget';
+  }
+
+  @override
+  String loanDayInto(String day, String budget) {
+    return '$day, into $budget';
+  }
+
+  @override
+  String loanDayNoBudget(String day) {
+    return '$day, no budget';
+  }
+
+  @override
+  String loanTheyRepaid(String name) {
+    return '$name repaid';
+  }
+
+  @override
+  String get loanYouRepaid => 'You repaid';
+
+  @override
+  String get loanNothingLeft => 'Nothing left';
+
+  @override
+  String get loanEarlier => 'Earlier repayments';
+
+  @override
+  String loanSpan(String first, String last) {
+    return '$first to $last';
+  }
+
+  @override
+  String get loanLetGo => 'Let go';
+
+  @override
+  String loanNoMoneyMoved(String day) {
+    return '$day, no money moved';
+  }
+
+  @override
+  String loanDueBack(String day) {
+    return 'Due back $day';
+  }
+
+  @override
+  String loanPayBackBy(String day) {
+    return 'Pay back by $day';
+  }
+
+  @override
+  String loanWasDue(String day) {
+    return 'Was due $day';
+  }
+
+  @override
+  String loanInDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'In $count days',
+      one: 'In $count day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanThatsToday => 'That’s today';
+
+  @override
+  String get loanWheneverSuits => 'Repaid whenever suits';
+
+  @override
+  String get loanWhenAsked => 'Pay back when asked';
+
+  @override
+  String loanSetAsideIn(String amount, String budget) {
+    return '$amount set aside in $budget';
+  }
+
+  @override
+  String loanRepaymentsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count repayments',
+      one: '$count repayment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDaysAfterLent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days after you lent it',
+      one: '$count day after you lent it',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDaysAfterBorrowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days after you borrowed it',
+      one: '$count day after you borrowed it',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanSameDay => 'the same day';
+
+  @override
+  String loanRecordLeft(String amount) {
+    return 'Record repayment, $amount left';
+  }
+
+  @override
+  String loanReminderAt(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
+  String get loanReminderOff => 'Off';
+
+  @override
+  String loanLastReminder(String day) {
+    return 'Last one sent $day';
+  }
+
+  @override
+  String get loanContact => 'Contact';
+
+  @override
+  String get loanCopied => 'Copied';
+
+  @override
+  String loanAlsoOwesYou(String name, String amount) {
+    return '$name also owes you $amount';
+  }
+
+  @override
+  String loanYouAlsoOwe(String name, String amount) {
+    return 'You also owe $name $amount';
+  }
+
+  @override
+  String get loanEdit => 'Edit loan';
+
+  @override
+  String get loanMarkSettled => 'Mark as settled';
+
+  @override
+  String get loanCancel => 'Cancel loan';
+
+  @override
+  String get loanCancelHint => 'Stops counting it, keeps the history';
+
+  @override
+  String get loanDelete => 'Delete loan';
+
+  @override
+  String get loanDeleteHint => 'Added by mistake? This removes it';
+
+  @override
+  String get loanBringBack => 'Bring it back';
+
+  @override
+  String get loanBringBackHint => 'It counts in your budgets again';
+
+  @override
+  String get loanMore => 'More for this loan';
+
+  @override
+  String get loanBackToLoans => 'Back to loans';
+
+  @override
+  String get loanGoneTitle => 'Loan not found';
+
+  @override
+  String get loanGoneBody => 'It may have been deleted.';
+
+  @override
+  String get loanTodaysAmount => 'Today’s amount';
+
+  @override
+  String loanTodaysAmountIn(String budget) {
+    return 'Today’s amount in $budget';
+  }
+
+  @override
+  String get loanNoChange => 'no change';
+
+  @override
+  String loanBecomes(String label, String before, String after) {
+    return '$label: $before becomes $after';
+  }
+
+  @override
+  String loanStays(String label, String amount) {
+    return '$label: stays $amount';
+  }
+
+  @override
+  String loanWillBeShort(String budget, String amount) {
+    return '$budget will be $amount short.';
+  }
+
+  @override
+  String get loanCanStillSave => 'You can still save this.';
+
+  @override
+  String get loanCancelTitle => 'Cancel this loan?';
+
+  @override
+  String get loanCancelBody =>
+      'It stays in your list with its full history, but nothing on it counts. You can bring it back.';
+
+  @override
+  String get loanKeepIt => 'Keep it';
+
+  @override
+  String get loanEndedRecord => 'Its record changes. It has ended';
+
+  @override
+  String get loanCountAgainTitle => 'Count it again?';
+
+  @override
+  String loanOwesAgain(String name, String amount) {
+    return '$name will owe you $amount again.';
+  }
+
+  @override
+  String loanYouOweAgain(String name, String amount) {
+    return 'You’ll owe $name $amount again.';
+  }
+
+  @override
+  String get loanLeaveIt => 'Leave it';
+
+  @override
+  String get loanCountAgain => 'Count it again';
+
+  @override
+  String get loanNew => 'New loan';
+
+  @override
+  String get loanILent => 'I lent';
+
+  @override
+  String get loanIBorrowed => 'I borrowed';
+
+  @override
+  String get loanWhichWay => 'Which way the money went';
+
+  @override
+  String get loanYouLentThis => 'You lent this';
+
+  @override
+  String get loanYouBorrowedThis => 'You borrowed this';
+
+  @override
+  String get loanFixed => 'Fixed, because part of it is settled';
+
+  @override
+  String get loanCashOnly =>
+      'Cash only. A purchase to pay off goes in Pay later.';
+
+  @override
+  String loanFromBudget(String budget) {
+    return 'From $budget';
+  }
+
+  @override
+  String loanIntoBudget(String budget) {
+    return 'Into $budget';
+  }
+
+  @override
+  String get loanNoBudget => 'No budget';
+
+  @override
+  String get loanOn => 'On';
+
+  @override
+  String get loanLentTo => 'Lent to';
+
+  @override
+  String get loanBorrowedFrom => 'Borrowed from';
+
+  @override
+  String get loanPeople => 'People you’ve used before';
+
+  @override
+  String loanEffectLeaves(String budget) {
+    return 'It leaves $budget, but it isn’t spending.';
+  }
+
+  @override
+  String loanEffectAdds(String budget) {
+    return 'It adds to $budget, but it isn’t income.';
+  }
+
+  @override
+  String get loanEffectNone =>
+      'No budget changes. The loan is still tracked here.';
+
+  @override
+  String loanEffectEnded(String budget) {
+    return '$budget has ended. Only its record changes; today’s amount stays as it is.';
+  }
+
+  @override
+  String get loanEffectNoChange => 'No budget changes.';
+
+  @override
+  String get loanInAWeek => 'In a week';
+
+  @override
+  String get loanInAMonth => 'In a month';
+
+  @override
+  String loanEndOf(String budget) {
+    return 'End of $budget';
+  }
+
+  @override
+  String get loanDueDate => 'Due date';
+
+  @override
+  String get loanSetItAside => 'Set it aside to repay';
+
+  @override
+  String loanSetItAsideSub(String budget, String day) {
+    return 'Held back in $budget until $day, like a bill';
+  }
+
+  @override
+  String get loanMoreTitle => 'Reminder, contact and note';
+
+  @override
+  String loanReminderOn(String day) {
+    return 'Reminder $day';
+  }
+
+  @override
+  String get loanRemindSub =>
+      'Before it’s due, on the day, and once more if it’s late';
+
+  @override
+  String get loanRemindNeedsDate => 'Add a due date to get a reminder.';
+
+  @override
+  String get loanContactLabel => 'Phone or email (optional)';
+
+  @override
+  String get loanNoteLabel => 'Note (optional)';
+
+  @override
+  String get loanSaveLent => 'Save as lent';
+
+  @override
+  String get loanSaveBorrowed => 'Save as borrowed';
+
+  @override
+  String loanSaveLentAmount(String amount) {
+    return 'Save $amount as lent';
+  }
+
+  @override
+  String loanSaveBorrowedAmount(String amount) {
+    return 'Save $amount as borrowed';
+  }
+
+  @override
+  String get loanSaveChanges => 'Save changes';
+
+  @override
+  String get loanAddName => 'Add a name.';
+
+  @override
+  String get loanAddAmount => 'Add an amount.';
+
+  @override
+  String loanMinSettled(String amount) {
+    return '$amount of it is already settled, so it can’t be less.';
+  }
+
+  @override
+  String get loanDiscardNew => 'Discard this loan?';
+
+  @override
+  String get loanFormFailed => 'This didn’t open';
+
+  @override
+  String get loanFormFailedBody => 'Nothing is lost. Try again.';
+
+  @override
+  String loanNameRepays(String name) {
+    return '$name repays';
+  }
+
+  @override
+  String loanRepayName(String name) {
+    return 'Repay $name';
+  }
+
+  @override
+  String get loanEditRepayment => 'Edit repayment';
+
+  @override
+  String loanNameOwes(String name) {
+    return '$name owes';
+  }
+
+  @override
+  String get loanStillOwed => 'Still owed';
+
+  @override
+  String get loanLetRestGo => 'Let the rest go';
+
+  @override
+  String loanTooMuchThey(String amount, String name) {
+    return 'That’s $amount more than $name still owes.';
+  }
+
+  @override
+  String loanTooMuchYou(String amount, String name) {
+    return 'That’s $amount more than you still owe $name.';
+  }
+
+  @override
+  String loanUse(String amount) {
+    return 'Use $amount';
+  }
+
+  @override
+  String loanOnlyOwed(String amount) {
+    return 'Only $amount was owed.';
+  }
+
+  @override
+  String get loanWhyOwnMoney => 'Not income: it’s your own money coming back.';
+
+  @override
+  String loanWhyFromSetAside(String budget) {
+    return 'Paid from what $budget set aside. Not spending.';
+  }
+
+  @override
+  String loanWhyOtherPays(String budget, String holder) {
+    return 'Paid by $budget, so $holder no longer holds it back.';
+  }
+
+  @override
+  String get loanWhyGivingBack =>
+      'Not spending: you’re giving back what you borrowed.';
+
+  @override
+  String loanWhyNoBudgetHeld(String holder) {
+    return 'No budget pays this. $holder no longer holds it back.';
+  }
+
+  @override
+  String loanWhyEnded(String budget) {
+    return '$budget has ended, so today’s amount stays as it is.';
+  }
+
+  @override
+  String loanWhyEndedHeld(String budget, String holder) {
+    return '$budget has ended, so only its record changes. $holder no longer holds it back.';
+  }
+
+  @override
+  String get loanWhyNoMoney => 'No money moves. The history stays.';
+
+  @override
+  String loanWhyNoMoneyHeld(String holder, String amount) {
+    return 'No money moves. $holder no longer holds $amount back.';
+  }
+
+  @override
+  String loanRecordAmount(String amount) {
+    return 'Record $amount';
+  }
+
+  @override
+  String loanRecordAndLetGo(String amount, String rest) {
+    return 'Record $amount, let $rest go';
+  }
+
+  @override
+  String loanLetAmountGo(String amount) {
+    return 'Let $amount go';
+  }
+
+  @override
+  String get loanRemoveRepayment => 'Remove this repayment';
+
+  @override
+  String get loanPaidOnHelp => 'Repaid on';
+
+  @override
+  String get loanDiscardRepayment => 'Discard this repayment?';
+
+  @override
+  String get loanSettleTitle => 'Settle this loan';
+
+  @override
+  String get loanWhatHappened => 'What happened';
+
+  @override
+  String loanTheyRepaidRest(String name) {
+    return '$name repaid the rest';
+  }
+
+  @override
+  String get loanIRepaidRest => 'I repaid the rest';
+
+  @override
+  String get loanRecordedAsRepayment => 'It’s recorded as a repayment';
+
+  @override
+  String get loanILetGo => 'I’m letting the rest go';
+
+  @override
+  String loanTheyLetGo(String name) {
+    return '$name let the rest go';
+  }
+
+  @override
+  String get loanSettledNoMoney => 'Settled without money moving';
+
+  @override
+  String get loanWhichBudgetLeave => 'Which budget did it leave?';
+
+  @override
+  String get loanWhichBudgetInto => 'Which budget did it go into?';
+
+  @override
+  String loanADayFor(int count, String amount) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$amount a day for $count days',
+      one: '$amount a day for $count day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanBudgetEnded => 'This budget has ended';
+
+  @override
+  String get loanMoneyElsewhere =>
+      'Money from somewhere else. Nothing changes.';
+
+  @override
+  String loanRecorded(String amount, String left) {
+    return '$amount recorded. $left left.';
+  }
+
+  @override
+  String loanRepaidFullThey(String name) {
+    return '$name has repaid this loan in full.';
+  }
+
+  @override
+  String get loanRepaidFullYou => 'You’ve repaid this loan in full.';
+
+  @override
+  String loanSettledLetGo(String amount) {
+    return 'Settled. $amount let go.';
+  }
+
+  @override
+  String loanSettledBoth(String amount, String rest) {
+    return 'Settled. $amount repaid, $rest let go.';
+  }
+
+  @override
+  String get loanRepaymentChanged => 'Repayment changed.';
+
+  @override
+  String get loanRepaymentRemoved => 'Repayment removed.';
+
+  @override
+  String get loanCancelledNotice => 'Loan cancelled. Its history is kept.';
+
+  @override
+  String get loanCountingAgain => 'Counting it again.';
+
+  @override
+  String get loanDeleted => 'Loan deleted.';
+
+  @override
+  String loanLentNotice(String amount, String name) {
+    return '$amount lent to $name.';
+  }
+
+  @override
+  String loanBorrowedNotice(String amount, String name) {
+    return '$amount borrowed from $name.';
+  }
+
+  @override
+  String get loanChangesSaved => 'Changes saved.';
+
+  @override
+  String loanNowDue(String day) {
+    return 'Now due $day.';
+  }
+
+  @override
+  String loanTailToday(String amount) {
+    return 'Today’s amount is $amount.';
+  }
+
+  @override
+  String loanTailBudget(String budget, String amount) {
+    return '$budget is $amount a day.';
+  }
+
+  @override
+  String loanTailShort(String budget, String amount) {
+    return '$budget is $amount short.';
+  }
+
+  @override
+  String get loanReminderChannelName => 'Loan reminders';
+
+  @override
+  String get loanReminderChannelDescription =>
+      'When money you lent or borrowed is due';
+
+  @override
+  String loanRemindBackTomorrow(String name) {
+    return 'Due back tomorrow: $name';
+  }
+
+  @override
+  String loanRemindBackToday(String name) {
+    return 'Due back today: $name';
+  }
+
+  @override
+  String loanRemindPayTomorrow(String name) {
+    return 'Pay back tomorrow: $name';
+  }
+
+  @override
+  String loanRemindPayToday(String name) {
+    return 'Pay back today: $name';
+  }
+
+  @override
+  String loanRemindLate(String name) {
+    return 'One day late: $name';
+  }
+
+  @override
+  String get loanRemindBodyLent =>
+      'Repaid already? Record it. Or give more time.';
+
+  @override
+  String get loanRemindBodyBorrowed => 'Paid it back? Record it in Monivo.';
+
+  @override
+  String homeLessSetAside(int count, String total, String amount, String end) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$total less $amount for bills and money to pay back, over $count days, today to $end.',
+      one:
+          '$total less $amount for bills and money to pay back, over $count day, today to $end.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String planTrackPayBack(String label, String amount) {
+    return '$label, to pay back $amount';
+  }
+
+  @override
+  String get loanOpenPayLater => 'Open Pay later';
+
+  @override
+  String loanOwesInAll(String name, String amount) {
+    return '$name owes you $amount in all';
+  }
+
+  @override
+  String loanYouOweInAll(String name, String amount) {
+    return 'You owe $name $amount in all';
+  }
+
+  @override
+  String loanWhyMoved(String wanted, String budget) {
+    return '$wanted doesn’t cover this date, so $budget is used.';
+  }
+
+  @override
+  String budgetFormOutsideLoans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count payments for money lent or borrowed fall outside these dates, so they no longer count here',
+      one:
+          '$count payment for money lent or borrowed falls outside these dates, so it no longer counts here',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String budgetDeleteAsideLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'It stops keeping money aside for $count loans you owe.',
+      one: 'It stops keeping money aside for $count loan you owe.',
+    );
+    return '$_temp0';
+  }
 }
