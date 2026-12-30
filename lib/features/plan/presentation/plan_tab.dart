@@ -11,7 +11,8 @@ import '../../../l10n/l10n.dart';
 enum PlanTab {
   budget('budget'),
   bills('bills'),
-  payLater('payLater');
+  payLater('payLater'),
+  loans('loans');
 
   const PlanTab(this.id);
 
@@ -23,6 +24,7 @@ enum PlanTab {
     budget => L10n.current.commonBudget,
     bills => L10n.current.commonBills,
     payLater => L10n.current.planTabPayLater,
+    loans => L10n.current.loansTab,
   };
 
   /// Plan's own path.

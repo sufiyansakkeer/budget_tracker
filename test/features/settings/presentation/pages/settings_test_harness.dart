@@ -79,8 +79,12 @@ class StaticAppUpdateBloc extends Bloc<AppUpdateEvent, AppUpdateState>
 class FakeImportDataUseCase implements ImportDataUseCase {
   CsvImportPreview? preview;
   SettingsFailure? failure;
+  bool dataFile;
 
-  FakeImportDataUseCase({this.preview, this.failure});
+  FakeImportDataUseCase({this.preview, this.failure, this.dataFile = false});
+
+  @override
+  Future<bool> isDataFile(String path) async => dataFile;
 
   @override
   Future<SettingsResult<CsvImportPreview>> previewCsv(String path) async =>

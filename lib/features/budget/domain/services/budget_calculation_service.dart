@@ -62,7 +62,8 @@ class BudgetCalculationService {
     return remaining < 1 ? 1 : remaining;
   }
 
-  /// Remaining budget after subtracting total spending.
+  /// Remaining budget after subtracting total spending and adding the
+  /// period's [loanEffect] (money lent is negative, borrowed positive).
   ///
   /// With [currency], the subtraction is done in its minor units
   /// ([MoneyMath.subtract]), so a budget spent to exactly zero is 0, not a
@@ -71,9 +72,12 @@ class BudgetCalculationService {
     required double monthlyAmount,
     required double totalSpent,
     String? currency,
+    double loanEffect = 0,
   }) {
-    if (currency == null) return monthlyAmount - totalSpent;
-    return MoneyMath.forCurrency(currency).subtract(monthlyAmount, totalSpent);
+    if (currency == null) return monthlyAmount - totalSpent + loanEffect;
+    final money = MoneyMath.forCurrency(currency);
+    final left = money.subtract(monthlyAmount, totalSpent);
+    return loanEffect == 0 ? left : money.subtract(left, -loanEffect);
   }
 
   /// Primitive division used by [calculateTodaySafeSpending].

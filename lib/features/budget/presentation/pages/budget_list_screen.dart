@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../loans/presentation/loan_access.dart';
+import '../../../loans/domain/services/loan_ledger.dart';
+import '../../../loans/domain/services/loan_budget_effect.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/di/injection.dart';
@@ -43,6 +46,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
   late final ManageBudgetUseCase _manageBudget = getIt<ManageBudgetUseCase>();
   List<BudgetEntity>? _budgets;
   String? _activeBudgetId;
+  List<LoanLedger> _loans = const [];
 
   /// "Archived budgets (N)" was opened.
   bool _showArchived = false;
@@ -50,6 +54,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
   String? _error;
   StreamSubscription<void>? _refreshSubscription;
   StreamSubscription<void>? _budgetSwitchSubscription;
+  StreamSubscription<void>? _loansSubscription;
 
   @override
   void initState() {
@@ -61,12 +66,16 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     _budgetSwitchSubscription = RefreshBuses.budgets.changes.listen((_) {
       if (mounted) _load(silent: true);
     });
+    _loansSubscription = RefreshBuses.loans.changes.listen((_) {
+      if (mounted) _load(silent: true);
+    });
   }
 
   @override
   void dispose() {
     _refreshSubscription?.cancel();
     _budgetSwitchSubscription?.cancel();
+    _loansSubscription?.cancel();
     super.dispose();
   }
 
@@ -82,10 +91,13 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     try {
       final budgets = await _manageBudget.getAll();
       final activeId = await _manageBudget.activeBudgetId();
+      final loans = await LoanAccess.read();
+      if (loans == null) throw StateError('Loans could not be read');
       if (!mounted) return;
 
       setState(() {
         _budgets = budgets;
+        _loans = loans;
         _activeBudgetId = activeId;
         _loading = false;
         _error = null;
@@ -301,6 +313,13 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
         budget: budget,
         now: now,
         isActive: budget.id == _activeBudgetId,
+        loanEffect: LoanBudgetEffect.cash(
+          _loans,
+          budgetId: budget.id,
+          currency: budget.currency,
+          start: budget.startDate,
+          end: budget.endDate,
+        ),
         onTap: () => context.pushUnique('/app/budgets/${budget.id}'),
       ),
     );

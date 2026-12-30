@@ -13680,4 +13680,1310 @@ class AppLocalizationsAr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get loanNotFound => 'لم يعد هذا القرض موجودًا.';
+
+  @override
+  String get loanEnterAmount => 'أدخل مبلغًا أكبر من صفر.';
+
+  @override
+  String get loanNameError => 'أدخل اسمًا لا يتجاوز 100 حرف.';
+
+  @override
+  String get loanDateInFuture => 'لا يمكن أن يكون التاريخ في المستقبل.';
+
+  @override
+  String get loanDueBeforeStart => 'لا يمكن أن يسبق موعد السداد تاريخ القرض.';
+
+  @override
+  String get loanNothingOwed => 'لا شيء مستحق على هذا القرض.';
+
+  @override
+  String loanTooMuch(String amount) {
+    return 'المتبقي ‎$amount فقط.';
+  }
+
+  @override
+  String loanBelowRepaid(String amount) {
+    return 'سُدّد أو أُعفي ‎$amount بالفعل، فلا يمكن أن يقل القرض عن ذلك.';
+  }
+
+  @override
+  String loanRepaymentBeforeStart(String date) {
+    return 'لا يمكن أن يسبق السداد القرض نفسه في ‎$date.';
+  }
+
+  @override
+  String loanStartAfterRepayment(String date) {
+    return 'كان أول سداد في ‎$date، فلا يمكن أن يكون القرض بعد ذلك.';
+  }
+
+  @override
+  String get loanLockedByRepayments => 'لا يمكن تغيير هذا بعد سداد شيء.';
+
+  @override
+  String get loanCantDeleteRepaid =>
+      'لهذا القرض دفعات سداد، فلا يمكن حذفه. ألغِه بدلًا من ذلك.';
+
+  @override
+  String get loanIsCancelled => 'هذا القرض ملغى. أعده أولًا.';
+
+  @override
+  String get loanBudgetGone => 'لم تعد تلك الميزانية موجودة.';
+
+  @override
+  String loanBudgetCurrency(String budget) {
+    return 'تستخدم ‎$budget عملة أخرى.';
+  }
+
+  @override
+  String loanBudgetDates(String date, String budget, String range) {
+    return '‎$date خارج ‎$budget، التي تمتد ‎$range.';
+  }
+
+  @override
+  String get loanSaveFailed => 'تعذّر الحفظ. حاول مرة أخرى.';
+
+  @override
+  String budgetLoanCurrencyLocked(int count, String currency) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count حركة قروض في هذه الميزانية بـ ‎$currency، فلا يمكن تغيير عملتها.',
+      many:
+          '$count حركة قروض في هذه الميزانية بـ ‎$currency، فلا يمكن تغيير عملتها.',
+      few:
+          '$count حركات قروض في هذه الميزانية بـ ‎$currency، فلا يمكن تغيير عملتها.',
+      two: 'حركتا قروض في هذه الميزانية بـ ‎$currency، فلا يمكن تغيير عملتها.',
+      one:
+          'حركة قرض واحدة في هذه الميزانية بـ ‎$currency، فلا يمكن تغيير عملتها.',
+      zero:
+          '$count حركة قروض في هذه الميزانية بـ ‎$currency، فلا يمكن تغيير عملتها.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String budgetDeleteLoansLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ستبقى $count دفعة لمال أقرضته أو اقترضته في سجلها، دون ميزانية.',
+      many: 'ستبقى $count دفعة لمال أقرضته أو اقترضته في سجلها، دون ميزانية.',
+      few: 'ستبقى $count دفعات لمال أقرضته أو اقترضته في سجلها، دون ميزانية.',
+      two: 'ستبقى دفعتان لمال أقرضته أو اقترضته في سجلهما، دون ميزانية.',
+      one: 'ستبقى دفعة واحدة لمال أقرضته أو اقترضته في سجلها، دون ميزانية.',
+      zero: 'ستبقى $count دفعة لمال أقرضته أو اقترضته في سجلها، دون ميزانية.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String closeClosedLeft(String name, String amount) {
+    return 'أُغلقت ‎$name وتبقّى ‎$amount';
+  }
+
+  @override
+  String closeClosedShort(String name, String amount) {
+    return 'أُغلقت ‎$name وينقصها ‎$amount';
+  }
+
+  @override
+  String closeResultLeft(String amount) {
+    return 'أُغلقت وتبقّى ‎$amount';
+  }
+
+  @override
+  String closeResultShort(String amount) {
+    return 'أُغلقت وينقصها ‎$amount';
+  }
+
+  @override
+  String lineStopLoanPart(String title, String amount) {
+    return 'سداد ‎$amount إلى ‎$title، مُجنَّب';
+  }
+
+  @override
+  String homeReasonLoansShort(String amount) {
+    return 'بعد المال الذي أقرضته أو سددته، ينقص هذه الميزانية ‎$amount.';
+  }
+
+  @override
+  String homeAmountLeftBorrowed(String amount) {
+    return 'تبقّى ‎$amount، مع المال المقترض';
+  }
+
+  @override
+  String homePartLoans(String amount) {
+    return '‎$amount للسداد';
+  }
+
+  @override
+  String get homeLentAndBorrowed => 'إقراض واقتراض';
+
+  @override
+  String get homeToPayBack => 'للسداد';
+
+  @override
+  String get homeOpenLoan => 'فتح القرض';
+
+  @override
+  String get homeLoanSub =>
+      'مال اقترضته. مُجنَّب، لذا مبلغ اليوم يأخذه في الحسبان';
+
+  @override
+  String homePayBackLine(String title, String date) {
+    return 'السداد إلى ‎$title، ‎$date';
+  }
+
+  @override
+  String notifyLoansShort(String budget, String amount) {
+    return 'ينقص ‎$budget مبلغ ‎$amount بعد المال الذي أقرضته أو سددته. لا شيء متاح للصرف اليوم.';
+  }
+
+  @override
+  String notifyEndedLeft(String name, String amount) {
+    return 'انتهت ‎$name وتبقّى ‎$amount';
+  }
+
+  @override
+  String notifyEndedShort(String name, String amount) {
+    return 'انتهت ‎$name وينقصها ‎$amount';
+  }
+
+  @override
+  String planTrackLent(String label, String amount) {
+    return '‎$label، أُقرض منها ‎$amount';
+  }
+
+  @override
+  String budgetLeftAtClose(String amount) {
+    return 'تبقّى ‎$amount عند الإغلاق';
+  }
+
+  @override
+  String budgetShortAtClose(String amount) {
+    return 'ينقص ‎$amount عند الإغلاق';
+  }
+
+  @override
+  String budgetClosedTrackShort(
+    String budget,
+    String spent,
+    String left,
+    String name,
+  ) {
+    return 'من ‎$budget: المصروف ‎$spent، ثم نقص ‎$left عند إغلاق ‎$name';
+  }
+
+  @override
+  String budgetNewEndsEarlyShort(
+    String name,
+    String date,
+    String left,
+    String next,
+  ) {
+    return 'تنتهي ‎$name في ‎$date وينقصها ‎$left. أي شيء تضيفه اليوم يذهب إلى ‎$next.';
+  }
+
+  @override
+  String reportHandOverShort(
+    String amount,
+    String date,
+    String today,
+    String active,
+    String ended,
+    String result,
+  ) {
+    return '‎$amount حتى ‎$date. الصرف الآمن اليوم ‎$today، محسوبًا من ‎$active وحدها؛ لا يُخصم نقص ‎$ended البالغ ‎$result.';
+  }
+
+  @override
+  String reportHandOverToStartShort(
+    String amount,
+    String date,
+    String daily,
+    String ended,
+    String result,
+  ) {
+    return '‎$amount حتى ‎$date، ‎$daily في اليوم من حينها. لا يُخصم نقص ‎$ended البالغ ‎$result.';
+  }
+
+  @override
+  String get budgetRowShort => 'ناقص';
+
+  @override
+  String budgetRowShortSpoken(String amount) {
+    return 'ينقص ‎$amount';
+  }
+
+  @override
+  String settingsDataLoans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count قرض',
+      many: '$count قرضًا',
+      few: '$count قروض',
+      two: 'قرضان',
+      one: 'قرض واحد',
+      zero: '$count قرض',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsKindLoans => 'القروض';
+
+  @override
+  String settingsImportLoansKept(String names) {
+    return 'بقي ‎$names كما كان: مع دفعات الملف يصبح المسدد أكثر من المبلغ الأصلي.';
+  }
+
+  @override
+  String get loansTab => 'القروض';
+
+  @override
+  String get loansOwedToYou => 'مستحق لك';
+
+  @override
+  String get loansYouOwe => 'مستحق عليك';
+
+  @override
+  String loansOfLent(String amount) {
+    return 'من ‎$amount أقرضتها';
+  }
+
+  @override
+  String loansOfBorrowed(String amount) {
+    return 'من ‎$amount اقترضتها';
+  }
+
+  @override
+  String loansOverdueAmount(String amount) {
+    return '‎$amount متأخرة';
+  }
+
+  @override
+  String loansNext(String day) {
+    return 'التالي ‎$day';
+  }
+
+  @override
+  String get loansNextToday => 'التالي اليوم';
+
+  @override
+  String get loansNothingSoon => 'لا شيء مستحق قريبًا';
+
+  @override
+  String get loansWhichSide => 'أموال أقرضتها أو اقترضتها';
+
+  @override
+  String get loansMoneyLent => 'أموال أقرضتها';
+
+  @override
+  String get loansMoneyBorrowed => 'أموال اقترضتها';
+
+  @override
+  String get loansLend => 'إقراض';
+
+  @override
+  String get loansBorrow => 'اقتراض';
+
+  @override
+  String loansAnd(String first, String second) {
+    return '‎$first و‎$second';
+  }
+
+  @override
+  String get loansFilterShow => 'عرض';
+
+  @override
+  String get loansFilterAll => 'الكل';
+
+  @override
+  String get loansFilterActive => 'جارية';
+
+  @override
+  String get loansFilterOverdue => 'متأخرة';
+
+  @override
+  String get loansFilterSettled => 'مسوّاة';
+
+  @override
+  String loansFilterSpoken(int count, String filter) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '‎$filter، $count قرض',
+      many: '‎$filter، $count قرضًا',
+      few: '‎$filter، $count قروض',
+      two: '‎$filter، قرضان',
+      one: '‎$filter، قرض واحد',
+      zero: '‎$filter، $count قرض',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanLeft(String amount) {
+    return '‎$amount متبقية';
+  }
+
+  @override
+  String loanRepaidAmount(String amount) {
+    return '‎$amount مسدَّدة';
+  }
+
+  @override
+  String loanLetGoAmount(String amount) {
+    return '‎$amount أُسقطت';
+  }
+
+  @override
+  String get loanNotCounted => 'غير محتسب';
+
+  @override
+  String loanDaysLate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'متأخر $count يوم',
+      many: 'متأخر $count يومًا',
+      few: 'متأخر $count أيام',
+      two: 'متأخر يومين',
+      one: 'متأخر يومًا واحدًا',
+      zero: 'متأخر $count يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanLateDue(String late, String day) {
+    return '‎$late، كان موعده ‎$day';
+  }
+
+  @override
+  String loanDueInDays(int count, String day) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'موعده ‎$day، بعد $count يوم',
+      many: 'موعده ‎$day، بعد $count يومًا',
+      few: 'موعده ‎$day، بعد $count أيام',
+      two: 'موعده ‎$day، بعد يومين',
+      one: 'موعده ‎$day، بعد يوم',
+      zero: 'موعده ‎$day، بعد $count يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDue(String day) {
+    return 'موعده ‎$day';
+  }
+
+  @override
+  String get loanDueToday => 'موعده اليوم';
+
+  @override
+  String loanAlsoSetAside(String due) {
+    return '‎$due · مجنَّب';
+  }
+
+  @override
+  String get loanNoDueDate => 'دون موعد سداد';
+
+  @override
+  String loanSettledOn(String day) {
+    return 'سُوّي ‎$day';
+  }
+
+  @override
+  String loanCancelledOn(String day) {
+    return 'أُلغي ‎$day';
+  }
+
+  @override
+  String loanOfRepaid(String repaid, String original) {
+    return 'سُدّد ‎$repaid من ‎$original';
+  }
+
+  @override
+  String get loanRecordRepayment => 'تسجيل سداد';
+
+  @override
+  String loanRecordRepaymentFor(String name) {
+    return 'تسجيل سداد، ‎$name';
+  }
+
+  @override
+  String loansTodayStop(String day) {
+    return 'اليوم، ‎$day';
+  }
+
+  @override
+  String get loansFinished => 'منتهية';
+
+  @override
+  String get loansNoneOverdue => 'لا شيء متأخر.';
+
+  @override
+  String get loansNoneSettled => 'لم يُسوَّ شيء بعد.';
+
+  @override
+  String get loansNoneOwesYou => 'ليس لك شيء على أحد.';
+
+  @override
+  String get loansNoneYouOwe => 'لا شيء مستحق عليك.';
+
+  @override
+  String get loansNoneLent => 'لم تقرض شيئًا بعد.';
+
+  @override
+  String get loansNoneBorrowed => 'لم تقترض شيئًا بعد.';
+
+  @override
+  String get loansSearch => 'البحث في القروض بالاسم';
+
+  @override
+  String get loansSearchHint => 'ابحث بالاسم';
+
+  @override
+  String loansNoOne(String query) {
+    return 'لا أحد باسم «‎$query».';
+  }
+
+  @override
+  String loansNoOneHere(String query) {
+    return 'لا أحد باسم «‎$query» هنا.';
+  }
+
+  @override
+  String get loansClearSearch => 'مسح البحث';
+
+  @override
+  String get loansEmptyTitle => 'لا إقراض ولا اقتراض بعد';
+
+  @override
+  String get loansEmptyBody =>
+      'تابع الأموال بينك وبين غيرك. لا تُحسب إنفاقًا ولا دخلًا، لكنها تغيّر المتبقي في ميزانيتك.';
+
+  @override
+  String get loansILentMoney => 'أقرضت مالًا';
+
+  @override
+  String get loansIBorrowedMoney => 'اقترضت مالًا';
+
+  @override
+  String get loansErrorTitle => 'تعذّر فتح قروضك';
+
+  @override
+  String get loansErrorBody =>
+      'لم يضع شيء: قروضك محفوظة على هذا الهاتف، ولا تزال أرقام ميزانيتك تحتسبها.';
+
+  @override
+  String get loansLoading => 'جارٍ تحميل قروضك';
+
+  @override
+  String get loanStillToComeBack => 'لم تُسدَّد لك بعد';
+
+  @override
+  String get loanStillToPayBack => 'بقيت عليك';
+
+  @override
+  String get loanRepaidWord => 'مسدَّدة';
+
+  @override
+  String get loanLetGoWord => 'أُسقطت';
+
+  @override
+  String get loanLentCancelled => 'أُقرضت، ثم أُلغي القرض';
+
+  @override
+  String get loanBorrowedCancelled => 'اقتُرضت، ثم أُلغي القرض';
+
+  @override
+  String get loanGiveMoreTime => 'تمديد الموعد';
+
+  @override
+  String get loanChangeDate => 'تغيير الموعد';
+
+  @override
+  String get loanNewDueDate => 'موعد السداد الجديد';
+
+  @override
+  String get loanLeftOut => 'لا يُحتسب في أي مجموع';
+
+  @override
+  String get loanYouLent => 'أقرضت';
+
+  @override
+  String get loanYouBorrowed => 'اقترضت';
+
+  @override
+  String loanDayFrom(String day, String budget) {
+    return '‎$day، من ‎$budget';
+  }
+
+  @override
+  String loanDayInto(String day, String budget) {
+    return '‎$day، إلى ‎$budget';
+  }
+
+  @override
+  String loanDayNoBudget(String day) {
+    return '‎$day، دون ميزانية';
+  }
+
+  @override
+  String loanTheyRepaid(String name) {
+    return 'سداد من ‎$name';
+  }
+
+  @override
+  String get loanYouRepaid => 'سدّدت';
+
+  @override
+  String get loanNothingLeft => 'لم يبقَ شيء';
+
+  @override
+  String get loanEarlier => 'دفعات سداد سابقة';
+
+  @override
+  String loanSpan(String first, String last) {
+    return 'من ‎$first إلى ‎$last';
+  }
+
+  @override
+  String get loanLetGo => 'إسقاط';
+
+  @override
+  String loanNoMoneyMoved(String day) {
+    return '‎$day، دون انتقال مال';
+  }
+
+  @override
+  String loanDueBack(String day) {
+    return 'موعد السداد لك ‎$day';
+  }
+
+  @override
+  String loanPayBackBy(String day) {
+    return 'عليك السداد في ‎$day';
+  }
+
+  @override
+  String loanWasDue(String day) {
+    return 'كان موعده ‎$day';
+  }
+
+  @override
+  String loanInDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'بعد $count يوم',
+      many: 'بعد $count يومًا',
+      few: 'بعد $count أيام',
+      two: 'بعد يومين',
+      one: 'بعد يوم',
+      zero: 'بعد $count يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanThatsToday => 'اليوم';
+
+  @override
+  String get loanWheneverSuits => 'يُسدَّد متى تيسّر';
+
+  @override
+  String get loanWhenAsked => 'يُسدَّد عند الطلب';
+
+  @override
+  String loanSetAsideIn(String amount, String budget) {
+    return '‎$amount مجنّبة في ‎$budget';
+  }
+
+  @override
+  String loanRepaymentsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count دفعة سداد',
+      many: '$count دفعة سداد',
+      few: '$count دفعات سداد',
+      two: 'دفعتا سداد',
+      one: 'دفعة سداد واحدة',
+      zero: '$count دفعة سداد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDaysAfterLent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'بعد $count يوم من الإقراض',
+      many: 'بعد $count يومًا من الإقراض',
+      few: 'بعد $count أيام من الإقراض',
+      two: 'بعد يومين من الإقراض',
+      one: 'بعد يوم من الإقراض',
+      zero: 'بعد $count يوم من الإقراض',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDaysAfterBorrowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'بعد $count يوم من الاقتراض',
+      many: 'بعد $count يومًا من الاقتراض',
+      few: 'بعد $count أيام من الاقتراض',
+      two: 'بعد يومين من الاقتراض',
+      one: 'بعد يوم من الاقتراض',
+      zero: 'بعد $count يوم من الاقتراض',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanSameDay => 'في اليوم نفسه';
+
+  @override
+  String loanRecordLeft(String amount) {
+    return 'تسجيل سداد، المتبقي ‎$amount';
+  }
+
+  @override
+  String loanReminderAt(String day, String time) {
+    return '‎$day، ‎$time';
+  }
+
+  @override
+  String get loanReminderOff => 'متوقف';
+
+  @override
+  String loanLastReminder(String day) {
+    return 'أُرسل آخر تذكير ‎$day';
+  }
+
+  @override
+  String get loanContact => 'جهة الاتصال';
+
+  @override
+  String get loanCopied => 'نُسخت';
+
+  @override
+  String loanAlsoOwesYou(String name, String amount) {
+    return 'لك أيضًا على ‎$name ‎$amount';
+  }
+
+  @override
+  String loanYouAlsoOwe(String name, String amount) {
+    return 'عليك أيضًا لـ ‎$name ‎$amount';
+  }
+
+  @override
+  String get loanEdit => 'تعديل القرض';
+
+  @override
+  String get loanMarkSettled => 'تسوية القرض';
+
+  @override
+  String get loanCancel => 'إلغاء القرض';
+
+  @override
+  String get loanCancelHint => 'يتوقف احتسابه ويبقى سجله';
+
+  @override
+  String get loanDelete => 'حذف القرض';
+
+  @override
+  String get loanDeleteHint => 'أُضيف بالخطأ؟ هذا يزيله';
+
+  @override
+  String get loanBringBack => 'إعادته';
+
+  @override
+  String get loanBringBackHint => 'يُحتسب في ميزانياتك من جديد';
+
+  @override
+  String get loanMore => 'المزيد لهذا القرض';
+
+  @override
+  String get loanBackToLoans => 'العودة إلى القروض';
+
+  @override
+  String get loanGoneTitle => 'القرض غير موجود';
+
+  @override
+  String get loanGoneBody => 'ربما حُذف.';
+
+  @override
+  String get loanTodaysAmount => 'مبلغ اليوم';
+
+  @override
+  String loanTodaysAmountIn(String budget) {
+    return 'مبلغ اليوم في ‎$budget';
+  }
+
+  @override
+  String get loanNoChange => 'دون تغيير';
+
+  @override
+  String loanBecomes(String label, String before, String after) {
+    return '‎$label: من ‎$before إلى ‎$after';
+  }
+
+  @override
+  String loanStays(String label, String amount) {
+    return '‎$label: يبقى ‎$amount';
+  }
+
+  @override
+  String loanWillBeShort(String budget, String amount) {
+    return 'ستنقص ‎$budget بمقدار ‎$amount.';
+  }
+
+  @override
+  String get loanCanStillSave => 'لا يزال بإمكانك الحفظ.';
+
+  @override
+  String get loanCancelTitle => 'إلغاء هذا القرض؟';
+
+  @override
+  String get loanCancelBody =>
+      'يبقى في قائمتك بكامل سجله، لكن لا يُحتسب منه شيء. يمكنك إعادته.';
+
+  @override
+  String get loanKeepIt => 'الإبقاء عليه';
+
+  @override
+  String get loanEndedRecord => 'يتغير سجلها. انتهت هذه الميزانية';
+
+  @override
+  String get loanCountAgainTitle => 'احتسابه من جديد؟';
+
+  @override
+  String loanOwesAgain(String name, String amount) {
+    return 'سيعود لك على ‎$name ‎$amount.';
+  }
+
+  @override
+  String loanYouOweAgain(String name, String amount) {
+    return 'سيعود عليك لـ ‎$name ‎$amount.';
+  }
+
+  @override
+  String get loanLeaveIt => 'تركه كما هو';
+
+  @override
+  String get loanCountAgain => 'احتسابه من جديد';
+
+  @override
+  String get loanNew => 'قرض جديد';
+
+  @override
+  String get loanILent => 'أقرضت';
+
+  @override
+  String get loanIBorrowed => 'اقترضت';
+
+  @override
+  String get loanWhichWay => 'إلى أين ذهب المال';
+
+  @override
+  String get loanYouLentThis => 'أقرضت هذا المبلغ';
+
+  @override
+  String get loanYouBorrowedThis => 'اقترضت هذا المبلغ';
+
+  @override
+  String get loanFixed => 'ثابت، لأن جزءًا منه سُوّي';
+
+  @override
+  String get loanCashOnly =>
+      'للنقد فقط. ما اشتريته لتدفعه لاحقًا مكانه «ادفع لاحقًا».';
+
+  @override
+  String loanFromBudget(String budget) {
+    return 'من ‎$budget';
+  }
+
+  @override
+  String loanIntoBudget(String budget) {
+    return 'إلى ‎$budget';
+  }
+
+  @override
+  String get loanNoBudget => 'دون ميزانية';
+
+  @override
+  String get loanOn => 'التاريخ';
+
+  @override
+  String get loanLentTo => 'لمن أقرضت';
+
+  @override
+  String get loanBorrowedFrom => 'ممن اقترضت';
+
+  @override
+  String get loanPeople => 'أشخاص استخدمتهم من قبل';
+
+  @override
+  String loanEffectLeaves(String budget) {
+    return 'يخرج من ‎$budget، لكنه ليس إنفاقًا.';
+  }
+
+  @override
+  String loanEffectAdds(String budget) {
+    return 'يُضاف إلى ‎$budget، لكنه ليس دخلًا.';
+  }
+
+  @override
+  String get loanEffectNone => 'لا تتغير أي ميزانية. يبقى القرض مسجلًا هنا.';
+
+  @override
+  String loanEffectEnded(String budget) {
+    return 'انتهت ‎$budget. يتغير سجلها فقط، ويبقى مبلغ اليوم كما هو.';
+  }
+
+  @override
+  String get loanEffectNoChange => 'لا تتغير أي ميزانية.';
+
+  @override
+  String get loanInAWeek => 'بعد أسبوع';
+
+  @override
+  String get loanInAMonth => 'بعد شهر';
+
+  @override
+  String loanEndOf(String budget) {
+    return 'نهاية ‎$budget';
+  }
+
+  @override
+  String get loanDueDate => 'موعد السداد';
+
+  @override
+  String get loanSetItAside => 'تجنيبه للسداد';
+
+  @override
+  String loanSetItAsideSub(String budget, String day) {
+    return 'يُجنَّب في ‎$budget حتى ‎$day، كأي فاتورة';
+  }
+
+  @override
+  String get loanMoreTitle => 'التذكير وجهة الاتصال والملاحظة';
+
+  @override
+  String loanReminderOn(String day) {
+    return 'تذكير ‎$day';
+  }
+
+  @override
+  String get loanRemindSub => 'قبل موعده، وفي يومه، ومرة أخرى إن تأخر';
+
+  @override
+  String get loanRemindNeedsDate => 'أضف موعد سداد ليصلك تذكير.';
+
+  @override
+  String get loanContactLabel => 'هاتف أو بريد (اختياري)';
+
+  @override
+  String get loanNoteLabel => 'ملاحظة (اختيارية)';
+
+  @override
+  String get loanSaveLent => 'حفظ كإقراض';
+
+  @override
+  String get loanSaveBorrowed => 'حفظ كاقتراض';
+
+  @override
+  String loanSaveLentAmount(String amount) {
+    return 'حفظ ‎$amount كإقراض';
+  }
+
+  @override
+  String loanSaveBorrowedAmount(String amount) {
+    return 'حفظ ‎$amount كاقتراض';
+  }
+
+  @override
+  String get loanSaveChanges => 'حفظ التغييرات';
+
+  @override
+  String get loanAddName => 'أضف اسمًا.';
+
+  @override
+  String get loanAddAmount => 'أضف مبلغًا.';
+
+  @override
+  String loanMinSettled(String amount) {
+    return 'سُوّي منه ‎$amount، فلا يمكن أن يقل عن ذلك.';
+  }
+
+  @override
+  String get loanDiscardNew => 'تجاهل هذا القرض؟';
+
+  @override
+  String get loanFormFailed => 'تعذّر فتح هذه الصفحة';
+
+  @override
+  String get loanFormFailedBody => 'لم يضع شيء. حاول من جديد.';
+
+  @override
+  String loanNameRepays(String name) {
+    return 'سداد من ‎$name';
+  }
+
+  @override
+  String loanRepayName(String name) {
+    return 'السداد إلى ‎$name';
+  }
+
+  @override
+  String get loanEditRepayment => 'تعديل السداد';
+
+  @override
+  String loanNameOwes(String name) {
+    return 'المستحق على ‎$name';
+  }
+
+  @override
+  String get loanStillOwed => 'المتبقي';
+
+  @override
+  String get loanLetRestGo => 'إسقاط الباقي';
+
+  @override
+  String loanTooMuchThey(String amount, String name) {
+    return 'يزيد هذا بمقدار ‎$amount على ما بقي على ‎$name.';
+  }
+
+  @override
+  String loanTooMuchYou(String amount, String name) {
+    return 'يزيد هذا بمقدار ‎$amount على ما بقي عليك لـ ‎$name.';
+  }
+
+  @override
+  String loanUse(String amount) {
+    return 'استخدام ‎$amount';
+  }
+
+  @override
+  String loanOnlyOwed(String amount) {
+    return 'كان المستحق ‎$amount فقط.';
+  }
+
+  @override
+  String get loanWhyOwnMoney => 'ليس دخلًا: إنه مالك يعود إليك.';
+
+  @override
+  String loanWhyFromSetAside(String budget) {
+    return 'يُسدَّد مما جنّبته ‎$budget. ليس إنفاقًا.';
+  }
+
+  @override
+  String loanWhyOtherPays(String budget, String holder) {
+    return 'تسدّده ‎$budget، فلا تعود ‎$holder تجنّبه.';
+  }
+
+  @override
+  String get loanWhyGivingBack => 'ليس إنفاقًا: أنت تعيد ما اقترضته.';
+
+  @override
+  String loanWhyNoBudgetHeld(String holder) {
+    return 'لا تسدّده أي ميزانية. ولا تعود ‎$holder تجنّبه.';
+  }
+
+  @override
+  String loanWhyEnded(String budget) {
+    return 'انتهت ‎$budget، لذا يبقى مبلغ اليوم كما هو.';
+  }
+
+  @override
+  String loanWhyEndedHeld(String budget, String holder) {
+    return 'انتهت ‎$budget، فيتغير سجلها فقط. ولا تعود ‎$holder تجنّبه.';
+  }
+
+  @override
+  String get loanWhyNoMoney => 'لا ينتقل مال. ويبقى السجل.';
+
+  @override
+  String loanWhyNoMoneyHeld(String holder, String amount) {
+    return 'لا ينتقل مال. ولا تعود ‎$holder تجنّب ‎$amount.';
+  }
+
+  @override
+  String loanRecordAmount(String amount) {
+    return 'تسجيل ‎$amount';
+  }
+
+  @override
+  String loanRecordAndLetGo(String amount, String rest) {
+    return 'تسجيل ‎$amount وإسقاط ‎$rest';
+  }
+
+  @override
+  String loanLetAmountGo(String amount) {
+    return 'إسقاط ‎$amount';
+  }
+
+  @override
+  String get loanRemoveRepayment => 'إزالة هذا السداد';
+
+  @override
+  String get loanPaidOnHelp => 'تاريخ السداد';
+
+  @override
+  String get loanDiscardRepayment => 'تجاهل هذا السداد؟';
+
+  @override
+  String get loanSettleTitle => 'تسوية هذا القرض';
+
+  @override
+  String get loanWhatHappened => 'ما الذي حدث';
+
+  @override
+  String loanTheyRepaidRest(String name) {
+    return 'سداد الباقي من ‎$name';
+  }
+
+  @override
+  String get loanIRepaidRest => 'سدّدت الباقي';
+
+  @override
+  String get loanRecordedAsRepayment => 'يُسجَّل كسداد';
+
+  @override
+  String get loanILetGo => 'أسقطت الباقي';
+
+  @override
+  String loanTheyLetGo(String name) {
+    return 'إسقاط الباقي من ‎$name';
+  }
+
+  @override
+  String get loanSettledNoMoney => 'يُسوّى دون انتقال مال';
+
+  @override
+  String get loanWhichBudgetLeave => 'من أي ميزانية خرج؟';
+
+  @override
+  String get loanWhichBudgetInto => 'إلى أي ميزانية دخل؟';
+
+  @override
+  String loanADayFor(int count, String amount) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '‎$amount في اليوم لمدة $count يوم',
+      many: '‎$amount في اليوم لمدة $count يومًا',
+      few: '‎$amount في اليوم لمدة $count أيام',
+      two: '‎$amount في اليوم ليومين',
+      one: '‎$amount في اليوم ليوم واحد',
+      zero: '‎$amount في اليوم لمدة $count يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanBudgetEnded => 'انتهت هذه الميزانية';
+
+  @override
+  String get loanMoneyElsewhere => 'مال من مكان آخر. لا يتغير شيء.';
+
+  @override
+  String loanRecorded(String amount, String left) {
+    return 'سُجّل ‎$amount. المتبقي ‎$left.';
+  }
+
+  @override
+  String loanRepaidFullThey(String name) {
+    return 'سُدّد القرض كاملًا من ‎$name.';
+  }
+
+  @override
+  String get loanRepaidFullYou => 'سدّدت هذا القرض كاملًا.';
+
+  @override
+  String loanSettledLetGo(String amount) {
+    return 'سُوّي القرض. أُسقط ‎$amount.';
+  }
+
+  @override
+  String loanSettledBoth(String amount, String rest) {
+    return 'سُوّي القرض. سُدّد ‎$amount وأُسقط ‎$rest.';
+  }
+
+  @override
+  String get loanRepaymentChanged => 'عُدّل السداد.';
+
+  @override
+  String get loanRepaymentRemoved => 'أُزيل السداد.';
+
+  @override
+  String get loanCancelledNotice => 'أُلغي القرض. سجله محفوظ.';
+
+  @override
+  String get loanCountingAgain => 'يُحتسب من جديد.';
+
+  @override
+  String get loanDeleted => 'حُذف القرض.';
+
+  @override
+  String loanLentNotice(String amount, String name) {
+    return 'أقرضت ‎$amount إلى ‎$name.';
+  }
+
+  @override
+  String loanBorrowedNotice(String amount, String name) {
+    return 'اقترضت ‎$amount من ‎$name.';
+  }
+
+  @override
+  String get loanChangesSaved => 'حُفظت التغييرات.';
+
+  @override
+  String loanNowDue(String day) {
+    return 'موعده الآن ‎$day.';
+  }
+
+  @override
+  String loanTailToday(String amount) {
+    return 'مبلغ اليوم ‎$amount.';
+  }
+
+  @override
+  String loanTailBudget(String budget, String amount) {
+    return '‎$budget: ‎$amount في اليوم.';
+  }
+
+  @override
+  String loanTailShort(String budget, String amount) {
+    return 'تنقص ‎$budget بمقدار ‎$amount.';
+  }
+
+  @override
+  String get loanReminderChannelName => 'تذكيرات القروض';
+
+  @override
+  String get loanReminderChannelDescription =>
+      'عند حلول موعد سداد ما أقرضته أو اقترضته';
+
+  @override
+  String loanRemindBackTomorrow(String name) {
+    return 'موعد السداد غدًا: ‎$name';
+  }
+
+  @override
+  String loanRemindBackToday(String name) {
+    return 'موعد السداد اليوم: ‎$name';
+  }
+
+  @override
+  String loanRemindPayTomorrow(String name) {
+    return 'عليك السداد غدًا: ‎$name';
+  }
+
+  @override
+  String loanRemindPayToday(String name) {
+    return 'عليك السداد اليوم: ‎$name';
+  }
+
+  @override
+  String loanRemindLate(String name) {
+    return 'متأخر يومًا: ‎$name';
+  }
+
+  @override
+  String get loanRemindBodyLent => 'سُدّد بالفعل؟ سجّله. أو مدّد الموعد.';
+
+  @override
+  String get loanRemindBodyBorrowed => 'سدّدته؟ سجّله في Monivo.';
+
+  @override
+  String homeLessSetAside(int count, String total, String amount, String end) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '‎$total ناقص ‎$amount للفواتير وللسداد، على مدى $count يوم، من اليوم حتى ‎$end.',
+      many:
+          '‎$total ناقص ‎$amount للفواتير وللسداد، على مدى $count يومًا، من اليوم حتى ‎$end.',
+      few:
+          '‎$total ناقص ‎$amount للفواتير وللسداد، على مدى $count أيام، من اليوم حتى ‎$end.',
+      two:
+          '‎$total ناقص ‎$amount للفواتير وللسداد، على مدى يومين، من اليوم حتى ‎$end.',
+      one:
+          '‎$total ناقص ‎$amount للفواتير وللسداد، على مدى يوم واحد، من اليوم حتى ‎$end.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String planTrackPayBack(String label, String amount) {
+    return '‎$label، للسداد ‎$amount';
+  }
+
+  @override
+  String get loanOpenPayLater => 'افتح «ادفع لاحقًا»';
+
+  @override
+  String loanOwesInAll(String name, String amount) {
+    return 'لك على ‎$name ‎$amount في المجموع';
+  }
+
+  @override
+  String loanYouOweInAll(String name, String amount) {
+    return 'عليك لـ ‎$name ‎$amount في المجموع';
+  }
+
+  @override
+  String loanWhyMoved(String wanted, String budget) {
+    return '‎$wanted لا تشمل هذا التاريخ، لذا تُستخدم ‎$budget.';
+  }
+
+  @override
+  String budgetFormOutsideLoans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count دفعة لمال أقرضته أو اقترضته خارج هذه التواريخ، فلن تُحسب هنا',
+      many:
+          '$count دفعة لمال أقرضته أو اقترضته خارج هذه التواريخ، فلن تُحسب هنا',
+      few:
+          '$count دفعات لمال أقرضته أو اقترضته خارج هذه التواريخ، فلن تُحسب هنا',
+      two: 'دفعتان لمال أقرضته أو اقترضته خارج هذه التواريخ، فلن تُحسبا هنا',
+      one: 'دفعة واحدة لمال أقرضته أو اقترضته خارج هذه التواريخ، فلن تُحسب هنا',
+      zero:
+          '$count دفعة لمال أقرضته أو اقترضته خارج هذه التواريخ، فلن تُحسب هنا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String budgetDeleteAsideLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'لن تحتجز بعد الآن مالًا لـ $count قرض عليك.',
+      many: 'لن تحتجز بعد الآن مالًا لـ $count قرضًا عليك.',
+      few: 'لن تحتجز بعد الآن مالًا لـ $count قروض عليك.',
+      two: 'لن تحتجز بعد الآن مالًا لقرضين عليك.',
+      one: 'لن تحتجز بعد الآن مالًا لقرض واحد عليك.',
+      zero: 'لن تحتجز مالًا لأي قرض عليك.',
+    );
+    return '$_temp0';
+  }
 }

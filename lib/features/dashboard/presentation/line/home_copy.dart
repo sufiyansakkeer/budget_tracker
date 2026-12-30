@@ -376,6 +376,21 @@ abstract final class HomeCopy {
       _t.homeBudgetLine(e.budgetName);
 
   /// "Electricity, due 15 Dec".
+  static String get lentAndBorrowed => _t.homeLentAndBorrowed;
+  static String get toPayBack => _t.homeToPayBack;
+  static String get openLoan => _t.homeOpenLoan;
+  static String get loanSub => _t.homeLoanSub;
+
+  /// "Pay Meera back, 20 Dec": borrowed money set aside.
+  static String payBackLine(CommitmentOccurrence o) =>
+      _t.homePayBackLine(o.title, AppDates.dayMonth(o.dueDate));
+
+  /// What loans did to a budget, with its sign: "+₹3,000", "−₹10,000".
+  static String signed(double effect, String currency) {
+    final amount = LineCopy.amount(effect.abs(), currency);
+    return effect < 0 ? '−$amount' : '+$amount';
+  }
+
   static String billLine(CommitmentOccurrence o) =>
       _t.homeBillLine(o.title, AppDates.dayMonth(o.dueDate));
 

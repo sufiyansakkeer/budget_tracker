@@ -23,6 +23,7 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_status.dart'
 import '../../../budget/presentation/widgets/active_budget_selector.dart';
 import '../../../pay_later/domain/entities/tab_ledger.dart';
 import '../../../pay_later/presentation/bloc/pay_later_summary_cubit.dart';
+import '../../../loans/presentation/widgets/loans_home_rows.dart';
 import '../../../pay_later/presentation/widgets/pay_later_home_row.dart';
 import '../../domain/entities/recent_expense_entity.dart';
 import '../../domain/entities/today_expense.dart';
@@ -424,11 +425,15 @@ class _DashboardContent extends StatelessWidget {
                 onOpenTab: item.id == null
                     ? null
                     : () => context.pushUnique('/app/pay-later/${item.id}'),
+                onOpenLoan: item.id == null
+                    ? null
+                    : () => context.pushUnique('/app/loans/${item.id}'),
                 onLinkBills: _linkFrom(context, e, item),
                 pay: ComingUpPay.instance,
               ),
             ),
           ),
+          LoansHomeRows(listed: _loansListed(e)),
         ],
         secondary: [
           // The page's ending: tomorrow, then how it's worked out. The
@@ -544,6 +549,11 @@ class _DashboardContent extends StatelessWidget {
         HomePick.comingUp(item),
     };
   }
+
+  /// The loans Coming up lists: those this budget sets aside for.
+  static Set<String> _loansListed(SafeToSpendEntity e) => {
+    for (final c in e.loanCommitments) ?c.loanId,
+  };
 
   /// Every tab's ledger from the Pay later summary, watched so Coming up
   /// rebuilds when it loads or changes; empty while it is loading or could
@@ -666,6 +676,7 @@ class _DashboardContent extends StatelessWidget {
               ),
             ),
           const PayLaterHomeRow(),
+          const LoansHomeRows(),
         ],
         secondary: const [NotificationPrimingCard()],
       ),
@@ -812,6 +823,7 @@ class _NotRunningContentState extends State<_NotRunningContent> {
               ),
             ),
           ),
+          LoansHomeRows(listed: _DashboardContent._loansListed(e)),
           StartTodayEnding(entity: e),
         ],
       ],

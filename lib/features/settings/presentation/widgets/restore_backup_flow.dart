@@ -122,12 +122,13 @@ abstract final class RestoreBackupFlow {
   static Future<String?> _pickBackup() async {
     // The picker takes the foreground; the session keeps the app lock from
     // treating it as leaving the app.
+    //
+    // Any file can be picked. Android filters by the type stored with the
+    // file, not its name, and a backup sent from another phone is often
+    // stored as text or as unknown data, so asking for JSON hides it. What
+    // the file holds decides instead ([RestoreRefusedDialog]).
     final result = await SystemUiSession.run(
-      () => FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-        withData: false,
-      ),
+      () => FilePicker.platform.pickFiles(withData: false),
     );
     return result?.files.single.path;
   }

@@ -78,6 +78,9 @@ abstract final class SafeToSpendCopy {
       OverBudgetByReason(:final amount) => _t.homeReasonOverBudget(
         SafeToSpendCopy.amount(amount, cur),
       ),
+      // Money lent or paid back took more than was left: the bills didn't.
+      OvercommittedByReason(:final amount) when e.availableBalance < 0 =>
+        _t.homeReasonLoansShort(SafeToSpendCopy.amount(amount, cur)),
       OvercommittedByReason(:final amount) => _t.homeReasonOvercommitted(
         SafeToSpendCopy.amount(amount, cur),
       ),
@@ -263,12 +266,15 @@ abstract final class SafeToSpendCopy {
   /// "₹25,103 left of ₹60,000" / "₹1,200 over ₹60,000".
   static String budgetLeftLine(SafeToSpendEntity e) {
     final total = amount(e.budgetAmount, e.currency);
-    return e.availableBalance < 0
-        ? _t.homeAmountOverTotal(amount(-e.availableBalance, e.currency), total)
-        : _t.homeAmountLeftOfTotal(
-            amount(e.availableBalance, e.currency),
-            total,
-          );
+    final figure = amount(e.balanceAmount, e.currency);
+    return switch (e.balanceReading) {
+      BalanceReading.over => _t.homeAmountOverTotal(figure, total),
+      BalanceReading.short => _t.homeAmountShort(figure),
+      // Borrowed money can leave more than the budget's own amount.
+      BalanceReading.left when e.availableBalance > e.budgetAmount =>
+        _t.homeAmountLeftBorrowed(figure),
+      _ => _t.homeAmountLeftOfTotal(figure, total),
+    };
   }
 
   /// "That's about ₹12 less on each of the next 23 days." when today's
@@ -298,8 +304,8 @@ abstract final class SafeToSpendCopy {
     if (!e.commitmentsAvailable) return _t.homeBillsNotLoaded;
     final cur = e.currency;
     final parts = <String>[
-      if (e.upcomingCommitments > 0)
-        _t.homePartBills(amount(e.upcomingCommitments, cur)),
+      if (e.billsSetAside > 0) _t.homePartBills(amount(e.billsSetAside, cur)),
+      if (e.loansSetAside > 0) _t.homePartLoans(amount(e.loansSetAside, cur)),
       if ((e.reservedAmount ?? 0) > 0)
         _t.homePartKept(amount(e.reservedAmount!, cur)),
       if ((e.remainingSavingsTarget ?? 0) > 0)

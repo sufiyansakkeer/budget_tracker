@@ -78,23 +78,68 @@ daylight-saving day still advances exactly one date:
 ## Remaining Budget (A)
 
 ```
-A = Budget Amount − Period Spending
+A = Budget Amount − Period Spending + Loan Effect
 ```
 
 - **Period Spending** is the SQL `SUM` of the budget's expenses dated within
   the period, from the start date at 00:00 to the end date at 23:59:59.999
   (`BudgetRepository.getBudgetStatistics`).
-- A is signed: it is negative when the budget is over.
+- **Loan Effect** is the signed sum of the budget's loan movements dated within
+  the same period; 0 without loans (see [Loans](#loans)).
+- A is signed. Below 0 the budget is **over** only when spending passed the
+  budget amount. When lending took it there, it is **short**: nothing was
+  overspent (`SafeToSpendEntity.balanceReading`).
 
 The engine and the dashboard read Period Spending from SQL. The budget list,
 its "Total remaining" and the budget picker show the stored
-`budgets.remaining_amount` column, which holds the same A. Expense writes keep
-it up to date; imports and restores, which write expenses straight to the
+`budgets.remaining_amount` column, which holds the same A. Expense and loan
+writes keep it up to date; imports and restores, which write expenses straight to the
 database, recompute it afterwards (`RecalculateRemainingAmountsUseCase`), and
 app start runs the same repair once in the background.
 
 "Total remaining" adds the running budgets' A **per currency**. Amounts in
 different currencies are never added together or converted.
+
+---
+
+## Loans
+
+Money lent or borrowed is neither spending nor income. It is stored in
+`loan_entries`, never in `expenses`, so reports, categories, history and the
+CSV export can't count it.
+
+| Movement | Loan Effect | Spending |
+|---|---|---|
+| Lend | − | none |
+| Get repaid | + | none |
+| Borrow | + | none |
+| Pay back | − | none |
+| Let the rest go | none, no money moves | none |
+
+```
+Outstanding = Original − Repayments − Let go        (calculated, never stored)
+```
+
+- A movement changes the budget it names, on its own date, and only if that
+  budget is in the loan's currency. "Not from a budget" changes none.
+- **Expected money is never counted.** Money lent raises A when it comes back,
+  not when it is due.
+- **Borrowed money can be set aside to pay it back.** What is still owed then
+  counts in B, like a linked bill, for a due date up to the budget's end. Paying
+  it back moves it out of B and out of A, so Raw Spendable does not change.
+- **Who keeps it aside** (`LoanSetAside.holderId`): the budget linked to the
+  loan, while it runs and covers the due date. Once it has ended, or its dates
+  no longer reach that day, the first budget to begin after it that can. A
+  budget that only runs beside it never takes the loan. `wants_set_aside` is
+  false once the person turned it off, and then no budget does.
+  `LoanSetAsideKeeper` saves the change on every new day and budget change; a
+  figure for a later morning works it out without waiting.
+- Loans never enter Today's Discretionary. Lending lowers Today's Safe Spending
+  the way kept-aside money does, and never says "over today": Over Today is
+  measured against today's amount before anything was lent today.
+- `LoanLedger` calculates what is owed; `LoanBudgetEffect` the effect on a
+  budget; `LoanSetAside` which budget keeps money aside
+  (`lib/features/loans/domain/services/`).
 
 ---
 
@@ -108,6 +153,7 @@ different currencies are never added together or converted.
 | Period spending | SQL sum of the budget's expenses in the period |
 | Today's spending | SQL sum of the budget's expenses dated today; 0 when today is outside the period |
 | Committed spending (period, today) | The same sums, limited to expenses with `bill_id` set (`DashboardRepository.getCommittedSpending`) |
+| Loan effect, loans to pay back | The budget's loan movements in the period, and the open borrowed loans it keeps money aside for |
 | Upcoming bill occurrences | `BillOccurrenceEnumerator.forBudget` over all bills (see [Which bills are deducted](#which-bills-are-deducted-b)) |
 | Kept aside, savings goal | `budgets.reserved_amount`, `budgets.savings_target` (`null` = not set) |
 
@@ -117,8 +163,9 @@ same value is used for every budget in that call.
 ### Formula (running period)
 
 ```
-A   = Budget Amount − Period Spending                       (signed)
+A   = Budget Amount − Period Spending + Loan Effect         (signed)
 B   = Σ amounts of the upcoming bill occurrences            (deduplicated)
+      + what is still owed on the borrowed loans set aside here
 C   = max(0, Kept Aside ?? 0)
 D   = max(0, Savings Goal ?? 0)        contributions are not tracked, so the whole goal
 
@@ -134,6 +181,7 @@ Today's Safe Spending = max(0, S0 ÷ Remaining Days)
 
 Left Today = max(0, Today's Safe Spending − Today's Discretionary)
 Over Today = max(0, Today's Discretionary − Today's Safe Spending)
+             (today's amount before today's lending, see Loans)
 ```
 
 The division is `BudgetCalculationService.calculateTodaySafeSpending`, called
@@ -294,9 +342,9 @@ from `SafeToSpendThresholds`.
 |---|---|---|---|
 | 1 | `notStarted` | Not started | today < start |
 | 2 | `periodEnded` | Ended | today > end |
-| 3 | `overBudget` | Over budget | A < 0 |
-| 4 | `overcommitted` | Overcommitted | S0 < 0: bills and money set aside exceeded the balance **before** today's discretionary spending. Today's spending alone can never cause this. |
-| 5 | `overDailyAllowance` | Over today's amount | Today's Discretionary > Today's Safe Spending |
+| 3 | `overBudget` | Over budget | A < 0 and Period Spending > Budget Amount |
+| 4 | `overcommitted` | Overcommitted | S0 < 0: bills, money set aside and money lent exceeded the balance **before** today's discretionary spending. Today's spending alone can never cause this. |
+| 5 | `overDailyAllowance` | Over today's amount | Today's Discretionary > Today's Safe Spending before anything lent today |
 | 6 | `budgetAtRisk` | At risk | The forecast is reliable and the projected margin is < 0 |
 | 7 | `spendingCarefully` | Spend carefully | Any of the conditions listed below |
 | 8 | `onTrack` | On track | Otherwise |
@@ -331,13 +379,13 @@ first one is `topReason`.
 | Order | Reason | When |
 |---|---|---|
 | 1 | `BillsUnavailableReason` | The bills could not be read |
-| 2 | `OverBudgetByReason(−A)` | A < 0 |
-| 3 | `OvercommittedByReason(−raw)` (the shortfall, as the breakdown shows it) | S0 < 0 and A ≥ 0 |
+| 2 | `OverBudgetByReason(Period Spending − Budget Amount)` | Rule 3 of the status ("over budget") |
+| 3 | `OvercommittedByReason(−raw)` (the shortfall, as the breakdown shows it) | S0 < 0 and not over budget |
 | 4 | `OverTodayReason(amount)` | Rule 5 of the status |
 | 5 | `AtRiskReason(averageDaily, deficit)` | Rule 6 of the status |
 | 6 | `BillsNotLinkedReason(count, total)` | Bills in the budget's currency that no budget sets aside |
 | 7 | `BillsCurrencyExcludedReason(count, totals)` | Linked bills in another currency |
-| 8 | `NothingFreeToSpendReason` | Raw ≤ 0, A ≥ 0 and S0 ≥ 0 |
+| 8 | `NothingFreeToSpendReason` | Raw ≤ 0, S0 ≥ 0 and not over budget |
 | 9 | `AllowanceReducedReason(amount, bills, reserved?, savings?)` | Baseline > Today's Safe Spending |
 | 10 | `BillPaymentsTodayReason(amount)` | Committed Spending Today > 0 |
 | 11 | `BillsDueReason(total, count, nextDue)` | At least one occurrence is deducted |
@@ -478,6 +526,12 @@ Target(d) = max(0, (Raw Spendable today + discretionary spending from d to today
   schema change is needed.
 - **Today's entry** uses `todayDiscretionary` from the entity, not the map,
   and equals `dailySafeToSpend` exactly (same single division).
+- **Loans count from their own day.** `loansByDay` is how far each day's loan
+  movements changed what was free to spend (money in or out, less what the
+  movement set aside). A day counts only the movements up to and including it,
+  so lending today never turns a past day into one that went over. Money lent
+  on a day lowers that day's target, but its result is over only if the
+  spending passed the target before it.
 - `spentByDay` is discretionary spending (no set-aside bill payments). A time
   of day in a key is ignored, and a missing day spent nothing.
 

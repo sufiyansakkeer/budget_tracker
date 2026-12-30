@@ -13,6 +13,14 @@ enum EndingVerdict {
   /// No savings goal, not over: "November closed ₹3,240 under".
   under,
 
+  /// As [under], with money lent or borrowed in the balance: "November
+  /// closed with ₹3,240 left".
+  left,
+
+  /// Money lent or paid back took more than was left, without overspending:
+  /// "November closed ₹640 short".
+  short,
+
   /// More was spent than the budget: "November ran ₹640 over".
   over,
 }
@@ -28,8 +36,8 @@ class PeriodEnding {
 
   MoneyMath get _money => MoneyMath.forCurrency(e.currency);
 
-  bool get over => e.availableBalance < 0;
-  double get overBy => -e.availableBalance;
+  bool get over => e.isOverBudget;
+  double get overBy => e.balanceAmount;
   double get left => e.availableBalance;
   double get kept => e.reservedAmount ?? 0;
   double get savings => e.savingsTarget ?? 0;
@@ -50,8 +58,10 @@ class PeriodEnding {
 
   EndingVerdict get verdict => over
       ? EndingVerdict.over
+      : left < 0
+      ? EndingVerdict.short
       : savings <= 0
-      ? EndingVerdict.under
+      ? (e.loanEffect == 0 ? EndingVerdict.under : EndingVerdict.left)
       : savingsMet
       ? EndingVerdict.savingsMet
       : EndingVerdict.savingsShort;
@@ -60,7 +70,8 @@ class PeriodEnding {
   /// or the goal's shortfall; none when the goal was met.
   double get verdictAmount => switch (verdict) {
     EndingVerdict.over => overBy,
-    EndingVerdict.under => left,
+    EndingVerdict.under || EndingVerdict.left => left,
+    EndingVerdict.short => -left,
     EndingVerdict.savingsShort => savingsShortBy,
     EndingVerdict.savingsMet => 0,
   };

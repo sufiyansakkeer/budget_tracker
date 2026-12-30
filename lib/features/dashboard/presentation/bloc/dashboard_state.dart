@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../loans/domain/services/loan_ledger.dart';
 import '../../../../core/currency/day_result.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/calendar_dates.dart';
@@ -287,21 +288,23 @@ class DashboardEmpty extends DashboardState {
 }
 
 /// An archived budget a new one starts from, with what [NextPeriodPlanner]
-/// needs to work out which of its unpaid bills move over: every bill and
-/// every budget (archived included).
+/// needs to work out which of its unpaid bills and borrowed money move over:
+/// every bill, budget and loan (archived and cancelled included).
 class HomeCarry extends Equatable {
   final BudgetEntity from;
   final List<BillEntity> bills;
   final List<BudgetEntity> budgets;
+  final List<LoanLedger> loans;
 
   const HomeCarry({
     required this.from,
     required this.bills,
     required this.budgets,
+    this.loans = const [],
   });
 
   @override
-  List<Object?> get props => [from, bills, budgets];
+  List<Object?> get props => [from, bills, budgets, loans];
 }
 
 class DashboardError extends DashboardState {

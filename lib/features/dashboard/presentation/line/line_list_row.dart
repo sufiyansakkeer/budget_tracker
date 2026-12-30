@@ -24,9 +24,9 @@ class LineListRow extends StatefulWidget {
   final bool loud;
   final VoidCallback? onTap;
 
-  /// The room the leading shape gets (24 dp; a closed day's small platform
-  /// is wider).
-  final double leadingWidth;
+  /// The shape goes above the words instead of beside them, so the words
+  /// keep the row's width (a closed day's small platform is 96 dp wide).
+  final bool leadingAbove;
 
   const LineListRow({
     super.key,
@@ -38,7 +38,7 @@ class LineListRow extends StatefulWidget {
     this.state,
     this.loud = false,
     this.onTap,
-    this.leadingWidth = 24,
+    this.leadingAbove = false,
   });
 
   @override
@@ -110,64 +110,68 @@ class _LineListRowState extends State<LineListRow> {
                 constraints: const BoxConstraints(minHeight: 60),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: large
-                      ? _stacked(
-                          context,
-                          onTap: onTap,
-                          muted: muted,
-                          titleStyle: titleStyle,
-                          amountStyle: amountStyle,
-                          stateStyle: stateStyle,
-                        )
-                      : Row(
-                          children: [
-                            SizedBox(
-                              width: widget.leadingWidth,
-                              child: Center(child: widget.leading),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                  child: _below(
+                    large
+                        ? _stacked(
+                            context,
+                            onTap: onTap,
+                            muted: muted,
+                            titleStyle: titleStyle,
+                            amountStyle: amountStyle,
+                            stateStyle: stateStyle,
+                          )
+                        : Row(
+                            children: [
+                              if (!widget.leadingAbove) ...[
+                                SizedBox(
+                                  width: 24,
+                                  child: Center(child: widget.leading),
+                                ),
+                                const SizedBox(width: 12),
+                              ],
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(widget.title, style: titleStyle),
+                                    if (widget.sub != null)
+                                      Text(
+                                        widget.sub!,
+                                        style: LineType.meta.copyWith(
+                                          color: muted,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(widget.title, style: titleStyle),
-                                  if (widget.sub != null)
+                                  if (widget.amount != null)
+                                    Text(widget.amount!, style: amountStyle),
+                                  if (widget.state != null)
                                     Text(
-                                      widget.sub!,
-                                      style: LineType.meta.copyWith(
-                                        color: muted,
-                                      ),
+                                      widget.state!,
+                                      textAlign: TextAlign.end,
+                                      style: stateStyle,
                                     ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (widget.amount != null)
-                                  Text(widget.amount!, style: amountStyle),
-                                if (widget.state != null)
-                                  Text(
-                                    widget.state!,
-                                    textAlign: TextAlign.end,
-                                    style: stateStyle,
-                                  ),
+                              // It opens something: a chevron says so.
+                              if (onTap != null) ...[
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: muted,
+                                ),
                               ],
-                            ),
-                            // It opens something: a chevron says so.
-                            if (onTap != null) ...[
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 18,
-                                color: muted,
-                              ),
                             ],
-                          ],
-                        ),
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -176,6 +180,16 @@ class _LineListRowState extends State<LineListRow> {
       ),
     );
   }
+
+  /// [words] under the shape with [LineListRow.leadingAbove]; as they are
+  /// otherwise.
+  Widget _below(Widget words) => widget.leadingAbove
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [widget.leading, const SizedBox(height: 8), words],
+        )
+      : words;
 
   /// At large text the row is one start-aligned column, so the title gets
   /// the whole width and no word is split: the title, then the amount and
@@ -199,12 +213,14 @@ class _LineListRowState extends State<LineListRow> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: widget.leadingWidth,
-          height: firstLine,
-          child: Center(child: widget.leading),
-        ),
-        const SizedBox(width: 12),
+        if (!widget.leadingAbove) ...[
+          SizedBox(
+            width: 24,
+            height: firstLine,
+            child: Center(child: widget.leading),
+          ),
+          const SizedBox(width: 12),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

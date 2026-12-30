@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../dashboard/presentation/line/home_copy.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/money_math.dart';
 import '../../../../core/dates/date_range_format.dart';
@@ -31,6 +32,15 @@ abstract final class NotRunningPlanCopy {
 
   /// "₹300 over at the close".
   static String overAtClose(String amount) => _t.budgetOverAtClose(amount);
+
+  /// The closing balance in words, as [SafeToSpendEntity.balanceReading].
+  static String Function(String) atClose(SafeToSpendEntity e) =>
+      switch (e.balanceReading) {
+        BalanceReading.over => overAtClose,
+        BalanceReading.under => underAtClose,
+        BalanceReading.left => _t.budgetLeftAtClose,
+        BalanceReading.short => _t.budgetShortAtClose,
+      };
   static String get averageADay => _t.budgetAverageADay;
   static String get billsDue => PlanCopy.billsDue;
   static String get notLinked => _t.budgetNotLinked;
@@ -92,7 +102,7 @@ abstract final class NotRunningPlanCopy {
   }
 
   static String billsSub(SafeToSpendEntity e) => NotRunningCopy.andList([
-    for (final c in e.commitments)
+    for (final c in e.billCommitments)
       _t.budgetBillOnDate(c.title, AppDates.dayMonth(c.dueDate)),
   ]);
 
@@ -193,7 +203,6 @@ class BudgetEndedView extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = e.currency;
     final left = e.availableBalance;
-    final over = left < 0;
     final money = MoneyMath.forCurrency(c);
     final average = e.totalDays < 1
         ? 0.0
@@ -204,7 +213,7 @@ class BudgetEndedView extends StatelessWidget {
     final next = BudgetNames.next(budget, after.start, after.end);
     final sub = _caption(context);
     final spent = LineCopy.amount(e.periodSpent, c);
-    final leftText = LineCopy.amount(left.abs(), c);
+    final leftText = LineCopy.amount(e.balanceAmount, c);
 
     return Column(
       key: const Key('budgetEndedView'),
@@ -222,26 +231,17 @@ class BudgetEndedView extends StatelessWidget {
           bills: 0,
           kept: 0,
           savings: 0,
-          free: over ? 0 : left,
+          lent: e.loanEffect < 0 ? -e.loanEffect : 0,
+          free: left < 0 ? 0 : left,
           billsAvailable: true,
           currency: c,
-          left: left,
-          words: over
-              ? NotRunningPlanCopy.overAtClose
-              : NotRunningPlanCopy.underAtClose,
-          semanticsLabel: over
-              ? context.l10n.budgetClosedTrackOver(
-                  LineCopy.amount(e.budgetAmount, c),
-                  spent,
-                  leftText,
-                  e.budgetName,
-                )
-              : context.l10n.budgetClosedTrackLeft(
-                  LineCopy.amount(e.budgetAmount, c),
-                  spent,
-                  leftText,
-                  e.budgetName,
-                ),
+          left: left < 0 ? -e.balanceAmount : left,
+          words: NotRunningPlanCopy.atClose(e),
+          semanticsLabel: switch (e.balanceReading) {
+            BalanceReading.over => context.l10n.budgetClosedTrackOver,
+            BalanceReading.short => context.l10n.budgetClosedTrackShort,
+            _ => context.l10n.budgetClosedTrackLeft,
+          }(LineCopy.amount(e.budgetAmount, c), spent, leftText, e.budgetName),
         ),
         if (carriedOnBy case final next?) ...[
           const SizedBox(height: 20),
@@ -341,6 +341,7 @@ class BudgetNotStartedView extends StatelessWidget {
   final bool successor;
   final VoidCallback? onStartToday;
   final VoidCallback? onOpenBills;
+  final VoidCallback? onOpenLoans;
   final VoidCallback? onChangeTarget;
   final VoidCallback? onShowWorking;
   final List<Widget> footer;
@@ -355,6 +356,7 @@ class BudgetNotStartedView extends StatelessWidget {
     this.successor = false,
     this.onStartToday,
     this.onOpenBills,
+    this.onOpenLoans,
     this.onChangeTarget,
     this.onShowWorking,
     this.footer = const [],
@@ -369,6 +371,14 @@ class BudgetNotStartedView extends StatelessWidget {
     final short = e.shortfall > 0;
     String amt(double v) => LineCopy.amount(v, c);
     final first = LineCopy.safeFull(NotStartedFigures.firstDay(e), c);
+    final spoken = context.l10n.budgetNotStartedTrack(
+      amt(e.budgetAmount),
+      AppDates.dayMonth(e.startDate),
+      amt(e.billsSetAside),
+      amt(kept),
+      amt(savings),
+      LineCopy.safeShort(e.freeToSpend, c),
+    );
 
     return Column(
       key: const Key('budgetNotStartedView'),
@@ -387,6 +397,7 @@ class BudgetNotStartedView extends StatelessWidget {
           budget: e.budgetAmount,
           spent: 0,
           bills: e.upcomingCommitments,
+          payBack: e.loansSetAside,
           kept: kept,
           savings: savings,
           free: e.freeToSpend,
@@ -397,14 +408,9 @@ class BudgetNotStartedView extends StatelessWidget {
           words: short
               ? NotRunningPlanCopy.short
               : NotRunningPlanCopy.freeFrom(e.startDate),
-          semanticsLabel: context.l10n.budgetNotStartedTrack(
-            amt(e.budgetAmount),
-            AppDates.dayMonth(e.startDate),
-            amt(e.upcomingCommitments),
-            amt(kept),
-            amt(savings),
-            LineCopy.safeShort(e.freeToSpend, c),
-          ),
+          semanticsLabel: e.loansSetAside > 0
+              ? context.l10n.planTrackPayBack(spoken, amt(e.loansSetAside))
+              : spoken,
         ),
         const SizedBox(height: 10),
         _measure(
@@ -437,16 +443,24 @@ class BudgetNotStartedView extends StatelessWidget {
             BudgetKeyEntry(
               shape: MoneyShapeKind.bill,
               label: NotRunningPlanCopy.billsDue,
-              sub: e.commitments.isEmpty
+              sub: e.billCommitments.isEmpty
                   ? null
                   : NotRunningPlanCopy.billsSub(e),
               value: !e.commitmentsAvailable
                   ? PlanCopy.unavailable
-                  : e.upcomingCommitments > 0
-                  ? amt(e.upcomingCommitments)
+                  : e.billsSetAside > 0
+                  ? amt(e.billsSetAside)
                   : PlanCopy.none,
               onTap: onOpenBills,
             ),
+            if (e.loansSetAside > 0)
+              BudgetKeyEntry(
+                shape: MoneyShapeKind.payBack,
+                id: 'payBack',
+                label: HomeCopy.toPayBack,
+                value: amt(e.loansSetAside),
+                onTap: onOpenLoans,
+              ),
             if (!e.unlinked.isEmpty)
               BudgetKeyEntry(
                 shape: MoneyShapeKind.branch,

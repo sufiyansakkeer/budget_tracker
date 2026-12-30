@@ -17,6 +17,7 @@ class DayTarget extends Equatable {
   final double spent;
 
   /// [target] − [spent]: left when ≥ 0, over by the magnitude when < 0.
+  /// Money lent that day lowers [target] but never makes the day over.
   final double result;
 
   const DayTarget({

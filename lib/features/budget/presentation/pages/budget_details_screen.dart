@@ -23,6 +23,7 @@ import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
+import '../../../loans/presentation/loan_access.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
 import '../../../bills/domain/usecases/get_bills_usecase.dart';
@@ -498,16 +499,33 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
     }
   }
 
+  /// Loan movements in this budget, and the loans it keeps money aside for,
+  /// for the delete confirmation: the loans stay. Null when they can't be
+  /// counted.
+  Future<({int movements, int setAside})?> _loansHere() async {
+    try {
+      return await _manageBudget.loansIn(widget.budgetId);
+    } catch (e) {
+      debugPrint('[error] Counting loan movements in a budget: $e');
+      return null;
+    }
+  }
+
   static String _tabsLine(int count) =>
       L10n.current.budgetDeleteTabsLine(count);
 
   Future<void> _delete() async {
     final linked = (await _linkedBills()).length;
     final tabPurchases = await _tabPurchases();
+    final loans = await _loansHere();
     if (!mounted) return;
     final lines = [
       if (linked > 0) L10n.current.budgetDeleteBillsLine(linked),
       if ((tabPurchases ?? 0) > 0) _tabsLine(tabPurchases!),
+      if (loans case (:final movements, :final setAside)?) ...[
+        if (movements > 0) L10n.current.budgetDeleteLoansLine(movements),
+        if (setAside > 0) L10n.current.budgetDeleteAsideLine(setAside),
+      ],
     ];
     // Deleting the active budget hands "active" to another one; say which.
     final wasActive = _isActive;
@@ -551,6 +569,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       // Tabs that had a purchase in the budget were reconciled; when the
       // count failed, tell Pay later screens anyway.
       if (tabPurchases != 0) RefreshBuses.payLater.notifyChanged();
+      RefreshBuses.loans.notifyChanged();
       final now = wasActive ? await _activeAfterDelete() : null;
       if (!mounted) return;
       _notify(
@@ -741,7 +760,10 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
           expenses is! ExpenseSuccess<List<ExpenseEntity>>) {
         return null;
       }
+      final loans = await LoanAccess.read();
+      if (loans == null) return null;
       return BudgetDraftSources(
+        loans: loans,
         bills: bills.data,
         budgets: await _manageBudget.getAll(),
         expenses: expenses.data,
@@ -859,6 +881,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                       budget.startDate.dateOnly,
               onStartToday: () => _startNew(budget, preferToday: true),
               onOpenBills: () => context.go(PlanTab.bills.location),
+              onOpenLoans: () => context.go(PlanTab.loans.location),
               onChangeTarget: () => _changeTarget(budget),
               onShowWorking: () => SafeToSpendWorkingSheet.show(context, e),
               footer: footer,
@@ -985,6 +1008,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                 : () => _startNew(budget, preferToday: true),
             onChangeTarget: () => _changeTarget(budget),
             onOpenBills: () => context.go(PlanTab.bills.location),
+            onOpenLoans: () => context.go(PlanTab.loans.location),
             onOpenSpent: () => _openSpent(budget),
             onAllBudgets: () => context.pushUnique('/app/budgets/all'),
             onOpenOther: (other) =>

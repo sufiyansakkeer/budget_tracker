@@ -20,6 +20,13 @@ import '../../features/expenses/presentation/pages/expense_details_screen.dart';
 import '../../features/expenses/presentation/pages/expense_form_screen.dart';
 import '../../features/expenses/presentation/quick_add/quick_add_sheet.dart';
 import '../../features/currency_converter/presentation/bloc/currency_converter_bloc.dart';
+import '../../features/loans/domain/entities/loan.dart';
+import '../../features/loans/presentation/bloc/loan_form_cubit.dart';
+import '../../features/loans/presentation/bloc/loans_cubit.dart';
+import '../../features/loans/presentation/loan_routes.dart';
+import '../../features/loans/presentation/pages/loan_form_screen.dart';
+import '../../features/loans/presentation/pages/loan_screen.dart';
+import '../../features/loans/presentation/pages/loans_search_screen.dart';
 import '../../features/onboarding/domain/usecases/check_first_launch_usecase.dart';
 import '../../features/onboarding/presentation/pages/onboarding_screen.dart';
 import '../../features/reports/presentation/bloc/reports_bloc.dart';
@@ -109,6 +116,7 @@ class AppRouter {
       budgetsPath => PlanTab.budget,
       billsPath => PlanTab.bills,
       payLaterPath => PlanTab.payLater,
+      LoanRoutes.path => PlanTab.loans,
       _ => null,
     };
     return tab?.location;
@@ -132,6 +140,7 @@ class AppRouter {
   /// too, under the screens pushed from them.
   static Widget _plan(GoRouterState state, [PlanTab? tab]) => PlanScreen(
     initialTab: tab ?? PlanTab.fromQuery(state.uri.queryParameters['tab']),
+    loansSide: LoanDirection.fromKey(state.uri.queryParameters['side']),
   );
 
   /// The root [Navigator]. Screens that must cover the bottom navigation
@@ -272,6 +281,9 @@ class AppRouter {
                     BlocProvider(
                       create: (context) =>
                           getIt<PayLaterSummaryCubit>()..load(),
+                    ),
+                    BlocProvider(
+                      create: (context) => getIt<LoansCubit>()..load(),
                     ),
                   ],
                   child: DashboardScreen(
@@ -582,6 +594,76 @@ class AppRouter {
                         child: TabDetailScreen(
                           tabId: state.pathParameters['id']!,
                         ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              // Loans opens Plan on its tab; the pages below open over it.
+              GoRoute(
+                path: LoanRoutes.path,
+                name: 'loans',
+                builder: (context, state) => _plan(state, PlanTab.loans),
+                routes: [
+                  // `?side=borrowed` starts on borrowing.
+                  GoRoute(
+                    path: 'new',
+                    name: 'addLoan',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      child: BlocProvider(
+                        create: (context) => getIt<LoanFormCubit>(),
+                        child: LoanFormScreen(
+                          side:
+                              LoanDirection.fromKey(
+                                state.uri.queryParameters['side'],
+                              ) ??
+                              LoanDirection.lent,
+                        ),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'search',
+                    name: 'searchLoans',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      child: BlocProvider(
+                        create: (context) => getIt<LoansCubit>(),
+                        child: const LoansSearchScreen(),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: ':id/edit',
+                    name: 'editLoan',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      child: BlocProvider(
+                        create: (context) => getIt<LoanFormCubit>(),
+                        child: LoanFormScreen(
+                          loanId: state.pathParameters['id'],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Last, so the others match first.
+                  GoRoute(
+                    path: ':id',
+                    name: 'loan',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) => AppPageTransitions.page(
+                      context: context,
+                      state: state,
+                      child: BlocProvider(
+                        create: (context) => getIt<LoansCubit>(),
+                        child: LoanScreen(loanId: state.pathParameters['id']!),
                       ),
                     ),
                   ),

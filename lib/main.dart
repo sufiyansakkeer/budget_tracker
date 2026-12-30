@@ -50,6 +50,8 @@ import 'features/outside/presentation/outside_app.dart';
 // outside: P5
 import 'features/outside/presentation/control_launch.dart';
 // outside: P4
+import 'features/loans/data/services/loan_reminder_service.dart';
+import 'features/loans/data/services/loan_set_aside_keeper.dart';
 import 'features/outside/shortcut_launch.dart';
 
 /// outside: P3 ── Monivo's outside window (`OutsideActivity.kt`) runs its
@@ -166,6 +168,8 @@ Future<void> main() async {
   // Settle-up reminders follow every Pay later change from here on (the
   // start-up reconcile below is the first one).
   di.getIt<TabReminderService>().start();
+  di.getIt<LoanReminderService>().start();
+  di.getIt<LoanSetAsideKeeper>().start();
 
   // Every Pay later write reconciles its tab in the same transaction; this
   // is only a safety net for a database written outside those paths (e.g.

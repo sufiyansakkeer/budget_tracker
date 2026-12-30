@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/core/di/injection.dart';
 import 'package:monivo/core/theme/app_theme.dart';
+import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/expenses/domain/usecases/filter_expenses_usecase.dart';
 import 'package:monivo/features/expenses/domain/usecases/get_categories_usecase.dart';
@@ -227,7 +228,7 @@ void main() {
   test('the English copy is byte-identical to what the page printed', () {
     L10n.current = L10n.english;
     expect(
-      ReportCopy.closed('November', '₹1,240', over: false),
+      ReportCopy.closed('November', '₹1,240', BalanceReading.under),
       'November closed ₹1,240 under',
     );
     expect(

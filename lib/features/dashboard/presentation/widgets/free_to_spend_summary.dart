@@ -100,12 +100,22 @@ class SafeToSpendWorkingList extends StatelessWidget {
     return [
       l('', HomeCopy.budgetLine(e), amt(e.budgetAmount)),
       l('−', HomeCopy.spentSoFar, amt(e.periodSpent)),
+      if (e.loanEffect != 0)
+        l(
+          e.loanEffect < 0 ? '−' : '+',
+          HomeCopy.lentAndBorrowed,
+          amt(e.loanEffect.abs()),
+        ),
       l('=', HomeCopy.leftInBudget, amt(e.availableBalance), strong: true),
       if (!e.commitmentsAvailable)
         l('−', HomeCopy.bills, HomeCopy.unavailable)
       else
         for (final o in e.commitments)
-          l('−', HomeCopy.billLine(o), amt(o.amount)),
+          l(
+            '−',
+            o.isLoan ? HomeCopy.payBackLine(o) : HomeCopy.billLine(o),
+            amt(o.amount),
+          ),
       if ((e.reservedAmount ?? 0) > 0)
         l('−', HomeCopy.keptAside, amt(e.reservedAmount!)),
       if ((e.remainingSavingsTarget ?? 0) > 0)

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:monivo/features/settings/domain/entities/settings_failure.dart';
@@ -79,6 +80,30 @@ void main() {
       return () => path;
     };
   }
+
+  testWidgets('the picker offers every file, whatever type the phone gave '
+      'it', (tester) async {
+    final picker = _RecordingFilePicker();
+    FilePicker.platform = picker;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => RestoreBackupFlow.pickAndConfirm(
+              context,
+              preview: (_) async => SettingsSuccess(previewOf()),
+            ),
+            child: const Text('go'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+
+    expect(picker.type, FileType.any);
+    expect(picker.extensions, isNull);
+  });
 
   testWidgets('the sheet sets the backup beside this phone', (tester) async {
     await start(tester, preview: SettingsSuccess(previewOf()))();
@@ -368,4 +393,30 @@ void main() {
       expect(dialog, findsNothing);
     });
   });
+}
+
+/// Records what it was asked for and picks nothing.
+class _RecordingFilePicker extends FilePicker {
+  FileType? type;
+  List<String>? extensions;
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = true,
+    int compressionQuality = 30,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    this.type = type;
+    extensions = allowedExtensions;
+    return null;
+  }
 }

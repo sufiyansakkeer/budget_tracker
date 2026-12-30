@@ -469,6 +469,10 @@ class LineCopy {
     }
 
     String part(LineStop s) => switch (s.kind) {
+      LineStopKind.loan => _t.lineStopLoanPart(
+        s.title,
+        amount(s.amount ?? 0, code),
+      ),
       LineStopKind.bill => _t.lineStopBillPart(
         s.title,
         amount(s.amount ?? 0, code),
@@ -517,7 +521,9 @@ class LineCopy {
           (
             kind: s.kind,
             label: switch (s.kind) {
-              LineStopKind.bill || LineStopKind.notLinked => s.title,
+              LineStopKind.bill ||
+              LineStopKind.loan ||
+              LineStopKind.notLinked => s.title,
               LineStopKind.tab => _t.lineStopTab(possessive(s.title), s.title),
               LineStopKind.end => _t.lineStopEnd,
             },
@@ -531,6 +537,10 @@ class LineCopy {
             kind: s.kind,
             date: short,
             text: switch (s.kind) {
+              LineStopKind.loan => _t.lineStopLoanPart(
+                s.title,
+                amount(s.amount ?? 0, code),
+              ),
               LineStopKind.bill => _t.lineStopBillPart(
                 s.title,
                 amount(s.amount ?? 0, code),

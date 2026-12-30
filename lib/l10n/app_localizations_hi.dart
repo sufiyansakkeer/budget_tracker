@@ -12968,4 +12968,1244 @@ class AppLocalizationsHi extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get loanNotFound => 'यह उधार अब यहाँ नहीं है।';
+
+  @override
+  String get loanEnterAmount => 'शून्य से ज़्यादा रक़म डालें।';
+
+  @override
+  String get loanNameError => '100 अक्षरों तक का नाम डालें।';
+
+  @override
+  String get loanDateInFuture => 'तारीख़ भविष्य की नहीं हो सकती।';
+
+  @override
+  String get loanDueBeforeStart =>
+      'लौटाने की तारीख़ उधार से पहले की नहीं हो सकती।';
+
+  @override
+  String get loanNothingOwed => 'इस उधार पर कुछ बाक़ी नहीं है।';
+
+  @override
+  String loanTooMuch(String amount) {
+    return 'सिर्फ़ $amount बाक़ी है।';
+  }
+
+  @override
+  String loanBelowRepaid(String amount) {
+    return '$amount पहले ही लौटाया या छोड़ा जा चुका है, इसलिए उधार इससे कम नहीं हो सकता।';
+  }
+
+  @override
+  String loanRepaymentBeforeStart(String date) {
+    return 'भुगतान उधार की तारीख़ $date से पहले का नहीं हो सकता।';
+  }
+
+  @override
+  String loanStartAfterRepayment(String date) {
+    return 'पहला भुगतान $date को हुआ था, इसलिए उधार उसके बाद का नहीं हो सकता।';
+  }
+
+  @override
+  String get loanLockedByRepayments =>
+      'कुछ लौटाए जाने के बाद यह नहीं बदल सकता।';
+
+  @override
+  String get loanCantDeleteRepaid =>
+      'इस उधार पर भुगतान हुए हैं, इसलिए इसे मिटाया नहीं जा सकता। इसे रद्द करें।';
+
+  @override
+  String get loanIsCancelled => 'यह उधार रद्द है। पहले इसे वापस लाएँ।';
+
+  @override
+  String get loanBudgetGone => 'वह बजट अब यहाँ नहीं है।';
+
+  @override
+  String loanBudgetCurrency(String budget) {
+    return '$budget दूसरी मुद्रा में है।';
+  }
+
+  @override
+  String loanBudgetDates(String date, String budget, String range) {
+    return '$date $budget से बाहर है, जो $range चलता है।';
+  }
+
+  @override
+  String get loanSaveFailed => 'सेव नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String budgetLoanCurrencyLocked(int count, String currency) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'इस बजट में उधार के $count लेन-देन $currency में हैं, इसलिए इसकी मुद्रा नहीं बदल सकती।',
+      one:
+          'इस बजट में उधार का $count लेन-देन $currency में है, इसलिए इसकी मुद्रा नहीं बदल सकती।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String budgetDeleteLoansLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'दिए या लिए उधार की $count रक़में अपने उधार में बनी रहेंगी, पर किसी बजट से नहीं।',
+      one:
+          'दिए या लिए उधार की $count रक़म अपने उधार में बनी रहेगी, पर किसी बजट से नहीं।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String closeClosedLeft(String name, String amount) {
+    return '$name $amount बचाकर बंद हुआ';
+  }
+
+  @override
+  String closeClosedShort(String name, String amount) {
+    return '$name $amount की कमी पर बंद हुआ';
+  }
+
+  @override
+  String closeResultLeft(String amount) {
+    return '$amount बचाकर बंद हुआ';
+  }
+
+  @override
+  String closeResultShort(String amount) {
+    return '$amount की कमी पर बंद हुआ';
+  }
+
+  @override
+  String lineStopLoanPart(String title, String amount) {
+    return '$title को $amount लौटाने हैं, अलग रखे';
+  }
+
+  @override
+  String homeReasonLoansShort(String amount) {
+    return 'उधार दिए और लौटाए पैसों के बाद इस बजट में $amount की कमी है।';
+  }
+
+  @override
+  String homeAmountLeftBorrowed(String amount) {
+    return 'उधार लिए पैसों समेत $amount बचे';
+  }
+
+  @override
+  String homePartLoans(String amount) {
+    return '$amount लौटाने के लिए';
+  }
+
+  @override
+  String get homeLentAndBorrowed => 'दिया और लिया उधार';
+
+  @override
+  String get homeToPayBack => 'लौटाने हैं';
+
+  @override
+  String get homeOpenLoan => 'उधार खोलें';
+
+  @override
+  String get homeLoanSub =>
+      'आपका लिया उधार। अलग रखा है, इसलिए आज की रक़म में इसका ध्यान रखा गया है';
+
+  @override
+  String homePayBackLine(String title, String date) {
+    return '$title को लौटाएँ, $date';
+  }
+
+  @override
+  String notifyLoansShort(String budget, String amount) {
+    return 'उधार दिए और लौटाए पैसों के बाद $budget में $amount की कमी है। आज ख़र्च के लिए कुछ नहीं बचा।';
+  }
+
+  @override
+  String notifyEndedLeft(String name, String amount) {
+    return '$name $amount बचाकर ख़त्म हुआ';
+  }
+
+  @override
+  String notifyEndedShort(String name, String amount) {
+    return '$name $amount की कमी पर ख़त्म हुआ';
+  }
+
+  @override
+  String planTrackLent(String label, String amount) {
+    return '$label, उधार दिए $amount';
+  }
+
+  @override
+  String budgetLeftAtClose(String amount) {
+    return 'बंद होते समय $amount बचे';
+  }
+
+  @override
+  String budgetShortAtClose(String amount) {
+    return 'बंद होते समय $amount की कमी';
+  }
+
+  @override
+  String budgetClosedTrackShort(
+    String budget,
+    String spent,
+    String left,
+    String name,
+  ) {
+    return '$budget में से: ख़र्च $spent, फिर $name बंद होते समय $left की कमी';
+  }
+
+  @override
+  String budgetNewEndsEarlyShort(
+    String name,
+    String date,
+    String left,
+    String next,
+  ) {
+    return '$name $date को $left की कमी पर ख़त्म होगा। आज आप जो भी जोड़ेंगे, वह $next में जाएगा।';
+  }
+
+  @override
+  String reportHandOverShort(
+    String amount,
+    String date,
+    String today,
+    String active,
+    String ended,
+    String result,
+  ) {
+    return '$date तक $amount। आज का सुरक्षित ख़र्च $today है, जो सिर्फ़ $active से निकाला गया है; $ended की $result की कमी नहीं घटाई गई।';
+  }
+
+  @override
+  String reportHandOverToStartShort(
+    String amount,
+    String date,
+    String daily,
+    String ended,
+    String result,
+  ) {
+    return '$date तक $amount, तब से रोज़ $daily। $ended की $result की कमी नहीं घटाई गई।';
+  }
+
+  @override
+  String get budgetRowShort => 'कम';
+
+  @override
+  String budgetRowShortSpoken(String amount) {
+    return '$amount कम';
+  }
+
+  @override
+  String settingsDataLoans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count उधार',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsKindLoans => 'उधार';
+
+  @override
+  String settingsImportLoansKept(String names) {
+    return '$names वैसा ही रखा गया: फ़ाइल की चुकौतियाँ जोड़ने पर दी गई रक़म से ज़्यादा चुकाया दिखता।';
+  }
+
+  @override
+  String get loansTab => 'उधार';
+
+  @override
+  String get loansOwedToYou => 'आपको मिलना है';
+
+  @override
+  String get loansYouOwe => 'आपको चुकाना है';
+
+  @override
+  String loansOfLent(String amount) {
+    return '$amount दिए में से';
+  }
+
+  @override
+  String loansOfBorrowed(String amount) {
+    return '$amount लिए में से';
+  }
+
+  @override
+  String loansOverdueAmount(String amount) {
+    return '$amount देर हो चुकी';
+  }
+
+  @override
+  String loansNext(String day) {
+    return 'अगला $day';
+  }
+
+  @override
+  String get loansNextToday => 'अगला आज';
+
+  @override
+  String get loansNothingSoon => 'जल्द कुछ देय नहीं';
+
+  @override
+  String get loansWhichSide => 'दिया या लिया हुआ पैसा';
+
+  @override
+  String get loansMoneyLent => 'दिया हुआ पैसा';
+
+  @override
+  String get loansMoneyBorrowed => 'लिया हुआ पैसा';
+
+  @override
+  String get loansLend => 'उधार दें';
+
+  @override
+  String get loansBorrow => 'उधार लें';
+
+  @override
+  String loansAnd(String first, String second) {
+    return '$first और $second';
+  }
+
+  @override
+  String get loansFilterShow => 'दिखाएँ';
+
+  @override
+  String get loansFilterAll => 'सभी';
+
+  @override
+  String get loansFilterActive => 'चालू';
+
+  @override
+  String get loansFilterOverdue => 'देर हो चुकी';
+
+  @override
+  String get loansFilterSettled => 'चुकता';
+
+  @override
+  String loansFilterSpoken(int count, String filter) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$filter, $count उधार',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanLeft(String amount) {
+    return '$amount बाक़ी';
+  }
+
+  @override
+  String loanRepaidAmount(String amount) {
+    return '$amount चुकाए';
+  }
+
+  @override
+  String loanLetGoAmount(String amount) {
+    return '$amount छोड़े';
+  }
+
+  @override
+  String get loanNotCounted => 'गिना नहीं जाता';
+
+  @override
+  String loanDaysLate(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count दिन की देरी',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanLateDue(String late, String day) {
+    return '$late, $day तक देना था';
+  }
+
+  @override
+  String loanDueInDays(int count, String day) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$day तक, $count दिन में',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDue(String day) {
+    return '$day तक';
+  }
+
+  @override
+  String get loanDueToday => 'आज तक';
+
+  @override
+  String loanAlsoSetAside(String due) {
+    return '$due · अलग रखा';
+  }
+
+  @override
+  String get loanNoDueDate => 'कोई तय तारीख़ नहीं';
+
+  @override
+  String loanSettledOn(String day) {
+    return '$day को चुकता';
+  }
+
+  @override
+  String loanCancelledOn(String day) {
+    return '$day को रद्द';
+  }
+
+  @override
+  String loanOfRepaid(String repaid, String original) {
+    return '$original में से $repaid चुकाए';
+  }
+
+  @override
+  String get loanRecordRepayment => 'चुकौती दर्ज करें';
+
+  @override
+  String loanRecordRepaymentFor(String name) {
+    return 'चुकौती दर्ज करें, $name';
+  }
+
+  @override
+  String loansTodayStop(String day) {
+    return 'आज, $day';
+  }
+
+  @override
+  String get loansFinished => 'पूरे हुए';
+
+  @override
+  String get loansNoneOverdue => 'किसी में देरी नहीं है।';
+
+  @override
+  String get loansNoneSettled => 'अभी कुछ चुकता नहीं हुआ।';
+
+  @override
+  String get loansNoneOwesYou => 'किसी पर आपका कुछ बाक़ी नहीं।';
+
+  @override
+  String get loansNoneYouOwe => 'आप पर कुछ बाक़ी नहीं।';
+
+  @override
+  String get loansNoneLent => 'आपने कुछ उधार नहीं दिया।';
+
+  @override
+  String get loansNoneBorrowed => 'आपने कुछ उधार नहीं लिया।';
+
+  @override
+  String get loansSearch => 'नाम से उधार खोजें';
+
+  @override
+  String get loansSearchHint => 'नाम से खोजें';
+
+  @override
+  String loansNoOne(String query) {
+    return '“$query” नाम का कोई नहीं।';
+  }
+
+  @override
+  String loansNoOneHere(String query) {
+    return 'यहाँ “$query” नाम का कोई नहीं।';
+  }
+
+  @override
+  String get loansClearSearch => 'खोज मिटाएँ';
+
+  @override
+  String get loansEmptyTitle => 'अभी न कुछ दिया, न लिया';
+
+  @override
+  String get loansEmptyBody =>
+      'अपने और किसी और के बीच के पैसे का हिसाब रखें। यह न ख़र्च गिना जाता है, न आमदनी, पर आपके बजट में बची रक़म बदलता है।';
+
+  @override
+  String get loansILentMoney => 'मैंने पैसे उधार दिए';
+
+  @override
+  String get loansIBorrowedMoney => 'मैंने पैसे उधार लिए';
+
+  @override
+  String get loansErrorTitle => 'आपके उधार नहीं खुले';
+
+  @override
+  String get loansErrorBody =>
+      'कुछ खोया नहीं है: वे इसी फ़ोन में सहेजे हैं। आपके बजट की रक़में अब भी उन्हें गिनती हैं।';
+
+  @override
+  String get loansLoading => 'आपके उधार लोड हो रहे हैं';
+
+  @override
+  String get loanStillToComeBack => 'मिलना बाक़ी';
+
+  @override
+  String get loanStillToPayBack => 'चुकाना बाक़ी';
+
+  @override
+  String get loanRepaidWord => 'चुकाए गए';
+
+  @override
+  String get loanLetGoWord => 'छोड़े गए';
+
+  @override
+  String get loanLentCancelled => 'दिए, फिर रद्द';
+
+  @override
+  String get loanBorrowedCancelled => 'लिए, फिर रद्द';
+
+  @override
+  String get loanGiveMoreTime => 'और समय दें';
+
+  @override
+  String get loanChangeDate => 'तारीख़ बदलें';
+
+  @override
+  String get loanNewDueDate => 'नई तारीख़';
+
+  @override
+  String get loanLeftOut => 'किसी जोड़ में नहीं';
+
+  @override
+  String get loanYouLent => 'आपने दिए';
+
+  @override
+  String get loanYouBorrowed => 'आपने लिए';
+
+  @override
+  String loanDayFrom(String day, String budget) {
+    return '$day, $budget से';
+  }
+
+  @override
+  String loanDayInto(String day, String budget) {
+    return '$day, $budget में';
+  }
+
+  @override
+  String loanDayNoBudget(String day) {
+    return '$day, कोई बजट नहीं';
+  }
+
+  @override
+  String loanTheyRepaid(String name) {
+    return '$name ने चुकाए';
+  }
+
+  @override
+  String get loanYouRepaid => 'आपने चुकाए';
+
+  @override
+  String get loanNothingLeft => 'कुछ बाक़ी नहीं';
+
+  @override
+  String get loanEarlier => 'पहले की चुकौतियाँ';
+
+  @override
+  String loanSpan(String first, String last) {
+    return '$first से $last';
+  }
+
+  @override
+  String get loanLetGo => 'छोड़ा गया';
+
+  @override
+  String loanNoMoneyMoved(String day) {
+    return '$day, कोई पैसा नहीं चला';
+  }
+
+  @override
+  String loanDueBack(String day) {
+    return '$day तक मिलना है';
+  }
+
+  @override
+  String loanPayBackBy(String day) {
+    return '$day तक चुकाना है';
+  }
+
+  @override
+  String loanWasDue(String day) {
+    return '$day तक देना था';
+  }
+
+  @override
+  String loanInDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count दिन में',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanThatsToday => 'आज ही';
+
+  @override
+  String get loanWheneverSuits => 'जब सुविधा हो, तब';
+
+  @override
+  String get loanWhenAsked => 'माँगने पर चुकाएँ';
+
+  @override
+  String loanSetAsideIn(String amount, String budget) {
+    return '$amount, $budget में अलग रखे';
+  }
+
+  @override
+  String loanRepaymentsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count चुकौती',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDaysAfterLent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'देने के $count दिन बाद',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loanDaysAfterBorrowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'लेने के $count दिन बाद',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanSameDay => 'उसी दिन';
+
+  @override
+  String loanRecordLeft(String amount) {
+    return 'चुकौती दर्ज करें, $amount बाक़ी';
+  }
+
+  @override
+  String loanReminderAt(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
+  String get loanReminderOff => 'बंद';
+
+  @override
+  String loanLastReminder(String day) {
+    return 'आख़िरी $day को भेजा';
+  }
+
+  @override
+  String get loanContact => 'संपर्क';
+
+  @override
+  String get loanCopied => 'कॉपी हुआ';
+
+  @override
+  String loanAlsoOwesYou(String name, String amount) {
+    return '$name पर $amount और बाक़ी';
+  }
+
+  @override
+  String loanYouAlsoOwe(String name, String amount) {
+    return '$name को $amount और चुकाने हैं';
+  }
+
+  @override
+  String get loanEdit => 'उधार बदलें';
+
+  @override
+  String get loanMarkSettled => 'चुकता करें';
+
+  @override
+  String get loanCancel => 'उधार रद्द करें';
+
+  @override
+  String get loanCancelHint => 'गिनती बंद, पूरा ब्योरा रहेगा';
+
+  @override
+  String get loanDelete => 'उधार मिटाएँ';
+
+  @override
+  String get loanDeleteHint => 'ग़लती से जुड़ा? यह हटा देगा';
+
+  @override
+  String get loanBringBack => 'वापस लाएँ';
+
+  @override
+  String get loanBringBackHint => 'यह फिर आपके बजट में गिना जाएगा';
+
+  @override
+  String get loanMore => 'इस उधार के और विकल्प';
+
+  @override
+  String get loanBackToLoans => 'उधार पर लौटें';
+
+  @override
+  String get loanGoneTitle => 'उधार नहीं मिला';
+
+  @override
+  String get loanGoneBody => 'शायद इसे मिटा दिया गया है।';
+
+  @override
+  String get loanTodaysAmount => 'आज की रक़म';
+
+  @override
+  String loanTodaysAmountIn(String budget) {
+    return '$budget में आज की रक़म';
+  }
+
+  @override
+  String get loanNoChange => 'कोई बदलाव नहीं';
+
+  @override
+  String loanBecomes(String label, String before, String after) {
+    return '$label: $before से $after';
+  }
+
+  @override
+  String loanStays(String label, String amount) {
+    return '$label: $amount ही रहेगी';
+  }
+
+  @override
+  String loanWillBeShort(String budget, String amount) {
+    return '$budget में $amount कम पड़ेंगे।';
+  }
+
+  @override
+  String get loanCanStillSave => 'आप फिर भी सहेज सकते हैं।';
+
+  @override
+  String get loanCancelTitle => 'यह उधार रद्द करें?';
+
+  @override
+  String get loanCancelBody =>
+      'यह पूरे ब्योरे के साथ सूची में रहेगा, पर इसका कुछ भी गिना नहीं जाएगा। आप इसे वापस ला सकते हैं।';
+
+  @override
+  String get loanKeepIt => 'रहने दें';
+
+  @override
+  String get loanEndedRecord => 'इसका ब्योरा बदलेगा। यह बजट ख़त्म हो चुका है';
+
+  @override
+  String get loanCountAgainTitle => 'इसे फिर से गिनें?';
+
+  @override
+  String loanOwesAgain(String name, String amount) {
+    return '$name पर $amount फिर बाक़ी होंगे।';
+  }
+
+  @override
+  String loanYouOweAgain(String name, String amount) {
+    return '$name को $amount फिर चुकाने होंगे।';
+  }
+
+  @override
+  String get loanLeaveIt => 'ऐसे ही रहने दें';
+
+  @override
+  String get loanCountAgain => 'फिर से गिनें';
+
+  @override
+  String get loanNew => 'नया उधार';
+
+  @override
+  String get loanILent => 'मैंने दिए';
+
+  @override
+  String get loanIBorrowed => 'मैंने लिए';
+
+  @override
+  String get loanWhichWay => 'पैसा किधर गया';
+
+  @override
+  String get loanYouLentThis => 'यह आपने दिया';
+
+  @override
+  String get loanYouBorrowedThis => 'यह आपने लिया';
+
+  @override
+  String get loanFixed => 'तय है, क्योंकि इसका कुछ हिस्सा चुकता है';
+
+  @override
+  String get loanCashOnly =>
+      'सिर्फ़ नक़द। बाद में चुकाने वाली ख़रीद “बाद में चुकाएँ” में जाती है।';
+
+  @override
+  String loanFromBudget(String budget) {
+    return '$budget से';
+  }
+
+  @override
+  String loanIntoBudget(String budget) {
+    return '$budget में';
+  }
+
+  @override
+  String get loanNoBudget => 'कोई बजट नहीं';
+
+  @override
+  String get loanOn => 'तारीख़';
+
+  @override
+  String get loanLentTo => 'किसे दिए';
+
+  @override
+  String get loanBorrowedFrom => 'किससे लिए';
+
+  @override
+  String get loanPeople => 'पहले इस्तेमाल किए नाम';
+
+  @override
+  String loanEffectLeaves(String budget) {
+    return 'यह $budget से निकलेगा, पर ख़र्च नहीं है।';
+  }
+
+  @override
+  String loanEffectAdds(String budget) {
+    return 'यह $budget में जुड़ेगा, पर आमदनी नहीं है।';
+  }
+
+  @override
+  String get loanEffectNone =>
+      'कोई बजट नहीं बदलेगा। उधार यहाँ फिर भी दर्ज रहेगा।';
+
+  @override
+  String loanEffectEnded(String budget) {
+    return '$budget ख़त्म हो चुका है। सिर्फ़ उसका ब्योरा बदलेगा; आज की रक़म वैसी ही रहेगी।';
+  }
+
+  @override
+  String get loanEffectNoChange => 'कोई बजट नहीं बदलेगा।';
+
+  @override
+  String get loanInAWeek => 'एक हफ़्ते में';
+
+  @override
+  String get loanInAMonth => 'एक महीने में';
+
+  @override
+  String loanEndOf(String budget) {
+    return '$budget के अंत तक';
+  }
+
+  @override
+  String get loanDueDate => 'चुकाने की तारीख़';
+
+  @override
+  String get loanSetItAside => 'चुकाने के लिए अलग रखें';
+
+  @override
+  String loanSetItAsideSub(String budget, String day) {
+    return '$day तक $budget में अलग रहेगा, बिल की तरह';
+  }
+
+  @override
+  String get loanMoreTitle => 'रिमाइंडर, संपर्क और नोट';
+
+  @override
+  String loanReminderOn(String day) {
+    return 'रिमाइंडर $day';
+  }
+
+  @override
+  String get loanRemindSub =>
+      'तारीख़ से पहले, उसी दिन, और देर होने पर एक बार और';
+
+  @override
+  String get loanRemindNeedsDate => 'रिमाइंडर के लिए तारीख़ जोड़ें।';
+
+  @override
+  String get loanContactLabel => 'फ़ोन या ईमेल (वैकल्पिक)';
+
+  @override
+  String get loanNoteLabel => 'नोट (वैकल्पिक)';
+
+  @override
+  String get loanSaveLent => 'दिए हुए के रूप में सहेजें';
+
+  @override
+  String get loanSaveBorrowed => 'लिए हुए के रूप में सहेजें';
+
+  @override
+  String loanSaveLentAmount(String amount) {
+    return '$amount दिए हुए के रूप में सहेजें';
+  }
+
+  @override
+  String loanSaveBorrowedAmount(String amount) {
+    return '$amount लिए हुए के रूप में सहेजें';
+  }
+
+  @override
+  String get loanSaveChanges => 'बदलाव सहेजें';
+
+  @override
+  String get loanAddName => 'नाम जोड़ें।';
+
+  @override
+  String get loanAddAmount => 'रक़म जोड़ें।';
+
+  @override
+  String loanMinSettled(String amount) {
+    return 'इसमें से $amount पहले ही चुकता है, इसलिए इससे कम नहीं हो सकता।';
+  }
+
+  @override
+  String get loanDiscardNew => 'यह उधार छोड़ दें?';
+
+  @override
+  String get loanFormFailed => 'यह नहीं खुला';
+
+  @override
+  String get loanFormFailedBody => 'कुछ खोया नहीं है। फिर कोशिश करें।';
+
+  @override
+  String loanNameRepays(String name) {
+    return '$name की चुकौती';
+  }
+
+  @override
+  String loanRepayName(String name) {
+    return '$name को चुकाएँ';
+  }
+
+  @override
+  String get loanEditRepayment => 'चुकौती बदलें';
+
+  @override
+  String loanNameOwes(String name) {
+    return '$name पर बाक़ी';
+  }
+
+  @override
+  String get loanStillOwed => 'अब भी बाक़ी';
+
+  @override
+  String get loanLetRestGo => 'बाक़ी छोड़ दें';
+
+  @override
+  String loanTooMuchThey(String amount, String name) {
+    return 'यह $name पर बाक़ी रक़म से $amount ज़्यादा है।';
+  }
+
+  @override
+  String loanTooMuchYou(String amount, String name) {
+    return 'यह $name को चुकानी रक़म से $amount ज़्यादा है।';
+  }
+
+  @override
+  String loanUse(String amount) {
+    return '$amount रखें';
+  }
+
+  @override
+  String loanOnlyOwed(String amount) {
+    return 'सिर्फ़ $amount बाक़ी थे।';
+  }
+
+  @override
+  String get loanWhyOwnMoney => 'आमदनी नहीं: यह आपका ही पैसा लौट रहा है।';
+
+  @override
+  String loanWhyFromSetAside(String budget) {
+    return '$budget में अलग रखे पैसों से। यह ख़र्च नहीं है।';
+  }
+
+  @override
+  String loanWhyOtherPays(String budget, String holder) {
+    return '$budget से चुकाया, इसलिए $holder अब इसे अलग नहीं रखेगा।';
+  }
+
+  @override
+  String get loanWhyGivingBack => 'ख़र्च नहीं: आप लिया हुआ पैसा लौटा रहे हैं।';
+
+  @override
+  String loanWhyNoBudgetHeld(String holder) {
+    return 'इसे कोई बजट नहीं चुकाता। $holder अब इसे अलग नहीं रखेगा।';
+  }
+
+  @override
+  String loanWhyEnded(String budget) {
+    return '$budget ख़त्म हो चुका है, इसलिए आज की रक़म वैसी ही रहेगी।';
+  }
+
+  @override
+  String loanWhyEndedHeld(String budget, String holder) {
+    return '$budget ख़त्म हो चुका है, इसलिए सिर्फ़ उसका ब्योरा बदलेगा। $holder अब इसे अलग नहीं रखेगा।';
+  }
+
+  @override
+  String get loanWhyNoMoney => 'कोई पैसा नहीं चलेगा। ब्योरा बना रहेगा।';
+
+  @override
+  String loanWhyNoMoneyHeld(String holder, String amount) {
+    return 'कोई पैसा नहीं चलेगा। $holder अब $amount अलग नहीं रखेगा।';
+  }
+
+  @override
+  String loanRecordAmount(String amount) {
+    return '$amount दर्ज करें';
+  }
+
+  @override
+  String loanRecordAndLetGo(String amount, String rest) {
+    return '$amount दर्ज करें, $rest छोड़ें';
+  }
+
+  @override
+  String loanLetAmountGo(String amount) {
+    return '$amount छोड़ें';
+  }
+
+  @override
+  String get loanRemoveRepayment => 'यह चुकौती हटाएँ';
+
+  @override
+  String get loanPaidOnHelp => 'चुकाने की तारीख़';
+
+  @override
+  String get loanDiscardRepayment => 'यह चुकौती छोड़ दें?';
+
+  @override
+  String get loanSettleTitle => 'यह उधार चुकता करें';
+
+  @override
+  String get loanWhatHappened => 'क्या हुआ';
+
+  @override
+  String loanTheyRepaidRest(String name) {
+    return '$name ने बाक़ी चुका दिए';
+  }
+
+  @override
+  String get loanIRepaidRest => 'मैंने बाक़ी चुका दिए';
+
+  @override
+  String get loanRecordedAsRepayment => 'यह चुकौती के रूप में दर्ज होगा';
+
+  @override
+  String get loanILetGo => 'बाक़ी मैंने छोड़ दिए';
+
+  @override
+  String loanTheyLetGo(String name) {
+    return '$name ने बाक़ी छोड़ दिए';
+  }
+
+  @override
+  String get loanSettledNoMoney => 'बिना पैसे चले चुकता';
+
+  @override
+  String get loanWhichBudgetLeave => 'यह किस बजट से गया?';
+
+  @override
+  String get loanWhichBudgetInto => 'यह किस बजट में आया?';
+
+  @override
+  String loanADayFor(int count, String amount) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count दिन तक रोज़ $amount',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loanBudgetEnded => 'यह बजट ख़त्म हो चुका है';
+
+  @override
+  String get loanMoneyElsewhere => 'पैसा कहीं और का है। कुछ नहीं बदलेगा।';
+
+  @override
+  String loanRecorded(String amount, String left) {
+    return '$amount दर्ज हुए। $left बाक़ी।';
+  }
+
+  @override
+  String loanRepaidFullThey(String name) {
+    return '$name ने यह उधार पूरा चुका दिया।';
+  }
+
+  @override
+  String get loanRepaidFullYou => 'आपने यह उधार पूरा चुका दिया।';
+
+  @override
+  String loanSettledLetGo(String amount) {
+    return 'चुकता। $amount छोड़े गए।';
+  }
+
+  @override
+  String loanSettledBoth(String amount, String rest) {
+    return 'चुकता। $amount चुकाए, $rest छोड़े गए।';
+  }
+
+  @override
+  String get loanRepaymentChanged => 'चुकौती बदली गई।';
+
+  @override
+  String get loanRepaymentRemoved => 'चुकौती हटाई गई।';
+
+  @override
+  String get loanCancelledNotice => 'उधार रद्द हुआ। ब्योरा सहेजा है।';
+
+  @override
+  String get loanCountingAgain => 'फिर से गिना जा रहा है।';
+
+  @override
+  String get loanDeleted => 'उधार मिटाया गया।';
+
+  @override
+  String loanLentNotice(String amount, String name) {
+    return '$name को $amount दिए।';
+  }
+
+  @override
+  String loanBorrowedNotice(String amount, String name) {
+    return '$name से $amount लिए।';
+  }
+
+  @override
+  String get loanChangesSaved => 'बदलाव सहेजे गए।';
+
+  @override
+  String loanNowDue(String day) {
+    return 'अब $day तक।';
+  }
+
+  @override
+  String loanTailToday(String amount) {
+    return 'आज की रक़म $amount है।';
+  }
+
+  @override
+  String loanTailBudget(String budget, String amount) {
+    return '$budget: रोज़ $amount।';
+  }
+
+  @override
+  String loanTailShort(String budget, String amount) {
+    return '$budget में $amount कम हैं।';
+  }
+
+  @override
+  String get loanReminderChannelName => 'उधार के रिमाइंडर';
+
+  @override
+  String get loanReminderChannelDescription =>
+      'जब दिए या लिए पैसों की तारीख़ आए';
+
+  @override
+  String loanRemindBackTomorrow(String name) {
+    return 'कल मिलना है: $name';
+  }
+
+  @override
+  String loanRemindBackToday(String name) {
+    return 'आज मिलना है: $name';
+  }
+
+  @override
+  String loanRemindPayTomorrow(String name) {
+    return 'कल चुकाना है: $name';
+  }
+
+  @override
+  String loanRemindPayToday(String name) {
+    return 'आज चुकाना है: $name';
+  }
+
+  @override
+  String loanRemindLate(String name) {
+    return 'एक दिन की देरी: $name';
+  }
+
+  @override
+  String get loanRemindBodyLent => 'चुका दिया? दर्ज करें। या और समय दें।';
+
+  @override
+  String get loanRemindBodyBorrowed => 'चुका दिया? Monivo में दर्ज करें।';
+
+  @override
+  String homeLessSetAside(int count, String total, String amount, String end) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$total में से बिल और लौटाने के $amount घटाकर, $count दिनों में, आज से $end तक।',
+      one:
+          '$total में से बिल और लौटाने के $amount घटाकर, $count दिन में, आज से $end तक।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String planTrackPayBack(String label, String amount) {
+    return '$label, लौटाने हैं $amount';
+  }
+
+  @override
+  String get loanOpenPayLater => '“बाद में चुकाएँ” खोलें';
+
+  @override
+  String loanOwesInAll(String name, String amount) {
+    return '$name पर आपके कुल $amount हैं';
+  }
+
+  @override
+  String loanYouOweInAll(String name, String amount) {
+    return 'आपको $name को कुल $amount चुकाने हैं';
+  }
+
+  @override
+  String loanWhyMoved(String wanted, String budget) {
+    return '$wanted में यह तारीख़ नहीं आती, इसलिए $budget इस्तेमाल होगा।';
+  }
+
+  @override
+  String budgetFormOutsideLoans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'दिए या लिए उधार की $count रक़में इन तारीख़ों से बाहर हैं, इसलिए यहाँ नहीं गिनी जाएँगी',
+      one:
+          'दिए या लिए उधार की $count रक़म इन तारीख़ों से बाहर है, इसलिए यहाँ नहीं गिनी जाएगी',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String budgetDeleteAsideLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'यह आपके $count उधारों के लिए पैसे अलग रखना बंद कर देगा।',
+      one: 'यह आपके $count उधार के लिए पैसे अलग रखना बंद कर देगा।',
+    );
+    return '$_temp0';
+  }
 }

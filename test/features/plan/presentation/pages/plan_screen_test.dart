@@ -116,10 +116,13 @@ void main() {
       final budget = tester.getRect(find.byKey(PlanTab.budget.key));
       final bills = tester.getRect(find.byKey(PlanTab.bills.key));
       final payLater = tester.getRect(find.byKey(PlanTab.payLater.key));
+      final loans = tester.getRect(find.byKey(PlanTab.loans.key));
       expect(bills.top, budget.top);
       expect(payLater.top, greaterThanOrEqualTo(budget.bottom));
       expect(payLater.left, budget.left);
-      for (final r in [budget, bills, payLater]) {
+      expect(loans.top, payLater.top);
+      expect(loans.left, bills.left);
+      for (final r in [budget, bills, payLater, loans]) {
         expect(r.left, greaterThanOrEqualTo(0));
         expect(r.right, lessThanOrEqualTo(360));
       }
@@ -195,7 +198,9 @@ void main() {
     expect(find.byTooltip('Settings'), findsNothing);
   });
 
-  testWidgets('three 48 dp tabs: Budget | Bills | Pay later', (tester) async {
+  testWidgets('four 48 dp tabs: Budget | Bills | Pay later | Loans', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     await pump(tester);
 
@@ -205,11 +210,12 @@ void main() {
     }
     expect(
       [for (final t in PlanTab.values) t.label],
-      ['Budget', 'Bills', 'Pay later'],
+      ['Budget', 'Bills', 'Pay later', 'Loans'],
     );
     expect(find.text('Budget'), findsOneWidget);
     expect(find.text('Bills'), findsOneWidget);
     expect(find.text('Pay later'), findsOneWidget);
+    expect(find.text('Loans'), findsOneWidget);
     expect(find.byKey(const Key('planTab_tools')), findsNothing);
 
     // Real tabs: the selected one says so.

@@ -121,6 +121,9 @@ class ExportService {
     final payLaterAllocations = await (_database.select(
       _database.payLaterAllocations,
     )).get();
+    final loanPeople = await _database.select(_database.loanPeople).get();
+    final loans = await _database.select(_database.loans).get();
+    final loanEntries = await _database.select(_database.loanEntries).get();
 
     return <String, Object?>{
       // Marks an export, so Restore can tell it from a backup and point to
@@ -151,6 +154,9 @@ class ExportService {
       'payLaterAllocations': payLaterAllocations
           .map(DataCodec.encodePayLaterAllocation)
           .toList(),
+      'loanPeople': loanPeople.map(DataCodec.encodeLoanPerson).toList(),
+      'loans': loans.map(DataCodec.encodeLoan).toList(),
+      'loanEntries': loanEntries.map(DataCodec.encodeLoanEntry).toList(),
     };
   }
 

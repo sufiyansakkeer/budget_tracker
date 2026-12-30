@@ -7,6 +7,9 @@ import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../dashboard/domain/services/bill_occurrence_enumerator.dart';
 import '../../../dashboard/domain/services/unlinked_occurrences.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
+import '../../../loans/domain/services/loan_budget_effect.dart';
+import '../../../loans/domain/services/loan_ledger.dart';
+import '../../../loans/domain/services/loan_set_aside.dart';
 import '../../domain/entities/safe_to_spend/currency_excluded_summary.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_input.dart';
@@ -24,10 +27,19 @@ class BudgetDraftSources {
   final List<BudgetEntity> budgets;
   final List<ExpenseEntity>? expenses;
 
+  /// Every loan, or null when they couldn't be read: an edit is then not
+  /// worked out, and a new budget's set-asides are unknown.
+  final List<LoanLedger>? loans;
+
+  /// The budget a new one takes borrowed money over from.
+  final BudgetEntity? after;
+
   const BudgetDraftSources({
     required this.bills,
     this.budgets = const [],
     this.expenses,
+    this.loans = const [],
+    this.after,
   });
 }
 
@@ -64,7 +76,8 @@ abstract final class BudgetDraftPreview {
     required DateTime today,
     bool editing = false,
   }) {
-    if (editing && sources.expenses == null) return null;
+    final loans = sources.loans;
+    if (editing && (sources.expenses == null || loans == null)) return null;
     if (!MoneyMath.isWithinLimit(draft.monthlyAmount) ||
         draft.monthlyAmount <= 0) {
       return null;
@@ -76,7 +89,7 @@ abstract final class BudgetDraftPreview {
         draft.id: draft,
       };
       final bills = sources.bills;
-      final commitments = bills == null
+      final commitments = bills == null || loans == null
           ? null
           : _enumerator.forBudget(
               budget: draft,
@@ -99,6 +112,49 @@ abstract final class BudgetDraftPreview {
           committedSpentInPeriod: spent.committedPeriod,
           committedSpentToday: spent.committedToday,
           commitments: commitments?.occurrences,
+          // A new budget holds no movements yet.
+          loanEffect: editing && loans != null
+              ? LoanBudgetEffect.cash(
+                  loans,
+                  budgetId: draft.id,
+                  currency: draft.currency,
+                  start: draft.startDate,
+                  end: draft.endDate,
+                )
+              : 0,
+          loansToday: editing && loans != null
+              ? LoanBudgetEffect.onDay(
+                  loans,
+                  budgetId: draft.id,
+                  currency: draft.currency,
+                  start: draft.startDate,
+                  end: draft.endDate,
+                  today: day,
+                )
+              : 0,
+          loanCommitments: LoanBudgetEffect.setAside(
+            [
+              for (final l in loans ?? const <LoanLedger>[])
+                if (editing)
+                  l
+                else if (LoanSetAside.takenOverBy(
+                  draft,
+                  after: sources.after,
+                  today: day,
+                  loans: [l],
+                  budgets: sources.budgets,
+                ).isNotEmpty)
+                  LoanLedger.build(
+                    loan: l.loan.copyWith(setAsideBudgetId: draft.id),
+                    entries: l.entries,
+                    today: day,
+                  ),
+            ],
+            budgetId: draft.id,
+            currency: draft.currency,
+            end: draft.endDate,
+            today: day,
+          ),
           currencyExcluded:
               commitments?.currencyExcluded ?? CurrencyExcludedSummary.none,
           unlinked: commitments?.unlinked ?? UnlinkedCommitmentSummary.none,

@@ -373,6 +373,14 @@ class MockImportDataUseCase extends _i1.Mock implements _i21.ImportDataUseCase {
           as _i10.Future<_i11.SettingsResult<_i22.ImportReport>>);
 
   @override
+  _i10.Future<bool> isDataFile(String? path) =>
+      (super.noSuchMethod(
+            Invocation.method(#isDataFile, [path]),
+            returnValue: _i10.Future<bool>.value(false),
+          )
+          as _i10.Future<bool>);
+
+  @override
   _i10.Future<_i11.SettingsResult<_i23.CsvImportPreview>> previewCsv(
     String? path,
   ) =>

@@ -1,3 +1,4 @@
+import '../../../dashboard/presentation/line/home_copy.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
@@ -95,7 +96,6 @@ abstract final class ReportPdf {
     switch (state.pageKind) {
       case ReportPageKind.ended:
         final e = days!.safeToSpend!;
-        final over = e.availableBalance < 0;
         final discretionary = days.days.fold<double>(0, (s, d) => s + d.spent);
         final bills = e.periodSpent - discretionary;
         final figures = _figures(days.days, data, null);
@@ -105,8 +105,8 @@ abstract final class ReportPdf {
             ReportPdfHeading(
               ReportCopy.closed(
                 name ?? '',
-                money(e.availableBalance.abs()),
-                over: over,
+                money(e.balanceAmount),
+                e.balanceReading,
               ),
               lead: true,
             ),
@@ -154,9 +154,16 @@ abstract final class ReportPdf {
                 [
                   PlanCopy.billsDue,
                   e.commitmentsAvailable
-                      ? money(e.upcomingCommitments)
+                      ? money(e.billsSetAside)
                       : PlanCopy.unavailable,
                 ],
+                if (e.loanEffect != 0)
+                  [
+                    HomeCopy.lentAndBorrowed,
+                    HomeCopy.signed(e.loanEffect, e.currency),
+                  ],
+                if (e.loansSetAside > 0)
+                  [HomeCopy.toPayBack, money(e.loansSetAside)],
                 if (kept > 0) [PlanCopy.keptAside, money(kept)],
                 if (savings > 0) [PlanCopy.savingsGoal, money(savings)],
                 [

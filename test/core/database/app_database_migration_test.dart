@@ -479,8 +479,8 @@ void main() {
 
     test('moves the user version to the current schema', () async {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(row.data['user_version'], 14);
-      expect(db.schemaVersion, 14);
+      expect(row.data['user_version'], 15);
+      expect(db.schemaVersion, 15);
     });
 
     test('creates the exchange-rate and currency cache tables', () async {
@@ -580,10 +580,10 @@ void main() {
 
     tearDown(() => db.close());
 
-    test('moves the user version to the current schema (14)', () async {
+    test('moves the user version to the current schema (15)', () async {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(row.data['user_version'], 14);
-      expect(db.schemaVersion, 14);
+      expect(row.data['user_version'], 15);
+      expect(db.schemaVersion, 15);
     });
 
     test('adds the new columns, all null on existing rows', () async {
@@ -789,7 +789,7 @@ void main() {
         );
       }
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 14);
+      expect(version.data['user_version'], 15);
       for (final t in payLaterTables) {
         final c = await db
             .customSelect('SELECT COUNT(*) AS c FROM $t')
@@ -967,7 +967,7 @@ void main() {
         expect(colours[c.id], c.colorHex, reason: c.id);
       }
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 14);
+      expect(version.data['user_version'], 15);
     });
 
     test('a built-in category the user recoloured keeps its colour', () async {
@@ -1067,7 +1067,7 @@ void main() {
       final row = await db.select(db.expenses).getSingle();
       expect(row.hasTime, isTrue);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 14);
+      expect(version.data['user_version'], 15);
     });
 
     test('built-in Shopping gets the bag; a picked icon stays', () async {
@@ -1183,7 +1183,7 @@ void main() {
       expect(await amounts(db, 'bill_payments'), {'bp': 1501});
       expect(await amounts(db, 'pay_later_payments'), {'p1': 1001});
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 14);
+      expect(version.data['user_version'], 15);
     });
 
     test('the budget amount rounds down, Kept aside and the goal up, and '
@@ -1273,7 +1273,7 @@ void main() {
       final db = await openV12(seedRows);
       addTearDown(db.close);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data['user_version'], 14);
+      expect(version.data['user_version'], 15);
       final row = await db.select(db.expenses).getSingle();
       expect(row.addedWhileLocked, isFalse);
       // Everything else stays as it was.
@@ -1349,7 +1349,7 @@ void main() {
         final version = await db
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(version.data['user_version'], 14);
+        expect(version.data['user_version'], 15);
         final icons = {
           for (final c in await db.select(db.categories).get()) c.id: c.icon,
         };
@@ -1375,6 +1375,88 @@ void main() {
       addTearDown(fresh.close);
       await fresh.customSelect('SELECT 1').get();
       final db = await openV13((_) {});
+      addTearDown(db.close);
+      expect(await schemaOf(db), await schemaOf(fresh));
+    });
+  });
+
+  group('schema v14 → v15 migration (loans)', () {
+    // v14 changed data only: its shape is v13's.
+    Future<AppDatabase> openV14(void Function(sqlite.Database raw) seed) =>
+        openUpgradedFrom('schema_v9.sql', 14, (raw) {
+          raw.execute(
+            'ALTER TABLE expenses ADD COLUMN has_time INTEGER NOT NULL '
+            'DEFAULT 1 CHECK ("has_time" IN (0, 1))',
+          );
+          raw.execute(
+            'ALTER TABLE expenses ADD COLUMN added_while_locked INTEGER '
+            'NOT NULL DEFAULT 0 CHECK ("added_while_locked" IN (0, 1))',
+          );
+          seed(raw);
+        });
+
+    void seedRows(sqlite.Database raw) => raw.execute('''
+      INSERT INTO categories (id, name, icon, color_hex, is_system,
+        is_archived) VALUES ('food', 'Food', 'restaurant', '#FF6B6B', 1, 0);
+      INSERT INTO budgets (id, name, monthly_amount, remaining_amount,
+        currency, start_date, end_date)
+      VALUES ('b', 'B', 1000, 880, 'INR', 1, 4000000000);
+      INSERT INTO expenses (id, budget_id, amount, category_id, note, date,
+        time, created_at, updated_at)
+      VALUES ('lunch', 'b', 120, 'food', 'Lunch', 100, 100, 100, 100);
+    ''');
+
+    test('adds three empty tables and changes no row', () async {
+      final db = await openV14(seedRows);
+      addTearDown(db.close);
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.data['user_version'], 15);
+      expect((await db.select(db.budgets).getSingle()).remainingAmount, 880);
+      expect((await db.select(db.expenses).getSingle()).amount, 120);
+      expect(await db.select(db.loanPeople).get(), isEmpty);
+      expect(await db.select(db.loans).get(), isEmpty);
+      expect(await db.select(db.loanEntries).get(), isEmpty);
+    });
+
+    test('one original amount per loan; a deleted budget lets go', () async {
+      final db = await openV14(seedRows);
+      addTearDown(db.close);
+      await db.customStatement(
+        "INSERT INTO loan_people (id, name) VALUES ('p', 'Rahul')",
+      );
+      await db.customStatement(
+        'INSERT INTO loans (id, person_id, direction, currency, '
+        "set_aside_budget_id) VALUES ('l', 'p', 'borrowed', 'INR', 'b')",
+      );
+      Future<void> entry(String id, String kind) => db.customStatement(
+        'INSERT INTO loan_entries (id, loan_id, kind, amount, date, '
+        "budget_id) VALUES ('$id', 'l', '$kind', 5, 100, 'b')",
+      );
+      await entry('a', 'principal');
+      await entry('b', 'repayment');
+      await entry('c', 'repayment');
+      await expectLater(entry('d', 'principal'), throwsA(anything));
+
+      await db.customStatement("DELETE FROM expenses WHERE budget_id = 'b'");
+      await db.customStatement("DELETE FROM budgets WHERE id = 'b'");
+      expect((await db.select(db.loans).getSingle()).setAsideBudgetId, isNull);
+      final rows = await db.select(db.loanEntries).get();
+      expect(rows, hasLength(3));
+      expect(rows.map((r) => r.budgetId), everyElement(isNull));
+
+      await expectLater(
+        db.customStatement("DELETE FROM loan_people WHERE id = 'p'"),
+        throwsA(anything),
+      );
+      await db.customStatement("DELETE FROM loans WHERE id = 'l'");
+      expect(await db.select(db.loanEntries).get(), isEmpty);
+    });
+
+    test('upgrading from v14 yields the fresh-install schema', () async {
+      final fresh = AppDatabase(executor: NativeDatabase.memory());
+      addTearDown(fresh.close);
+      await fresh.customSelect('SELECT 1').get();
+      final db = await openV14((_) {});
       addTearDown(db.close);
       expect(await schemaOf(db), await schemaOf(fresh));
     });

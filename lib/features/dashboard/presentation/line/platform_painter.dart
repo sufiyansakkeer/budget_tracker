@@ -170,10 +170,7 @@ class PlatformPainter extends CustomPainter {
       // days that carry a stop shape on the line.
       final onLine = {
         for (final m in g.stopMarks)
-          if (m.stops.any(
-            (s) => s.kind == LineStopKind.bill || s.kind == LineStopKind.tab,
-          ))
-            m.dayIndex,
+          if (m.stops.any((s) => s.kind.isOnLine)) m.dayIndex,
       };
       final every = g.weeklyMarks ? 7 : 1;
       for (var d = every; d < days; d += every) {
@@ -190,9 +187,7 @@ class PlatformPainter extends CustomPainter {
         // The day that has just become today: its tick (or its stops)
         // slips under the platform's end, fading.
         final o = DayStep.slippingTickOpacity(play!.stepMs);
-        final shaped = step.slipping?.stops.any(
-          (s) => s.kind == LineStopKind.bill || s.kind == LineStopKind.tab,
-        );
+        final shaped = step.slipping?.stops.any((s) => s.kind.isOnLine);
         final slipping = shaped == true ? step.slipping : null;
         if (o > 0 && slipping == null) {
           canvas.drawRRect(
@@ -283,7 +278,8 @@ class PlatformPainter extends CustomPainter {
       _dashedLine(canvas, Offset(x, 0), Offset(x, 12), muted, 2, 3);
     }
     final halo = dark ? 4.0 : 3.0;
-    if (kinds.contains(LineStopKind.bill)) {
+    final bill = kinds.contains(LineStopKind.bill);
+    if (bill || kinds.contains(LineStopKind.loan)) {
       final r = Rect.fromCenter(center: Offset(x, 13), width: 14, height: 14);
       canvas.drawRRect(
         RRect.fromRectAndRadius(r.inflate(halo), Radius.circular(3 + halo)),
@@ -293,6 +289,7 @@ class PlatformPainter extends CustomPainter {
         RRect.fromRectAndRadius(r, const Radius.circular(3)),
         _fill(line.bills),
       );
+      if (!bill) canvas.drawRect(r.deflate(4), _fill(ground));
     } else if (kinds.contains(LineStopKind.tab)) {
       final c = Offset(x, 13);
       canvas.drawCircle(c, 7 + 3, _fill(ground));

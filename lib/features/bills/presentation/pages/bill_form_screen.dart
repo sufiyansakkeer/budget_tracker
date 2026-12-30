@@ -1279,25 +1279,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
   static SafeToSpendInput _withCommitments(
     SafeToSpendInput input,
     List<CommitmentOccurrence> commitments,
-  ) => SafeToSpendInput(
-    budgetId: input.budgetId,
-    budgetName: input.budgetName,
-    currency: input.currency,
-    startDate: input.startDate,
-    endDate: input.endDate,
-    today: input.today,
-    budgetAmount: input.budgetAmount,
-    periodSpent: input.periodSpent,
-    todaySpent: input.todaySpent,
-    committedSpentInPeriod: input.committedSpentInPeriod,
-    committedSpentToday: input.committedSpentToday,
-    commitments: commitments,
-    currencyExcluded: input.currencyExcluded,
-    unlinked: input.unlinked,
-    reservedAmount: input.reservedAmount,
-    savingsTarget: input.savingsTarget,
-    thresholds: input.thresholds,
-  );
+  ) => input.copyWith(commitments: commitments);
 
   /// What the fold holds, as its values: "Sat 19 Dec, 9:00 AM ·
   /// Internet".

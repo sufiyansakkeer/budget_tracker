@@ -127,16 +127,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// A spreadsheet or a data file; which one is told by the extension.
+  /// A spreadsheet or a data file; which one is told by what it holds
+  /// ([ImportDataUseCase.isDataFile]).
   Future<String?> _pickImportFile() async {
     // The picker takes the foreground; the session keeps the app lock from
     // treating it as leaving the app.
+    //
+    // Any file can be picked, as in Restore: Android filters by the type
+    // stored with the file, which hides files sent from another phone.
     final result = await SystemUiSession.run(
-      () => FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['csv', 'json'],
-        withData: false,
-      ),
+      () => FilePicker.platform.pickFiles(withData: false),
     );
     return result?.files.single.path;
   }
@@ -237,7 +237,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _pickAndImport(BuildContext context, SettingsBloc bloc) async {
     final path = await _pickImportFile();
     if (path == null || !context.mounted) return;
-    final json = path.toLowerCase().endsWith('.json');
+    final json = await bloc.importDataUseCase.isDataFile(path);
+    if (!context.mounted) return;
     if (json) {
       final confirm = await ResetConfirmationDialog.show(
         context,

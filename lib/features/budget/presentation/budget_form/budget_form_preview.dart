@@ -189,7 +189,6 @@ class _Body extends StatelessWidget {
     final Widget track;
     if (ended) {
       final left = e.availableBalance;
-      final over = left < 0;
       track = BudgetTrack(
         mode: BudgetTrackMode.closed,
         budget: e.budgetAmount,
@@ -197,26 +196,30 @@ class _Body extends StatelessWidget {
         bills: 0,
         kept: 0,
         savings: 0,
-        free: over ? 0 : left,
+        lent: e.loanEffect < 0 ? -e.loanEffect : 0,
+        free: left < 0 ? 0 : left,
         billsAvailable: true,
         currency: c,
-        left: left,
-        words: over
-            ? NotRunningPlanCopy.overAtClose
-            : NotRunningPlanCopy.underAtClose,
+        left: left < 0 ? -e.balanceAmount : left,
+        words: NotRunningPlanCopy.atClose(e),
       );
     } else if (editing && running) {
       track = BudgetTrack(
         budget: e.budgetAmount,
         spent: e.periodSpent,
         bills: e.upcomingCommitments,
+        payBack: e.loansSetAside,
         kept: kept,
         savings: savings,
+        lent: e.loanEffect < 0 ? -e.loanEffect : 0,
         free: e.freeToSpend,
         shortfall: e.shortfall,
         billsAvailable: e.commitmentsAvailable,
         currency: c,
-        left: e.availableBalance,
+        left: e.availableBalance < 0 ? -e.balanceAmount : e.availableBalance,
+        words: e.balanceReading == BalanceReading.short
+            ? PlanCopy.shortOf
+            : null,
       );
     } else {
       final days = e.remainingDays;
@@ -225,6 +228,7 @@ class _Body extends StatelessWidget {
         budget: e.budgetAmount,
         spent: e.periodSpent,
         bills: e.upcomingCommitments,
+        payBack: e.loansSetAside,
         kept: kept,
         savings: savings,
         free: e.freeToSpend,
@@ -240,7 +244,8 @@ class _Body extends StatelessWidget {
           PlanCopy.trackLabel(
             budget: e.budgetAmount,
             spent: e.periodSpent,
-            bills: e.upcomingCommitments,
+            bills: e.billsSetAside,
+            payBack: e.loansSetAside,
             billsAvailable: e.commitmentsAvailable,
             kept: kept,
             savings: savings,

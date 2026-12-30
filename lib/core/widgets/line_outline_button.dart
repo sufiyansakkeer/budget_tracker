@@ -27,6 +27,9 @@ class LineOutlineButton extends StatefulWidget {
   /// ("Settle up ₹1,240").
   final bool fadeLabel;
 
+  /// Set to [TextAlign.center] where a long label can take two lines.
+  final TextAlign? labelAlign;
+
   const LineOutlineButton({
     super.key,
     required this.label,
@@ -34,6 +37,7 @@ class LineOutlineButton extends StatefulWidget {
     required this.onPressed,
     this.semanticLabel,
     this.fadeLabel = false,
+    this.labelAlign,
   });
 
   @override
@@ -80,7 +84,11 @@ class _LineOutlineButtonState extends State<LineOutlineButton> {
           ),
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         );
-    Widget label = Text(widget.label, semanticsLabel: widget.semanticLabel);
+    Widget label = Text(
+      widget.label,
+      semanticsLabel: widget.semanticLabel,
+      textAlign: widget.labelAlign,
+    );
     if (widget.fadeLabel) {
       label = FadeSwap(
         swapKey: widget.label,

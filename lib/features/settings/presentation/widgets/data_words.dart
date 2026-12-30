@@ -14,6 +14,7 @@ abstract final class DataWords {
   static String budgets(int n) => _t.settingsDataBudgets(n);
   static String payLaterTabs(int n) => _t.settingsDataPayLaterTabs(n);
   static String tabs(int n) => _t.settingsDataTabs(n);
+  static String loans(int n) => _t.settingsDataLoans(n);
   static String categories(int n) => _t.settingsDataCategories(n);
 
   /// "1 row", "3 rows".

@@ -196,6 +196,7 @@ class BelowGroup extends StatelessWidget {
 
   static MoneyShapeKind shapeOf(LineStopKind k) => switch (k) {
     LineStopKind.bill => MoneyShapeKind.bill,
+    LineStopKind.loan => MoneyShapeKind.payBack,
     LineStopKind.tab => MoneyShapeKind.tab,
     LineStopKind.notLinked => MoneyShapeKind.branch,
     LineStopKind.end => MoneyShapeKind.end,

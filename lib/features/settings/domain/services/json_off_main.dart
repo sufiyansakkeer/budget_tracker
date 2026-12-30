@@ -19,9 +19,10 @@ abstract final class JsonOffMain {
 
   /// The file at [path] read as UTF-8 and decoded. Throws
   /// [FormatException] when it isn't JSON, and the file system's error when
-  /// it can't be read.
+  /// it can't be read. Read in chunks, so a photo or a video picked by
+  /// mistake stops at its first bytes instead of filling the memory.
   static Future<Object?> decodeFile(String path) async =>
-      decode(await File(path).readAsString());
+      decode(await utf8.decoder.bind(File(path).openRead()).join());
 
   /// [raw] decoded. Throws [FormatException] when it isn't JSON.
   static Future<Object?> decode(String raw) =>

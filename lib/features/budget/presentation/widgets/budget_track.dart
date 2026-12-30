@@ -16,7 +16,7 @@ import '../../../plan/presentation/plan_copy.dart';
 import '../../../../l10n/l10n.dart';
 
 /// The kinds of money on the budget track, in their order on it.
-enum BudgetPieceKind { spent, bill, kept, save, free }
+enum BudgetPieceKind { spent, lent, bill, kept, save, free }
 
 /// How the track reads a budget's period.
 enum BudgetTrackMode {
@@ -87,9 +87,20 @@ class BudgetTrackPiece {
 class BudgetTrack extends StatefulWidget {
   final double budget;
   final double spent;
+
+  /// Everything set aside for what falls due, [payBack] included.
   final double bills;
+
+  /// The part of [bills] that pays borrowed money back, named apart when
+  /// the track is read out.
+  final double payBack;
   final double kept;
   final double savings;
+
+  /// Money lent or paid back, out of the budget without being spent
+  /// (`SafeToSpendEntity.loanEffect` below zero). Borrowed money draws no
+  /// piece: it is in what is left.
+  final double lent;
 
   /// Free to spend (floored when shown).
   final double free;
@@ -131,8 +142,10 @@ class BudgetTrack extends StatefulWidget {
     required this.budget,
     required this.spent,
     required this.bills,
+    this.payBack = 0,
     required this.kept,
     required this.savings,
+    this.lent = 0,
     required this.free,
     required this.billsAvailable,
     required this.currency,
@@ -176,11 +189,13 @@ class BudgetTrack extends StatefulWidget {
     required double savings,
     required double free,
     required bool billsAvailable,
+    double lent = 0,
     double shortfall = 0,
     double minPiece = minPiece,
   }) {
     final values = <(BudgetPieceKind, double)>[
       (BudgetPieceKind.spent, spent),
+      (BudgetPieceKind.lent, lent),
       (BudgetPieceKind.bill, billsAvailable ? bills : 0),
       (BudgetPieceKind.kept, kept),
       (BudgetPieceKind.save, savings),
@@ -259,6 +274,7 @@ class BudgetTrack extends StatefulWidget {
     savings: savings,
     free: free,
     billsAvailable: billsAvailable,
+    lent: lent,
     shortfall: shortfall,
     minPiece: mode == BudgetTrackMode.closed ? minClosed : minPiece,
   );
@@ -378,10 +394,12 @@ class _BudgetTrackState extends State<BudgetTrack>
         PlanCopy.trackLabel(
           budget: widget.budget,
           spent: widget.spent,
-          bills: widget.bills,
+          bills: widget.bills - widget.payBack,
+          payBack: widget.payBack,
           billsAvailable: widget.billsAvailable,
           kept: widget.kept,
           savings: widget.savings,
+          lent: widget.lent,
           free: widget.free,
           shortfall: widget.shortfall,
           currency: widget.currency,
@@ -666,6 +684,7 @@ class BudgetTrackPainter extends CustomPainter {
 
   Color _fill(BudgetPieceKind kind) => switch (kind) {
     BudgetPieceKind.spent => line.spent,
+    BudgetPieceKind.lent => line.raised,
     BudgetPieceKind.bill => line.bills,
     BudgetPieceKind.kept => line.kept,
     BudgetPieceKind.save => line.savings,
@@ -673,6 +692,7 @@ class BudgetTrackPainter extends CustomPainter {
   };
 
   MoneyShapeKind? _shape(BudgetPieceKind kind) => switch (kind) {
+    BudgetPieceKind.lent => MoneyShapeKind.lent,
     BudgetPieceKind.bill => MoneyShapeKind.bill,
     BudgetPieceKind.kept => MoneyShapeKind.kept,
     BudgetPieceKind.save => MoneyShapeKind.save,
@@ -724,11 +744,11 @@ class BudgetTrackPainter extends CustomPainter {
       } else {
         canvas.drawRect(rect, paint);
       }
-      if (p.kind == BudgetPieceKind.kept) {
+      if (p.kind == BudgetPieceKind.kept || p.kind == BudgetPieceKind.lent) {
         canvas.drawRect(
           rect.deflate(0.75),
           Paint()
-            ..color = line.keptInk
+            ..color = p.kind == BudgetPieceKind.lent ? ink : line.keptInk
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5,
         );

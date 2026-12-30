@@ -191,8 +191,20 @@ class BudgetLocalDataSourceImpl implements BudgetLocalDataSource {
       start: _startOfDay(budget.startDate),
       end: _endOfDay(budget.endDate),
     );
+    // Read whether or not anything was spent: a budget can hold loan
+    // movements and no expenses.
+    final loanEffect = await _loanEffect(
+      budgetId,
+      start: _startOfDay(budget.startDate),
+      end: _endOfDay(budget.endDate),
+    );
     if (count == 0) {
-      return MonthlyStatisticsEntity.empty;
+      return MonthlyStatisticsEntity(
+        totalSpent: 0,
+        expenseCount: 0,
+        todaySpending: 0,
+        loanEffect: loanEffect,
+      );
     }
 
     final (total: todaySpending, count: _) = await _sumAndCount(
@@ -205,7 +217,37 @@ class BudgetLocalDataSourceImpl implements BudgetLocalDataSource {
       totalSpent: total,
       expenseCount: count,
       todaySpending: todaySpending,
+      loanEffect: loanEffect,
     );
+  }
+
+  /// The budget's loan movements in [start, end], signed: money lent or
+  /// paid back by the user is negative, money borrowed or paid back to them
+  /// positive. Money let go moves nothing, and a cancelled loan counts
+  /// nowhere. Served by `index_loan_entries_budget_date`.
+  Future<double> _loanEffect(
+    String budgetId, {
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final row = await database
+        .customSelect(
+          'SELECT COALESCE(SUM(CASE '
+          "WHEN e.kind = 'written_off' THEN 0 "
+          "WHEN (e.kind = 'principal') = (l.direction = 'lent') "
+          'THEN -e.amount ELSE e.amount END), 0.0) AS effect '
+          'FROM loan_entries e JOIN loans l ON l.id = e.loan_id '
+          'WHERE e.budget_id = ? AND l.cancelled_at IS NULL '
+          'AND e.date >= ? AND e.date <= ?',
+          variables: [
+            Variable<String>(budgetId),
+            Variable<DateTime>(start),
+            Variable<DateTime>(end),
+          ],
+          readsFrom: {database.loanEntries, database.loans},
+        )
+        .getSingle();
+    return row.read<double>('effect');
   }
 
   /// SUM/COUNT of a budget's expenses in [start, end], computed in SQL so a

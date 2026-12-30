@@ -12,6 +12,10 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../../budget/domain/entities/safe_to_spend/unlinked_commitment_summary.dart';
 import '../../../budget/domain/repository/budget_repository.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
+import '../../../loans/domain/services/loan_budget_effect.dart';
+import '../../../loans/domain/services/loan_set_aside.dart';
+import '../../../loans/domain/services/loan_ledger.dart';
+import '../../../loans/domain/usecases/get_loans_usecase.dart';
 import '../entities/committed_spending.dart';
 import '../repository/dashboard_repository.dart';
 import '../services/bill_occurrence_enumerator.dart';
@@ -32,6 +36,9 @@ class GetSafeToSpendUseCase {
   final DashboardRepository _dashboardRepository;
   final BillOccurrenceEnumerator _enumerator;
   final SafeToSpendCalculator _calculator;
+
+  /// Null = no loans to set money aside for.
+  final GetLoansUseCase? _loans;
   final DateTime Function() _clock;
 
   GetSafeToSpendUseCase({
@@ -40,12 +47,14 @@ class GetSafeToSpendUseCase {
     required DashboardRepository dashboardRepository,
     required SafeToSpendCalculator calculator,
     BillOccurrenceEnumerator enumerator = const BillOccurrenceEnumerator(),
+    GetLoansUseCase? loans,
     DateTime Function()? clock,
   }) : _budgetRepository = budgetRepository,
        _billRepository = billRepository,
        _dashboardRepository = dashboardRepository,
        _calculator = calculator,
        _enumerator = enumerator,
+       _loans = loans,
        _clock = clock ?? DateTime.now;
 
   /// Safe-to-spend for one budget in any phase (running, not started,
@@ -260,14 +269,23 @@ class GetSafeToSpendUseCase {
       referenceDate.day,
     );
 
-    final read = await _readBills();
+    // Loans that can't be read leave out money that is owed, so the bills
+    // are reported as unavailable too: the figure says it may be too high.
+    final stored = await _readLoans(today);
+    final read = stored == null ? null : await _readBills();
     final bills = read == null || billsAs == null ? read : billsAs(read);
     final budgetsById = <String, BudgetEntity>{
-      if (bills != null)
+      if (bills != null || (stored?.isNotEmpty ?? false))
         for (final b in allBudgets ?? await _budgetRepository.getAllBudgets())
           b.id: b,
       for (final b in budgets) b.id: b,
     };
+    // A figure for a later morning asks who keeps the money aside by then.
+    final loans = LoanSetAside.settled(
+      stored ?? const [],
+      budgets: budgetsById.values,
+      today: today,
+    );
     final committed = await _dashboardRepository.getCommittedSpending(
       budgets: budgets,
       today: today,
@@ -284,6 +302,7 @@ class GetSafeToSpendUseCase {
         statistics: statistics,
         paid: committed[budget.id] ?? CommittedSpending.zero,
         bills: bills,
+        loans: loans,
         budgetsById: budgetsById,
         today: today,
       );
@@ -297,6 +316,7 @@ class GetSafeToSpendUseCase {
     required MonthlyStatisticsEntity statistics,
     required CommittedSpending paid,
     required List<BillEntity>? bills,
+    required List<LoanLedger> loans,
     required Map<String, BudgetEntity> budgetsById,
     required DateTime today,
   }) {
@@ -323,12 +343,47 @@ class GetSafeToSpendUseCase {
       committedSpentInPeriod: paid.periodTotal,
       committedSpentToday: paid.todayTotal,
       commitments: commitments?.occurrences,
+      loanEffect: statistics.loanEffect,
+      loansToday: LoanBudgetEffect.onDay(
+        loans,
+        budgetId: budget.id,
+        currency: budget.currency,
+        start: budget.startDate,
+        end: budget.endDate,
+        today: today,
+      ),
+      loanCommitments: budget.isArchived
+          ? const []
+          : LoanBudgetEffect.setAside(
+              loans,
+              budgetId: budget.id,
+              currency: budget.currency,
+              end: budget.endDate,
+              today: today,
+            ),
       currencyExcluded:
           commitments?.currencyExcluded ?? CurrencyExcludedSummary.none,
       unlinked: commitments?.unlinked ?? UnlinkedCommitmentSummary.none,
       reservedAmount: budget.reservedAmount,
       savingsTarget: budget.savingsTarget,
     );
+  }
+
+  /// Every loan on [today], or null when they cannot be read.
+  Future<List<LoanLedger>?> _readLoans(DateTime today) async {
+    final loans = _loans;
+    if (loans == null) return const [];
+    try {
+      return await loans(referenceDate: today);
+    } catch (error, stackTrace) {
+      developer.log(
+        '[SafeToSpend] Could not read loans',
+        name: 'SafeToSpend',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
   }
 
   /// All bills, or null when they cannot be read (reported as unavailable).

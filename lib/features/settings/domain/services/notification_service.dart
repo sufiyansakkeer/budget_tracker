@@ -82,6 +82,19 @@ class NotificationService {
   /// Payload of a Pay later reminder: this prefix, then the tab id.
   static const String payLaterPayloadPrefix = 'pay_later:';
 
+  /// Payload of a loan reminder: this prefix, then the loan id.
+  static const String loanPayloadPrefix = 'loan:';
+
+  /// A loan reminder's payload: a tap opens that loan.
+  static String loanPayload(String loanId) => '$loanPayloadPrefix$loanId';
+
+  /// The loan a reminder [payload] is for; null for any other notification.
+  static String? loanIdFrom(String? payload) {
+    if (payload == null || !payload.startsWith(loanPayloadPrefix)) return null;
+    final loanId = payload.substring(loanPayloadPrefix.length);
+    return loanId.isEmpty ? null : loanId;
+  }
+
   /// Payload of the morning notification: a tap opens Today.
   static const String morningPayload = 'morning';
 
@@ -147,6 +160,13 @@ class NotificationService {
   /// launched the app.
   final void Function(String tabId) onPayLaterTap;
 
+  /// Puts back the loan reminders [scheduleAll] clears, for the same reason
+  /// as [rescheduleBillReminders].
+  final Future<void> Function()? rescheduleLoanReminders;
+
+  /// Opens a loan's page when its reminder is tapped.
+  final void Function(String loanId)? onLoanTap;
+
   /// Opens the evening review when the evening summary is tapped.
   final VoidCallback? onEveningReviewTap;
 
@@ -179,6 +199,8 @@ class NotificationService {
     this.rescheduleBillReminders,
     required this.rescheduleTabReminders,
     required this.onPayLaterTap,
+    this.rescheduleLoanReminders,
+    this.onLoanTap,
     this.onEveningReviewTap,
     this.onBillTap,
     this.onMorningTap,
@@ -300,15 +322,16 @@ class NotificationService {
   /// [morningReminderDays] mornings, each body calculated for the day it
   /// fires using [GetTodaySafeSpendingUseCase].
   ///
-  /// Clearing the pending schedule also clears bill and Pay later
-  /// reminders, which are opted into per bill or tab (not by these
-  /// settings), so they are put back through [rescheduleBillReminders] and
-  /// [rescheduleTabReminders] straight away.
+  /// Clearing the pending schedule also clears bill, Pay later and loan
+  /// reminders, which are opted into one by one (not by these settings), so
+  /// they are put back through [rescheduleBillReminders],
+  /// [rescheduleTabReminders] and [rescheduleLoanReminders] straight away.
   Future<void> scheduleAll(AppSettings settings) async {
     await initialize();
     await cancelAllPending();
     await _restoreBillReminders();
     await _restoreTabReminders();
+    await _restoreLoanReminders();
     await _afterTodayReschedule();
     await _scheduleSummaries(settings);
   }
@@ -623,6 +646,8 @@ class NotificationService {
       EndingVerdict.savingsMet => _t.notifyEndedSavingsMet(name),
       EndingVerdict.savingsShort => _t.notifyEndedSavingsShort(name, amount),
       EndingVerdict.under => _t.notifyEndedUnder(name, amount),
+      EndingVerdict.left => _t.notifyEndedLeft(name, amount),
+      EndingVerdict.short => _t.notifyEndedShort(name, amount),
       EndingVerdict.over => _t.notifyEndedOver(name, amount),
     };
   }
@@ -700,8 +725,11 @@ class NotificationService {
       case SafeToSpendStatus.overBudget:
         return _t.notifyOverBudget(
           bl.budgetName,
-          amount(-entity!.availableBalance),
+          amount(entity!.balanceAmount),
         );
+      case SafeToSpendStatus.overcommitted
+          when entity!.balanceReading == BalanceReading.short:
+        return _t.notifyLoansShort(bl.budgetName, amount(entity.shortfall));
       case SafeToSpendStatus.overcommitted:
         return _t.notifyOvercommitted(bl.budgetName, amount(entity!.shortfall));
       default:
@@ -718,7 +746,7 @@ class NotificationService {
         CurrencyFormatter.format(value, code: bl.currency);
     return switch (entity?.status) {
       SafeToSpendStatus.overBudget => _t.notifyOverBudgetShort(
-        amount(-entity!.availableBalance),
+        amount(entity!.balanceAmount),
       ),
       SafeToSpendStatus.overcommitted => _t.notifyShortBy(
         amount(entity!.shortfall),
@@ -808,6 +836,14 @@ class NotificationService {
     } catch (e) {
       // The daily notifications still get scheduled.
       debugPrint('[Notification] Could not restore pay later reminders: $e');
+    }
+  }
+
+  Future<void> _restoreLoanReminders() async {
+    try {
+      await rescheduleLoanReminders?.call();
+    } catch (e) {
+      debugPrint('[Notification] Could not restore loan reminders: $e');
     }
   }
 
@@ -1166,6 +1202,12 @@ class NotificationService {
     final tabId = payLaterTabIdFrom(payload);
     if (tabId != null) {
       _open('the tab', () => onPayLaterTap(tabId));
+      return;
+    }
+
+    final loanId = loanIdFrom(payload);
+    if (loanId != null) {
+      _open('the loan', () => onLoanTap?.call(loanId));
       return;
     }
 

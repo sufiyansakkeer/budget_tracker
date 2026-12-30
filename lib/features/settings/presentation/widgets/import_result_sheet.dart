@@ -100,6 +100,7 @@ class ImportResultSheet extends StatelessWidget {
       if (names(r.bills).isNotEmpty) DataWords.bills(names(r.bills).length),
       if (names(r.payLaterTabs).isNotEmpty)
         DataWords.tabs(names(r.payLaterTabs).length),
+      if (names(r.loans).isNotEmpty) DataWords.loans(names(r.loans).length),
       if (expenses > 0) DataWords.expenses(expenses),
     ];
     final added = parts((k) => k.added, r.imported);
@@ -164,6 +165,7 @@ class ImportResultSheet extends StatelessWidget {
           r.budgets,
           r.bills,
           r.payLaterTabs,
+          r.loans,
           r.categories,
         ].any((k) => k.updated.isNotEmpty);
     final today = _todayRow(context);
@@ -268,6 +270,20 @@ class ImportResultSheet extends StatelessWidget {
             Icons.link_rounded,
             _t.settingsKindPayLaterTabs,
             kindWords(r.payLaterTabs),
+          ),
+        );
+      }
+      if (!r.loans.isEmpty || r.loansKept.isNotEmpty) {
+        rows.add(
+          row(
+            'loans',
+            Icons.handshake_outlined,
+            _t.settingsKindLoans,
+            [
+              kindWords(r.loans),
+              if (r.loansKept.isNotEmpty)
+                _t.settingsImportLoansKept(_names(r.loansKept)),
+            ].where((s) => s.isNotEmpty).join(' '),
           ),
         );
       }

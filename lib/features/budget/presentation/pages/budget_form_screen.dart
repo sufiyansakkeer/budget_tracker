@@ -31,6 +31,10 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/focus_after_transition.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../../bills/domain/repository/bill_repository.dart';
+import '../../../loans/domain/services/loan_ledger.dart';
+import '../../../loans/domain/usecases/carry_loans_usecase.dart';
+import '../../../loans/presentation/loan_access.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
 import '../../../bills/domain/usecases/get_bills_usecase.dart';
@@ -184,6 +188,11 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   /// How many purchases on Pay later tabs the budget being edited holds;
   /// null until read, or when it cannot be read (saving still checks).
   int? _tabPurchaseCount;
+
+  /// Loan movements in the edited budget, and loans it keeps money aside
+  /// for: they keep its currency too. Null until known.
+  int? _loanCount;
+  List<LoanLedger>? _loans = const [];
 
   final FocusNode _nameFocus = FocusNode();
 
@@ -413,8 +422,10 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         debugPrint('[error] Reading a budget\'s expenses: $e');
       }
     }
+    final loans = await LoanAccess.read();
     if (!mounted) return;
     setState(() {
+      _loans = loans;
       _bills = bills;
       _allBudgets = budgets;
       _expenses = expenses;
@@ -456,6 +467,9 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       final count = await _manageBudget.tabPurchasesIn(budgetId);
       if (!mounted) return;
       setState(() => _tabPurchaseCount = count);
+      final held = await _manageBudget.loansIn(budgetId);
+      if (!mounted) return;
+      setState(() => _loanCount = held.movements + held.setAside);
     } catch (e) {
       debugPrint('[error] Counting a budget\'s Pay later purchases: $e');
     }
@@ -466,11 +480,13 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
   String? get _tabCurrencyBlock {
     final budget = _budget;
     final count = _tabPurchaseCount ?? 0;
-    if (budget == null || _currency == budget.currency || count <= 0) {
+    final loans = _loanCount ?? 0;
+    if (budget == null || _currency == budget.currency || count + loans <= 0) {
       return null;
     }
     return BudgetCurrencyLockedException(
       tabPurchases: count,
+      loanMovements: loans,
       currency: budget.currency,
     ).message;
   }
@@ -620,21 +636,31 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         MoneyInput.decimalsError(text, _currency);
   }
 
-  /// How many of the budget's expenses the edited dates leave out: they stay
+  /// How many of the budget's expenses, and payments for money lent or
+  /// borrowed, the edited dates leave out: they stay
   /// in the budget but stop counting toward Spent, Remaining and Today's
   /// Safe Spending. Null when none (or not known).
   String? get _excludedWarning {
     final expenses = _expenses;
     if (!_isEditing || expenses == null) return null;
-    final dates = [for (final e in expenses) e.date];
     final start = _startDate.dateOnly;
     final end = _endDate.dateOnly;
-    final count = dates.where((d) {
+    int outside(Iterable<DateTime> dates) => dates.where((d) {
       final day = d.dateOnly;
       return day.isBefore(start) || day.isAfter(end);
     }).length;
-    if (count == 0) return null;
-    return L10n.current.budgetFormOutsideDates(count);
+    final count = outside([for (final e in expenses) e.date]);
+    final loans = outside([
+      for (final l in _loans ?? const <LoanLedger>[])
+        if (!l.loan.isCancelled)
+          for (final e in l.entries)
+            if (e.budgetId == _budget?.id) e.date,
+    ]);
+    if (count == 0 && loans == 0) return null;
+    return [
+      if (count > 0) L10n.current.budgetFormOutsideDates(count),
+      if (loans > 0) L10n.current.budgetFormOutsideLoans(loans),
+    ].join('. ');
   }
 
   /// Whether the edit stops the active budget running today.
@@ -856,7 +882,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         final activeRunning =
             active != null && !active.isArchived && active.isActiveOn(today);
         final now = DateTime.now();
-        final created = await _manageBudget.create(
+        final created = await _create(
           BudgetEntity(
             id: 'budget_${now.microsecondsSinceEpoch}',
             name: _nameController.text.trim(),
@@ -935,6 +961,7 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
       setState(() {
         _saving = false;
         _tabPurchaseCount = e.tabPurchases;
+        _loanCount = e.loanMovements;
       });
       _scrollTo(_amountRowKey.currentContext);
       _showSaveError(context.l10n.budgetFormKeepCurrencyToSave(e.currency));
@@ -948,6 +975,27 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
             : context.l10n.budgetFormCreateFailed,
       );
     }
+  }
+
+  /// Creates [budget], with the borrowed money it keeps aside from now
+  /// ([LoanAccess.carry]) in the same transaction.
+  Future<BudgetEntity> _create(BudgetEntity budget) async {
+    var carried = CarriedLoans.none;
+    Future<BudgetEntity> write() async {
+      final created = await _manageBudget.create(budget);
+      carried = await LoanAccess.carry(
+        created,
+        after: _source,
+        today: BudgetFormScreen.clock(),
+      );
+      return created;
+    }
+
+    final created = getIt.isRegistered<BillRepository>()
+        ? await getIt<BillRepository>().transaction(write)
+        : await write();
+    if (!carried.isEmpty) RefreshBuses.loans.notifyChanged();
+    return created;
   }
 
   /// "Budget created", with "Make active" for a budget that didn't become
@@ -1377,6 +1425,8 @@ class _BudgetFormScreenState extends State<BudgetFormScreen> {
         bills: _bills,
         budgets: _allBudgets,
         expenses: _expenses,
+        loans: _loans,
+        after: _source,
       );
       final key = [
         draft.monthlyAmount,

@@ -482,7 +482,7 @@ class _ReportContent extends StatelessWidget {
             _section(
               ReportStartsHandOver(
                 endedName: followed.name,
-                endedBalance: days.safeToSpend!.availableBalance,
+                endedResult: days.safeToSpend!,
                 next: running,
                 nextName: active.name,
                 today: now,
@@ -492,7 +492,7 @@ class _ReportContent extends StatelessWidget {
             _section(
               ReportHandOver(
                 endedName: followed.name,
-                endedBalance: days.safeToSpend!.availableBalance,
+                endedResult: days.safeToSpend!,
                 running: running,
                 runningName: active.name,
                 onSee: () => bloc.add(const ReportsBudgetPeriodSelected()),

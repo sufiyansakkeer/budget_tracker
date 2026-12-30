@@ -10,6 +10,9 @@ enum LineStopKind {
   /// A bill linked to this budget: set aside (deducted in B).
   bill,
 
+  /// Borrowed money due back, set aside as a bill is.
+  loan,
+
   /// A pay-later settle-up: already counted, never changes the safe amount.
   tab,
 
@@ -18,7 +21,10 @@ enum LineStopKind {
   notLinked,
 
   /// The last day of the period.
-  end,
+  end;
+
+  /// Whether its shape sits on the line, in place of its day's tick.
+  bool get isOnLine => this == bill || this == loan || this == tab;
 }
 
 /// One stop on the line's day axis. Pure data; the words for it live in the
@@ -34,7 +40,7 @@ class LineStop {
   /// In the budget's currency; `null` for tabs and the end.
   final double? amount;
 
-  /// Bill id or tab id; `null` for the end.
+  /// Bill, loan or tab id; `null` for the end.
   final String? id;
 
   const LineStop({
@@ -67,13 +73,14 @@ class LineStop {
 /// (then by [LineStopKind] order). Reads the engine result; changes nothing.
 ///
 /// - Linked commitments → [LineStopKind.bill] (title from [billsById] when
-///   the bill is there, else the occurrence's own title).
+///   the bill is there, else the occurrence's own title), or
+///   [LineStopKind.loan] for borrowed money to pay back.
 /// - [unlinkedOccurrences] in the budget's currency → [LineStopKind.notLinked].
 /// - [settleUps] of tabs in the budget's currency → [LineStopKind.tab].
 /// - One [LineStopKind.end] at the period end.
 ///
 /// When bills could not be read (`commitmentsAvailable == false`) there are
-/// no bill and no not-linked stops (spec §4, error row).
+/// no bill and no not-linked stops (spec §4, error row); loans stay.
 List<LineStop> buildLineStops({
   required SafeToSpendEntity entity,
   required Map<String, BillEntity> billsById,
@@ -86,20 +93,20 @@ List<LineStop> buildLineStops({
 
   final stops = <LineStop>[];
 
+  for (final c in entity.commitments) {
+    final day = c.dueDate.dateOnly;
+    if (c.isOverdue || !onLine(day)) continue;
+    stops.add(
+      LineStop(
+        day: day,
+        kind: c.isLoan ? LineStopKind.loan : LineStopKind.bill,
+        title: billsById[c.billId]?.title ?? c.title,
+        amount: c.amount,
+        id: c.loanId ?? c.billId,
+      ),
+    );
+  }
   if (entity.commitmentsAvailable) {
-    for (final c in entity.commitments) {
-      final day = c.dueDate.dateOnly;
-      if (c.isOverdue || !onLine(day)) continue;
-      stops.add(
-        LineStop(
-          day: day,
-          kind: LineStopKind.bill,
-          title: billsById[c.billId]?.title ?? c.title,
-          amount: c.amount,
-          id: c.billId,
-        ),
-      );
-    }
     for (final (date, bill) in unlinkedOccurrences) {
       final day = date.dateOnly;
       if (bill.currency != entity.currency || !onLine(day)) continue;

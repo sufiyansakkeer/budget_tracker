@@ -94,45 +94,45 @@ List<ComingUpItem> comingUpItems(
   final today = e.today.dateOnly;
   final overdueBills = <ComingUpItem>[];
   final todayBills = <ComingUpItem>[];
-  if (e.commitmentsAvailable) {
-    for (final c in e.commitments) {
-      final day = c.dueDate.dateOnly;
-      if (!c.isOverdue && day != today) continue;
-      (c.isOverdue ? overdueBills : todayBills).add(
-        ComingUpItem(
-          kind: LineStopKind.bill,
-          title: c.title,
-          amount: c.amount,
-          day: day,
-          id: c.billId,
-          overdue: c.isOverdue,
-        ),
-      );
-    }
-    // Not set aside and overdue: still owed, so with the overdue ones.
-    for (final s in unlinkedBeforeLine) {
-      if (!s.day.isBefore(today)) continue;
-      overdueBills.add(
-        ComingUpItem(
-          kind: LineStopKind.notLinked,
-          title: s.title,
-          amount: s.amount,
-          day: s.day,
-          id: s.id,
-          overdue: true,
-        ),
-      );
-    }
-    // Stable: same-day bills keep their order (linked first).
-    final byDay = overdueBills.indexed.toList()
-      ..sort((a, b) {
-        final d = a.$2.day!.compareTo(b.$2.day!);
-        return d != 0 ? d : a.$1.compareTo(b.$1);
-      });
-    overdueBills
-      ..clear()
-      ..addAll([for (final (_, i) in byDay) i]);
+  // Loans are here even when the bills could not be read; then there are no
+  // bills and none not linked.
+  for (final c in e.commitments) {
+    final day = c.dueDate.dateOnly;
+    if (!c.isOverdue && day != today) continue;
+    (c.isOverdue ? overdueBills : todayBills).add(
+      ComingUpItem(
+        kind: c.isLoan ? LineStopKind.loan : LineStopKind.bill,
+        title: c.title,
+        amount: c.amount,
+        day: day,
+        id: c.loanId ?? c.billId,
+        overdue: c.isOverdue,
+      ),
+    );
   }
+  // Not set aside and overdue: still owed, so with the overdue ones.
+  for (final s in unlinkedBeforeLine) {
+    if (!s.day.isBefore(today)) continue;
+    overdueBills.add(
+      ComingUpItem(
+        kind: LineStopKind.notLinked,
+        title: s.title,
+        amount: s.amount,
+        day: s.day,
+        id: s.id,
+        overdue: true,
+      ),
+    );
+  }
+  // Stable: same-day bills keep their order (linked first).
+  final byDay = overdueBills.indexed.toList()
+    ..sort((a, b) {
+      final d = a.$2.day!.compareTo(b.$2.day!);
+      return d != 0 ? d : a.$1.compareTo(b.$1);
+    });
+  overdueBills
+    ..clear()
+    ..addAll([for (final (_, i) in byDay) i]);
 
   final ledgers = {for (final l in tabs) l.tab.id: l};
   final onLine = {
@@ -890,6 +890,7 @@ class ComingUpRow extends StatelessWidget {
 
   static MoneyShapeKind shapeOf(LineStopKind k) => switch (k) {
     LineStopKind.bill => MoneyShapeKind.bill,
+    LineStopKind.loan => MoneyShapeKind.payBack,
     LineStopKind.tab => MoneyShapeKind.tab,
     _ => MoneyShapeKind.branch,
   };
@@ -911,9 +912,12 @@ class ComingUpRow extends StatelessWidget {
   /// "Due today".
   static String state(ComingUpItem i, DateTime today) {
     if (i.overdue) return HomeCopy.overdue;
-    if (i.kind == LineStopKind.bill && i.day == today) return HomeCopy.dueToday;
+    if ((i.kind == LineStopKind.bill || i.kind == LineStopKind.loan) &&
+        i.day == today) {
+      return HomeCopy.dueToday;
+    }
     return switch (i.kind) {
-      LineStopKind.bill => HomeCopy.setAside,
+      LineStopKind.bill || LineStopKind.loan => HomeCopy.setAside,
       LineStopKind.tab when i.day == null => HomeCopy.owed,
       LineStopKind.tab => HomeCopy.settleUpWord,
       _ => HomeCopy.notSetAside,

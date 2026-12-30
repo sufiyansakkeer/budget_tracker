@@ -1,3 +1,4 @@
+import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/dates/date_range_format.dart';
 import '../../../../l10n/l10n.dart';
@@ -109,9 +110,22 @@ abstract final class ReportCopy {
   // ── An ended budget (its outcome first) ───────────────────────────────
 
   /// "November closed ₹1,240 under" ("over").
-  static String closed(String name, String amount, {required bool over}) => over
-      ? _t.reportClosedOver(name, amount)
-      : _t.reportClosedUnder(name, amount);
+  static String closed(String name, String amount, BalanceReading reading) =>
+      switch (reading) {
+        BalanceReading.over => _t.reportClosedOver(name, amount),
+        BalanceReading.under => _t.reportClosedUnder(name, amount),
+        BalanceReading.left => _t.closeClosedLeft(name, amount),
+        BalanceReading.short => _t.closeClosedShort(name, amount),
+      };
+
+  /// An ended budget's result: "₹1,240 under", "₹300 left".
+  static String balance(String amount, BalanceReading reading) =>
+      switch (reading) {
+        BalanceReading.over => _t.reportResultOver(amount),
+        BalanceReading.under => _t.reportResultUnder(amount),
+        BalanceReading.left => _t.reportResultLeft(amount),
+        BalanceReading.short => _t.planShort(amount),
+      };
 
   /// "Spent ₹26,760", the track's left label.
   static String spentLabel(String amount) => _t.reportSpentAmount(amount);
@@ -177,13 +191,15 @@ abstract final class ReportCopy {
     required String active,
     required String ended,
     required String result,
-    required bool over,
+    required BalanceReading reading,
   }) {
     final date = AppDates.dayMonth(end);
     if (today == null) return _t.reportHandOver(amount, date);
-    return over
-        ? _t.reportHandOverOver(amount, date, today, active, ended, result)
-        : _t.reportHandOverUnder(amount, date, today, active, ended, result);
+    return switch (reading) {
+      BalanceReading.over => _t.reportHandOverOver,
+      BalanceReading.short => _t.reportHandOverShort,
+      _ => _t.reportHandOverUnder,
+    }(amount, date, today, active, ended, result);
   }
 
   /// "See December".
@@ -217,12 +233,14 @@ abstract final class ReportCopy {
     required DateTime today,
     required String ended,
     required String result,
-    required bool over,
+    required BalanceReading reading,
   }) {
     final date = AppDates.weekday(end, now: today);
-    return over
-        ? _t.reportHandOverToStartOver(amount, date, daily, ended, result)
-        : _t.reportHandOverToStartUnder(amount, date, daily, ended, result);
+    return switch (reading) {
+      BalanceReading.over => _t.reportHandOverToStartOver,
+      BalanceReading.short => _t.reportHandOverToStartShort,
+      _ => _t.reportHandOverToStartUnder,
+    }(amount, date, daily, ended, result);
   }
 
   // ── A running budget ──────────────────────────────────────────────────

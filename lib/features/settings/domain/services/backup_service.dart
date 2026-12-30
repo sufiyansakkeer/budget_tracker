@@ -37,6 +37,7 @@ class BackupSummary {
   final int expenses;
   final int bills;
   final int payLaterTabs;
+  final int loans;
 
   /// The date of the newest expense; null with none.
   final DateTime? newestExpense;
@@ -47,6 +48,7 @@ class BackupSummary {
     required this.expenses,
     required this.bills,
     this.payLaterTabs = 0,
+    this.loans = 0,
     this.newestExpense,
   });
 }
@@ -63,6 +65,7 @@ class RestorePreview {
   final int lostExpenses;
   final int lostBills;
   final int lostPayLaterTabs;
+  final int lostLoans;
 
   /// When this phone's newest expense was last written; null with none. A
   /// backup made after it holds every expense on the phone.
@@ -75,12 +78,13 @@ class RestorePreview {
     this.lostExpenses = 0,
     this.lostBills = 0,
     this.lostPayLaterTabs = 0,
+    this.lostLoans = 0,
     this.phoneLastWrite,
   });
 
   /// Whether a restore would lose anything on this phone.
   bool get losesAnything =>
-      lostBudgets + lostExpenses + lostBills + lostPayLaterTabs > 0;
+      lostBudgets + lostExpenses + lostBills + lostPayLaterTabs + lostLoans > 0;
 }
 
 /// The stages of a restore, each said as it starts: the file is read and
@@ -334,6 +338,10 @@ class BackupService {
       _validateCategoryRecords(data, errors);
       _validateBillRecords(data, errors);
       _validatePayLaterRecords(data, errors);
+      errors.addAll([
+        for (final (field, message) in FileRecordRules.loans(data))
+          ValidationError(field: field, message: message),
+      ]);
     }
 
     return errors;
@@ -416,6 +424,7 @@ class BackupService {
       expenses: count('expenses'),
       bills: count('bills'),
       payLaterTabs: count('payLaterAccounts'),
+      loans: count('loans'),
       newestExpense: newest,
     );
   }
@@ -435,6 +444,7 @@ class BackupService {
     final expenses = await _database.select(_database.expenses).get();
     final bills = await _database.select(_database.bills).get();
     final tabs = await _database.select(_database.payLaterAccounts).get();
+    final loans = await _database.select(_database.loans).get();
     int lost(Iterable<String> ids, String key) {
       final inFile = fileIds(key);
       return ids.where((id) => !inFile.contains(id)).length;
@@ -456,12 +466,14 @@ class BackupService {
         expenses: expenses.length,
         bills: bills.length,
         payLaterTabs: tabs.length,
+        loans: loans.length,
         newestExpense: newest,
       ),
       lostBudgets: lost(budgets.map((b) => b.id), 'budgets'),
       lostExpenses: lost(expenses.map((e) => e.id), 'expenses'),
       lostBills: lost(bills.map((b) => b.id), 'bills'),
       lostPayLaterTabs: lost(tabs.map((t) => t.id), 'payLaterAccounts'),
+      lostLoans: lost(loans.map((l) => l.id), 'loans'),
       phoneLastWrite: lastWrite,
     );
   }
@@ -474,6 +486,7 @@ class BackupService {
     final expenses = await _database.select(_database.expenses).get();
     final bills = await _database.select(_database.bills).get();
     final tabs = await _database.select(_database.payLaterAccounts).get();
+    final loans = await _database.select(_database.loans).get();
     DateTime? newest;
     for (final e in expenses) {
       if (newest == null || e.date.isAfter(newest)) newest = e.date;
@@ -484,6 +497,7 @@ class BackupService {
       expenses: expenses.length,
       bills: bills.length,
       payLaterTabs: tabs.length,
+      loans: loans.length,
       newestExpense: newest,
     );
   }
@@ -776,6 +790,9 @@ class BackupService {
     final payLaterAllocations = await (_database.select(
       _database.payLaterAllocations,
     )).get();
+    final loanPeople = await _database.select(_database.loanPeople).get();
+    final loans = await _database.select(_database.loans).get();
+    final loanEntries = await _database.select(_database.loanEntries).get();
 
     return <String, Object?>{
       'budgets': budgets.map(DataCodec.encodeBudget).toList(),
@@ -803,6 +820,9 @@ class BackupService {
       'payLaterAllocations': payLaterAllocations
           .map(DataCodec.encodePayLaterAllocation)
           .toList(),
+      'loanPeople': loanPeople.map(DataCodec.encodeLoanPerson).toList(),
+      'loans': loans.map(DataCodec.encodeLoan).toList(),
+      'loanEntries': loanEntries.map(DataCodec.encodeLoanEntry).toList(),
     };
   }
 
@@ -817,6 +837,9 @@ class BackupService {
 
       // Clear in dependency order (children before parents). Pay later rows
       // go first: entries point at expenses, and nothing cascades to tabs.
+      await (_database.delete(_database.loanEntries)).go();
+      await (_database.delete(_database.loans)).go();
+      await (_database.delete(_database.loanPeople)).go();
       await (_database.delete(_database.payLaterAllocations)).go();
       await (_database.delete(_database.payLaterPayments)).go();
       await (_database.delete(_database.payLaterEntries)).go();
@@ -925,6 +948,47 @@ class BackupService {
         await _database
             .into(_database.payLaterAllocations)
             .insert(DataCodec.decodePayLaterAllocation(map));
+      }
+
+      // Loans, parents first and after the budgets they point at. A backup
+      // from before loans has none of these keys.
+      final budgetCurrency = {
+        for (final map in budgets) map['id']: map['currency'],
+      };
+      final loanCurrency = {
+        for (final map in records('loans')) map['id']: map['currency'],
+      };
+      // A link to a budget the file lacks, or in another currency, is
+      // dropped: the loan stays, "not from a budget".
+      String? linked(Object? id, Object? currency) =>
+          id is String && budgetCurrency[id] == currency ? id : null;
+      for (final map in records('loanPeople')) {
+        await _database
+            .into(_database.loanPeople)
+            .insert(DataCodec.decodeLoanPerson(map));
+      }
+      for (final map in records('loans')) {
+        await _database
+            .into(_database.loans)
+            .insert(
+              DataCodec.decodeLoan(
+                map,
+                setAsideBudgetId: linked(
+                  map['setAsideBudgetId'],
+                  map['currency'],
+                ),
+              ),
+            );
+      }
+      for (final map in records('loanEntries')) {
+        await _database
+            .into(_database.loanEntries)
+            .insert(
+              DataCodec.decodeLoanEntry(
+                map,
+                budgetId: linked(map['budgetId'], loanCurrency[map['loanId']]),
+              ),
+            );
       }
 
       // A backup written before schema 12 can hold yen with sen: they move

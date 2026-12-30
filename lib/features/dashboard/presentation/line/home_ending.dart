@@ -22,6 +22,7 @@ import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/services/period_ending.dart';
+import 'home_copy.dart';
 import 'home_ended.dart';
 import 'line_copy.dart';
 import 'line_list_row.dart';
@@ -167,6 +168,8 @@ abstract final class EndingCopy {
         EndingVerdict.savingsMet => _t.closeSavingsMet,
         EndingVerdict.savingsShort => _t.closeSavingsShort(amount),
         EndingVerdict.under => _t.closeClosedUnder(name, amount),
+        EndingVerdict.left => _t.closeClosedLeft(name, amount),
+        EndingVerdict.short => _t.closeClosedShort(name, amount),
         EndingVerdict.over => _t.closeRanOver(name, amount),
       };
 
@@ -175,6 +178,8 @@ abstract final class EndingCopy {
     EndingVerdict.savingsMet => _t.closeResultSavingsMet,
     EndingVerdict.savingsShort => _t.closeResultSavingsShort(amount),
     EndingVerdict.under => _t.closeResultUnder(amount),
+    EndingVerdict.left => _t.closeResultLeft(amount),
+    EndingVerdict.short => _t.closeResultShort(amount),
     EndingVerdict.over => _t.closeResultOver(amount),
   };
 
@@ -519,6 +524,14 @@ class _PeriodEndingBlockState extends State<PeriodEndingBlock>
         amt(e.periodSpent),
         null,
       ),
+      if (e.loanEffect != 0)
+        (
+          MoneyShapeKind.lent,
+          HomeCopy.lentAndBorrowed,
+          null,
+          HomeCopy.signed(e.loanEffect, c),
+          null,
+        ),
       if (!r.over && r.kept > 0)
         (
           MoneyShapeKind.kept,

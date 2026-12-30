@@ -192,6 +192,12 @@ class _TradeRow extends StatelessWidget {
 /// words (spec §1.4, "How it’s worked out", "Try again").
 class LineTextLink extends StatefulWidget {
   final String label;
+
+  /// Before the words, not underlined ("+ Lend").
+  final IconData? icon;
+
+  /// What a screen reader says instead of [label].
+  final String? semanticLabel;
   final VoidCallback? onTap;
   final double offset;
   final EdgeInsetsGeometry padding;
@@ -199,6 +205,8 @@ class LineTextLink extends StatefulWidget {
   const LineTextLink({
     super.key,
     required this.label,
+    this.icon,
+    this.semanticLabel,
     required this.onTap,
     this.offset = 5,
     this.padding = EdgeInsets.zero,
@@ -228,7 +236,7 @@ class _LineTextLinkState extends State<LineTextLink> {
     final line = context.line;
     return Semantics(
       button: true,
-      label: widget.label,
+      label: widget.semanticLabel ?? widget.label,
       excludeSemantics: true,
       onTap: widget.onTap == null ? null : _tap,
       child: InkWell(
@@ -247,26 +255,46 @@ class _LineTextLinkState extends State<LineTextLink> {
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      widget.label,
-                      style: LineType.action.copyWith(
-                        color: theme.colorScheme.onSurface,
+              child: _withIcon(
+                context,
+                IntrinsicWidth(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        widget.label,
+                        style: LineType.action.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
-                    ),
-                    SizedBox(height: widget.offset - 2),
-                    Container(height: 2, color: line.brand),
-                  ],
+                      SizedBox(height: widget.offset - 2),
+                      Container(height: 2, color: line.brand),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _withIcon(BuildContext context, Widget words) {
+    final icon = widget.icon;
+    if (icon == null) return words;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: AppSizes.inlineIcon(context, 18),
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: words),
+      ],
     );
   }
 }
