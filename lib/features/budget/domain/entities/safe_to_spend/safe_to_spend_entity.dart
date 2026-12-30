@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../../core/currency/money_math.dart';
 import 'commitment_occurrence.dart';
 import 'currency_excluded_summary.dart';
 import 'safe_to_spend_forecast.dart';
@@ -7,10 +8,28 @@ import 'safe_to_spend_reason.dart';
 import 'safe_to_spend_status.dart';
 import 'unlinked_commitment_summary.dart';
 
+/// What a budget's balance says about it. Money lent, borrowed or paid back
+/// moves the balance without being spending, so "over" and "under" are kept
+/// for what spending did.
+enum BalanceReading {
+  /// Spending stayed within the budget, and only spending moved it.
+  under,
+
+  /// Money is left, with loans in the sum.
+  left,
+
+  /// More money left the budget than it had, without overspending it.
+  short,
+
+  /// Spending passed the budget.
+  over,
+}
+
 /// Safe-to-spend result for one budget on one day, produced by
 /// `SafeToSpendCalculator`. Every figure a screen shows comes from here.
 ///
 /// Identity (amounts in [currency]):
+/// availableBalance = budgetAmount − periodSpent + loanEffect;
 /// rawSpendable = availableBalance − upcomingCommitments − reserved
 ///   − remainingSavingsTarget (signed); freeToSpend = max(0, raw);
 /// shortfall = max(0, −raw).
@@ -44,14 +63,19 @@ class SafeToSpendEntity extends Equatable {
   final double budgetAmount;
   final double periodSpent;
 
-  /// A: budget amount − period spending (signed).
+  /// Money lent, borrowed and paid back in the period, signed (0 = none).
+  /// Never spending: it changes what is left, not what was spent.
+  final double loanEffect;
+
+  /// A: budget amount − period spending + [loanEffect] (signed).
   final double availableBalance;
 
-  /// B: total of [commitments] (0 when unavailable).
+  /// B: total of [commitments].
   final double upcomingCommitments;
 
   /// Exactly the occurrences deducted in B, deduplicated by (bill, due
-  /// date) and sorted by due date. Empty when bills are unavailable.
+  /// date) and sorted by due date: bills and borrowed money to pay back.
+  /// Holds no bills when they are unavailable.
   final List<CommitmentOccurrence> commitments;
 
   /// C: money kept aside; `null` = not set (distinct from 0).
@@ -133,6 +157,7 @@ class SafeToSpendEntity extends Equatable {
     required this.daysUntilStart,
     required this.budgetAmount,
     required this.periodSpent,
+    this.loanEffect = 0,
     required this.availableBalance,
     required this.upcomingCommitments,
     required this.commitments,
@@ -168,6 +193,53 @@ class SafeToSpendEntity extends Equatable {
       status != SafeToSpendStatus.notStarted &&
       status != SafeToSpendStatus.periodEnded;
 
+  /// Spending passed the budget amount and nothing covers it. Lending alone
+  /// never makes a budget "over": nothing was overspent.
+  bool get isOverBudget => availableBalance < 0 && periodSpent > budgetAmount;
+
+  /// How the balance reads in words. Without loans it is [BalanceReading.over]
+  /// or [BalanceReading.under], as spending alone decides it.
+  BalanceReading get balanceReading => isOverBudget
+      ? BalanceReading.over
+      : availableBalance < 0
+      ? BalanceReading.short
+      : loanEffect != 0
+      ? BalanceReading.left
+      : BalanceReading.under;
+
+  /// The amount [balanceReading] names, never negative: how far spending
+  /// passed the budget, or how much is left or missing.
+  double get balanceAmount {
+    if (!isOverBudget) return availableBalance.abs();
+    final money = MoneyMath.forCurrency(currency);
+    return money.toAmount(
+      money.toUnits(periodSpent) - money.toUnits(budgetAmount),
+    );
+  }
+
+  /// The bills in [commitments].
+  List<CommitmentOccurrence> get billCommitments => [
+    for (final c in commitments)
+      if (!c.isLoan) c,
+  ];
+
+  /// The borrowed money to pay back in [commitments].
+  List<CommitmentOccurrence> get loanCommitments => [
+    for (final c in commitments)
+      if (c.isLoan) c,
+  ];
+
+  double _total(Iterable<CommitmentOccurrence> list) {
+    final money = MoneyMath.forCurrency(currency);
+    return money.toAmount(money.sumUnits(list.map((c) => c.amount)));
+  }
+
+  /// The part of [upcomingCommitments] that is bills.
+  double get billsSetAside => _total(billCommitments);
+
+  /// The part of [upcomingCommitments] that pays borrowed money back.
+  double get loansSetAside => _total(loanCommitments);
+
   /// The reason the hero explains, if any.
   SafeToSpendReason? get topReason => reasons.isEmpty ? null : reasons.first;
 
@@ -191,6 +263,7 @@ class SafeToSpendEntity extends Equatable {
     daysUntilStart,
     budgetAmount,
     periodSpent,
+    loanEffect,
     availableBalance,
     upcomingCommitments,
     commitments,

@@ -2,6 +2,8 @@ import '../../../budget/domain/entities/budget_error.dart';
 import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
+import '../../../loans/domain/services/loan_budget_effect.dart';
+import '../../../loans/domain/usecases/get_loans_usecase.dart';
 import '../repository/dashboard_repository.dart';
 import 'get_safe_to_spend_usecase.dart';
 
@@ -16,10 +18,14 @@ class GetDayTargetsUseCase {
   final DashboardRepository repository;
   final SafeToSpendCalculator calculator;
 
+  /// Null = no loans to date.
+  final GetLoansUseCase? loans;
+
   const GetDayTargetsUseCase({
     required this.safeToSpend,
     required this.repository,
     required this.calculator,
+    this.loans,
   });
 
   Future<Map<DateTime, DayTarget>> call(
@@ -38,8 +44,22 @@ class GetDayTargetsUseCase {
       start: today.startDate,
       end: today.today,
     );
+    // Each movement counts from its own day on, so a loan made today never
+    // changes how an earlier day went.
+    final loansByDay = LoanBudgetEffect.byDay(
+      await loans?.call(referenceDate: today.today) ?? const [],
+      budgetId: budgetId,
+      currency: today.currency,
+      start: today.startDate,
+      end: today.endDate,
+    );
     return {
-      for (final day in calculator.targetSeries(today, daily)) day.date: day,
+      for (final day in calculator.targetSeries(
+        today,
+        daily,
+        loansByDay: loansByDay,
+      ))
+        day.date: day,
     };
   }
 }

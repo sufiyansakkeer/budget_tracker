@@ -39,6 +39,20 @@ class SafeToSpendInput extends Equatable {
   /// (unavailable), which is different from an empty list (no bills due).
   final List<CommitmentOccurrence>? commitments;
 
+  /// Loan movements in the period, signed: money borrowed or paid back to
+  /// the user adds, money lent or paid back by the user takes away. Neither
+  /// spending nor income.
+  final double loanEffect;
+
+  /// How far today's loan movements changed what is free to spend, signed:
+  /// the part of [loanEffect] dated today, less what it set aside.
+  final double loansToday;
+
+  /// Borrowed money still to be paid back from this budget
+  /// ([CommitmentOccurrence.loan]). Kept apart from [commitments], so bills
+  /// that could not be read don't drop it.
+  final List<CommitmentOccurrence> loanCommitments;
+
   final CurrencyExcludedSummary currencyExcluded;
   final UnlinkedCommitmentSummary unlinked;
 
@@ -63,12 +77,61 @@ class SafeToSpendInput extends Equatable {
     this.committedSpentInPeriod = 0,
     this.committedSpentToday = 0,
     required this.commitments,
+    this.loanEffect = 0,
+    this.loansToday = 0,
+    this.loanCommitments = const [],
     this.currencyExcluded = CurrencyExcludedSummary.none,
     this.unlinked = UnlinkedCommitmentSummary.none,
     this.reservedAmount,
     this.savingsTarget,
     this.thresholds = const SafeToSpendThresholds(),
   });
+
+  /// This input with some figures changed; everything else is carried over,
+  /// so a preview can't drop a figure the budget has. [clearReservedAmount]
+  /// and [clearSavingsTarget] set those two back to "not set".
+  SafeToSpendInput copyWith({
+    DateTime? endDate,
+    double? budgetAmount,
+    double? periodSpent,
+    double? todaySpent,
+    double? committedSpentInPeriod,
+    double? committedSpentToday,
+    List<CommitmentOccurrence>? commitments,
+    double? loanEffect,
+    double? loansToday,
+    List<CommitmentOccurrence>? loanCommitments,
+    double? reservedAmount,
+    bool clearReservedAmount = false,
+    double? savingsTarget,
+    bool clearSavingsTarget = false,
+  }) => SafeToSpendInput(
+    budgetId: budgetId,
+    budgetName: budgetName,
+    currency: currency,
+    startDate: startDate,
+    endDate: endDate ?? this.endDate,
+    today: today,
+    budgetAmount: budgetAmount ?? this.budgetAmount,
+    periodSpent: periodSpent ?? this.periodSpent,
+    todaySpent: todaySpent ?? this.todaySpent,
+    committedSpentInPeriod:
+        committedSpentInPeriod ?? this.committedSpentInPeriod,
+    committedSpentToday: committedSpentToday ?? this.committedSpentToday,
+    commitments: commitments ?? this.commitments,
+    loanEffect: loanEffect ?? this.loanEffect,
+    loansToday: loansToday ?? this.loansToday,
+    loanCommitments: loanCommitments ?? this.loanCommitments,
+    currencyExcluded: currencyExcluded,
+    unlinked: unlinked,
+    reservedAmount: clearReservedAmount
+        ? null
+        : reservedAmount ?? this.reservedAmount,
+    savingsTarget: clearSavingsTarget
+        ? null
+        : savingsTarget ?? this.savingsTarget,
+    thresholds: thresholds,
+  );
 
   @override
   List<Object?> get props => [
@@ -84,6 +147,9 @@ class SafeToSpendInput extends Equatable {
     committedSpentInPeriod,
     committedSpentToday,
     commitments,
+    loanEffect,
+    loansToday,
+    loanCommitments,
     currencyExcluded,
     unlinked,
     reservedAmount,

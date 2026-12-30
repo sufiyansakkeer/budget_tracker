@@ -3,10 +3,13 @@ import 'package:equatable/equatable.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../bills/domain/entities/bill_entity.dart';
+import '../../../budget/domain/entities/safe_to_spend/commitment_occurrence.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../../../budget/domain/services/budget_names.dart';
 import '../../../budget/domain/services/safe_to_spend_calculator.dart';
+import '../../../loans/domain/services/loan_ledger.dart';
+import '../../../loans/domain/services/loan_set_aside.dart';
 import 'bill_occurrence_enumerator.dart';
 
 /// The period after one that ended, ready to start in one tap: the budget
@@ -52,7 +55,9 @@ class NextPeriodPlanner {
   const NextPeriodPlanner({required this.enumerator, required this.calculator});
 
   /// The period after [ended], from [start] to [end], seen on [today].
-  /// [bills] and [budgets] are every bill and budget (archived included).
+  /// [bills] and [budgets] are every bill and budget (archived included);
+  /// [loans] every loan, for the borrowed money it would keep aside, taken
+  /// over from [loansFrom] (default: [ended]).
   NextPeriodPlan plan({
     required BudgetEntity ended,
     required DateTime start,
@@ -60,6 +65,8 @@ class NextPeriodPlanner {
     required List<BillEntity> bills,
     required List<BudgetEntity> budgets,
     required DateTime today,
+    List<LoanLedger> loans = const [],
+    BudgetEntity? loansFrom,
   }) {
     final draft = ended.copyWith(
       id: NextPeriodPlan.draftId,
@@ -116,6 +123,22 @@ class NextPeriodPlanner {
         periodSpent: 0,
         todaySpent: 0,
         commitments: commitments.occurrences,
+        loanCommitments: [
+          for (final l in LoanSetAside.takenOverBy(
+            draft,
+            after: loansFrom ?? ended,
+            today: today,
+            loans: loans,
+            budgets: budgets,
+          ))
+            CommitmentOccurrence.loan(
+              loanId: l.loan.id,
+              title: l.loan.person.name,
+              amount: l.outstanding,
+              dueDate: l.loan.dueDate!,
+              isOverdue: l.loan.dueDate!.dateOnly.isBefore(day),
+            ),
+        ],
         currencyExcluded: commitments.currencyExcluded,
         unlinked: commitments.unlinked,
         reservedAmount: draft.reservedAmount,

@@ -31,6 +31,7 @@ class RecalculateRemainingAmountsUseCase {
       final remaining = calculationService.calculateRemainingBudget(
         monthlyAmount: budget.monthlyAmount,
         totalSpent: statistics.totalSpent,
+        loanEffect: statistics.loanEffect,
         currency: budget.currency,
       );
       if (remaining == budget.remainingAmount) continue;

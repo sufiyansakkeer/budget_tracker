@@ -240,6 +240,7 @@ class BudgetRepositoryImpl implements BudgetRepository {
     final newRemaining = calculationService.calculateRemainingBudget(
       monthlyAmount: budget.monthlyAmount,
       totalSpent: statistics.totalSpent,
+      loanEffect: statistics.loanEffect,
       currency: budget.currency,
     );
 

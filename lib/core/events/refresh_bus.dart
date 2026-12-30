@@ -71,6 +71,10 @@ abstract final class RefreshBuses {
   /// Pay Later tab, purchase link or payment created, changed or removed.
   static final RefreshBus payLater = RefreshBus('payLater');
 
+  /// Loan or repayment created, changed, cancelled or removed. Its writer
+  /// also notifies [budgets]: a movement changes what a budget has left.
+  static final RefreshBus loans = RefreshBus('loans');
+
   /// The calendar day changed while the app stayed alive (seen on resume or
   /// at midnight), so every "today" figure must be worked out again.
   /// Notified by `DayChangeWatcher`.

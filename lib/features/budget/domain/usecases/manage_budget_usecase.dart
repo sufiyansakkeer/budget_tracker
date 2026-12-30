@@ -3,26 +3,33 @@ import '../../../../core/currency/money_math.dart';
 import '../entities/budget_filter.dart';
 import '../repository/budget_repository.dart';
 import '../../../pay_later/domain/usecases/reconcile_tab_usecase.dart';
+import '../../../loans/domain/repository/loan_repository.dart';
 import '../../../../l10n/l10n.dart';
 
 /// A budget's currency can't change while it holds purchases on Pay later
-/// tabs: a tab and its purchases share one currency (spec §2), so the tab's
-/// sum would silently mix currencies.
+/// tabs, or loan movements: a tab and its purchases (spec §2), and a loan
+/// and its movements, share one currency, so their sums would silently mix
+/// currencies.
 class BudgetCurrencyLockedException implements Exception {
   /// How many purchases on tabs the budget holds.
   final int tabPurchases;
 
-  /// The budget's (and those tabs') currency.
+  /// How many loan movements it holds, or loans it keeps money aside for.
+  final int loanMovements;
+
+  /// The budget's (and those tabs' and loans') currency.
   final String currency;
 
   const BudgetCurrencyLockedException({
-    required this.tabPurchases,
+    this.tabPurchases = 0,
+    this.loanMovements = 0,
     required this.currency,
   });
 
   /// Why, and what to do instead.
-  String get message =>
-      L10n.current.budgetCurrencyLocked(tabPurchases, currency);
+  String get message => tabPurchases > 0
+      ? L10n.current.budgetCurrencyLocked(tabPurchases, currency)
+      : L10n.current.budgetLoanCurrencyLocked(loanMovements, currency);
 
   @override
   String toString() => 'BudgetCurrencyLockedException: $message';
@@ -38,7 +45,14 @@ class ManageBudgetUseCase {
   /// later tabs; those tabs are reconciled in the same transaction.
   final ReconcileTabUseCase reconcileTabs;
 
-  ManageBudgetUseCase({required this.repository, required this.reconcileTabs});
+  /// Loans whose money left or reached a budget. Null = none to check.
+  final LoanRepository? loans;
+
+  ManageBudgetUseCase({
+    required this.repository,
+    required this.reconcileTabs,
+    this.loans,
+  });
 
   Future<BudgetEntity> create(BudgetEntity budget) {
     return repository.createBudget(budget);
@@ -46,7 +60,7 @@ class ManageBudgetUseCase {
 
   /// Saves [budget]. A currency change is refused with a
   /// [BudgetCurrencyLockedException] while the budget holds purchases on
-  /// Pay later tabs; every other edit (and any edit of a budget with none)
+  /// Pay later tabs or loan movements; every other edit (and any edit of a budget with none)
   /// saves as before.
   Future<BudgetEntity> update(BudgetEntity budget) async {
     final stored = await repository.getBudgetById(budget.id);
@@ -55,6 +69,13 @@ class ManageBudgetUseCase {
       if (count > 0) {
         throw BudgetCurrencyLockedException(
           tabPurchases: count,
+          currency: stored.currency,
+        );
+      }
+      final held = await loansIn(budget.id);
+      if (held.movements + held.setAside > 0) {
+        throw BudgetCurrencyLockedException(
+          loanMovements: held.movements + held.setAside,
           currency: stored.currency,
         );
       }
@@ -78,6 +99,11 @@ class ManageBudgetUseCase {
   Future<int> tabPurchasesIn(String id) {
     return reconcileTabs.countPurchasesInBudget(id);
   }
+
+  /// Loan movements the budget holds, and borrowed loans it keeps money
+  /// aside for: the loans outlive the budget, "not from a budget".
+  Future<({int movements, int setAside})> loansIn(String id) async =>
+      await loans?.inBudget(id) ?? (movements: 0, setAside: 0);
 
   Future<List<BudgetEntity>> getAll({BudgetQueryOptions? options}) {
     return repository.getAllBudgets(options: options);

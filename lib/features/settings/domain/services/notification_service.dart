@@ -623,6 +623,8 @@ class NotificationService {
       EndingVerdict.savingsMet => _t.notifyEndedSavingsMet(name),
       EndingVerdict.savingsShort => _t.notifyEndedSavingsShort(name, amount),
       EndingVerdict.under => _t.notifyEndedUnder(name, amount),
+      EndingVerdict.left => _t.notifyEndedLeft(name, amount),
+      EndingVerdict.short => _t.notifyEndedShort(name, amount),
       EndingVerdict.over => _t.notifyEndedOver(name, amount),
     };
   }

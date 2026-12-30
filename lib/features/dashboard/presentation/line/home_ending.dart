@@ -167,6 +167,8 @@ abstract final class EndingCopy {
         EndingVerdict.savingsMet => _t.closeSavingsMet,
         EndingVerdict.savingsShort => _t.closeSavingsShort(amount),
         EndingVerdict.under => _t.closeClosedUnder(name, amount),
+        EndingVerdict.left => _t.closeClosedLeft(name, amount),
+        EndingVerdict.short => _t.closeClosedShort(name, amount),
         EndingVerdict.over => _t.closeRanOver(name, amount),
       };
 
@@ -175,6 +177,8 @@ abstract final class EndingCopy {
     EndingVerdict.savingsMet => _t.closeResultSavingsMet,
     EndingVerdict.savingsShort => _t.closeResultSavingsShort(amount),
     EndingVerdict.under => _t.closeResultUnder(amount),
+    EndingVerdict.left => _t.closeResultLeft(amount),
+    EndingVerdict.short => _t.closeResultShort(amount),
     EndingVerdict.over => _t.closeResultOver(amount),
   };
 

@@ -26,8 +26,9 @@ import 'budget_calculation_service.dart';
 /// [ArgumentError]. Nothing is floored here; display floors "safe" amounts
 /// (`CurrencyFormatter.floorForDisplay`).
 ///
-/// Running period, with A = budget − period spending, B = bills due,
-/// C = kept aside, D = savings goal still to keep:
+/// Running period, with A = budget − period spending + loan effect,
+/// B = bills due and borrowed money to pay back, C = kept aside,
+/// D = savings goal still to keep:
 /// - raw = A − B − C − D (signed); free to spend = max(0, raw).
 /// - today's discretionary = today's spending − set-aside bill payments
 ///   today; S0 = raw + today's discretionary (spendable at start of today).
@@ -62,7 +63,10 @@ class SafeToSpendCalculator {
     final running = !notStarted && !ended;
 
     final commitmentsAvailable = input.commitments != null;
-    final occurrences = _dedupeAndSort(input.commitments ?? const []);
+    final occurrences = _dedupeAndSort([
+      ...?input.commitments,
+      ...input.loanCommitments,
+    ]);
 
     // ── Integer units ──────────────────────────────────────────────────────
     final amountU = money.toUnits(input.budgetAmount);
@@ -73,7 +77,16 @@ class SafeToSpendCalculator {
     final committedTodayU = running
         ? money.toUnits(input.committedSpentToday)
         : 0;
+    final loanEffectU = money.toUnits(input.loanEffect);
+    final lentTodayU = running
+        ? math.max(0, -money.toUnits(input.loansToday))
+        : 0;
     final commitmentsU = money.sumUnits(occurrences.map((o) => o.amount));
+    final bills = [
+      for (final o in occurrences)
+        if (!o.isLoan) o,
+    ];
+    final billsU = money.sumUnits(bills.map((o) => o.amount));
     // Negative kept-aside or savings values (corrupt data) never add money.
     final reservedU = math.max(0, money.toUnits(input.reservedAmount ?? 0));
     // Contributions are not tracked, so the whole goal is still to keep.
@@ -82,7 +95,11 @@ class SafeToSpendCalculator {
       money.toUnits(input.savingsTarget ?? 0),
     );
 
-    final availableU = amountU - periodSpentU;
+    final availableU = amountU - periodSpentU + loanEffectU;
+    // "Over budget" says too much was spent, so lending alone never makes
+    // it: money lent out leaves the budget short, not overspent.
+    final overspentU = periodSpentU - amountU;
+    final overBudget = availableU < 0 && overspentU > 0;
     final rawU = availableU - commitmentsU - reservedU - savingsRemainingU;
     final discTodayU = todaySpentU - committedTodayU;
     final startOfTodayU = rawU + discTodayU;
@@ -92,6 +109,9 @@ class SafeToSpendCalculator {
     var daysPassed = 0;
     var remainingDays = totalDays;
     var dailyU = 0.0;
+    // Today's amount before anything was lent today, and what was spent
+    // past it: lending lowers today's amount, but never says "over today".
+    var overTodayU = 0.0;
     var baselineU = 0.0;
     double? tomorrowU;
     double? overSpreadU;
@@ -125,6 +145,20 @@ class SafeToSpendCalculator {
           remainingDays: remainingDays,
         ),
       );
+      overTodayU = math.max(
+        0.0,
+        discTodayU -
+            (lentTodayU == 0
+                ? dailyU
+                : math.max(
+                    0.0,
+                    _calculationService.calculateTodaySafeSpending(
+                      remainingBudget: (rawU + lentTodayU).toDouble(),
+                      todaySpending: discTodayU.toDouble(),
+                      remainingDays: remainingDays,
+                    ),
+                  )),
+      );
       baselineU = math.max(
         0.0,
         _calculationService.calculateTodaySafeSpending(
@@ -148,9 +182,9 @@ class SafeToSpendCalculator {
         // Spending exactly today's amount would have left S0 − daily for
         // the days after today; the overspend takes over ÷ (days − 1) from
         // each of them. Only stated while tomorrow is still above 0.
-        if (discTodayU > dailyU && tomorrow > 0) {
+        if (overTodayU > 0 && tomorrow > 0) {
           overSpreadU = _calculationService.calculateTodaySafeSpending(
-            remainingBudget: discTodayU - dailyU,
+            remainingBudget: overTodayU,
             todaySpending: 0,
             remainingDays: remainingDays - 1,
           );
@@ -180,7 +214,9 @@ class SafeToSpendCalculator {
         marginC = margin;
         final projectedDiscC = BigInt.from(discToDateU) * c + futureC;
         final projectedPeriodC =
-            BigInt.from(committedPeriodU + commitmentsU) * c + projectedDiscC;
+            BigInt.from(committedPeriodU + billsU) * c + projectedDiscC;
+        // Loans move what is left without being spending.
+        final beforeSpendingU = amountU + loanEffectU - (commitmentsU - billsU);
         final averageU = _calculationService.calculateAverageDailySpending(
           totalSpent: discCompletedU.toDouble(),
           daysPassed: completedDays,
@@ -204,7 +240,7 @@ class SafeToSpendCalculator {
           projectedDiscretionarySpending: amt(projectedDiscC / c),
           projectedPeriodSpending: amt(projectedPeriodC / c),
           projectedEndBalance: amt(
-            (BigInt.from(amountU) * c - projectedPeriodC) / c,
+            (BigInt.from(beforeSpendingU) * c - projectedPeriodC) / c,
           ),
           projectedMargin: amt(margin / c),
           exhaustionDate: exhaustion,
@@ -227,10 +263,14 @@ class SafeToSpendCalculator {
       }
 
       // ── Status (first match) ──────────────────────────────────────────
-      final overDaily = _isOverDaily(discTodayU, startOfTodayU, remainingDays);
+      final overDaily = _isOverDaily(
+        discTodayU,
+        startOfTodayU + lentTodayU,
+        remainingDays,
+      );
       final atRisk = marginC != null && marginC.isNegative;
       final thresholds = input.thresholds;
-      if (availableU < 0) {
+      if (overBudget) {
         status = SafeToSpendStatus.overBudget;
       } else if (startOfTodayU < 0) {
         status = SafeToSpendStatus.overcommitted;
@@ -252,15 +292,16 @@ class SafeToSpendCalculator {
       }
 
       // ── Reasons, hero priority order ──────────────────────────────────
-      if (availableU < 0) reasons.add(OverBudgetByReason(amt(-availableU)));
-      // Only when not over budget: then S0 < 0 can only come from bills or
-      // money set aside. The amount is measured against what is left now
-      // (the shortfall, −raw), the same figure the breakdown shows as
-      // "… short"; S0 ≤ raw never makes it smaller than −S0.
-      if (availableU >= 0 && startOfTodayU < 0) {
+      if (overBudget) reasons.add(OverBudgetByReason(amt(overspentU)));
+      // Only when not over budget: then S0 < 0 can only come from bills,
+      // money set aside or money lent out. The amount is measured against
+      // what is left now (the shortfall, −raw), the same figure the
+      // breakdown shows as "… short"; S0 ≤ raw never makes it smaller than
+      // −S0.
+      if (!overBudget && startOfTodayU < 0) {
         reasons.add(OvercommittedByReason(amt(-rawU)));
       }
-      if (overDaily) reasons.add(OverTodayReason(amt(discTodayU - dailyU)));
+      if (overDaily) reasons.add(OverTodayReason(amt(overTodayU)));
       if (atRisk) {
         reasons.add(
           AtRiskReason(
@@ -270,14 +311,14 @@ class SafeToSpendCalculator {
         );
       }
       _addDisclosureReasons(reasons, input);
-      if (rawU <= 0 && availableU >= 0 && startOfTodayU >= 0) {
+      if (rawU <= 0 && !overBudget && startOfTodayU >= 0) {
         reasons.add(const NothingFreeToSpendReason());
       }
       if (baselineU > dailyU) {
         reasons.add(
           AllowanceReducedReason(
             amount: amt(baselineU - dailyU),
-            billsTotal: amt(commitmentsU),
+            billsTotal: amt(billsU),
             reserved: input.reservedAmount == null ? null : amt(reservedU),
             savings: input.savingsTarget == null
                 ? null
@@ -288,7 +329,7 @@ class SafeToSpendCalculator {
       if (committedTodayU > 0) {
         reasons.add(BillPaymentsTodayReason(amt(committedTodayU)));
       }
-      _addBillsDue(reasons, occurrences, commitmentsU, amt);
+      _addBillsDue(reasons, bills, billsU, amt);
       if (!forecast.isReliable) {
         reasons.add(
           ForecastInsufficientReason(
@@ -301,16 +342,16 @@ class SafeToSpendCalculator {
       status = SafeToSpendStatus.notStarted;
       daysPassed = 0;
       remainingDays = totalDays;
-      if (availableU < 0) reasons.add(OverBudgetByReason(amt(-availableU)));
+      if (overBudget) reasons.add(OverBudgetByReason(amt(overspentU)));
       _addDisclosureReasons(reasons, input);
-      _addBillsDue(reasons, occurrences, commitmentsU, amt);
+      _addBillsDue(reasons, bills, billsU, amt);
     } else {
       status = SafeToSpendStatus.periodEnded;
       daysPassed = totalDays;
       remainingDays = 0;
       // Bills are irrelevant to a finished period; only the result counts.
       reasons.clear();
-      if (availableU < 0) reasons.add(OverBudgetByReason(amt(-availableU)));
+      if (overBudget) reasons.add(OverBudgetByReason(amt(overspentU)));
     }
 
     return SafeToSpendEntity(
@@ -326,6 +367,7 @@ class SafeToSpendCalculator {
       daysUntilStart: notStarted ? daysUntilStart : 0,
       budgetAmount: amt(amountU),
       periodSpent: amt(periodSpentU),
+      loanEffect: amt(loanEffectU),
       availableBalance: amt(availableU),
       upcomingCommitments: amt(commitmentsU),
       commitments: occurrences,
@@ -344,7 +386,7 @@ class SafeToSpendCalculator {
       todayDiscretionary: amt(discTodayU),
       dailySafeToSpend: amt(dailyU),
       remainingToday: amt(math.max(0.0, dailyU - discTodayU)),
-      overToday: amt(math.max(0.0, discTodayU - dailyU)),
+      overToday: amt(overTodayU),
       baselineDaily: amt(baselineU),
       allowanceReduction: amt(math.max(0.0, baselineU - dailyU)),
       tomorrowIfNoMoreSpending: tomorrowU == null ? null : amt(tomorrowU),
@@ -379,24 +421,9 @@ class SafeToSpendCalculator {
         money.toAmount(money.toUnits(amount) + money.toUnits(draftToday));
 
     return calculate(
-      SafeToSpendInput(
-        budgetId: input.budgetId,
-        budgetName: input.budgetName,
-        currency: input.currency,
-        startDate: input.startDate,
-        endDate: input.endDate,
-        today: input.today,
-        budgetAmount: input.budgetAmount,
+      input.copyWith(
         periodSpent: plusDraft(input.periodSpent),
         todaySpent: plusDraft(input.todaySpent),
-        committedSpentInPeriod: input.committedSpentInPeriod,
-        committedSpentToday: input.committedSpentToday,
-        commitments: input.commitments,
-        currencyExcluded: input.currencyExcluded,
-        unlinked: input.unlinked,
-        reservedAmount: input.reservedAmount,
-        savingsTarget: input.savingsTarget,
-        thresholds: input.thresholds,
       ),
     );
   }
@@ -429,14 +456,7 @@ class SafeToSpendCalculator {
         money.toAmount(money.toUnits(total) - money.toUnits(amount));
 
     return calculate(
-      SafeToSpendInput(
-        budgetId: input.budgetId,
-        budgetName: input.budgetName,
-        currency: input.currency,
-        startDate: input.startDate,
-        endDate: input.endDate,
-        today: input.today,
-        budgetAmount: input.budgetAmount,
+      input.copyWith(
         periodSpent: less(input.periodSpent),
         todaySpent: isToday ? less(input.todaySpent) : input.todaySpent,
         committedSpentInPeriod: committed
@@ -445,12 +465,6 @@ class SafeToSpendCalculator {
         committedSpentToday: committed && isToday
             ? less(input.committedSpentToday)
             : input.committedSpentToday,
-        commitments: input.commitments,
-        currencyExcluded: input.currencyExcluded,
-        unlinked: input.unlinked,
-        reservedAmount: input.reservedAmount,
-        savingsTarget: input.savingsTarget,
-        thresholds: input.thresholds,
       ),
     );
   }
@@ -487,24 +501,9 @@ class SafeToSpendCalculator {
         money.toAmount(money.toUnits(total) + units);
 
     return calculate(
-      SafeToSpendInput(
-        budgetId: input.budgetId,
-        budgetName: input.budgetName,
-        currency: input.currency,
-        startDate: input.startDate,
-        endDate: input.endDate,
-        today: input.today,
-        budgetAmount: input.budgetAmount,
+      input.copyWith(
         periodSpent: plus(input.periodSpent, periodUnits),
         todaySpent: plus(input.todaySpent, todayUnits),
-        committedSpentInPeriod: input.committedSpentInPeriod,
-        committedSpentToday: input.committedSpentToday,
-        commitments: input.commitments,
-        currencyExcluded: input.currencyExcluded,
-        unlinked: input.unlinked,
-        reservedAmount: input.reservedAmount,
-        savingsTarget: input.savingsTarget,
-        thresholds: input.thresholds,
       ),
     );
   }
@@ -520,10 +519,16 @@ class SafeToSpendCalculator {
   /// now + spending from that day to today) ÷ the days left that day, the
   /// same single division as today's target. So today's entry equals
   /// [SafeToSpendEntity.dailySafeToSpend] exactly.
+  ///
+  /// [loansByDay] is how far each day's loan movements changed what was free
+  /// to spend, signed (cash in or out, less what the movement set aside). A
+  /// day counts only the movements up to and including it, so lending today
+  /// never turns a past day into one that went over.
   List<DayTarget> targetSeries(
     SafeToSpendEntity today,
-    Map<DateTime, double> spentByDay,
-  ) {
+    Map<DateTime, double> spentByDay, {
+    Map<DateTime, double> loansByDay = const {},
+  }) {
     if (today.status == SafeToSpendStatus.notStarted ||
         today.status == SafeToSpendStatus.periodEnded) {
       return const [];
@@ -540,6 +545,14 @@ class SafeToSpendCalculator {
         ifAbsent: () => money.toUnits(amount),
       );
     });
+    final loansU = <String, int>{};
+    loansByDay.forEach((d, amount) {
+      loansU.update(
+        key(d),
+        (u) => u + money.toUnits(amount),
+        ifAbsent: () => money.toUnits(amount),
+      );
+    });
     spentU[key(today.today)] = money.toUnits(today.todayDiscretionary);
 
     final start = DateTime(
@@ -551,15 +564,16 @@ class SafeToSpendCalculator {
         BudgetCalculationService.calendarDaysBetween(start, today.today) + 1;
     final series = List<DayTarget?>.filled(count, null);
     // From today back: the money spendable after each day grows by that
-    // day's spending.
+    // day's spending, and gives back what that day's loans changed.
     var afterDayU = money.toUnits(today.rawSpendable);
     for (var i = count - 1; i >= 0; i--) {
       final date = _addDays(start, i);
       final dayU = spentU[key(date)] ?? 0;
-      final targetU = math.max(
+      final movedU = loansU[key(date)] ?? 0;
+      double targetWith(int leftU) => math.max(
         0.0,
         _calculationService.calculateTodaySafeSpending(
-          remainingBudget: afterDayU.toDouble(),
+          remainingBudget: leftU.toDouble(),
           todaySpending: dayU.toDouble(),
           remainingDays: _calculationService.calculateRemainingDays(
             referenceDate: date,
@@ -568,13 +582,19 @@ class SafeToSpendCalculator {
           ),
         ),
       );
+      final targetU = targetWith(afterDayU);
+      var resultU = targetU - dayU;
+      // Money lent that day doesn't make its spending "over".
+      if (resultU < 0 && movedU < 0) {
+        resultU = math.min(0.0, targetWith(afterDayU - movedU) - dayU);
+      }
       series[i] = DayTarget(
         date: date,
         target: amt(targetU),
         spent: amt(dayU),
-        result: amt(targetU - dayU),
+        result: amt(resultU),
       );
-      afterDayU += dayU;
+      afterDayU += dayU - movedU;
     }
     return List.unmodifiable(series.cast<DayTarget>());
   }
@@ -627,7 +647,8 @@ class SafeToSpendCalculator {
     );
   }
 
-  /// One entry per (bill, due date), earliest first; ties keep input order.
+  /// One entry per (bill or loan, due date), earliest first; ties keep
+  /// input order.
   static List<CommitmentOccurrence> _dedupeAndSort(
     List<CommitmentOccurrence> commitments,
   ) {
