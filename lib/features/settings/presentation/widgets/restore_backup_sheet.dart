@@ -208,6 +208,7 @@ class RestoreBackupSheet extends StatefulWidget {
       if (p.lostExpenses > 0) DataWords.expenses(p.lostExpenses),
       if (p.lostBills > 0) DataWords.bills(p.lostBills),
       if (p.lostPayLaterTabs > 0) DataWords.payLaterTabs(p.lostPayLaterTabs),
+      if (p.lostLoans > 0) DataWords.loans(p.lostLoans),
       if (p.lostBudgets > 0) DataWords.budgets(p.lostBudgets),
     ]),
   );
@@ -218,6 +219,7 @@ class RestoreBackupSheet extends StatefulWidget {
     DataWords.expenses(s.expenses),
     DataWords.bills(s.bills),
     DataWords.payLaterTabs(s.payLaterTabs),
+    if (s.loans > 0) DataWords.loans(s.loans),
   ]);
 
   /// Why a restore that passed the preview failed, by the stage it failed
@@ -489,12 +491,15 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
     }
   }
 
+  /// The table has a Loans row only where one side has some.
+  bool get _showsLoans =>
+      widget.preview.phone.loans > 0 || widget.preview.backup.loans > 0;
+
   /// Every moment the ending changes something, in ms: the dwell's end,
   /// each row turning, each check, and the actions.
-  static final List<int> _beats = {
+  late final List<int> _beats = {
     RestoreBackupSheet.dwellMs,
-    // The table's five rows.
-    for (var i = 0; i < 5; i++) ...[
+    for (var i = 0; i < (_showsLoans ? 6 : 5); i++) ...[
       RestoreBackupSheet.turnMs + i * RestoreBackupSheet.rowStep,
       RestoreBackupSheet.turnMs +
           i * RestoreBackupSheet.rowStep +
@@ -711,6 +716,7 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
         now.expenses == b.expenses &&
         now.bills == b.bills &&
         now.payLaterTabs == b.payLaterTabs &&
+        now.loans == b.loans &&
         _newest(now.newestExpense) == _newest(b.newestExpense);
   }
 
@@ -737,7 +743,14 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
         _phase != _Phase.failed &&
         _stage != null &&
         _stage!.index >= RestoreStage.replacing.index;
-    _Row row(int i, String label, String before, String backup, String? after) {
+    _Row row(
+      int i,
+      String label,
+      String before,
+      String backup,
+      String? after, {
+      bool isDate = false,
+    }) {
       final turned =
           after != null &&
           _past(RestoreBackupSheet.turnMs + i * RestoreBackupSheet.rowStep);
@@ -758,10 +771,11 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
         // Muted while it's replaced; uncounted rows settle back with the
         // rest.
         muted: writing && !turned && !(now == null && settledAll),
-        isDate: i == 4,
+        isDate: isDate,
       );
     }
 
+    final loans = _showsLoans;
     return [
       row(
         0,
@@ -791,12 +805,21 @@ class _RestoreBackupSheetState extends State<RestoreBackupSheet>
         '${p.backup.payLaterTabs}',
         now == null ? null : '${now.payLaterTabs}',
       ),
+      if (loans)
+        row(
+          4,
+          l10n.settingsKindLoans,
+          '${p.phone.loans}',
+          '${p.backup.loans}',
+          now == null ? null : '${now.loans}',
+        ),
       row(
-        4,
+        loans ? 5 : 4,
         l10n.restoreNewestExpense,
         _newest(p.phone.newestExpense),
         _newest(p.backup.newestExpense),
         now == null ? null : _newest(now.newestExpense),
+        isDate: true,
       ),
     ];
   }

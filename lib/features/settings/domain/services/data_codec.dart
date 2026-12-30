@@ -322,6 +322,89 @@ abstract final class DataCodec {
         createdAt: Value(DateTime.parse(map['createdAt'] as String)),
       );
 
+  static Map<String, Object?> encodeLoanPerson(LoanPersonRow p) => {
+    'id': p.id,
+    'name': p.name,
+    'contact': p.contact,
+    'createdAt': p.createdAt.toIso8601String(),
+    'updatedAt': p.updatedAt.toIso8601String(),
+  };
+
+  static LoanPeopleCompanion decodeLoanPerson(Map map) =>
+      LoanPeopleCompanion.insert(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        contact: Value(map['contact'] as String?),
+        createdAt: Value(DateTime.parse(map['createdAt'] as String)),
+        updatedAt: Value(DateTime.parse(map['updatedAt'] as String)),
+      );
+
+  static Map<String, Object?> encodeLoan(LoanRow l) => {
+    'id': l.id,
+    'personId': l.personId,
+    'direction': l.direction,
+    'currency': l.currency,
+    'dueDate': l.dueDate?.toIso8601String(),
+    'note': l.note,
+    'setAsideBudgetId': l.setAsideBudgetId,
+    'wantsSetAside': l.wantsSetAside,
+    'reminderEnabled': l.reminderEnabled,
+    'reminderOffsetDays': l.reminderOffsetDays,
+    'cancelledAt': l.cancelledAt?.toIso8601String(),
+    'createdAt': l.createdAt.toIso8601String(),
+    'updatedAt': l.updatedAt.toIso8601String(),
+  };
+
+  /// [setAsideBudgetId] is the caller's: a budget the database has.
+  static LoansCompanion decodeLoan(
+    Map map, {
+    required String? setAsideBudgetId,
+  }) => LoansCompanion.insert(
+    id: map['id'] as String,
+    personId: map['personId'] as String,
+    direction: map['direction'] as String,
+    currency: map['currency'] as String,
+    dueDate: Value(_optionalDate(map['dueDate'])),
+    note: Value(map['note'] as String?),
+    setAsideBudgetId: Value(setAsideBudgetId),
+    wantsSetAside: Value((map['wantsSetAside'] as bool?) ?? true),
+    reminderEnabled: Value((map['reminderEnabled'] as bool?) ?? false),
+    reminderOffsetDays: Value(
+      (map['reminderOffsetDays'] as num?)?.toInt() ?? 1,
+    ),
+    cancelledAt: Value(_optionalDate(map['cancelledAt'])),
+    createdAt: Value(DateTime.parse(map['createdAt'] as String)),
+    updatedAt: Value(DateTime.parse(map['updatedAt'] as String)),
+  );
+
+  static Map<String, Object?> encodeLoanEntry(LoanEntryRow e) => {
+    'id': e.id,
+    'loanId': e.loanId,
+    'kind': e.kind,
+    'amount': e.amount,
+    'date': e.date.toIso8601String(),
+    'budgetId': e.budgetId,
+    'note': e.note,
+    'createdAt': e.createdAt.toIso8601String(),
+    'updatedAt': e.updatedAt.toIso8601String(),
+  };
+
+  /// [budgetId] is the caller's: a budget the database has.
+  static LoanEntriesCompanion decodeLoanEntry(
+    Map map, {
+    required String? budgetId,
+  }) => LoanEntriesCompanion.insert(
+    id: map['id'] as String,
+    loanId: map['loanId'] as String,
+    kind: map['kind'] as String,
+    amount: (map['amount'] as num).toDouble(),
+    date: DateTime.parse(map['date'] as String),
+    budgetId: Value(budgetId),
+    note: Value(map['note'] as String?),
+    createdAt: Value(DateTime.parse(map['createdAt'] as String)),
+    updatedAt: Value(DateTime.parse(map['updatedAt'] as String)),
+  );
+
   /// Tags as they are stored: a JSON list of strings, or null for none.
   ///
   /// Files carry tags in three shapes, all accepted: a JSON list (a Monivo

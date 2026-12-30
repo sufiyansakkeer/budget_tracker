@@ -40,6 +40,13 @@ class ImportReport extends Equatable {
   final ImportedKind payLaterTabs;
   final ImportedKind categories;
 
+  /// Loans, named by the person.
+  final ImportedKind loans;
+
+  /// People whose loan stayed as this device has it: with the file's
+  /// repayments added, more would be repaid than was lent.
+  final List<String> loansKept;
+
   /// Bills the file added or updated that are set aside from a budget.
   final List<ImportedSetAside> setAside;
 
@@ -61,6 +68,8 @@ class ImportReport extends Equatable {
     this.bills = const ImportedKind(),
     this.payLaterTabs = const ImportedKind(),
     this.categories = const ImportedKind(),
+    this.loans = const ImportedKind(),
+    this.loansKept = const [],
     this.setAside = const [],
     this.undoable = false,
   });
@@ -73,7 +82,8 @@ class ImportReport extends Equatable {
       !budgets.isEmpty ||
       !bills.isEmpty ||
       !payLaterTabs.isEmpty ||
-      !categories.isEmpty;
+      !categories.isEmpty ||
+      !loans.isEmpty;
 
   @override
   List<Object?> get props => [
@@ -89,6 +99,8 @@ class ImportReport extends Equatable {
     bills,
     payLaterTabs,
     categories,
+    loans,
+    loansKept,
     setAside,
     undoable,
   ];

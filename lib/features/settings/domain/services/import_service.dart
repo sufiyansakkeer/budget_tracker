@@ -10,6 +10,7 @@ import '../../../../core/database/default_categories.dart';
 import '../../../budget/domain/usecases/recalculate_remaining_amounts_usecase.dart';
 import '../../../pay_later/domain/usecases/reconcile_tab_usecase.dart';
 import '../../../../core/currency/money_math.dart';
+import '../../../loans/domain/entities/loan_entry.dart';
 import '../entities/csv_import_preview.dart';
 import '../entities/import_report.dart';
 import 'data_codec.dart';
@@ -440,6 +441,8 @@ class ImportService {
       bills: report.bills,
       payLaterTabs: report.payLaterTabs,
       categories: report.categories,
+      loans: report.loans,
+      loansKept: report.loansKept,
       setAside: report.setAside,
       // Only new expenses were written: taking them out puts it all back.
       undoable:
@@ -509,6 +512,10 @@ class ImportService {
           'Invalid budget dates at index $i: it ends before it starts.',
         );
       }
+    }
+
+    if (FileRecordRules.loans(data).firstOrNull case (final field, final why)) {
+      throw FormatException('$field: $why');
     }
 
     // A zero or negative payment would show as credit the user never had.
@@ -635,6 +642,9 @@ class ImportService {
     final billsUpdated = <String>[];
     final categoriesAdded = <String>[];
     final categoriesUpdated = <String>[];
+    final loansAdded = <String>[];
+    final loansUpdated = <String>[];
+    final loansKept = <String>[];
     final setAside = <ImportedSetAside>[];
     await _database.transaction(() async {
       final storedBudgets = {
@@ -909,6 +919,11 @@ class ImportService {
         wroteMore = true;
       }
 
+      final loans = await _upsertLoans(records, budgetCurrency);
+      loansAdded.addAll(loans.added);
+      loansUpdated.addAll(loans.updated);
+      loansKept.addAll(loans.kept);
+
       await _reconcileTabs.all();
     });
     return (
@@ -923,11 +938,124 @@ class ImportService {
           added: categoriesAdded,
           updated: categoriesUpdated,
         ),
+        loans: ImportedKind(added: loansAdded, updated: loansUpdated),
+        loansKept: loansKept,
         setAside: setAside,
       ),
       byBudget: byBudget,
       wroteMore: wroteMore,
     );
+  }
+
+  /// Loans, one at a time: a new one is added with its movements; for one
+  /// this device has, the newer copy of its details and of each movement
+  /// wins and new movements are added. A loan's currency and direction are
+  /// never changed. Where the two copies' repayments together pass the
+  /// original amount, this device's loan is left as it is (`kept`). A link
+  /// to a budget this device lacks, or in another currency, is dropped.
+  Future<({List<String> added, List<String> updated, List<String> kept})>
+  _upsertLoans(
+    List<Map> Function(String key) records,
+    Map<String, String> budgetCurrency,
+  ) async {
+    final added = <String>[];
+    final updated = <String>[];
+    final kept = <String>[];
+    final loans = records('loans');
+    if (loans.isEmpty) return (added: added, updated: updated, kept: kept);
+    String? linked(Object? id, String currency) =>
+        id is String && budgetCurrency[id] == currency ? id : null;
+
+    final storedPeople = {
+      for (final p in await _database.select(_database.loanPeople).get())
+        p.id: p,
+    };
+    final filePeople = {for (final p in records('loanPeople')) p['id']: p};
+    final storedLoans = {
+      for (final l in await _database.select(_database.loans).get()) l.id: l,
+    };
+    final storedEntries = <String, Map<String, LoanEntryRow>>{};
+    for (final e in await _database.select(_database.loanEntries).get()) {
+      (storedEntries[e.loanId] ??= {})[e.id] = e;
+    }
+    final fileEntries = <Object?, List<Map>>{};
+    for (final e in records('loanEntries')) {
+      (fileEntries[e['loanId']] ??= []).add(e);
+    }
+
+    for (final map in loans) {
+      final stored = storedLoans[map['id']];
+      final currency = stored?.currency ?? map['currency'] as String;
+      final loan = DataCodec.decodeLoan(
+        map,
+        setAsideBudgetId: linked(map['setAsideBudgetId'], currency),
+      );
+      final person = DataCodec.decodeLoanPerson(filePeople[map['personId']]!);
+      final name = person.name.value;
+      final here = storedEntries[map['id']] ?? const {};
+      final write = [
+        for (final e in fileEntries[map['id']] ?? const <Map>[])
+          DataCodec.decodeLoanEntry(
+            e,
+            budgetId: linked(e['budgetId'], currency),
+          ),
+      ];
+      write.removeWhere((e) {
+        final row = here[e.id.value];
+        // One original amount per loan, this device's when both have one.
+        if (row == null) {
+          return stored != null && e.kind.value == LoanEntryKind.principal.key;
+        }
+        return !e.updatedAt.value.isAfter(row.updatedAt);
+      });
+
+      if (stored != null) {
+        final other =
+            stored.direction != map['direction'] ||
+            stored.currency != map['currency'];
+        final money = MoneyMath.forCurrency(currency);
+        final merged = {
+          for (final e in here.values) e.id: (kind: e.kind, amount: e.amount),
+          for (final e in write)
+            e.id.value: (kind: e.kind.value, amount: e.amount.value),
+        };
+        var left = 0;
+        for (final e in merged.values) {
+          final units = money.toUnits(e.amount);
+          left += e.kind == LoanEntryKind.principal.key ? units : -units;
+        }
+        if (other || left < 0) {
+          kept.add(name);
+          continue;
+        }
+      }
+
+      final storedPerson = storedPeople[person.id.value];
+      if (storedPerson == null ||
+          person.updatedAt.value.isAfter(storedPerson.updatedAt)) {
+        await _database
+            .into(_database.loanPeople)
+            .insertOnConflictUpdate(person);
+      }
+      final detailsNewer =
+          stored != null && loan.updatedAt.value.isAfter(stored.updatedAt);
+      if (stored == null) {
+        await _database.into(_database.loans).insert(loan);
+      } else if (detailsNewer) {
+        await (_database.update(
+          _database.loans,
+        )..where((l) => l.id.equals(stored.id))).write(loan);
+      }
+      for (final e in write) {
+        await _database.into(_database.loanEntries).insertOnConflictUpdate(e);
+      }
+      if (stored == null) {
+        added.add(name);
+      } else if (detailsNewer || write.isNotEmpty) {
+        updated.add(name);
+      }
+    }
+    return (added: added, updated: updated, kept: kept);
   }
 
   /// How many rows [table] holds.
