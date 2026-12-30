@@ -109,6 +109,8 @@ abstract final class PlanCopy {
     required bool billsAvailable,
     required double kept,
     required double savings,
+    double lent = 0,
+    double payBack = 0,
     required double free,
     required double shortfall,
     required String currency,
@@ -123,7 +125,7 @@ abstract final class PlanCopy {
         ? amt(bills)
         : _t.planNoneLower;
     String target(double v) => v > 0 ? amt(v) : _t.planNotSetLower;
-    return billsAvailable
+    final label = billsAvailable
         ? _t.planTrackLabel(
             amt(budget),
             amt(spent),
@@ -140,7 +142,12 @@ abstract final class PlanCopy {
             target(savings),
             freeText,
           );
+    final withLent = lent > 0 ? _t.planTrackLent(label, amt(lent)) : label;
+    return payBack > 0 ? _t.planTrackPayBack(withLent, amt(payBack)) : withLent;
   }
+
+  /// "₹5,000 short": money lent or paid back took more than was left.
+  static String shortOf(String amount) => _t.planShort(amount);
 
   static String get howWorkedOut => _t.planHowWorkedOut;
 

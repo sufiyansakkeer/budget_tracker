@@ -19,6 +19,10 @@ import '../../dashboard/presentation/line/line_copy.dart';
 import '../../dashboard/presentation/line/not_running_copy.dart';
 import '../../expenses/domain/entities/expense_entity.dart';
 import '../../expenses/domain/repository/expense_repository.dart';
+import '../../loans/domain/services/loan_budget_effect.dart';
+import '../../loans/domain/services/loan_ledger.dart';
+import '../../loans/domain/usecases/carry_loans_usecase.dart';
+import '../../loans/presentation/loan_access.dart';
 import '../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../domain/services/budget_names.dart';
 import '../domain/services/new_period_undo.dart';
@@ -65,6 +69,10 @@ class NewPeriodOption {
   /// Bills to link to [budget], each with the budget it is linked to now.
   final Map<String, String?> links;
 
+  /// The budget whose loans [budget] takes over ([LoanSetAside]), as it is
+  /// once [budget] starts; null when it takes none.
+  final BudgetEntity? after;
+
   /// The engine's result for [budget]'s first day (today once it has
   /// begun), nothing spent.
   final SafeToSpendEntity firstDay;
@@ -91,6 +99,7 @@ class NewPeriodOption {
     required this.creates,
     required this.cut,
     required this.links,
+    this.after,
     required this.firstDay,
     required this.notLinked,
     required this.today,
@@ -147,9 +156,11 @@ abstract final class NewPeriodCopy {
     String next, {
     String? left,
     bool over = false,
+    bool short = false,
   }) {
     final day = AppDates.weekdayMonth(end);
     if (left == null) return _t.budgetNewEndsEarly(name, day, next);
+    if (short) return _t.budgetNewEndsEarlyShort(name, day, left, next);
     return over
         ? _t.budgetNewEndsEarlyOver(name, day, left, next)
         : _t.budgetNewEndsEarlyLeft(name, day, left, next);
@@ -201,8 +212,8 @@ abstract final class NewPeriodCopy {
 abstract final class NewPeriodOptions {
   /// [currentFigures] is [current]'s engine result today (for what it ends
   /// with when cut short); [running] is the active budget running today
-  /// when [current] hasn't started, with its figures. [bills] and
-  /// [budgets] are every bill and budget.
+  /// when [current] hasn't started, with its figures. [bills], [budgets]
+  /// and [loans] are every bill, budget and loan.
   static List<NewPeriodOption> build({
     required BudgetEntity current,
     required DateTime today,
@@ -213,6 +224,7 @@ abstract final class NewPeriodOptions {
     SafeToSpendEntity? currentFigures,
     BudgetEntity? running,
     SafeToSpendEntity? runningFigures,
+    List<LoanLedger> loans = const [],
   }) {
     final day = today.dateOnly;
     final planner = NextPeriodPlanner(
@@ -239,6 +251,7 @@ abstract final class NewPeriodOptions {
         planner,
         running,
         runningFigures,
+        loans,
       );
     }
 
@@ -263,6 +276,7 @@ abstract final class NewPeriodOptions {
         bills: linkedOnly,
         budgets: all,
         today: day,
+        loans: loans,
       );
       final draft = plan.budget.copyWith(
         name: BudgetNames.next(current, from, to),
@@ -276,6 +290,7 @@ abstract final class NewPeriodOptions {
         creates: true,
         cut: cut,
         links: plan.links,
+        after: ended,
         firstDay: plan.firstDay,
         notLinked: _notLinked(
           enumerator,
@@ -306,7 +321,7 @@ abstract final class NewPeriodOptions {
       if (start.isBefore(day)) {
         final dates = StartNextPeriod.datesFrom(current, day);
         final yesterday = day.addDays(-1);
-        final left = _leftAtCut(currentFigures);
+        final left = _leftAtCut(currentFigures, loans);
         options.add(
           next(
             when: NewPeriodWhen.today,
@@ -321,6 +336,7 @@ abstract final class NewPeriodOptions {
                   ? null
                   : LineCopy.amount(left.abs(), current.currency),
               over: left != null && left < 0,
+              short: _shortAtCut(left, currentFigures),
             ),
             action: NewPeriodCopy.startToday,
             cut: current.copyWith(endDate: yesterday),
@@ -365,15 +381,36 @@ abstract final class NewPeriodOptions {
   }
 
   /// What [figures]' budget ends with if it stops yesterday: what is left
-  /// now plus anything dated today, which moves to the new period.
-  static double? _leftAtCut(SafeToSpendEntity? figures) {
+  /// now plus anything dated today, which moves to the new period: its
+  /// spending, and money lent, borrowed or paid back.
+  static double? _leftAtCut(
+    SafeToSpendEntity? figures,
+    List<LoanLedger> loans,
+  ) {
     if (figures == null) return null;
     final money = MoneyMath.forCurrency(figures.currency);
     return money.toAmount(
       money.toUnits(figures.availableBalance) +
-          money.toUnits(figures.todaySpent),
+          money.toUnits(figures.todaySpent) -
+          money.toUnits(
+            LoanBudgetEffect.cash(
+              loans,
+              budgetId: figures.budgetId,
+              currency: figures.currency,
+              start: figures.today,
+              end: figures.today,
+            ),
+          ),
     );
   }
+
+  /// Whether [left] is below zero without the budget being overspent: money
+  /// lent took it.
+  static bool _shortAtCut(double? left, SafeToSpendEntity? figures) =>
+      left != null &&
+      left < 0 &&
+      figures != null &&
+      figures.periodSpent - figures.todaySpent <= figures.budgetAmount;
 
   static List<NewPeriodOption> _notStarted(
     BudgetEntity planned,
@@ -384,6 +421,7 @@ abstract final class NewPeriodOptions {
     NextPeriodPlanner planner,
     BudgetEntity? running,
     SafeToSpendEntity? runningFigures,
+    List<LoanLedger> loans,
   ) {
     // The running budget ends yesterday when it has run a day and isn't
     // the planned one.
@@ -406,7 +444,20 @@ abstract final class NewPeriodOptions {
         if (b.id == cut?.id) cut! else if (b.id != planned.id) b,
     ];
 
+    // So does borrowed money it keeps aside.
+    final mappedLoans = [
+      for (final l in loans)
+        l.loan.setAsideBudgetId == planned.id
+            ? LoanLedger.build(
+                loan: l.loan.copyWith(setAsideBudgetId: NextPeriodPlan.draftId),
+                entries: l.entries,
+                today: day,
+              )
+            : l,
+    ];
+
     NewPeriodOption option(NewPeriodWhen when, DateTime from) {
+      final startsNow = when == NewPeriodWhen.today;
       final plan = planner.plan(
         ended: planned,
         start: from,
@@ -417,10 +468,17 @@ abstract final class NewPeriodOptions {
         ],
         budgets: all,
         today: day,
+        // Kept as planned, it keeps aside what it does now.
+        loans: [
+          for (final l in mappedLoans)
+            if (startsNow || l.loan.setAsideBudgetId == NextPeriodPlan.draftId)
+              l,
+        ],
+        loansFrom: cut,
       );
       final budget = plan.budget.copyWith(id: planned.id, name: planned.name);
-      final left = when == NewPeriodWhen.today && cut != null
-          ? _leftAtCut(runningFigures)
+      final left = startsNow && cut != null
+          ? _leftAtCut(runningFigures, loans)
           : null;
       return NewPeriodOption(
         when: when,
@@ -438,6 +496,7 @@ abstract final class NewPeriodOptions {
                     ? null
                     : LineCopy.amount(left.abs(), cut.currency),
                 over: left != null && left < 0,
+                short: _shortAtCut(left, runningFigures),
               )
             : NewPeriodCopy.runs(from, planned.endDate),
         action: when == NewPeriodWhen.today
@@ -445,7 +504,8 @@ abstract final class NewPeriodOptions {
             : NewPeriodCopy.keep(from),
         budget: budget,
         creates: false,
-        cut: when == NewPeriodWhen.today ? cut : null,
+        cut: startsNow ? cut : null,
+        after: startsNow ? cut : null,
         links: plan.links,
         firstDay: plan.firstDay,
         notLinked: _notLinked(
@@ -531,6 +591,7 @@ abstract final class NewPeriodWriter {
     BudgetEntity? cutBefore;
     BudgetEntity? plannedBefore;
     final moved = <String>[];
+    var carried = CarriedLoans.none;
     // A planned budget's own expenses, so Undo can tell what was added.
     final held = <String>{};
     final String? activeBefore;
@@ -544,19 +605,20 @@ abstract final class NewPeriodWriter {
           cutBefore = await manage.getById(cut.id);
           await manage.update(cut.copyWith(updatedAt: now));
         }
-        final String id;
+        final BudgetEntity period;
         if (o.creates) {
-          id = (await manage.create(
+          period = await manage.create(
             o.budget.copyWith(id: _newId(), createdAt: now, updatedAt: now),
-          )).id;
+          );
         } else {
           plannedBefore = await manage.getById(o.budget.id);
           held.addAll([
             for (final e in await expenses.getExpenses(budgetId: o.budget.id))
               e.id,
           ]);
-          id = (await manage.update(o.budget.copyWith(updatedAt: now))).id;
+          period = await manage.update(o.budget.copyWith(updatedAt: now));
         }
+        final id = period.id;
         for (final billId in o.links.keys) {
           final bill = await bills.getBillById(billId);
           if (bill == null) continue;
@@ -576,6 +638,12 @@ abstract final class NewPeriodWriter {
             moved.add(e.id);
           }
         }
+        carried = await LoanAccess.carry(
+          period,
+          after: o.after,
+          movementsFrom: cut == null ? null : today,
+          today: today,
+        );
         return id;
       });
       if (startsToday) await manage.setActive(id);
@@ -587,7 +655,7 @@ abstract final class NewPeriodWriter {
       return null;
     }
     AppHaptics.confirm();
-    _notifyAll(o, moved: moved.isNotEmpty);
+    _notifyAll(o, moved: moved.isNotEmpty, loans: !carried.isEmpty);
     if (messenger != null) {
       late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
       bar = AppSnack.showOn(
@@ -605,6 +673,7 @@ abstract final class NewPeriodWriter {
           cutBefore: cutBefore,
           plannedBefore: plannedBefore,
           moved: moved,
+          carried: carried,
           held: held,
           activeBefore: activeBefore,
         ),
@@ -613,10 +682,15 @@ abstract final class NewPeriodWriter {
     return id;
   }
 
-  static void _notifyAll(NewPeriodOption o, {required bool moved}) {
+  static void _notifyAll(
+    NewPeriodOption o, {
+    required bool moved,
+    required bool loans,
+  }) {
     RefreshBuses.budgets.notifyChanged();
     if (o.links.isNotEmpty) RefreshBuses.bills.notifyChanged();
     if (moved) RefreshBuses.expenses.notifyChanged();
+    if (loans) RefreshBuses.loans.notifyChanged();
   }
 
   /// [undoClosed]: the Undo snackbar has gone (a refusal waits for it).
@@ -628,6 +702,7 @@ abstract final class NewPeriodWriter {
     required BudgetEntity? cutBefore,
     required BudgetEntity? plannedBefore,
     required List<String> moved,
+    required CarriedLoans carried,
     required Set<String> held,
     required String? activeBefore,
   }) async {
@@ -691,6 +766,14 @@ abstract final class NewPeriodWriter {
         if (restored != null && added.isNotEmpty) {
           await NewPeriodUndo.moveTo(expenses, bills, added, restored.id);
         }
+        // A planned budget stays, with the movements it may have had.
+        if (o.creates || !carried.isEmpty) {
+          await LoanAccess.undo(
+            carried,
+            periodId: id,
+            back: o.creates ? restored : null,
+          );
+        }
       });
       if (o.creates) await manage.delete(id);
       if (activeBefore != null) await manage.setActive(activeBefore);
@@ -699,6 +782,6 @@ abstract final class NewPeriodWriter {
       AppSnack.showOn(messenger, NotRunningCopy.undoFailed);
       return;
     }
-    _notifyAll(o, moved: moved.isNotEmpty || added.isNotEmpty);
+    _notifyAll(o, moved: moved.isNotEmpty || added.isNotEmpty, loans: true);
   }
 }

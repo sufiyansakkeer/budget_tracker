@@ -182,6 +182,7 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
                 if (b.budgetId == carry.from.id) b,
             ],
             budgets: carry.budgets,
+            loans: carry.loans,
             today: _today,
           );
     return (
@@ -346,7 +347,7 @@ class _NoBudgetSetUpState extends State<NoBudgetSetUp> {
 
     // The bills an archived budget's new period sets aside.
     final moving = <String, ({String title, double amount})>{};
-    for (final c in f?.plan?.firstDay.commitments ?? const []) {
+    for (final c in f?.plan?.firstDay.billCommitments ?? const []) {
       final had = moving[c.billId];
       moving[c.billId] = (
         title: c.title,
@@ -525,6 +526,8 @@ class _Draft extends StatelessWidget {
     final bills = first?.upcomingCommitments ?? 0;
     final caption = f == null
         ? NotRunningCopy.workedOutFrom
+        : (first?.loansSetAside ?? 0) > 0
+        ? NotRunningCopy.lessSetAside(amt(f.total), amt(bills), f.days, f.end)
         : bills > 0
         ? NotRunningCopy.lessBills(amt(f.total), amt(bills), f.days, f.end)
         : NotRunningCopy.overDays(amt(f.total), f.days, f.end);

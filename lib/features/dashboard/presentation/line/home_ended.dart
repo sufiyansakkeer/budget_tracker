@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'home_copy.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../../core/constants/app_spacing.dart';
 
 import '../../../../core/currency/currency_formatter.dart';
@@ -28,8 +30,8 @@ class EndedResult {
 
   const EndedResult(this.e);
 
-  bool get over => e.availableBalance < 0;
-  double get overBy => -e.availableBalance;
+  bool get over => e.isOverBudget;
+  double get overBy => e.balanceAmount;
   double get left => e.availableBalance;
   double get kept => e.reservedAmount ?? 0;
   double get savings => e.savingsTarget ?? 0;
@@ -43,6 +45,8 @@ class EndedResult {
 
   String get result => over
       ? NotRunningCopy.endedOver(LineCopy.amount(overBy, e.currency))
+      : left < 0
+      ? L10n.current.homeAmountShort(LineCopy.amount(-left, e.currency))
       : NotRunningCopy.endedLeft(
           LineCopy.amount(left, e.currency),
           savingsMet: savingsMet,
@@ -91,6 +95,12 @@ abstract final class EndedResultSheet {
             title: NotRunningCopy.spent,
             value: amt(e.periodSpent),
           ),
+          if (e.loanEffect != 0)
+            _KeyRow(
+              kind: MoneyShapeKind.lent,
+              title: HomeCopy.lentAndBorrowed,
+              value: HomeCopy.signed(e.loanEffect, e.currency),
+            ),
           if (r.over)
             _KeyRow(
               kind: MoneyShapeKind.over,
@@ -277,10 +287,11 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
     final figure = LineCopy.safeFull(daily, c);
 
     final names = <String>[];
-    for (final o in first.commitments) {
+    for (final o in first.billCommitments) {
       if (!names.contains(o.title)) names.add(o.title);
     }
-    final billsSum = first.upcomingCommitments;
+    final billsSum = first.billsSetAside;
+    final toRepay = first.loansSetAside;
     final kept = b.reservedAmount ?? 0;
     final savings = b.savingsTarget ?? 0;
     final named = b.name == BudgetNames.forPeriod(b.startDate, b.endDate);
@@ -314,6 +325,7 @@ class _NextPeriodReadyState extends State<NextPeriodReady> {
       (NotRunningCopy.amount, amt(b.monthlyAmount)),
       (NotRunningCopy.dates, NotRunningCopy.range(b.startDate, b.endDate)),
       if (names.isNotEmpty) (NotRunningCopy.billsSetAside, amt(billsSum)),
+      if (toRepay > 0) (HomeCopy.toPayBack, amt(toRepay)),
       if (kept > 0 || savings > 0)
         (
           kept > 0 && savings > 0

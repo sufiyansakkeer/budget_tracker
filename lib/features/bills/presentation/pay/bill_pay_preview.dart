@@ -62,14 +62,7 @@ abstract final class BillPayPreview {
     }
 
     return _calculator.calculate(
-      SafeToSpendInput(
-        budgetId: input.budgetId,
-        budgetName: input.budgetName,
-        currency: input.currency,
-        startDate: input.startDate,
-        endDate: input.endDate,
-        today: input.today,
-        budgetAmount: input.budgetAmount,
+      input.copyWith(
         periodSpent: plus(input.periodSpent),
         todaySpent: isToday ? plus(input.todaySpent) : input.todaySpent,
         committedSpentInPeriod: committed
@@ -79,11 +72,6 @@ abstract final class BillPayPreview {
             ? plus(input.committedSpentToday)
             : input.committedSpentToday,
         commitments: commitments,
-        currencyExcluded: input.currencyExcluded,
-        unlinked: input.unlinked,
-        reservedAmount: input.reservedAmount,
-        savingsTarget: input.savingsTarget,
-        thresholds: input.thresholds,
       ),
     );
   }

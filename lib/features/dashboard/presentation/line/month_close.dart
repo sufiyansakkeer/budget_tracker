@@ -79,7 +79,7 @@ class MonthCloseBlock extends StatefulWidget {
   /// Whether the block tells [e]'s ending: a savings goal, not overspent.
   static bool covers(SafeToSpendEntity e) {
     final r = PeriodEnding(e);
-    return r.savings > 0 && !r.over;
+    return r.savings > 0 && !r.over && r.left >= 0;
   }
 
   /// Whether the last day plays before the month (the first look, with the

@@ -1459,28 +1459,13 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     required double today,
   }) {
     final money = MoneyMath.forCurrency(input.currency);
-    return SafeToSpendInput(
-      budgetId: input.budgetId,
-      budgetName: input.budgetName,
-      currency: input.currency,
-      startDate: input.startDate,
-      endDate: input.endDate,
-      today: input.today,
-      budgetAmount: input.budgetAmount,
+    return input.copyWith(
       periodSpent: money.toAmount(
         money.toUnits(input.periodSpent) + money.toUnits(period),
       ),
       todaySpent: money.toAmount(
         money.toUnits(input.todaySpent) + money.toUnits(today),
       ),
-      committedSpentInPeriod: input.committedSpentInPeriod,
-      committedSpentToday: input.committedSpentToday,
-      commitments: input.commitments,
-      currencyExcluded: input.currencyExcluded,
-      unlinked: input.unlinked,
-      reservedAmount: input.reservedAmount,
-      savingsTarget: input.savingsTarget,
-      thresholds: input.thresholds,
     );
   }
 

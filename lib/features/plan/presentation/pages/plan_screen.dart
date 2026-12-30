@@ -9,6 +9,11 @@ import '../../../../core/widgets/info_icon.dart';
 import '../../../bills/presentation/bloc/bill_bloc.dart';
 import '../../../bills/presentation/pages/bills_list_screen.dart';
 import '../../../budget/presentation/pages/budget_tab_screen.dart';
+import '../../../loans/domain/entities/loan.dart';
+import '../../../loans/presentation/bloc/loans_cubit.dart';
+import '../../../loans/presentation/bloc/loans_state.dart';
+import '../../../loans/presentation/loan_routes.dart';
+import '../../../loans/presentation/pages/loans_overview_screen.dart';
 import '../../../pay_later/presentation/bloc/pay_later_overview_bloc.dart';
 import '../../../pay_later/presentation/pages/pay_later_overview_screen.dart';
 import '../../../../l10n/l10n.dart';
@@ -18,14 +23,14 @@ import '../plan_tab.dart';
 typedef PlanBodyBuilder = Widget Function(BuildContext context, PlanTab tab);
 
 /// Plan, the dock's third tab (decision D3; spec §3.5 item 1): the app
-/// bar "Plan", then the tabs Budget | Bills | Pay later. Settings is a dock
-/// tab of its own.
+/// bar "Plan", then the tabs Budget | Bills | Pay later | Loans. Settings is
+/// a dock tab of its own.
 ///
 /// The tabs are real tabs, 48 dp tall; the selected one is `fg` 700 over a
 /// 4 dp `brand` bar inset 20 % ([PlanTabIndicator]), the others `muted`
 /// 600. Their bodies are the existing screens without their own app bars:
-/// the active budget's period ([BudgetTabScreen]), the bills list and the
-/// Pay later overview.
+/// the active budget's period ([BudgetTabScreen]), the bills list, the Pay
+/// later overview and the loans.
 ///
 /// [initialTab] comes from the link (`/app/plan?tab=…`). A new link moves to
 /// its tab, and choosing a tab updates the link, so a second link to the
@@ -33,12 +38,16 @@ typedef PlanBodyBuilder = Widget Function(BuildContext context, PlanTab tab);
 class PlanScreen extends StatefulWidget {
   final PlanTab initialTab;
 
+  /// The side of the Loans tab the link asks for (`&side=borrowed`).
+  final LoanDirection? loansSide;
+
   /// The tab bodies; null for the app's own screens ([defaultBody]).
   final PlanBodyBuilder? bodyBuilder;
 
   const PlanScreen({
     super.key,
     this.initialTab = PlanTab.budget,
+    this.loansSide,
     this.bodyBuilder,
   });
 
@@ -85,6 +94,8 @@ class PlanScreen extends StatefulWidget {
       create: (_) => getIt<PayLaterOverviewBloc>(),
       child: const PayLaterOverviewScreen(embedded: true),
     ),
+    // Its cubit is Plan's own: the app bar's search reads it too.
+    PlanTab.loans => const LoansOverviewScreen(),
   };
 
   @override
@@ -93,6 +104,7 @@ class PlanScreen extends StatefulWidget {
 
 class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
   TabController? _tabs;
+  LoansCubit? _loans;
   bool? _reduced;
 
   @override
@@ -124,6 +136,25 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
         tabs.index != widget.initialTab.index) {
       tabs.animateTo(widget.initialTab.index);
     }
+    if (_loans case final loans?) _showSide(loans);
+  }
+
+  LoansCubit _createLoans() {
+    final loans = _loans = getIt<LoansCubit>();
+    _showSide(loans);
+    return loans;
+  }
+
+  /// Shows the side the link asks for, then drops it from the link, so the
+  /// same link works again after another side was chosen.
+  void _showSide(LoansCubit loans) {
+    final side = widget.loansSide;
+    if (side == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      loans.showAdded(side);
+      GoRouter.maybeOf(context)?.go(PlanTab.loans.location);
+    });
   }
 
   /// Keeps the link on the tab in view, once the tab has settled.
@@ -158,7 +189,9 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
       MediaQuery.sizeOf(context).width - 24,
     );
 
-    return Scaffold(
+    final hasLoans = getIt.isRegistered<LoansCubit>();
+
+    final page = Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         toolbarHeight: 60,
@@ -200,12 +233,14 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
                   ?current,
                 ],
               ),
-              child: _tabs!.index == PlanTab.bills.index
-                  ? InfoIcon(
-                      key: const Key('planBillsInfo'),
-                      content: BillsListScreen.info,
-                    )
-                  : const SizedBox.shrink(),
+              child: switch (PlanTab.values[_tabs!.index]) {
+                PlanTab.bills => InfoIcon(
+                  key: const Key('planBillsInfo'),
+                  content: BillsListScreen.info,
+                ),
+                PlanTab.loans when hasLoans => const _LoansSearchButton(),
+                _ => const SizedBox.shrink(),
+              },
             ),
           ),
           const SizedBox(width: 8),
@@ -263,7 +298,29 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
         ],
       ),
     );
+    return hasLoans
+        ? BlocProvider(create: (_) => _createLoans(), child: page)
+        : page;
   }
+}
+
+/// Finds a loan by name; there once there is one to find.
+class _LoansSearchButton extends StatelessWidget {
+  const _LoansSearchButton();
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocSelector<LoansCubit, LoansState, bool>(
+        selector: (state) => state.loans.isNotEmpty,
+        builder: (context, any) => any
+            ? IconButton(
+                key: const Key('loansSearch'),
+                icon: const Icon(Icons.search_rounded),
+                tooltip: context.l10n.loansSearch,
+                onPressed: () => LoanRoutes.search(context),
+              )
+            : const SizedBox.shrink(),
+      );
 }
 
 /// Keeps a Plan tab's body alive while [TabBarView] pages it out of view.

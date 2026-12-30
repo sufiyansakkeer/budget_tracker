@@ -17,6 +17,7 @@ import '../../core/events/refresh_bus.dart';
 /// - Bill created / updated / deleted / paid / unpaid / linked (bills set
 ///   aside from a budget change its Today's Safe Spending)
 /// - Pay later tab changed (Record again names the tab a purchase goes on)
+/// - Loan changed (money lent, borrowed or repaid changes what is left)
 /// - Colour palette changed (the widget is drawn in the app's palette)
 /// - App lock turned on or off (locked surfaces show categories, not names)
 /// - A new calendar day, seen when the app resumes (the widget would
@@ -87,6 +88,7 @@ class OutsideRefreshListener {
     on(RefreshBuses.budgets.changes, 'budget change');
     on(RefreshBuses.bills.changes, 'bill change');
     on(RefreshBuses.payLater.changes, 'pay later change');
+    on(RefreshBuses.loans.changes, 'loan change');
     on(RefreshBuses.day.changes, 'new day');
     on(_appearanceChanges, 'appearance change');
     on(_lockChanges, 'lock change');

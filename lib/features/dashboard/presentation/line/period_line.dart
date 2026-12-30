@@ -235,8 +235,7 @@ class _PeriodPainter extends CustomPainter {
     );
     final shaped = {
       for (final s in stops)
-        if (s.kind == LineStopKind.bill || s.kind == LineStopKind.tab)
-          calendarDaysBetween(start, s.day),
+        if (s.kind.isOnLine) calendarDaysBetween(start, s.day),
     };
     for (var d = 7; d < days; d += 7) {
       if (shaped.contains(d)) continue;
@@ -255,7 +254,7 @@ class _PeriodPainter extends CustomPainter {
     for (final s in stops) {
       final sx = x(s.day);
       switch (s.kind) {
-        case LineStopKind.bill:
+        case LineStopKind.bill || LineStopKind.loan:
           final r = Rect.fromCenter(
             center: Offset(sx, _y),
             width: 14,
@@ -269,6 +268,9 @@ class _PeriodPainter extends CustomPainter {
             RRect.fromRectAndRadius(r, const Radius.circular(3)),
             _fill(line.bills),
           );
+          if (s.kind == LineStopKind.loan) {
+            canvas.drawRect(r.deflate(4), _fill(halo));
+          }
         case LineStopKind.tab:
           canvas.drawCircle(Offset(sx, _y), 10, _fill(halo));
           canvas.drawCircle(

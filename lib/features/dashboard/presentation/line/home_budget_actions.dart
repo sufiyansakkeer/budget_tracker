@@ -13,6 +13,8 @@ import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart'
 import '../../../budget/domain/services/new_period_undo.dart';
 import '../../../budget/domain/usecases/manage_budget_usecase.dart';
 import '../../../expenses/domain/repository/expense_repository.dart';
+import '../../../loans/domain/usecases/carry_loans_usecase.dart';
+import '../../../loans/presentation/loan_access.dart';
 import '../../domain/services/next_period_planner.dart';
 import 'home_ending.dart';
 import 'new_period_handover.dart';
@@ -43,6 +45,7 @@ abstract final class HomeBudgetActions {
   }) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final manage = getIt<ManageBudgetUseCase>();
+    var carried = CarriedLoans.none;
     final String id;
     try {
       Future<String> write() async {
@@ -60,10 +63,17 @@ abstract final class HomeBudgetActions {
             );
           }
         }
+        if (previousActive != null) {
+          carried = await LoanAccess.carry(
+            created,
+            after: await manage.getById(previousActive),
+            today: clock(),
+          );
+        }
         return created.id;
       }
 
-      id = links.isEmpty
+      id = links.isEmpty && previousActive == null
           ? await write()
           : await getIt<BillRepository>().transaction(write);
       await manage.setActive(id);
@@ -77,6 +87,7 @@ abstract final class HomeBudgetActions {
     AppHaptics.confirm();
     RefreshBuses.budgets.notifyChanged();
     if (links.isNotEmpty) RefreshBuses.bills.notifyChanged();
+    if (!carried.isEmpty) RefreshBuses.loans.notifyChanged();
     if (messenger != null) {
       late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
       bar = AppSnack.presentUndo(
@@ -90,6 +101,7 @@ abstract final class HomeBudgetActions {
           bar.closed,
           id: id,
           links: links,
+          carried: carried,
           previousActive: previousActive,
         ),
       );
@@ -102,6 +114,7 @@ abstract final class HomeBudgetActions {
     Future<void> undoClosed, {
     required String id,
     required Map<String, String?> links,
+    required CarriedLoans carried,
     required String? previousActive,
   }) async {
     final manage = getIt<ManageBudgetUseCase>();
@@ -114,6 +127,7 @@ abstract final class HomeBudgetActions {
         undoClosed,
         id: id,
         links: links,
+        carried: carried,
         back: back,
       )) {
         return;
@@ -130,7 +144,7 @@ abstract final class HomeBudgetActions {
   }
 
   /// Before Undo deletes the new budget [id]: puts each bill in [links]
-  /// back, and moves the expenses added to it since (a bill payment
+  /// and the loans it took over back, and moves the expenses added to it since (a bill payment
   /// included) to [back], the budget Undo restores. False, with nothing
   /// changed and the reason said, when [back] can't take them
   /// ([NewPeriodUndo]): deleting the budget would delete them. The reason
@@ -141,6 +155,7 @@ abstract final class HomeBudgetActions {
     Future<void> undoClosed, {
     required String id,
     required Map<String, String?> links,
+    required CarriedLoans carried,
     required BudgetEntity? back,
   }) async {
     final expenses = getIt<ExpenseRepository>();
@@ -161,8 +176,10 @@ abstract final class HomeBudgetActions {
       if (back != null && added.isNotEmpty) {
         await NewPeriodUndo.moveTo(expenses, bills, added, back.id);
       }
+      await LoanAccess.undo(carried, periodId: id, back: back);
     });
     if (added.isNotEmpty) RefreshBuses.expenses.notifyChanged();
+    RefreshBuses.loans.notifyChanged();
     return true;
   }
 
@@ -236,6 +253,7 @@ abstract final class HomeBudgetActions {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final manage = getIt<ManageBudgetUseCase>();
     final bills = getIt<BillRepository>();
+    var carried = CarriedLoans.none;
     final String id;
     try {
       id = await bills.transaction(() async {
@@ -250,6 +268,11 @@ abstract final class HomeBudgetActions {
             bill.copyWith(budgetId: created.id, updatedAt: now),
           );
         }
+        carried = await LoanAccess.carry(
+          created,
+          after: await manage.getById(endedId),
+          today: clock(),
+        );
         return created.id;
       });
       await manage.setActive(id);
@@ -271,8 +294,14 @@ abstract final class HomeBudgetActions {
         NotRunningCopy.started(plan.budget.name),
         actionLabel: NotRunningCopy.undo,
         actionKey: const Key('undoStartNext'),
-        onAction: () =>
-            _undoNext(messenger, plan, bar.closed, id: id, endedId: endedId),
+        onAction: () => _undoNext(
+          messenger,
+          plan,
+          bar.closed,
+          id: id,
+          endedId: endedId,
+          carried: carried,
+        ),
       );
     }
 
@@ -291,6 +320,7 @@ abstract final class HomeBudgetActions {
     );
     RefreshBuses.budgets.notifyChanged();
     if (plan.links.isNotEmpty) RefreshBuses.bills.notifyChanged();
+    if (!carried.isEmpty) RefreshBuses.loans.notifyChanged();
     return true;
   }
 
@@ -303,6 +333,7 @@ abstract final class HomeBudgetActions {
     Future<void> undoClosed, {
     required String id,
     required String endedId,
+    required CarriedLoans carried,
   }) async {
     final manage = getIt<ManageBudgetUseCase>();
     try {
@@ -312,6 +343,7 @@ abstract final class HomeBudgetActions {
         undoClosed,
         id: id,
         links: plan.links,
+        carried: carried,
         back: back,
       )) {
         return;

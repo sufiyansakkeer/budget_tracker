@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../dashboard/presentation/line/home_copy.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/widgets/app_money.dart';
@@ -32,6 +33,7 @@ class MoneyMap extends StatelessWidget {
   /// Each key row opens what it stands for, when given.
   final VoidCallback? onOpenSpent;
   final VoidCallback? onOpenBills;
+  final VoidCallback? onOpenLoans;
   final VoidCallback? onChangeTarget;
   final VoidCallback? onShowWorking;
 
@@ -49,6 +51,7 @@ class MoneyMap extends StatelessWidget {
     this.heading = true,
     this.onOpenSpent,
     this.onOpenBills,
+    this.onOpenLoans,
     this.onChangeTarget,
     this.onShowWorking,
     this.note,
@@ -84,14 +87,19 @@ class MoneyMap extends StatelessWidget {
         BudgetTrack(
           budget: e.budgetAmount,
           spent: e.periodSpent,
+          lent: e.loanEffect < 0 ? -e.loanEffect : 0,
           bills: e.upcomingCommitments,
+          payBack: e.loansSetAside,
           kept: kept,
           savings: savings,
           free: e.freeToSpend,
           shortfall: e.shortfall,
           billsAvailable: e.commitmentsAvailable,
           currency: c,
-          left: e.availableBalance,
+          left: e.availableBalance < 0 ? -e.balanceAmount : e.availableBalance,
+          words: e.balanceReading == BalanceReading.short
+              ? PlanCopy.shortOf
+              : null,
         ),
         const SizedBox(height: 12),
         ?note,
@@ -103,16 +111,32 @@ class MoneyMap extends StatelessWidget {
               value: amt(e.periodSpent),
               onTap: onOpenSpent,
             ),
+            if (e.loanEffect != 0)
+              BudgetKeyEntry(
+                shape: MoneyShapeKind.lent,
+                id: 'loans',
+                label: HomeCopy.lentAndBorrowed,
+                value: HomeCopy.signed(e.loanEffect, c),
+                onTap: onOpenLoans,
+              ),
             BudgetKeyEntry(
               shape: MoneyShapeKind.bill,
               label: PlanCopy.billsDue,
               value: !e.commitmentsAvailable
                   ? PlanCopy.unavailable
-                  : e.upcomingCommitments > 0
-                  ? amt(e.upcomingCommitments)
+                  : e.billsSetAside > 0
+                  ? amt(e.billsSetAside)
                   : PlanCopy.none,
               onTap: onOpenBills,
             ),
+            if (e.loansSetAside > 0)
+              BudgetKeyEntry(
+                shape: MoneyShapeKind.payBack,
+                id: 'payBack',
+                label: HomeCopy.toPayBack,
+                value: amt(e.loansSetAside),
+                onTap: onOpenLoans,
+              ),
             BudgetKeyEntry(
               shape: MoneyShapeKind.kept,
               label: PlanCopy.keptAside,

@@ -42,6 +42,7 @@ class BudgetPeriodView extends StatelessWidget {
   final VoidCallback onShowWorking;
   final VoidCallback onChangeTarget;
   final VoidCallback onOpenBills;
+  final VoidCallback? onOpenLoans;
   final VoidCallback onOpenSpent;
   final VoidCallback onAllBudgets;
   final ValueChanged<BudgetEntity> onOpenOther;
@@ -72,6 +73,7 @@ class BudgetPeriodView extends StatelessWidget {
     required this.onShowWorking,
     required this.onChangeTarget,
     required this.onOpenBills,
+    this.onOpenLoans,
     required this.onOpenSpent,
     required this.onAllBudgets,
     required this.onOpenOther,
@@ -138,6 +140,7 @@ class BudgetPeriodView extends StatelessWidget {
           heading: false,
           onOpenSpent: onOpenSpent,
           onOpenBills: onOpenBills,
+          onOpenLoans: onOpenLoans,
           onChangeTarget: onChangeTarget,
           onShowWorking: onShowWorking,
           note: onStartNewPeriod == null

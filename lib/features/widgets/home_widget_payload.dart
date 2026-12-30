@@ -119,9 +119,7 @@ abstract final class HomeWidgetPayload {
         'daysLeft': SafeToSpendCopy.daysLeft(e),
         'left': SafeToSpendCopy.budgetLeftLine(e),
         'progress': _fraction(budgetUtilization),
-        'tone': e.availableBalance < 0
-            ? AppTone.critical.name
-            : AppTone.neutral.name,
+        'tone': e.isOverBudget ? AppTone.critical.name : AppTone.neutral.name,
       },
       'summary': CurrencyFormatter.forSpeech(summary.toString()),
     };

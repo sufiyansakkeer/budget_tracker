@@ -37,6 +37,8 @@ import '../../domain/entities/spending_pace.dart';
 import '../../../pay_later/domain/entities/pay_later_failure.dart';
 import '../../../pay_later/domain/entities/pay_later_overview.dart';
 import '../../../pay_later/domain/usecases/get_pay_later_overview_usecase.dart';
+import '../../../loans/domain/services/loan_ledger.dart';
+import '../../../loans/domain/usecases/get_loans_usecase.dart';
 import '../line/line_stop.dart';
 import '../../../../core/events/refresh_bus.dart';
 import 'dashboard_event.dart';
@@ -71,6 +73,9 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   /// on the line ([DashboardLoaded.lineStops]).
   final GetPayLaterOverviewUseCase? getPayLaterOverviewUseCase;
 
+  /// Loans, for what an ended budget's next period keeps aside.
+  final GetLoansUseCase? getLoansUseCase;
+
   /// Decides which bill occurrences no budget sets aside (not-linked stops).
   final BillOccurrenceEnumerator billOccurrenceEnumerator;
 
@@ -97,6 +102,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     this.getDayTargetsUseCase,
     this.getRepeatPurchasesUseCase,
     this.getPayLaterOverviewUseCase,
+    this.getLoansUseCase,
     this.billOccurrenceEnumerator = const BillOccurrenceEnumerator(),
     SafeToSpendCalculator? safeToSpendCalculator,
     String Function()? appCurrency,
@@ -136,6 +142,9 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         (_) => refresh(),
       );
     }
+
+    // Money lent, borrowed or paid back changes what is left to spend.
+    _loansSubscription = RefreshBuses.loans.changes.listen((_) => refresh());
   }
 
   static String _inr() => 'INR';
@@ -145,6 +154,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   StreamSubscription<void>? _billRefreshSubscription;
   StreamSubscription<void>? _dayChangeSubscription;
   StreamSubscription<void>? _payLaterSubscription;
+  late final StreamSubscription<void> _loansSubscription;
 
   @override
   Future<void> close() {
@@ -153,6 +163,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     _billRefreshSubscription?.cancel();
     _dayChangeSubscription?.cancel();
     _payLaterSubscription?.cancel();
+    _loansSubscription.cancel();
     return super.close();
   }
 
@@ -445,11 +456,16 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         budgetRepository.getAllBudgets,
       ),
       _payLaterOverview(),
+      _recover(
+        'Could not read loans for the next period',
+        () async => await getLoansUseCase?.call() ?? const <LoanLedger>[],
+      ),
     ]);
     return _LineInputs(
       bills: reads[0] as List<BillEntity>?,
       budgets: reads[1] as List<BudgetEntity>?,
       overview: reads[2] as PayLaterOverview?,
+      loans: reads[3] as List<LoanLedger>?,
     );
   }
 
@@ -681,13 +697,20 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     final inputs = archived == null ? null : reads[1] as _LineInputs;
     final bills = inputs?.bills;
     final budgets = inputs?.budgets;
+    final loans = inputs?.loans;
     return DashboardEmpty(
       today: today,
       currency: archived?.currency ?? appCurrency(),
       otherBudgetLimits: perBudget?.budgetLimits ?? const [],
-      carry: archived == null || bills == null || budgets == null
+      carry:
+          archived == null || bills == null || budgets == null || loans == null
           ? null
-          : HomeCarry(from: archived, bills: bills, budgets: budgets),
+          : HomeCarry(
+              from: archived,
+              bills: bills,
+              budgets: budgets,
+              loans: loans,
+            ),
     );
   }
 
@@ -700,7 +723,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   ) {
     final bills = inputs.bills;
     final budgets = inputs.budgets;
-    if (bills == null || budgets == null) return null;
+    final loans = inputs.loans;
+    if (bills == null || budgets == null || loans == null) return null;
     try {
       final budget = budgets.firstWhere((b) => b.id == activeId);
       final dates = NextPeriodDates.afterPeriod(
@@ -724,6 +748,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
                 if (b.budgetId != null) b,
             ],
             budgets: budgets,
+            loans: loans,
             today: ended.today,
           );
       final first = plan.firstDay;
@@ -831,10 +856,12 @@ class _LineInputs {
   final List<BillEntity>? bills;
   final List<BudgetEntity>? budgets;
   final PayLaterOverview? overview;
+  final List<LoanLedger>? loans;
 
   const _LineInputs({
     required this.bills,
     required this.budgets,
     required this.overview,
+    required this.loans,
   });
 }

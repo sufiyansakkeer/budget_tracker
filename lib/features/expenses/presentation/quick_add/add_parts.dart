@@ -111,6 +111,8 @@ class _AddChipState extends State<AddChip> {
                   child: ExcludeSemantics(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
+                      // Centred when it is given a width to fill.
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         if (widget.leading != null) ...[
                           IconTheme(

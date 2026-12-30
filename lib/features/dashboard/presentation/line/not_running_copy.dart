@@ -107,6 +107,14 @@ abstract final class NotRunningCopy {
   static String lessBills(String total, String bills, int days, DateTime end) =>
       _t.homeLessBills(days, total, bills, AppDates.weekdayMonth(end));
 
+  /// [lessBills] when some of it pays borrowed money back.
+  static String lessSetAside(
+    String total,
+    String amount,
+    int days,
+    DateTime end,
+  ) => _t.homeLessSetAside(days, total, amount, AppDates.weekdayMonth(end));
+
   /// Under the amount when it comes from an archived budget: the bills
   /// linked to it move over; [notLinked] ones (linked to no budget that
   /// sets them aside) are disclosed, never set aside.

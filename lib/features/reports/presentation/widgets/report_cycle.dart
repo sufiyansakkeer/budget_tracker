@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import '../../../dashboard/presentation/line/home_copy.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
@@ -462,8 +463,11 @@ class ReportOutcome extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final currency = result.currency;
     String money(double v) => AppMoney.format(v, currency: currency);
-    final balance = result.availableBalance;
-    final over = balance < 0;
+    final reading = result.balanceReading;
+    final balance = result.balanceAmount;
+    // Short is said with the warning too: money was missing at the close.
+    final over =
+        reading == BalanceReading.over || reading == BalanceReading.short;
     final figures = [
       for (final d in days)
         DayFigures.of(d, currency: currency, isToday: false),
@@ -485,15 +489,15 @@ class ReportOutcome extends StatelessWidget {
       color: ink,
       fontWeight: FontWeight.w600,
     );
-    final left = ReportCopy.result(money(balance.abs()), over: over);
+    final left = ReportCopy.balance(money(balance), reading);
     return Padding(
       padding: const EdgeInsets.fromLTRB(_side, 8, _side, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ReportBigLine(
-            sentence: ReportCopy.closed(name, ReportCopy.slot(0), over: over),
-            figure: money(balance.abs()),
+            sentence: ReportCopy.closed(name, ReportCopy.slot(0), reading),
+            figure: money(balance),
           ),
           const SizedBox(height: 16),
           Semantics(
@@ -650,7 +654,9 @@ class ReportDaysOver extends StatelessWidget {
 /// from and "See December".
 class ReportHandOver extends StatelessWidget {
   final String endedName;
-  final double endedBalance;
+
+  /// The ended budget's engine result.
+  final SafeToSpendEntity endedResult;
   final SafeToSpendEntity running;
   final String runningName;
   final VoidCallback onSee;
@@ -658,7 +664,7 @@ class ReportHandOver extends StatelessWidget {
   const ReportHandOver({
     super.key,
     required this.endedName,
-    required this.endedBalance,
+    required this.endedResult,
     required this.running,
     required this.runningName,
     required this.onSee,
@@ -678,8 +684,8 @@ class ReportHandOver extends StatelessWidget {
           : null,
       active: runningName,
       ended: endedName,
-      result: money(endedBalance.abs()),
-      over: endedBalance < 0,
+      result: money(endedResult.balanceAmount),
+      reading: endedResult.balanceReading,
     );
     return ReportSection(
       title: ReportCopy.isRunning(runningName),
@@ -701,7 +707,9 @@ class ReportHandOver extends StatelessWidget {
 /// then. November’s ₹600 isn’t added."
 class ReportStartsHandOver extends StatelessWidget {
   final String endedName;
-  final double endedBalance;
+
+  /// The ended budget's engine result.
+  final SafeToSpendEntity endedResult;
 
   /// The engine's result for the budget that hasn't started.
   final SafeToSpendEntity next;
@@ -711,7 +719,7 @@ class ReportStartsHandOver extends StatelessWidget {
   const ReportStartsHandOver({
     super.key,
     required this.endedName,
-    required this.endedBalance,
+    required this.endedResult,
     required this.next,
     required this.nextName,
     required this.today,
@@ -729,8 +737,8 @@ class ReportStartsHandOver extends StatelessWidget {
         daily: LineCopy.safeShort(NotStartedFigures.firstDay(next), c),
         today: today,
         ended: endedName,
-        result: money(endedBalance.abs()),
-        over: endedBalance < 0,
+        result: money(endedResult.balanceAmount),
+        reading: endedResult.balanceReading,
       ),
       child: const SizedBox.shrink(),
     );
@@ -769,15 +777,28 @@ class ReportRunningSummary extends StatelessWidget {
         MoneyShapeKind.spent,
         ReportCopy.keyEntry(PlanCopy.spent, money(e.periodSpent)),
       ),
+      if (e.loanEffect != 0)
+        (
+          MoneyShapeKind.lent,
+          ReportCopy.keyEntry(
+            HomeCopy.lentAndBorrowed,
+            HomeCopy.signed(e.loanEffect, c),
+          ),
+        ),
       if (!e.commitmentsAvailable)
         (
           MoneyShapeKind.bill,
           ReportCopy.keyEntry(PlanCopy.billsDue, PlanCopy.unavailable),
         )
-      else if (e.upcomingCommitments > 0)
+      else if (e.billsSetAside > 0)
         (
           MoneyShapeKind.bill,
-          ReportCopy.keyEntry(PlanCopy.billsDue, money(e.upcomingCommitments)),
+          ReportCopy.keyEntry(PlanCopy.billsDue, money(e.billsSetAside)),
+        ),
+      if (e.loansSetAside > 0)
+        (
+          MoneyShapeKind.payBack,
+          ReportCopy.keyEntry(HomeCopy.toPayBack, money(e.loansSetAside)),
         ),
       if (kept > 0)
         (
@@ -841,6 +862,7 @@ class ReportRunningSummary extends StatelessWidget {
                 BudgetTrack(
                   budget: e.budgetAmount,
                   spent: e.periodSpent,
+                  lent: e.loanEffect < 0 ? -e.loanEffect : 0,
                   bills: e.upcomingCommitments,
                   kept: kept,
                   savings: savings,

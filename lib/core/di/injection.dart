@@ -91,6 +91,18 @@ import '../../features/expenses/domain/usecases/sort_expenses_usecase.dart';
 import '../../features/expenses/domain/usecases/get_activity_extras_usecase.dart';
 import '../../features/expenses/presentation/bloc/expense_bloc.dart';
 import '../../features/expenses/presentation/history/bloc/expense_history_bloc.dart';
+import '../../features/loans/data/services/loan_reminder_service.dart';
+import '../../features/loans/data/services/loan_set_aside_keeper.dart';
+import '../../features/loans/presentation/open_loan_from_notification.dart';
+import '../../features/loans/data/repository/loan_repository_impl.dart';
+import '../../features/loans/domain/repository/loan_repository.dart';
+import '../../features/loans/domain/usecases/carry_loans_usecase.dart';
+import '../../features/loans/domain/usecases/get_loan_budgets_usecase.dart';
+import '../../features/loans/domain/usecases/get_loans_usecase.dart';
+import '../../features/loans/domain/usecases/loan_repayment_usecase.dart';
+import '../../features/loans/domain/usecases/manage_loan_usecase.dart';
+import '../../features/loans/presentation/bloc/loan_form_cubit.dart';
+import '../../features/loans/presentation/bloc/loans_cubit.dart';
 import '../../features/onboarding/data/datasource/onboarding_local_datasource.dart';
 import '../../features/onboarding/data/repository/onboarding_repository_impl.dart';
 import '../../features/onboarding/domain/repository/onboarding_repository.dart';
@@ -264,6 +276,7 @@ Future<void> initDependencyInjection({
     () => ManageBudgetUseCase(
       repository: getIt<BudgetRepository>(),
       reconcileTabs: getIt<ReconcileTabUseCase>(),
+      loans: getIt<LoanRepository>(),
     ),
   );
 
@@ -322,6 +335,7 @@ Future<void> initDependencyInjection({
       safeToSpend: getIt<GetSafeToSpendUseCase>(),
       repository: getIt<DashboardRepository>(),
       calculator: getIt<SafeToSpendCalculator>(),
+      loans: getIt<GetLoansUseCase>(),
     ),
   );
   getIt.registerLazySingleton<GetSpendingPaceUseCase>(
@@ -335,6 +349,7 @@ Future<void> initDependencyInjection({
       dashboardRepository: getIt<DashboardRepository>(),
       calculator: getIt<SafeToSpendCalculator>(),
       enumerator: getIt<BillOccurrenceEnumerator>(),
+      loans: getIt<GetLoansUseCase>(),
     ),
   );
 
@@ -369,6 +384,7 @@ Future<void> initDependencyInjection({
       getDayTargetsUseCase: getIt<GetDayTargetsUseCase>(),
       getRepeatPurchasesUseCase: getIt<GetRepeatPurchasesUseCase>(),
       getPayLaterOverviewUseCase: getIt<GetPayLaterOverviewUseCase>(),
+      getLoansUseCase: getIt<GetLoansUseCase>(),
       billOccurrenceEnumerator: getIt<BillOccurrenceEnumerator>(),
       safeToSpendCalculator: getIt<SafeToSpendCalculator>(),
       appCurrency: () => getIt<CurrencyProvider>().currencyCode,
@@ -569,6 +585,10 @@ Future<void> initDependencyInjection({
       // Resolved on use: TabReminderService is registered further down.
       rescheduleTabReminders: () => getIt<TabReminderService>().rescheduleAll(),
       onPayLaterTap: openTabFromNotification,
+      // Resolved on use: LoanReminderService is registered further down.
+      rescheduleLoanReminders: () =>
+          getIt<LoanReminderService>().rescheduleAll(),
+      onLoanTap: openLoanFromNotification,
       onEveningReviewTap: openEveningReviewFromNotification,
       // Resolved on use: BillRepository is registered further down.
       onBillTap: (tap) => openBillFromNotification(tap),
@@ -731,6 +751,57 @@ Future<void> initDependencyInjection({
     () => BillRepositoryImpl(localDataSource: getIt<BillLocalDataSource>()),
   );
 
+  // Loans Feature – Repository and Use Cases
+  getIt.registerLazySingleton<LoanRepository>(
+    () => LoanRepositoryImpl(database: getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<GetLoansUseCase>(
+    () => GetLoansUseCase(repository: getIt<LoanRepository>()),
+  );
+  getIt.registerLazySingleton<ManageLoanUseCase>(
+    () => ManageLoanUseCase(
+      repository: getIt<LoanRepository>(),
+      budgets: getIt<BudgetRepository>(),
+    ),
+  );
+  getIt.registerLazySingleton<LoanRepaymentUseCase>(
+    () => LoanRepaymentUseCase(
+      repository: getIt<LoanRepository>(),
+      budgets: getIt<BudgetRepository>(),
+    ),
+  );
+  getIt.registerLazySingleton<GetLoanBudgetsUseCase>(
+    () => GetLoanBudgetsUseCase(
+      loans: getIt<GetLoansUseCase>(),
+      budgets: getIt<ManageBudgetUseCase>(),
+      safeToSpend: getIt<GetSafeToSpendUseCase>(),
+    ),
+  );
+  getIt.registerFactory<LoansCubit>(
+    () => LoansCubit(
+      getLoans: getIt<GetLoansUseCase>(),
+      budgets: getIt<ManageBudgetUseCase>(),
+    ),
+  );
+  getIt.registerFactory<LoanFormCubit>(
+    () => LoanFormCubit(
+      loans: getIt<GetLoansUseCase>(),
+      budgets: getIt<GetLoanBudgetsUseCase>(),
+      manage: getIt<ManageLoanUseCase>(),
+      appCurrency: () => getIt<CurrencyProvider>().currencyCode,
+    ),
+  );
+  getIt.registerLazySingleton<CarryLoansUseCase>(
+    () => CarryLoansUseCase(
+      repository: getIt<LoanRepository>(),
+      budgets: getIt<BudgetRepository>(),
+    ),
+  );
+  // Started once from main().
+  getIt.registerLazySingleton<LoanSetAsideKeeper>(
+    () => LoanSetAsideKeeper(carry: getIt<CarryLoansUseCase>()),
+  );
+
   // Pay Later Feature – Datasource and Repository
   getIt.registerLazySingleton<PayLaterLocalDataSource>(
     () => PayLaterLocalDataSourceImpl(database: getIt<AppDatabase>()),
@@ -788,6 +859,16 @@ Future<void> initDependencyInjection({
       plugin: FlutterLocalNotificationsPlugin(),
       getTabs: getIt<GetTabsUseCase>(),
       getLedger: getIt<GetTabLedgerUseCase>(),
+    ),
+    dispose: (service) => service.dispose(),
+  );
+
+  // Loans Feature – Reminders. Started once from main(); after that it
+  // schedules again on every loan or day change.
+  getIt.registerLazySingleton<LoanReminderService>(
+    () => LoanReminderService(
+      plugin: FlutterLocalNotificationsPlugin(),
+      getLoans: getIt<GetLoansUseCase>(),
     ),
     dispose: (service) => service.dispose(),
   );

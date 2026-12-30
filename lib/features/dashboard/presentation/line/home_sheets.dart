@@ -49,6 +49,7 @@ abstract final class HomeSheets {
     required SafeToSpendEntity entity,
     VoidCallback? onOpenBill,
     VoidCallback? onOpenTab,
+    VoidCallback? onOpenLoan,
     VoidCallback? onLinkBills,
     ComingUpPay? pay,
   }) async {
@@ -58,13 +59,14 @@ abstract final class HomeSheets {
         item.kind == LineStopKind.notLinked &&
         item.id != null &&
         onLinkBills != null;
-    if (pay == null && !linkOne) {
+    if ((pay == null && !linkOne) || item.kind == LineStopKind.loan) {
       return _linksOnly(
         context,
         item: item,
         entity: entity,
         onOpenBill: onOpenBill,
         onOpenTab: onOpenTab,
+        onOpenLoan: onOpenLoan,
         onLinkBills: onLinkBills,
       );
     }
@@ -243,6 +245,7 @@ abstract final class HomeSheets {
     required SafeToSpendEntity entity,
     VoidCallback? onOpenBill,
     VoidCallback? onOpenTab,
+    VoidCallback? onOpenLoan,
     VoidCallback? onLinkBills,
     String? linkLabel,
     ({String before, String after})? link,
@@ -252,6 +255,7 @@ abstract final class HomeSheets {
       LineStopKind.bill when item.overdue => HomeCopy.overdueSub,
       LineStopKind.bill when item.day == today => HomeCopy.dueTodaySub,
       LineStopKind.bill => HomeCopy.billSub,
+      LineStopKind.loan => HomeCopy.loanSub,
       LineStopKind.tab when item.overdue => HomeCopy.tabOverdueSub,
       LineStopKind.tab => HomeCopy.tabSub,
       _ when item.overdue => HomeCopy.notLinkedOverdueSub,
@@ -262,6 +266,11 @@ abstract final class HomeSheets {
         Icons.receipt_long_rounded,
         HomeCopy.openBill,
         onOpenBill,
+      ),
+      LineStopKind.loan => (
+        Icons.handshake_outlined,
+        HomeCopy.openLoan,
+        onOpenLoan,
       ),
       LineStopKind.tab => (
         Icons.storefront_rounded,

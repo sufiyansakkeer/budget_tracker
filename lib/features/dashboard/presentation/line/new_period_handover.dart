@@ -871,7 +871,10 @@ class HandoverStripPainter extends CustomPainter {
         Paint()..color = Color.fromRGBO(0, 0, 0, o),
       );
     }
-    if (v == EndingVerdict.under || v == EndingVerdict.savingsShort) {
+    if (v == EndingVerdict.under ||
+        v == EndingVerdict.left ||
+        v == EndingVerdict.short ||
+        v == EndingVerdict.savingsShort) {
       // The closed ring.
       const centre = Offset(side / 2, side / 2);
       canvas.drawCircle(centre, side / 2, _fill(line.brand, 1));
@@ -895,7 +898,7 @@ class HandoverStripPainter extends CustomPainter {
   /// A stop on the new line (the line's grammar, as [PeriodLine] draws it).
   void _stop(Canvas canvas, double x, LineStopKind kind, double dy, double o) {
     switch (kind) {
-      case LineStopKind.bill:
+      case LineStopKind.bill || LineStopKind.loan:
         final r = Rect.fromCenter(
           center: Offset(x, _y + dy),
           width: 14,
@@ -909,6 +912,9 @@ class HandoverStripPainter extends CustomPainter {
           RRect.fromRectAndRadius(r, const Radius.circular(3)),
           _fill(line.bills, o),
         );
+        if (kind == LineStopKind.loan) {
+          canvas.drawRect(r.deflate(4), _fill(ground, o));
+        }
       case LineStopKind.tab:
         canvas.drawCircle(Offset(x, _y + dy), 10, _fill(ground, o));
         canvas.drawCircle(

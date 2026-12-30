@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/currency/money_math.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/theme/app_tone.dart';
@@ -137,13 +138,28 @@ class BudgetRow extends StatelessWidget {
   /// The active budget: "✓ Active" after its name.
   final bool isActive;
 
+  /// What money lent and borrowed did to what is left, signed. It is never
+  /// spending, so the bar and "over" leave it out.
+  final double loanEffect;
+
   const BudgetRow({
     super.key,
     required this.budget,
     required this.now,
     required this.onTap,
     this.isActive = false,
+    this.loanEffect = 0,
   });
+
+  /// What was spent from [budget], loans left out.
+  static double spentOf(BudgetEntity budget, double loanEffect) {
+    final money = MoneyMath.forCurrency(budget.currency);
+    return money.toAmount(
+      money.toUnits(budget.monthlyAmount) -
+          money.toUnits(budget.remainingAmount) +
+          money.toUnits(loanEffect),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +170,11 @@ class BudgetRow extends StatelessWidget {
     final type = context.appTypography;
     final phase = budget.phaseOn(now);
     final upcoming = phase == BudgetPhase.upcoming;
-    final over = !upcoming && budget.remainingAmount < 0;
+    final overspend = spentOf(budget, loanEffect) - budget.monthlyAmount;
+    // Over only when nothing covers the overspend, as on the budget's page.
+    final below = !upcoming && budget.remainingAmount < 0;
+    final over = below && overspend > 0;
+    final short = below && !over;
     final when = BudgetPeriodCopy.when(budget, now);
     final meta = context.l10n.budgetRowMeta(
       BudgetPeriodCopy.range(budget, now: now),
@@ -162,16 +182,24 @@ class BudgetRow extends StatelessWidget {
     );
     final amount = upcoming
         ? budget.monthlyAmount
+        : over
+        ? overspend
         : budget.remainingAmount.abs();
     final l10n = context.l10n;
     final word = upcoming
         ? l10n.budgetRowToSpend
-        : (over ? l10n.budgetRowOver : l10n.budgetRowLeft);
+        : over
+        ? l10n.budgetRowOver
+        : short
+        ? l10n.budgetRowShort
+        : l10n.budgetRowLeft;
     final figure = AppMoney.format(amount, currency: budget.currency);
     final spokenFigure = upcoming
         ? l10n.budgetRowToSpendSpoken(figure)
         : over
         ? l10n.budgetRowOverSpoken(figure)
+        : short
+        ? l10n.budgetRowShortSpoken(figure)
         : l10n.budgetRowLeftSpoken(figure);
     final stacked = AppSizes.isLargeText(context);
     final status = !isActive
@@ -260,7 +288,11 @@ class BudgetRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    _MoneyBar(budget: budget, upcoming: upcoming),
+                    _MoneyBar(
+                      budget: budget,
+                      upcoming: upcoming,
+                      spent: spentOf(budget, loanEffect),
+                    ),
                   ],
                 ),
               ),
@@ -276,7 +308,7 @@ class BudgetRow extends StatelessWidget {
                       type.moneyBody,
                       size: 15,
                       weight: FontWeight.w800,
-                    ).copyWith(color: over ? line.over : ink),
+                    ).copyWith(color: over || short ? line.over : ink),
                   ),
                   Text(
                     word,
@@ -301,8 +333,13 @@ Widget _expandedUnless(bool stacked, Widget child) =>
 class _MoneyBar extends StatelessWidget {
   final BudgetEntity budget;
   final bool upcoming;
+  final double spent;
 
-  const _MoneyBar({required this.budget, required this.upcoming});
+  const _MoneyBar({
+    required this.budget,
+    required this.upcoming,
+    required this.spent,
+  });
 
   static const double _width = 180;
   static const double _height = 10;
@@ -313,8 +350,7 @@ class _MoneyBar extends StatelessWidget {
     final line = context.line;
     final ink = Theme.of(context).colorScheme.onSurface;
     final total = budget.monthlyAmount;
-    final spent = total - budget.remainingAmount;
-    final over = budget.remainingAmount < 0;
+    final over = spent > total && budget.remainingAmount < 0;
     Widget piece(double w, Color c, {double opacity = 1}) => Container(
       width: w,
       height: _height,

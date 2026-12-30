@@ -248,24 +248,13 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
       if (draft != null) return draft.e;
     }
     return _calculator.calculate(
-      SafeToSpendInput(
-        budgetId: i.budgetId,
-        budgetName: i.budgetName,
-        currency: i.currency,
-        startDate: i.startDate,
+      i.copyWith(
         endDate: end,
-        today: i.today,
         budgetAmount: amount,
-        periodSpent: i.periodSpent,
-        todaySpent: i.todaySpent,
-        committedSpentInPeriod: i.committedSpentInPeriod,
-        committedSpentToday: i.committedSpentToday,
-        commitments: i.commitments,
-        currencyExcluded: i.currencyExcluded,
-        unlinked: i.unlinked,
         reservedAmount: reserved,
+        clearReservedAmount: reserved == null,
         savingsTarget: savings,
-        thresholds: i.thresholds,
+        clearSavingsTarget: savings == null,
       ),
     );
   }

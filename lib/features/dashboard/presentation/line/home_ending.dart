@@ -22,6 +22,7 @@ import '../../../budget/domain/entities/safe_to_spend/day_target.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/services/period_ending.dart';
+import 'home_copy.dart';
 import 'home_ended.dart';
 import 'line_copy.dart';
 import 'line_list_row.dart';
@@ -523,6 +524,14 @@ class _PeriodEndingBlockState extends State<PeriodEndingBlock>
         amt(e.periodSpent),
         null,
       ),
+      if (e.loanEffect != 0)
+        (
+          MoneyShapeKind.lent,
+          HomeCopy.lentAndBorrowed,
+          null,
+          HomeCopy.signed(e.loanEffect, c),
+          null,
+        ),
       if (!r.over && r.kept > 0)
         (
           MoneyShapeKind.kept,

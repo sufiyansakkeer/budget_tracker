@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../dashboard/presentation/line/home_copy.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
@@ -15,6 +16,7 @@ import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/app_snack.dart';
 import '../../../../core/widgets/fact_rows.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../../loans/presentation/loan_access.dart';
 import '../../../bills/domain/entities/bill_failure.dart';
 import '../../../bills/domain/usecases/get_bills_usecase.dart';
 import '../../../dashboard/domain/services/bill_occurrence_enumerator.dart';
@@ -120,6 +122,8 @@ class StartPeriodSheet extends StatefulWidget {
       BillError(:final failure) => throw StateError(failure.message),
     };
     final budgets = await manage.getAll();
+    final loans = await LoanAccess.read(today: today);
+    if (loans == null) throw StateError('Loans could not be read');
     final current = budgets.firstWhere(
       (b) => b.id == budget.id,
       orElse: () => budget,
@@ -159,6 +163,7 @@ class StartPeriodSheet extends StatefulWidget {
       currentFigures: figures,
       running: running,
       runningFigures: runningFigures,
+      loans: loans,
     );
   }
 
@@ -349,7 +354,7 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
     final setAside =
         (cur.reservedAmount ?? 0) > 0 || (cur.savingsTarget ?? 0) > 0;
     final billNames = <String>{
-      for (final occ in o.firstDay.commitments) occ.title,
+      for (final occ in o.firstDay.billCommitments) occ.title,
     }.toList();
     final notLinked = o.notLinked;
     final notLinkedTotal = notLinked.fold<double>(0, (s, x) => s + x.amount);
@@ -375,11 +380,19 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
       ),
       FactRow(
         label: NewPeriodCopy.billsSetAside,
-        value: o.firstDay.upcomingCommitments > 0
-            ? LineCopy.amount(o.firstDay.upcomingCommitments, c)
+        value: o.firstDay.billsSetAside > 0
+            ? LineCopy.amount(o.firstDay.billsSetAside, c)
             : NewPeriodCopy.none,
         sub: billNames.isEmpty ? null : NotRunningCopy.andList(billNames),
       ),
+      if (o.firstDay.loansSetAside > 0)
+        FactRow(
+          label: HomeCopy.toPayBack,
+          value: LineCopy.amount(o.firstDay.loansSetAside, c),
+          sub: NotRunningCopy.andList(
+            {for (final x in o.firstDay.loanCommitments) x.title}.toList(),
+          ),
+        ),
       if (notLinked.isNotEmpty)
         FactRow(
           label: NewPeriodCopy.notLinked,
