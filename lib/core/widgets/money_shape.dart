@@ -13,6 +13,13 @@ enum MoneyShapeKind {
   /// A bill, set aside: a `bills` square.
   bill,
 
+  /// Borrowed money to pay back, set aside: a hollow `bills` square.
+  payBack,
+
+  /// Money lent, borrowed or paid back: out of the budget or into it, never
+  /// spent. A hollow `fg` square.
+  lent,
+
   /// A pay-later tab, already counted: a thinner `muted` ring.
   tab,
 
@@ -135,6 +142,16 @@ class MoneyShapePainter extends CustomPainter {
         canvas.drawRRect(
           RRect.fromRectAndRadius(box, Radius.circular(3 * k)),
           fill(line.bills),
+        );
+      case MoneyShapeKind.payBack || MoneyShapeKind.lent:
+        final edge = RRect.fromRectAndRadius(
+          box.deflate(2 * k),
+          Radius.circular(1.5 * k),
+        );
+        canvas.drawRRect(edge, fill(ground));
+        canvas.drawRRect(
+          edge,
+          stroke(kind == MoneyShapeKind.lent ? ink : line.bills, 4),
         );
       case MoneyShapeKind.tab:
         ring(muted, 3);
