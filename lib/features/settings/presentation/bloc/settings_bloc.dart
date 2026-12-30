@@ -464,6 +464,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     RefreshBuses.expenses.notifyChanged();
     RefreshBuses.bills.notifyChanged();
     RefreshBuses.payLater.notifyChanged();
+    RefreshBuses.loans.notifyChanged();
   }
 
   /// The active budget's figures for today, or null.
@@ -581,6 +582,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     RefreshBuses.expenses.notifyChanged();
     RefreshBuses.bills.notifyChanged();
     RefreshBuses.payLater.notifyChanged();
+    RefreshBuses.loans.notifyChanged();
     final reloaded = await loadSettingsUseCase();
     if (reloaded case SettingsSuccess(data: final settings)) {
       emit(state.copyWith(settings: settings));
