@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Lending and borrowing.** Plan has a fourth tab, Loans, for money between
+  you and someone else. It never counts as spending or income, but it does
+  change what is left in the budget it came from or went into. Rules:
+  `lib/features/budget/CALCULATION_RULES.md`, "Loans".
+  - **Lend or borrow** from a budget, or from no budget for old debts and
+    money held elsewhere. The form shows today's amount before and after.
+  - **Repayments** in full or in part, into any budget in the same currency
+    that covers the date. More than what is owed is refused. When someone
+    won't repay the rest, let it go: the loan settles without money moving.
+  - **Borrowed money can be set aside to pay it back.** When it is due before
+    the budget ends, what you still owe is held back like a bill, so it doesn't
+    look free to spend. It is on by default and can be turned off per loan.
+  - **Money you are owed is counted when it arrives**, not when it is due.
+  - **Cancel** takes a loan out of every figure, keeps its history and can be
+    undone. Only a loan without repayments can be deleted.
+  - Home shows what you are owed and what you owe while a loan is open, and a
+    repayment you set aside is a stop on its line. "How it's worked out" has a
+    "Lent and borrowed" row.
+  - **Loan reminders**, off by default: before the due date, on the day, and
+    once more if it is a day late. They never show the amount.
+  - Loans are part of backup and restore, and of the JSON export and import.
+  - In English, Arabic and Hindi.
+
+### Changed
+- The database is now schema 15, with three new tables and no change to
+  existing data. A backup made with this version can't be restored in an older
+  one.
+- When lending, not spending, takes a budget below zero, it reads "short"
+  instead of "over budget".
+
 ### Fixed
 - The GitHub release text read "Version: 1.0.1\nBuild: 2" with a literal
   `\n`, and the app's "What's new" showed it that way. A release now publishes
