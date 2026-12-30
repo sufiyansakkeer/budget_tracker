@@ -39,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of "over budget".
 
 ### Fixed
+- **Restore could not see a backup sent from another phone.** The file picker
+  asked Android for JSON files only, and Android goes by the type stored with
+  the file: a backup that arrived as text or as unknown data was left out, so
+  the list looked empty. Restore now shows every file and checks what is in
+  the one you pick. A photo or any other wrong file is refused as "not a
+  Monivo backup", and nothing changes.
 - The GitHub release text read "Version: 1.0.1\nBuild: 2" with a literal
   `\n`, and the app's "What's new" showed it that way. A release now publishes
   `RELEASE_NOTES.md` when its heading names the version being released, and

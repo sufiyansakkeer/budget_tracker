@@ -49,6 +49,15 @@ void main() {
     );
   });
 
+  test('a photo or a video is a FormatException too', () async {
+    final file = File('${dir.path}/photo.jpg');
+    await file.writeAsBytes([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+    await expectLater(
+      JsonOffMain.decodeFile(file.path),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
   test('decoding leaves the UI isolate free to run', () async {
     final big = jsonEncode([
       for (var i = 0; i < 20000; i++)
