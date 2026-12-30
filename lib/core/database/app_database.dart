@@ -304,6 +304,87 @@ class PayLaterAllocations extends Table {
   ];
 }
 
+// 15. Loan people: who money was lent to or borrowed from.
+@DataClassName('LoanPersonRow')
+class LoanPeople extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 100)();
+  TextColumn get contact => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+// 16. Loans: money lent to, or borrowed from, one person. The amount is the
+// loan's `principal` entry; what is left, settled and overdue are worked out
+// from the entries and never stored.
+@DataClassName('LoanRow')
+@TableIndex(name: 'index_loans_person', columns: {#personId})
+@TableIndex(name: 'index_loans_due_date', columns: {#dueDate})
+class Loans extends Table {
+  TextColumn get id => text()();
+  TextColumn get personId => text().references(LoanPeople, #id)();
+
+  /// lent, borrowed.
+  TextColumn get direction => text()();
+  TextColumn get currency => text().withLength(min: 1, max: 10)();
+  DateTimeColumn get dueDate => dateTime().nullable()();
+  TextColumn get note => text().nullable()();
+
+  /// The budget that keeps money aside to pay a borrowed loan back.
+  TextColumn get setAsideBudgetId =>
+      text().nullable().references(Budgets, #id, onDelete: KeyAction.setNull)();
+
+  /// False once the person turned setting aside off for this loan.
+  BoolColumn get wantsSetAside => boolean().withDefault(const Constant(true))();
+  BoolColumn get reminderEnabled =>
+      boolean().withDefault(const Constant(false))();
+  IntColumn get reminderOffsetDays =>
+      integer().withDefault(const Constant(1))();
+
+  /// Set when the loan is cancelled: it leaves every figure but keeps its
+  /// history.
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+// 17. Loan entries: every movement of a loan, the original amount included,
+// so a budget's loan effect is one sum over one table. Never an expense.
+@DataClassName('LoanEntryRow')
+@TableIndex(name: 'index_loan_entries_loan_date', columns: {#loanId, #date})
+@TableIndex(name: 'index_loan_entries_budget_date', columns: {#budgetId, #date})
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX index_loan_entries_principal '
+  "ON loan_entries (loan_id) WHERE kind = 'principal'",
+)
+class LoanEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get loanId =>
+      text().references(Loans, #id, onDelete: KeyAction.cascade)();
+
+  /// principal, repayment, written_off.
+  TextColumn get kind => text()();
+  RealColumn get amount => real()();
+  DateTimeColumn get date => dateTime()();
+
+  /// The budget the cash left or reached; null = not from a budget, or the
+  /// budget was deleted.
+  TextColumn get budgetId =>
+      text().nullable().references(Budgets, #id, onDelete: KeyAction.setNull)();
+  TextColumn get note => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Budgets,
@@ -320,6 +401,9 @@ class PayLaterAllocations extends Table {
     PayLaterEntries,
     PayLaterPayments,
     PayLaterAllocations,
+    LoanPeople,
+    Loans,
+    LoanEntries,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -340,7 +424,7 @@ class AppDatabase extends _$AppDatabase {
   final bool background;
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration {
@@ -528,6 +612,27 @@ class AppDatabase extends _$AppDatabase {
           // office" every working day is not a flight. Data only, no
           // schema change.
           await _journeyForTravel();
+        }
+        if (from < 15) {
+          // Lending and borrowing: three new tables, no existing table or
+          // row changes. Parents first; guarded and idempotent as v9 is.
+          for (final table in <TableInfo>[loanPeople, loans, loanEntries]) {
+            if (!await _tableExists(table.actualTableName)) {
+              await m.createTable(table);
+            }
+          }
+          for (final index in const [
+            'INDEX IF NOT EXISTS index_loans_person ON loans (person_id)',
+            'INDEX IF NOT EXISTS index_loans_due_date ON loans (due_date)',
+            'INDEX IF NOT EXISTS index_loan_entries_loan_date '
+                'ON loan_entries (loan_id, date)',
+            'INDEX IF NOT EXISTS index_loan_entries_budget_date '
+                'ON loan_entries (budget_id, date)',
+            'UNIQUE INDEX IF NOT EXISTS index_loan_entries_principal '
+                "ON loan_entries (loan_id) WHERE kind = 'principal'",
+          ]) {
+            await customStatement('CREATE $index');
+          }
         }
       },
       beforeOpen: (details) async {
