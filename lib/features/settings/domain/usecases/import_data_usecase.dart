@@ -17,6 +17,16 @@ class ImportDataUseCase {
     () => json ? importService.importJson(path) : importService.importCsv(path),
   );
 
+  /// Whether the picked file is a data file rather than a spreadsheet. A
+  /// file that can't be read is not: [previewCsv] then says why.
+  Future<bool> isDataFile(String path) async {
+    try {
+      return await importService.isDataFile(path);
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Reads and checks a spreadsheet without writing anything, for the
   /// preview.
   Future<SettingsResult<CsvImportPreview>> previewCsv(String path) =>

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 
@@ -41,6 +42,14 @@ class ImportService {
        _reconcileTabs = reconcileTabs,
        _recalculateRemaining = recalculateRemaining;
 
+  /// Whether the file at [path] is a data file (JSON) rather than a
+  /// spreadsheet, told by its first character. Its name can't say: a file
+  /// sent from another phone may have been renamed on the way.
+  Future<bool> isDataFile(String path) async {
+    final start = await File(path).openRead(0, 256).expand((b) => b).toList();
+    return utf8.decode(start, allowMalformed: true).trimLeft().startsWith('{');
+  }
+
   /// Imports expenses from a CSV file at [path], into the budget
   /// [previewCsv] picks for rows that name none.
   Future<ImportReport> importCsv(String path) async =>
@@ -71,7 +80,9 @@ class ImportService {
       throw const FormatException('CSV file not found.');
     }
 
-    final raw = await file.readAsString();
+    // In chunks: a photo picked by mistake is a [FormatException] at its
+    // first bytes.
+    final raw = await utf8.decoder.bind(file.openRead()).join();
     final table = const CsvToListConverter(
       shouldParseNumbers: false,
       eol: '\n',

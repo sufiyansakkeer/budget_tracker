@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the list looked empty. Restore now shows every file and checks what is in
   the one you pick. A photo or any other wrong file is refused as "not a
   Monivo backup", and nothing changes.
+- **Import data had the same problem**, and now shows every file too. It tells
+  a data file from a spreadsheet by what is in it, so a file renamed on the
+  way (`.json.txt`) still imports.
 - The GitHub release text read "Version: 1.0.1\nBuild: 2" with a literal
   `\n`, and the app's "What's new" showed it that way. A release now publishes
   `RELEASE_NOTES.md` when its heading names the version being released, and

@@ -33,7 +33,43 @@ void main() {
   });
 
   group('ImportService', () {
+    group('isDataFile', () {
+      Future<bool> read(String name, List<int> bytes) async {
+        final dir = await Directory.systemTemp.createTemp('import_kind');
+        addTearDown(() => dir.delete(recursive: true));
+        final file = File('${dir.path}/$name');
+        await file.writeAsBytes(bytes);
+        return importService.isDataFile(file.path);
+      }
+
+      test('goes by what the file holds, not its name', () async {
+        final json = utf8.encode('{"type": "monivo_export"}');
+        final csv = utf8.encode('date,amount,category\n2024-01-10,5,food\n');
+        const bom = [0xEF, 0xBB, 0xBF];
+
+        expect(await read('export.json.txt', json), isTrue);
+        expect(await read('export', json), isTrue);
+        expect(
+          await read('a.json', [...bom, ...utf8.encode('\n '), ...json]),
+          isTrue,
+        );
+        expect(await read('expenses.json', csv), isFalse);
+        expect(await read('expenses.csv', [...bom, ...csv]), isFalse);
+        expect(await read('empty.json', const []), isFalse);
+      });
+    });
+
     group('importCsv', () {
+      test('a photo is not a spreadsheet, and says so', () async {
+        final file = File('${Directory.systemTemp.path}/import_photo.jpg');
+        await file.writeAsBytes([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+
+        await expectLater(
+          importService.previewCsv(file.path),
+          throwsA(isA<FormatException>()),
+        );
+      });
+
       test('imports valid CSV rows', () async {
         final file = File('${Directory.systemTemp.path}/import.csv');
         await file.writeAsString(

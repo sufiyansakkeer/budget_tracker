@@ -477,15 +477,22 @@ void main() {
     });
 
     testWidgets('a data file asks once, then imports', (tester) async {
-      final picker = _FakeFilePicker('/files/monivo.JSON');
+      // Renamed on its way from another phone.
+      final picker = _FakeFilePicker('/files/monivo.json.txt');
       final previous = _swapFilePicker(picker);
       addTearDown(() => _swapFilePicker(previous));
-      final (settings, _) = await pump(tester);
+      final settings = StaticSettingsBloc(
+        loadedSettings,
+        importDataUseCase: FakeImportDataUseCase(dataFile: true),
+      );
+      addTearDown(settings.close);
+      await pumpWith(tester, settings);
 
       await openIn(tester);
       await tester.tap(find.byKey(const Key('settingsSheetImport')));
       await tester.pumpAndSettle();
-      expect(picker.extensions, ['csv', 'json'], reason: 'one picker');
+      expect(picker.type, FileType.any, reason: 'every file is offered');
+      expect(picker.extensions, isNull);
       expect(find.text('Import this data file?'), findsOneWidget);
 
       await tester.tap(find.text('Import'));
@@ -493,7 +500,7 @@ void main() {
       expect(
         settings.received,
         contains(
-          const SettingsImportEvent(path: '/files/monivo.JSON', json: true),
+          const SettingsImportEvent(path: '/files/monivo.json.txt', json: true),
         ),
       );
     });
@@ -916,9 +923,10 @@ FilePicker? _swapFilePicker(FilePicker? next) {
   return previous;
 }
 
-/// Hands back one file and records the extensions it was asked for.
+/// Hands back one file and records the type and extensions it was asked for.
 class _FakeFilePicker extends FilePicker {
   final String path;
+  FileType? type;
   List<String>? extensions;
 
   _FakeFilePicker(this.path);
@@ -938,6 +946,7 @@ class _FakeFilePicker extends FilePicker {
     bool lockParentWindow = false,
     bool readSequential = false,
   }) async {
+    this.type = type;
     extensions = allowedExtensions;
     return FilePickerResult([
       PlatformFile(path: path, name: path.split('/').last, size: 0),
