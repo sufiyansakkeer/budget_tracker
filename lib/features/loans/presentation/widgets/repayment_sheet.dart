@@ -680,13 +680,8 @@ class _RepaymentSheetState extends State<RepaymentSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppAmountPad(
-              showDecimal: _repaid.allowsDecimal,
-              onKey: _onKey,
-              onClear: () =>
-                  setState(() => _type(AmountEntry.empty(_currency))),
-            ),
-            const SizedBox(height: 4),
+            // Above the pad: these rows come and go as the amount is typed,
+            // and under it they would slide the keys from the next tap.
             if (budgets != null && !_bad)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -696,6 +691,12 @@ class _RepaymentSheetState extends State<RepaymentSheet> {
                   always: _budgetId,
                 ),
               ),
+            AppAmountPad(
+              showDecimal: _repaid.allowsDecimal,
+              onKey: _onKey,
+              onClear: () =>
+                  setState(() => _type(AmountEntry.empty(_currency))),
+            ),
             const SizedBox(height: 6),
             PrimaryButton(
               key: const Key('repaymentSave'),
