@@ -203,6 +203,25 @@ void main() {
     expect(find.byKey(const Key('integrityBackUpNow')), findsNothing);
   });
 
+  testWidgets('the backup ends by fading to its line as the button fades '
+      'out', (tester) async {
+    await showSheet(tester, [
+      taxi,
+    ], backUp: (_) async => const SettingsSuccess(FileDeliveryOutcome.saved));
+    await tester.tap(find.byKey(const Key('integrityBackUpNow')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final line = find.text('Backed up just now');
+    final fade = tester.widget<FadeTransition>(
+      find.ancestor(of: line, matching: find.byType(FadeTransition)).first,
+    );
+    expect(fade.opacity.value, inExclusiveRange(0, 1));
+    expect(find.byKey(const Key('integrityBackUpNow')), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(line, findsOneWidget);
+    expect(find.byKey(const Key('integrityBackUpNow')), findsNothing);
+  });
+
   testWidgets('a backup that went nowhere says nothing changed', (
     tester,
   ) async {

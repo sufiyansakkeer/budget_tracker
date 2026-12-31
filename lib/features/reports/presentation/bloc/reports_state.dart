@@ -5,6 +5,7 @@ import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../dashboard/domain/entities/smart_insight_entity.dart';
 import '../../../expenses/domain/entities/expense_history_filter.dart';
 import '../../domain/entities/report_budget_days.dart';
+import '../../domain/entities/report_comparison.dart';
 import '../../domain/entities/report_data.dart';
 import '../../domain/entities/report_period.dart';
 
@@ -44,7 +45,9 @@ class ReportsState extends Equatable {
   /// one picked from "Other dates").
   final String? followedBudgetId;
 
-  /// The budget the report is while [followsBudget].
+  /// The budget [data] is about, null when it is a calendar stretch. It
+  /// changes with [data], never before it; what was asked for meanwhile is
+  /// [followsBudget], [followedBudgetId] and [period].
   final BudgetEntity? budget;
 
   /// The budget that ended before the active one, in its currency: the
@@ -73,6 +76,10 @@ class ReportsState extends Equatable {
   /// aside.
   final ReportBudgetDays? budgetDays;
 
+  /// The other budget drawn behind this one in Day by day; null when none
+  /// can be set beside it.
+  final ReportComparison? comparison;
+
   const ReportsState({
     this.status = ReportsStatus.initial,
     this.period = ReportPeriod.thisMonth,
@@ -92,6 +99,7 @@ class ReportsState extends Equatable {
     this.activeDays,
     this.activeBudget,
     this.budgetDays,
+    this.comparison,
   });
 
   ReportsState copyWith({
@@ -120,6 +128,8 @@ class ReportsState extends Equatable {
     bool clearActiveBudget = false,
     ReportBudgetDays? budgetDays,
     bool clearBudgetDays = false,
+    ReportComparison? comparison,
+    bool clearComparison = false,
 
     /// Drops the report and its insights: they describe another budget.
     bool clearData = false,
@@ -153,6 +163,9 @@ class ReportsState extends Equatable {
       budgetDays: clearData || clearBudgetDays
           ? null
           : (budgetDays ?? this.budgetDays),
+      comparison: clearData || clearComparison
+          ? null
+          : (comparison ?? this.comparison),
     );
   }
 
@@ -176,6 +189,7 @@ class ReportsState extends Equatable {
     activeDays,
     activeBudget,
     budgetDays,
+    comparison,
   ];
 }
 
@@ -184,11 +198,11 @@ class ReportsState extends Equatable {
 enum ReportPageKind { ended, running, dates }
 
 extension ReportsPageKind on ReportsState {
-  /// The page's kind, from the budget followed and the engine's result.
+  /// The page's kind, from the budget reported and the engine's result.
   ReportPageKind get pageKind {
     final days = budgetDays;
     final e = days?.safeToSpend;
-    if (!followsBudget || budget == null || days == null || e == null) {
+    if (budget == null || days == null || e == null) {
       return ReportPageKind.dates;
     }
     if (days.ended) return ReportPageKind.ended;

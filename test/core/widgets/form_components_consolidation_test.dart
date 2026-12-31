@@ -231,6 +231,77 @@ void main() {
       expect(background(tester), LineTokens.light.action);
     });
 
+    group('the check mark', () {
+      Widget button({required bool done, bool reduced = false}) => host(
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            child: PrimaryButton(
+              buttonKey: const Key('save'),
+              label: 'Save',
+              icon: Icons.check_rounded,
+              isLoading: !done,
+              isDone: done,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      );
+      final tick = find.byIcon(Icons.check_circle_rounded);
+      (double, double) look(WidgetTester tester) => (
+        tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(of: tick, matching: find.byType(FadeTransition))
+                  .first,
+            )
+            .opacity
+            .value,
+        tester
+            .widget<ScaleTransition>(
+              find
+                  .ancestor(of: tick, matching: find.byType(ScaleTransition))
+                  .first,
+            )
+            .scale
+            .value,
+      );
+
+      testWidgets('lands from 0.6 in 160 ms, the button keeping its size', (
+        tester,
+      ) async {
+        await tester.pumpWidget(button(done: false));
+        Rect box() => tester.getRect(find.byKey(const Key('save')));
+        final size = box();
+        await tester.pumpWidget(button(done: true));
+        expect(look(tester), (0.0, 0.6));
+        // The words are there from the start, and its size never changes.
+        expect(find.text('Saved'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 40));
+        final (opacity, scale) = look(tester);
+        expect(opacity, inExclusiveRange(0, 1));
+        expect(scale, inExclusiveRange(0.6, 1));
+        expect(box(), rectMoreOrLessEquals(size));
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(look(tester), (1.0, 1.0));
+        expect(box(), rectMoreOrLessEquals(size));
+      });
+
+      testWidgets('reduced motion: there at once', (tester) async {
+        await tester.pumpWidget(button(done: false, reduced: true));
+        await tester.pumpWidget(button(done: true, reduced: true));
+        expect(look(tester), (1.0, 1.0));
+      });
+
+      testWidgets('closed while it lands: nothing throws', (tester) async {
+        await tester.pumpWidget(button(done: true));
+        await tester.pump(const Duration(milliseconds: 40));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(tester.takeException(), isNull);
+      });
+    });
+
     testWidgets('the icon comes before the label', (tester) async {
       await tester.pumpWidget(
         host(

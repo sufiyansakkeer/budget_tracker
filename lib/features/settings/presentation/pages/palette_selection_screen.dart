@@ -14,6 +14,7 @@ import '../../domain/entities/color_palette_entity.dart';
 import '../../domain/entities/theme_mode_entity.dart';
 import '../bloc/theme/theme_bloc.dart';
 import '../bloc/theme/theme_event.dart';
+import '../widgets/palette_compare.dart';
 import '../widgets/palette_preview.dart';
 import '../widgets/theme_selector.dart';
 import '../../../../l10n/l10n.dart';
@@ -24,9 +25,11 @@ import '../../../../l10n/l10n.dart';
 /// changes until Use; Back leaves the look as it was.
 ///
 /// The preview is Home's own widgets inside the tried theme
-/// ([PaletteTodayPreview]); a chip or segment tap swaps its colours in one
-/// frame (colours never animate). The chooser stays in the look the app
-/// uses now. When the tried line sits close to a money colour (under
+/// ([PaletteTodayPreview]). A chip tap runs an edge across it that leaves
+/// the new colours behind, and a handle pulls the edge back to compare
+/// them with the palette in use ([PaletteComparePreview]); a segment tap
+/// swaps its colours in one frame (colours never animate). The chooser
+/// stays in the look the app uses now. When the tried line sits close to a money colour (under
 /// [Contrast.distinct]), a note under the Theme segment names the pair and
 /// the shape that still tells them apart.
 class PaletteSelectionScreen extends StatefulWidget {
@@ -64,18 +67,33 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
   late AppThemeMode _mode;
   late final PalettePreviewWorld _world;
 
+  /// The palette in use when the page opened: the one compared with. Kept
+  /// as the page leaves after Use, so the preview stays still.
+  late final ColorPalette _yours;
+
+  /// Whether the preview's edge stands across it.
+  final ValueNotifier<bool> _comparing = ValueNotifier(false);
+
   @override
   void initState() {
     super.initState();
     final applied = context.read<ThemeBloc>().state;
-    _palette = applied.palette;
+    _palette = _yours = applied.palette;
     _mode = applied.mode;
     _world = PalettePreviewWorld.at(widget.clock());
+  }
+
+  @override
+  void dispose() {
+    _comparing.dispose();
+    super.dispose();
   }
 
   void _pick(ColorPalette palette) {
     if (palette == _palette) return;
     AppHaptics.selection();
+    // The handle goes back to its place with every pick.
+    _comparing.value = false;
     setState(() => _palette = palette);
   }
 
@@ -146,13 +164,21 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
                       slivers: [
                         SliverPersistentHeader(
                           pinned: true,
-                          delegate: _BandDelegate(band),
+                          delegate: _BandDelegate(
+                            band,
+                            comparing: _comparing,
+                            tried: PaletteComparePreview.nameOf(_palette),
+                            yours: PaletteComparePreview.nameOf(_yours),
+                          ),
                         ),
                         SliverToBoxAdapter(
-                          child: PaletteTodayPreview(
-                            key: const Key('palettePreview'),
+                          child: PaletteComparePreview(
                             world: _world,
+                            yours: _yours,
+                            tried: _palette,
+                            brightness: brightness,
                             semanticsLabel: _previewLabel(brightness),
+                            comparing: _comparing,
                           ),
                         ),
                       ],
@@ -191,11 +217,20 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
   }
 }
 
-/// Pins "Preview, until you tap Use" at the top of the preview.
+/// Pins "Preview, until you tap Use" at the top of the preview; while the
+/// two palettes stand side by side, it names them.
 class _BandDelegate extends SliverPersistentHeaderDelegate {
   final double height;
+  final ValueNotifier<bool> comparing;
+  final String tried;
+  final String yours;
 
-  _BandDelegate(this.height);
+  _BandDelegate(
+    this.height, {
+    required this.comparing,
+    required this.tried,
+    required this.yours,
+  });
 
   @override
   double get minExtent => height;
@@ -205,15 +240,26 @@ class _BandDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrink, bool overlaps) =>
-      const SizedBox.expand(
+      SizedBox.expand(
         child: Align(
           alignment: Alignment.topLeft,
-          child: SizedBox(width: double.infinity, child: PalettePreviewBand()),
+          child: SizedBox(
+            width: double.infinity,
+            child: ValueListenableBuilder(
+              valueListenable: comparing,
+              builder: (context, comparing, _) => PalettePreviewBand(
+                comparing: comparing,
+                tried: tried,
+                yours: yours,
+              ),
+            ),
+          ),
         ),
       );
 
   @override
-  bool shouldRebuild(_BandDelegate old) => old.height != height;
+  bool shouldRebuild(_BandDelegate old) =>
+      old.height != height || old.tried != tried || old.yours != yours;
 }
 
 /// The chooser docked under the preview, in the look the app uses now:
@@ -332,7 +378,7 @@ class _Chooser extends StatelessWidget {
 /// One palette: a 32 dp dot in its line colour (in the brightness being
 /// tried) with a spent dot inside, and its name. The picked one is filled
 /// `raised`, outlined in ink, and its dot carries a check badge, which
-/// scales in (160 ms; none with reduced motion).
+/// scales in (160 ms) and fades out (120 ms); at once with reduced motion.
 class _PaletteChip extends StatelessWidget {
   final PaletteOption option;
   final Brightness brightness;
@@ -403,12 +449,36 @@ class _PaletteChip extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (selected)
-                          PositionedDirectional(
-                            end: -6,
-                            bottom: -4,
-                            child: _Badge(ring: line.raised),
+                        PositionedDirectional(
+                          end: -6,
+                          bottom: -4,
+                          child: AnimatedSwitcher(
+                            duration: AppMotion.respectReducedMotion(
+                              context,
+                              AppMotion.crossFade,
+                            ),
+                            reverseDuration: AppMotion.respectReducedMotion(
+                              context,
+                              AppMotion.micro,
+                            ),
+                            switchInCurve: AppMotion.lineOut,
+                            switchOutCurve: AppMotion.lineIn,
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: ScaleTransition(
+                                    scale: Tween<double>(
+                                      begin: 0.6,
+                                      end: 1,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: selected
+                                ? _Badge(ring: line.raised)
+                                : const SizedBox.square(dimension: 22),
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -442,7 +512,7 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final badge = Container(
+    return Container(
       width: 22,
       height: 22,
       decoration: BoxDecoration(
@@ -455,14 +525,6 @@ class _Badge extends StatelessWidget {
         size: 12,
         color: theme.scaffoldBackgroundColor,
       ),
-    );
-    if (AppMotion.isReduced(context)) return badge;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.6, end: 1),
-      duration: AppMotion.fast,
-      curve: AppMotion.enter,
-      builder: (context, t, child) => Transform.scale(scale: t, child: child),
-      child: badge,
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
@@ -9,6 +10,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/fact_rows.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../../l10n/l10n.dart';
@@ -22,7 +24,9 @@ import 'day_by_day_table.dart';
 import 'day_figures.dart';
 import 'report_copy.dart';
 import 'report_headline.dart';
+import 'report_period_motion.dart';
 import 'report_section.dart';
+import 'report_summary.dart';
 
 /// The page's side padding (spec §1.4).
 const double _side = 20;
@@ -58,7 +62,11 @@ class ReportBudgetLine extends StatelessWidget {
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(ReportCopy.budgetLine(name), style: style),
+          FadeOnChange(
+            changeKey: name,
+            from: 0.25,
+            child: Text(ReportCopy.budgetLine(name), style: style),
+          ),
           if (onSwitch != null) ...[
             ExcludeSemantics(child: Text(' · ', style: style)),
             TextButton(
@@ -98,8 +106,9 @@ class ReportCyclePeriod {
 
 /// The budget periods side by side (spec §3.4 item 3): the one that ended
 /// and the running one, each its name over where it stands. The chosen
-/// one is filled `fg`. Stacked from 150 % text.
-class ReportCycleChips extends StatelessWidget {
+/// one is filled `fg`; choosing another slides the fill there (200 ms), the
+/// words turning light where it covers them. Stacked from 150 % text.
+class ReportCycleChips extends StatefulWidget {
   final List<ReportCyclePeriod> periods;
 
   /// The chosen period's id; null when the page shows other dates.
@@ -113,20 +122,107 @@ class ReportCycleChips extends StatelessWidget {
     required this.onSelected,
   });
 
+  /// The fill while it slides.
+  static const Key slidingKey = ValueKey('reportCycleSliding');
+
+  @override
+  State<ReportCycleChips> createState() => _ReportCycleChipsState();
+}
+
+class _ReportCycleChipsState extends State<ReportCycleChips>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  late final CurvedAnimation _curve;
+  final GlobalKey _area = GlobalKey();
+  final Map<String, GlobalKey> _places = {};
+
+  /// Where the fill set off from; null while it rests.
+  Rect? _from;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this, duration: AppMotion.move, value: 1)
+      ..addStatusListener(_onStatus);
+    _curve = CurvedAnimation(parent: _c, curve: AppMotion.lineOut);
+  }
+
+  GlobalKey _placeOf(String id) => _places.putIfAbsent(id, GlobalKey.new);
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _from != null && mounted) {
+      setState(() => _from = null);
+    }
+  }
+
+  /// Where the chip [id] lies among the chips; null before it is laid out.
+  Rect? _rectOf(String? id) {
+    final area = _area.currentContext?.findRenderObject();
+    final chip = _places[id]?.currentContext?.findRenderObject();
+    if (area is! RenderBox || chip is! RenderBox) return null;
+    if (!area.hasSize || !chip.hasSize) return null;
+    return chip.localToGlobal(Offset.zero, ancestor: area) & chip.size;
+  }
+
+  /// The fill as drawn now.
+  Rect? _fill(String? id) {
+    final to = _rectOf(id);
+    final from = _from;
+    if (from == null || to == null) return to;
+    return Rect.lerp(from, to, _curve.value);
+  }
+
+  @override
+  void didUpdateWidget(ReportCycleChips old) {
+    super.didUpdateWidget(old);
+    final same = listEquals(
+      [for (final p in old.periods) p.id],
+      [for (final p in widget.periods) p.id],
+    );
+    if (same && old.selected == widget.selected) return;
+    _places.removeWhere((id, _) => widget.periods.every((p) => p.id != id));
+    // Another set of periods, or none chosen: there is nowhere to slide
+    // from or to.
+    final from =
+        same && widget.selected != null && !AppMotion.isReduced(context)
+        ? _fill(old.selected)
+        : null;
+    _from = from;
+    if (from == null) {
+      _c.value = 1;
+    } else {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  Widget _chips(bool stacked, Widget Function(ReportCyclePeriod p) chip) =>
+      stacked
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (final p in widget.periods) chip(p)],
+        )
+      : Row(
+          children: [
+            for (final (i, p) in widget.periods.indexed) ...[
+              if (i > 0) const SizedBox(width: 3),
+              Expanded(child: chip(p)),
+            ],
+          ],
+        );
+
   @override
   Widget build(BuildContext context) {
     final line = context.line;
+    final ink = Theme.of(context).colorScheme.onSurface;
     final stacked = AppSizes.isLargeText(context);
-    final chips = [
-      for (final p in periods)
-        _CycleChip(
-          key: ValueKey('reportCycle_${p.id}'),
-          period: p,
-          selected: p.id == selected,
-          stacked: stacked,
-          onTap: () => onSelected(p.id),
-        ),
-    ];
+    final sliding = _from != null;
     return Semantics(
       role: SemanticsRole.radioGroup,
       label: ReportCopy.budgetPeriods,
@@ -138,27 +234,83 @@ class ReportCycleChips extends StatelessWidget {
           border: Border.all(color: line.track, width: 1.5),
           borderRadius: BorderRadius.circular(22),
         ),
-        child: stacked
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: chips,
-              )
-            : Row(
-                children: [
-                  for (final (i, chip) in chips.indexed) ...[
-                    if (i > 0) const SizedBox(width: 3),
-                    Expanded(child: chip),
-                  ],
-                ],
+        child: Stack(
+          key: _area,
+          fit: StackFit.passthrough,
+          children: [
+            _chips(
+              stacked,
+              (p) => KeyedSubtree(
+                key: _placeOf(p.id),
+                child: _CycleChip(
+                  key: ValueKey('reportCycle_${p.id}'),
+                  period: p,
+                  selected: p.id == widget.selected,
+                  filled: !sliding && p.id == widget.selected,
+                  stacked: stacked,
+                  onTap: () => widget.onSelected(p.id),
+                ),
               ),
+            ),
+            if (sliding)
+              Positioned.fill(
+                key: ReportCycleChips.slidingKey,
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: ClipRRect(
+                        clipper: _FillClipper(
+                          _curve,
+                          () => _fill(widget.selected),
+                        ),
+                        child: ColoredBox(
+                          color: ink,
+                          child: _chips(
+                            stacked,
+                            (p) => _CycleChipFace(
+                              period: p,
+                              filled: true,
+                              stacked: stacked,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
+/// The corners of a chip, and of the fill.
+const double _chipRadius = 19;
+
+/// Clips the light copy of the chips to the fill, read at paint time.
+class _FillClipper extends CustomClipper<RRect> {
+  final Rect? Function() fill;
+
+  _FillClipper(Listenable animation, this.fill) : super(reclip: animation);
+
+  @override
+  RRect getClip(Size size) => RRect.fromRectAndRadius(
+    fill() ?? Rect.zero,
+    const Radius.circular(_chipRadius),
+  );
+
+  @override
+  bool shouldReclip(_FillClipper old) => true;
+}
+
 class _CycleChip extends StatelessWidget {
   final ReportCyclePeriod period;
   final bool selected;
+
+  /// Drawn filled; false for the chosen one while the fill slides to it.
+  final bool filled;
   final bool stacked;
   final VoidCallback onTap;
 
@@ -166,31 +318,15 @@ class _CycleChip extends StatelessWidget {
     super.key,
     required this.period,
     required this.selected,
+    required this.filled,
     required this.stacked,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
-    final ground = theme.scaffoldBackgroundColor;
-    final fg = selected ? ground : ink;
-    final meta = selected ? ground : theme.colorScheme.onSurfaceVariant;
-    final name = Text(
-      period.name,
-      style: LineType.rowTitle.copyWith(color: fg, fontWeight: FontWeight.w700),
-      textAlign: TextAlign.center,
-    );
-    final where = Text(
-      period.meta,
-      style: LineType.meta.copyWith(
-        color: meta,
-        fontWeight: FontWeight.w600,
-        fontSize: 12.5,
-      ),
-      textAlign: TextAlign.center,
-    );
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final radius = BorderRadius.circular(_chipRadius);
     return Semantics(
       checked: selected,
       inMutuallyExclusiveGroup: true,
@@ -199,39 +335,81 @@ class _CycleChip extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        // Colours change at once (spec §5): no fill tween.
-        color: selected ? ink : Colors.transparent,
-        borderRadius: BorderRadius.circular(19),
+        // Not Material's own colour tween: the fill slides by itself.
+        animationDuration: Duration.zero,
+        color: filled ? ink : Colors.transparent,
+        borderRadius: radius,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(19),
+          borderRadius: radius,
           highlightColor: context.line.raised,
           splashFactory: NoSplash.splashFactory,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: stacked ? 16 : 8,
-                vertical: 4,
-              ),
-              child: stacked
-                  // Name and where it stands on one line, wrapping
-                  // between them rather than inside a word.
-                  ? Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Wrap(
-                        spacing: 12,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [name, where],
-                      ),
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [name, where],
-                    ),
-            ),
+          child: _CycleChipFace(
+            period: period,
+            filled: filled,
+            stacked: stacked,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A chip's name and where it stands, light on the fill.
+class _CycleChipFace extends StatelessWidget {
+  final ReportCyclePeriod period;
+  final bool filled;
+  final bool stacked;
+
+  const _CycleChipFace({
+    required this.period,
+    required this.filled,
+    required this.stacked,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ground = theme.scaffoldBackgroundColor;
+    final name = Text(
+      period.name,
+      style: LineType.rowTitle.copyWith(
+        color: filled ? ground : theme.colorScheme.onSurface,
+        fontWeight: FontWeight.w700,
+      ),
+      textAlign: TextAlign.center,
+    );
+    final where = Text(
+      period.meta,
+      style: LineType.meta.copyWith(
+        color: filled ? ground : theme.colorScheme.onSurfaceVariant,
+        fontWeight: FontWeight.w600,
+        fontSize: 12.5,
+      ),
+      textAlign: TextAlign.center,
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: stacked ? 16 : 8,
+          vertical: 4,
+        ),
+        child: stacked
+            // Name and where it stands on one line, wrapping between them
+            // rather than inside a word.
+            ? Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Wrap(
+                  spacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [name, where],
+                ),
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [name, where],
+              ),
       ),
     );
   }
@@ -293,15 +471,20 @@ class ReportBigLine extends StatelessWidget {
 /// fills the stroke and the rest runs on past the stop in `over`.
 ///
 /// On its first view the spent piece grows from the left (scaleX, 200 ms
-/// ease-out); reduced motion draws it in place.
+/// ease-out); reduced motion draws it in place. With [from], it starts that
+/// long instead and what was left fades in as it lands.
 class ReportOutcomeTrack extends StatefulWidget {
   final double budget;
   final double spent;
+
+  /// Where the spent piece starts, 0 – 1 of the budget.
+  final double? from;
 
   const ReportOutcomeTrack({
     super.key,
     required this.budget,
     required this.spent,
+    this.from,
   });
 
   @override
@@ -315,6 +498,11 @@ class _ReportOutcomeTrackState extends State<ReportOutcomeTrack>
     duration: AppMotion.standard,
   );
   bool _started = false;
+  late final double? _from = widget.from;
+  late final CurvedAnimation _rest = CurvedAnimation(
+    parent: _grow,
+    curve: const Interval(0.5, 1, curve: AppMotion.lineOut),
+  );
 
   @override
   void didChangeDependencies() {
@@ -330,6 +518,7 @@ class _ReportOutcomeTrackState extends State<ReportOutcomeTrack>
 
   @override
   void dispose() {
+    _rest.dispose();
     _grow.dispose();
     super.dispose();
   }
@@ -360,6 +549,10 @@ class _ReportOutcomeTrackState extends State<ReportOutcomeTrack>
             spentWidth = stroke - minPiece - notch;
           }
           final rest = over ? 0.0 : stroke - spentWidth - notch;
+          final from = _from;
+          final first = from == null || spentWidth <= 0
+              ? 0.0
+              : from * length / spentWidth;
           return Row(
             children: [
               AnimatedBuilder(
@@ -370,7 +563,8 @@ class _ReportOutcomeTrackState extends State<ReportOutcomeTrack>
                     Directionality.of(context),
                   ),
                   transform: Matrix4.diagonal3Values(
-                    AppMotion.lineOut.transform(_grow.value),
+                    first +
+                        (1 - first) * AppMotion.lineOut.transform(_grow.value),
                     1,
                     1,
                   ),
@@ -389,17 +583,20 @@ class _ReportOutcomeTrackState extends State<ReportOutcomeTrack>
               ),
               if (rest > 0) ...[
                 const SizedBox(width: notch),
-                Container(
-                  width: rest,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: ground,
-                    // The end side: the right, or the left in a
-                    // right-to-left language.
-                    border: BorderDirectional(
-                      top: BorderSide(color: ink, width: 2),
-                      bottom: BorderSide(color: ink, width: 2),
-                      end: BorderSide(color: ink, width: 2),
+                FadeTransition(
+                  opacity: from == null ? kAlwaysCompleteAnimation : _rest,
+                  child: Container(
+                    width: rest,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: ground,
+                      // The end side: the right, or the left in a
+                      // right-to-left language.
+                      border: BorderDirectional(
+                        top: BorderSide(color: ink, width: 2),
+                        bottom: BorderSide(color: ink, width: 2),
+                        end: BorderSide(color: ink, width: 2),
+                      ),
                     ),
                   ),
                 ),
@@ -443,7 +640,7 @@ class _ReportOutcomeTrackState extends State<ReportOutcomeTrack>
 /// Every figure is the engine's: the final balance and spending from its
 /// result, the days from its replay, the bills set aside the spending its
 /// days leave out.
-class ReportOutcome extends StatelessWidget {
+class ReportOutcome extends ReportSummary {
   final String name;
   final SafeToSpendEntity result;
   final List<DayTarget> days;
@@ -457,20 +654,104 @@ class ReportOutcome extends StatelessWidget {
     this.change,
   });
 
+  String _money(double v) => AppMoney.format(v, currency: result.currency);
+
+  String get _left =>
+      ReportCopy.balance(_money(result.balanceAmount), result.balanceReading);
+
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
-    final currency = result.currency;
-    String money(double v) => AppMoney.format(v, currency: currency);
+  String get period => result.budgetId;
+
+  @override
+  Widget headline(BuildContext context) => ReportBigLine(
+    sentence: ReportCopy.closed(
+      name,
+      ReportCopy.slot(0),
+      result.balanceReading,
+    ),
+    figure: _money(result.balanceAmount),
+  );
+
+  // 16 dp from the line to the 26 dp track, whose stroke starts 6 dp down.
+  @override
+  double get trackGap => 6;
+
+  @override
+  double get spentShare => _shareOf(result.periodSpent, result.budgetAmount);
+
+  @override
+  Widget track(BuildContext context, double? from) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: ReportOutcomeTrack(
+      budget: result.budgetAmount,
+      spent: result.periodSpent,
+      from: from,
+    ),
+  );
+
+  @override
+  String get spokenTrack => ReportCopy.outcomeSpoken(
+    _money(result.budgetAmount),
+    _money(result.periodSpent),
+    _left,
+  );
+
+  @override
+  String get spentWords => ReportCopy.spentLabel(_money(result.periodSpent));
+
+  @override
+  Widget trackKey(BuildContext context) {
+    final ink = Theme.of(context).colorScheme.onSurface;
     final reading = result.balanceReading;
-    final balance = result.balanceAmount;
     // Short is said with the warning too: money was missing at the close.
     final over =
         reading == BalanceReading.over || reading == BalanceReading.short;
+    final small = LineType.meta.copyWith(
+      color: ink,
+      fontWeight: FontWeight.w600,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const MoneyShape(kind: MoneyShapeKind.spent, size: 10),
+              const SizedBox(width: 6),
+              CarriedText(spentWords, style: small),
+            ],
+          ),
+          PeriodPart(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _left,
+                  style: small.copyWith(color: over ? context.line.over : ink),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  over ? Icons.error_rounded : Icons.check_rounded,
+                  size: 16,
+                  color: over ? context.line.over : ink,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget facts(BuildContext context) {
     final figures = [
       for (final d in days)
-        DayFigures.of(d, currency: currency, isToday: false),
+        DayFigures.of(d, currency: result.currency, isToday: false),
     ];
     final overDays = figures.where((d) => d.over).length;
     final discretionary = days.fold<double>(0, (s, d) => s + d.spent);
@@ -480,113 +761,44 @@ class ReportOutcome extends StatelessWidget {
     final changeText = c == null
         ? null
         : ReportCopy.budgetChange(
-            money(c.difference.abs()),
+            _money(c.difference.abs()),
             less: c.difference < 0,
-            same: money(c.difference.abs()) == money(0),
+            same: _money(c.difference.abs()) == _money(0),
             previous: c.previous,
           );
-    final small = LineType.meta.copyWith(
-      color: ink,
-      fontWeight: FontWeight.w600,
-    );
-    final left = ReportCopy.balance(money(balance), reading);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(_side, 8, _side, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ReportBigLine(
-            sentence: ReportCopy.closed(name, ReportCopy.slot(0), reading),
-            figure: money(balance),
+      padding: const EdgeInsets.only(top: 10),
+      child: FactRows(
+        rows: [
+          FactRow(
+            key: const ValueKey('outcomeSpent'),
+            label: ReportCopy.spentOf(_money(result.budgetAmount)),
+            value: _money(result.periodSpent),
+            sub: changeText,
           ),
-          const SizedBox(height: 16),
-          Semantics(
-            label: CurrencyFormatter.forSpeech(
-              ReportCopy.outcomeSpoken(
-                money(result.budgetAmount),
-                money(result.periodSpent),
-                left,
-              ),
-            ),
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ReportOutcomeTrack(
-                  budget: result.budgetAmount,
-                  spent: result.periodSpent,
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const MoneyShape(kind: MoneyShapeKind.spent, size: 10),
-                        const SizedBox(width: 6),
-                        Text(
-                          ReportCopy.spentLabel(money(result.periodSpent)),
-                          style: small,
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          left,
-                          style: small.copyWith(
-                            color: over ? context.line.over : ink,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          over ? Icons.error_rounded : Icons.check_rounded,
-                          size: 16,
-                          color: over ? context.line.over : ink,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          FactRow(
+            key: const ValueKey('outcomeDays'),
+            label: ReportCopy.days,
+            value: ReportCopy.daysSplit(figures.length - overDays, overDays),
           ),
-          const SizedBox(height: 10),
-          FactRows(
-            rows: [
-              FactRow(
-                key: const ValueKey('outcomeSpent'),
-                label: ReportCopy.spentOf(money(result.budgetAmount)),
-                value: money(result.periodSpent),
-                sub: changeText,
-              ),
-              FactRow(
-                key: const ValueKey('outcomeDays'),
-                label: ReportCopy.days,
-                value: ReportCopy.daysSplit(
-                  figures.length - overDays,
-                  overDays,
-                ),
-              ),
-              FactRow(
-                key: const ValueKey('outcomeAverage'),
-                label: ReportCopy.dailyAverage,
-                value: money(average),
-                sub: bills > 0
-                    ? ReportCopy.averageWithoutBills(money(bills))
-                    : null,
-              ),
-            ],
+          FactRow(
+            key: const ValueKey('outcomeAverage'),
+            label: ReportCopy.dailyAverage,
+            value: _money(average),
+            sub: bills > 0
+                ? ReportCopy.averageWithoutBills(_money(bills))
+                : null,
           ),
         ],
       ),
     );
   }
 }
+
+/// [spent] of [budget], 0 – 1.
+double _shareOf(double spent, double budget) => budget <= 0
+    ? (spent > 0 ? 1 : 0)
+    : (spent / budget).clamp(0.0, 1.0).toDouble();
 
 /// "The days it went over" (spec §3.4, an ended budget): the three days
 /// that went over by the most, each a day row that opens the day, then
@@ -749,7 +961,7 @@ class ReportStartsHandOver extends StatelessWidget {
 /// so far", the budget track in its five pieces (spec §3.5 item 3) with a
 /// compact key, the forecast "a guide only", and what changed against the
 /// budget before.
-class ReportRunningSummary extends StatelessWidget {
+class ReportRunningSummary extends ReportSummary {
   final SafeToSpendEntity e;
   final ReportChangeFigures? change;
 
@@ -763,26 +975,54 @@ class ReportRunningSummary extends StatelessWidget {
     this.forecast,
   });
 
+  String _money(double v) => AppMoney.format(v, currency: e.currency);
+
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
-    final c = e.currency;
-    String money(double v) => AppMoney.format(v, currency: c);
+  String get period => e.budgetId;
+
+  @override
+  Widget headline(BuildContext context) => ReportBigLine(
+    sentence: ReportCopy.spentOfSoFar(
+      ReportCopy.slot(0),
+      _money(e.budgetAmount),
+    ),
+    figure: _money(e.periodSpent),
+  );
+
+  @override
+  double get trackGap => 26;
+
+  @override
+  double get spentShare => _shareOf(e.periodSpent, e.budgetAmount);
+
+  @override
+  Widget track(BuildContext context, double? from) =>
+      _RunningTrack(e: e, from: from);
+
+  @override
+  String get spokenTrack => ReportCopy.trackSpoken(_money(e.budgetAmount), [
+    for (final k in _entries) k.$2,
+  ]);
+
+  @override
+  String get spentWords =>
+      ReportCopy.keyEntry(PlanCopy.spent, _money(e.periodSpent));
+
+  /// The track's pieces by name; spent first.
+  List<(MoneyShapeKind, String)> get _entries {
     final kept = e.reservedAmount ?? 0;
     final savings = e.remainingSavingsTarget ?? 0;
-    final f = forecast;
-    final key = <(MoneyShapeKind, String)>[
+    return <(MoneyShapeKind, String)>[
       (
         MoneyShapeKind.spent,
-        ReportCopy.keyEntry(PlanCopy.spent, money(e.periodSpent)),
+        ReportCopy.keyEntry(PlanCopy.spent, _money(e.periodSpent)),
       ),
       if (e.loanEffect != 0)
         (
           MoneyShapeKind.lent,
           ReportCopy.keyEntry(
             HomeCopy.lentAndBorrowed,
-            HomeCopy.signed(e.loanEffect, c),
+            HomeCopy.signed(e.loanEffect, e.currency),
           ),
         ),
       if (!e.commitmentsAvailable)
@@ -793,153 +1033,193 @@ class ReportRunningSummary extends StatelessWidget {
       else if (e.billsSetAside > 0)
         (
           MoneyShapeKind.bill,
-          ReportCopy.keyEntry(PlanCopy.billsDue, money(e.billsSetAside)),
+          ReportCopy.keyEntry(PlanCopy.billsDue, _money(e.billsSetAside)),
         ),
       if (e.loansSetAside > 0)
         (
           MoneyShapeKind.payBack,
-          ReportCopy.keyEntry(HomeCopy.toPayBack, money(e.loansSetAside)),
+          ReportCopy.keyEntry(HomeCopy.toPayBack, _money(e.loansSetAside)),
         ),
       if (kept > 0)
         (
           MoneyShapeKind.kept,
-          ReportCopy.keyEntry(PlanCopy.keptAside, money(kept)),
+          ReportCopy.keyEntry(PlanCopy.keptAside, _money(kept)),
         ),
       if (savings > 0)
         (
           MoneyShapeKind.save,
-          ReportCopy.keyEntry(PlanCopy.savingsGoal, money(savings)),
+          ReportCopy.keyEntry(PlanCopy.savingsGoal, _money(savings)),
         ),
       (
         MoneyShapeKind.day,
         e.shortfall > 0
             ? ReportCopy.keyEntry(
                 PlanCopy.freeToSpend,
-                PlanCopy.short(e.shortfall, c),
+                PlanCopy.short(e.shortfall, e.currency),
               )
             : ReportCopy.keyEntry(
                 PlanCopy.freeToSpend,
-                LineCopy.safeShort(e.freeToSpend, c),
+                LineCopy.safeShort(e.freeToSpend, e.currency),
               ),
       ),
     ];
+  }
+
+  @override
+  Widget trackKey(BuildContext context) {
     final keyStyle = LineType.meta.copyWith(
-      color: ink,
+      color: Theme.of(context).colorScheme.onSurface,
       fontWeight: FontWeight.w600,
     );
     final stacked = AppSizes.isLargeText(context);
-    final note = f == null ? null : ReportCopy.forecastNote(money(f.average));
+    Widget entry(MoneyShapeKind shape, Widget words) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: MoneyShape(kind: shape, size: 12),
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: words),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = stacked
+              ? constraints.maxWidth
+              : (constraints.maxWidth - 12) / 2;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final (i, (shape, words)) in _entries.indexed)
+                SizedBox(
+                  width: width,
+                  child: i == 0
+                      ? entry(shape, CarriedText(words, style: keyStyle))
+                      : PeriodPart(
+                          child: entry(shape, Text(words, style: keyStyle)),
+                        ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget? facts(BuildContext context) {
+    final f = forecast;
+    final note = f == null ? null : ReportCopy.forecastNote(_money(f.average));
     final lead = f == null
         ? null
         : ReportCopy.about(
-            money(f.margin.abs()),
+            _money(f.margin.abs()),
             e.endDate,
             short: f.margin < 0,
           );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(_side, 8, _side, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ReportBigLine(
-            sentence: ReportCopy.spentOfSoFar(
-              ReportCopy.slot(0),
-              money(e.budgetAmount),
-            ),
-            figure: money(e.periodSpent),
-          ),
-          const SizedBox(height: 26),
-          Semantics(
-            label: CurrencyFormatter.forSpeech(
-              ReportCopy.trackSpoken(money(e.budgetAmount), [
-                for (final k in key) k.$2,
-              ]),
-            ),
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                BudgetTrack(
-                  budget: e.budgetAmount,
-                  spent: e.periodSpent,
-                  lent: e.loanEffect < 0 ? -e.loanEffect : 0,
-                  bills: e.upcomingCommitments,
-                  kept: kept,
-                  savings: savings,
-                  free: e.freeToSpend,
-                  shortfall: e.shortfall,
-                  billsAvailable: e.commitmentsAvailable,
-                  currency: c,
-                ),
-                const SizedBox(height: 8),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = stacked
-                        ? constraints.maxWidth
-                        : (constraints.maxWidth - 12) / 2;
-                    return Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        for (final (shape, words) in key)
-                          SizedBox(
-                            width: width,
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: MoneyShape(kind: shape, size: 12),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(child: Text(words, style: keyStyle)),
-                              ],
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          if (lead != null && note != null) ...[
-            const SizedBox(height: 14),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 34 * 15),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: lead,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    TextSpan(
-                      text: '\n$note',
-                      style: ReportSection.subtitleStyle(
-                        context,
-                      ).copyWith(fontSize: 13),
-                    ),
-                  ],
-                ),
-                semanticsLabel: CurrencyFormatter.speechLabel('$lead $note'),
-                style: LineType.bodyLarge.copyWith(color: ink),
+    if (lead == null && change == null) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (lead != null && note != null) ...[
+          const SizedBox(height: 14),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 34 * 15),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: lead,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: '\n$note',
+                    style: ReportSection.subtitleStyle(
+                      context,
+                    ).copyWith(fontSize: 13),
+                  ),
+                ],
+              ),
+              semanticsLabel: CurrencyFormatter.speechLabel('$lead $note'),
+              style: LineType.bodyLarge.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
-          ],
-          if (change != null) ...[
-            const SizedBox(height: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 34 * 15),
-              child: ReportChangeLine(
-                change: change!,
-                currency: c,
-                fellOnly: true,
-              ),
-            ),
-          ],
+          ),
         ],
-      ),
+        if (change != null) ...[
+          const SizedBox(height: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 34 * 15),
+            child: ReportChangeLine(
+              change: change!,
+              currency: e.currency,
+              fellOnly: true,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A running budget's track. With [from], its first frame is one spent
+/// piece that long and the rest free, so [BudgetTrack] moves its pieces to
+/// their places from there.
+class _RunningTrack extends StatefulWidget {
+  final SafeToSpendEntity e;
+  final double? from;
+
+  const _RunningTrack({required this.e, required this.from});
+
+  @override
+  State<_RunningTrack> createState() => _RunningTrackState();
+}
+
+class _RunningTrackState extends State<_RunningTrack> {
+  late double? _from = widget.from;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_from == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _from = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.e;
+    final from = _from;
+    if (from != null) {
+      final spent = from * e.budgetAmount;
+      return BudgetTrack(
+        budget: e.budgetAmount,
+        spent: spent,
+        bills: 0,
+        kept: 0,
+        savings: 0,
+        free: e.budgetAmount - spent,
+        billsAvailable: true,
+        currency: e.currency,
+      );
+    }
+    return BudgetTrack(
+      budget: e.budgetAmount,
+      spent: e.periodSpent,
+      lent: e.loanEffect < 0 ? -e.loanEffect : 0,
+      bills: e.upcomingCommitments,
+      kept: e.reservedAmount ?? 0,
+      savings: e.remainingSavingsTarget ?? 0,
+      free: e.freeToSpend,
+      shortfall: e.shortfall,
+      billsAvailable: e.commitmentsAvailable,
+      currency: e.currency,
     );
   }
 }

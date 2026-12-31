@@ -31,6 +31,7 @@ import '../../domain/services/safe_to_spend_calculator.dart';
 import '../../domain/usecases/manage_budget_usecase.dart';
 import '../new_period.dart';
 import '../start_next_period.dart';
+import 'rolling_phrase.dart';
 
 /// "Start new budget period" (the spec, Plan → Budget): a sheet that asks
 /// the one real question, when the new period starts, as radio rows with
@@ -305,24 +306,18 @@ class _StartPeriodSheetState extends State<StartPeriodSheet> {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          Text.rich(
+                          // Rolls to the picked answer's amount.
+                          RollingPhrase(
                             key: const Key('newPeriodFigure'),
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: figure,
-                                  style: AppTypography.figureAt(
-                                    type.moneyBody,
-                                    size: 22,
-                                    weight: FontWeight.w800,
-                                  ).copyWith(color: ink),
-                                ),
-                                TextSpan(
-                                  text: unbroken('  ${NewPeriodCopy.when(o)}'),
-                                  style: LineType.rowTitle.copyWith(color: ink),
-                                ),
-                              ],
-                            ),
+                            figure: figure,
+                            after: unbroken('  ${NewPeriodCopy.when(o)}'),
+                            figureStyle: AppTypography.figureAt(
+                              type.moneyBody,
+                              size: 22,
+                              weight: FontWeight.w800,
+                            ).copyWith(color: ink),
+                            afterStyle: LineType.rowTitle.copyWith(color: ink),
+                            semanticsLabel: figure,
                           ),
                           const SizedBox(height: 10),
                         ],

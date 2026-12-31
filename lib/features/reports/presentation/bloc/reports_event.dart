@@ -21,14 +21,19 @@ class ReportsLoad extends ReportsEvent {
   /// be read) the report quietly uses [period] instead.
   final bool followBudget;
 
+  /// Sets each budget reported from now on beside another in Day by day,
+  /// which reads that budget's days too. Only the Reports page draws them.
+  final bool compareBudgets;
+
   const ReportsLoad({
     this.period = ReportPeriod.thisMonth,
     this.filter = const ExpenseHistoryFilter(),
     this.followBudget = false,
+    this.compareBudgets = false,
   });
 
   @override
-  List<Object?> get props => [period, filter, followBudget];
+  List<Object?> get props => [period, filter, followBudget, compareBudgets];
 }
 
 /// Refreshes the report, preserving the current period and filter.

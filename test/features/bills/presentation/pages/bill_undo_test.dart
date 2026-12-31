@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +17,7 @@ import 'package:monivo/features/bills/presentation/bloc/bill_bloc.dart';
 import 'package:monivo/features/bills/presentation/pages/bill_details_screen.dart';
 import 'package:monivo/features/bills/presentation/pages/bill_payment_dialogs.dart';
 import 'package:monivo/features/bills/presentation/pages/bills_list_screen.dart';
+import 'package:monivo/features/bills/presentation/widgets/bill_list_motion.dart';
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 
 import '../../../../helpers/bill_payment_fakes.dart';
@@ -242,5 +245,96 @@ void main() {
     expect(bills.payments, [earlierPayment]);
     expect(find.text('Rent is back'), findsOneWidget);
     expect(find.text('Rent'), findsOneWidget);
+  });
+
+  group('Undo of a delete, on the list', () {
+    /// Rent deleted, with Water due after it still listed.
+    Future<double> deleteRent(WidgetTester tester) async {
+      bills.store['water'] = rent().copyWith(
+        id: 'water',
+        title: 'Water',
+        dueDate: day(6),
+      );
+      final router = await pumpApp(tester, rent());
+      router.pop();
+      await tester.pumpAndSettle();
+      final before = tester.getTopLeft(find.text('Water')).dy;
+      unawaited(router.push('/bills/rent'));
+      await tester.pumpAndSettle();
+      await tapButton(tester, 'Delete bill');
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rent'), findsNothing);
+      return before;
+    }
+
+    /// The row's fade as painted.
+    double opacity(WidgetTester tester) => tester
+        .renderObjectList<RenderBillFlip>(
+          find.ancestor(
+            of: find.text('Rent'),
+            matching: find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == '_BillFlipBox',
+            ),
+          ),
+        )
+        .single
+        .seenOpacity;
+
+    testWidgets('it fades in at its place as the row after it glides down', (
+      tester,
+    ) async {
+      final before = await deleteRent(tester);
+      final closed = tester.getTopLeft(find.text('Water')).dy;
+      expect(closed, lessThan(before));
+
+      await tester.tap(find.byKey(const Key('billDeletedUndoAction')));
+      final water = <double>[];
+      final faded = <double>[];
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        water.add(tester.getTopLeft(find.text('Water')).dy);
+        if (find.text('Rent').evaluate().isNotEmpty) {
+          faded.add(opacity(tester));
+        }
+      }
+      expect(
+        water.where((y) => y > closed + 1 && y < before - 1),
+        isNotEmpty,
+        reason: 'it glides rather than jumps',
+      );
+      expect(faded.where((o) => o > 0 && o < 1), isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Water')).dy, closeTo(before, 0.5));
+      expect(opacity(tester), 1);
+      expect(bills.store, contains('rent'));
+    });
+
+    testWidgets('reduced motion: there at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final before = await deleteRent(tester);
+      await tester.tap(find.byKey(const Key('billDeletedUndoAction')));
+      for (var i = 0; i < 10 && find.text('Rent').evaluate().isEmpty; i++) {
+        await tester.pump();
+      }
+      expect(opacity(tester), 1);
+      expect(tester.getTopLeft(find.text('Water')).dy, closeTo(before, 0.5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('left while it comes back: nothing throws', (tester) async {
+      await deleteRent(tester);
+      await tester.tap(find.byKey(const Key('billDeletedUndoAction')));
+      for (var i = 0; i < 10 && find.text('Rent').evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

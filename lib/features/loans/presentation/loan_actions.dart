@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_motion.dart';
@@ -16,6 +18,7 @@ import '../domain/usecases/loan_repayment_usecase.dart';
 import '../domain/usecases/manage_loan_usecase.dart';
 import 'loan_access.dart';
 import 'loan_copy.dart';
+import 'loan_payoff.dart';
 
 /// What a write answers: the loan as it is afterwards.
 typedef LoanWriteCall = Future<LoanResult<LoanLedger>> Function();
@@ -25,6 +28,13 @@ typedef LoanWriteCall = Future<LoanResult<LoanLedger>> Function();
 abstract final class LoanActions {
   static ManageLoanUseCase get _loans => getIt<ManageLoanUseCase>();
   static LoanRepaymentUseCase get _repayments => getIt<LoanRepaymentUseCase>();
+
+  /// How long the line takes to close when a loan is settled; the notice
+  /// comes up after it.
+  static const Duration settleEnding = Duration(milliseconds: 560);
+
+  /// A notice still waiting for the motion it follows.
+  static Timer? _notice;
 
   static void notifyChanged() {
     RefreshBuses.loans.notifyChanged();
@@ -41,17 +51,20 @@ abstract final class LoanActions {
 
   /// Says [message] and [tail] with Undo, which runs [undo]. Waits for a
   /// sheet that is closing ([MotionHold]) and tells the buses as it does,
-  /// so the page behind moves once it can be seen.
+  /// so the page behind moves once it can be seen. [after] is how long that
+  /// move is before the notice comes up; the page may be gone by then.
   static void announce(
     ScaffoldMessengerState messenger, {
     required String message,
     String? tail,
+    Duration after = Duration.zero,
     required LoanWriteCall undo,
   }) {
     AppHaptics.confirm();
     final text = [message, ?tail].join(' ');
-    MotionHold.after(() {
-      notifyChanged();
+    _notice?.cancel();
+    _notice = null;
+    void present() {
       if (!messenger.mounted) return;
       AppSnack.presentUndo(
         messenger,
@@ -70,6 +83,12 @@ abstract final class LoanActions {
           notifyChanged();
         },
       );
+    }
+
+    MotionHold.after(() {
+      notifyChanged();
+      if (after == Duration.zero) return present();
+      _notice = Timer(after, present);
     });
   }
 
@@ -88,12 +107,17 @@ abstract final class LoanActions {
         AppHaptics.reject();
         return failure.message;
       case LoanSuccess(:final data):
-        if (!AppMotion.isReduced(context)) MotionHold.hold(AppMotion.sheetExit);
+        final reduced = AppMotion.isReduced(context);
+        if (!reduced) MotionHold.hold(AppMotion.sheetExit);
+        LoanPayoff.remember(budgets, data);
         Navigator.of(context).pop(true);
         announce(
           messenger,
           message: message(data),
           tail: tail(budgets, data),
+          after: !reduced && LoanPayoff.settles(budgets, data)
+              ? settleEnding
+              : Duration.zero,
           undo: undo,
         );
         return null;

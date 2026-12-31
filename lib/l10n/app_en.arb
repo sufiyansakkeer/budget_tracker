@@ -3461,28 +3461,9 @@
       }
     }
   },
-  "planDayOf": "Day {day} of {total}",
-  "@planDayOf": {
-    "placeholders": {
-      "day": {
-        "type": "String"
-      },
-      "total": {
-        "type": "String"
-      }
-    }
-  },
   "planEditBudget": "Edit budget",
   "planStartNewPeriod": "Start new budget period",
   "planPaidEarly": "Paid early? Start new budget period",
-  "planStripToday": "Today, day {day}",
-  "@planStripToday": {
-    "placeholders": {
-      "day": {
-        "type": "int"
-      }
-    }
-  },
   "planOtherBudgets": "Other budgets",
   "planAllBudgets": "All budgets",
   "planNoOtherBudgets": "No other budget is running or coming up.",
@@ -5079,6 +5060,40 @@
   "budgetColourPetrol": "Petrol",
   "budgetColourSlate": "Slate",
   "budgetLastDay": "Last day",
+  "budgetDaysMoreEach": "+{amount} each",
+  "@budgetDaysMoreEach": {
+    "description": "Beside “22 days left”: what each of those days gained when the budget was raised, “+₹136.36 each”.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetDaysLessEach": "−{amount} each",
+  "@budgetDaysLessEach": {
+    "description": "Beside “22 days left”: what each of those days lost when the budget was lowered.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetDaysMoreEachSpoken": "{amount} more each day",
+  "@budgetDaysMoreEachSpoken": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetDaysLessEachSpoken": "{amount} less each day",
+  "@budgetDaysLessEachSpoken": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "budgetDaysLeft": "{count, plural, =1{{count} day left} other{{count} days left}}",
   "@budgetDaysLeft": {
     "placeholders": {
@@ -11256,6 +11271,34 @@
     }
   },
   "reportChartLabelPlain": "Spent each day against that day's Safe Spending. The table below lists every value.",
+  "reportChartLabelShort": "Spent each day against that day's Safe Spending. {middle}.",
+  "@reportChartLabelShort": {
+    "description": "Spoken: the chart when no table lists its days. {middle} is one of reportChart….",
+    "placeholders": {
+      "middle": {
+        "type": "String"
+      }
+    }
+  },
+  "reportChartBehind": "{name} is the grey line behind it.",
+  "@reportChartBehind": {
+    "description": "Spoken after the chart’s label: the budget it is set beside.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reportSoFar": "{name} so far",
+  "@reportSoFar": {
+    "description": "The grey line’s name when its budget is still running: \"December so far\".",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reportDayOfBudget": "Day of the budget",
   "reportChartOverUnder": "Over on {days}, under on the other finished days",
   "@reportChartOverUnder": {
     "placeholders": {
@@ -12544,6 +12587,36 @@
     }
   },
   "palettePreviewBand": "Preview, until you tap Use",
+  "paletteYoursNow": "{name}, yours now",
+  "@paletteYoursNow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paletteCompareSpoken": "Compare with {name}, your palette now",
+  "@paletteCompareSpoken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paletteCompareValue": "{percent}% {tried}, the rest {yours}",
+  "@paletteCompareValue": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "tried": {
+        "type": "String"
+      },
+      "yours": {
+        "type": "String"
+      }
+    }
+  },
   "paletteTodayWord": "today",
   "paletteThisBudget": "This budget",
   "paletteSampleElectricity": "Electricity",
@@ -15129,6 +15202,56 @@
         "type": "String"
       },
       "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "loanPayoffMore": "{amount} more a day, to {day}",
+  "@loanPayoffMore": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanPayoffLess": "{amount} less a day, to {day}",
+  "@loanPayoffLess": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanPayoffMoreIn": "{amount} more a day in {budget}, to {day}",
+  "@loanPayoffMoreIn": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "loanPayoffLessIn": "{amount} less a day in {budget}, to {day}",
+  "@loanPayoffLessIn": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      },
+      "day": {
         "type": "String"
       }
     }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/dates/calendar_dates.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/contrast.dart';
@@ -145,11 +146,22 @@ abstract final class PaletteLooks {
 
 /// "Preview, until you tap Use": the band that stays at the top of the
 /// preview while it scrolls, on the preview's ground with a hairline under
-/// it, so content passes cleanly beneath it.
+/// it, so content passes cleanly beneath it. While [comparing], it names the
+/// two sides instead: the tried palette at the start and the one in use at
+/// the end.
 class PalettePreviewBand extends StatelessWidget {
   static String get text => L10n.current.palettePreviewBand;
 
-  const PalettePreviewBand({super.key});
+  final bool comparing;
+  final String tried;
+  final String yours;
+
+  const PalettePreviewBand({
+    super.key,
+    this.comparing = false,
+    this.tried = '',
+    this.yours = '',
+  });
 
   /// Its height at [scale] (text capped at 130 %, as the preview's words).
   static double heightAt(TextScaler scaler) =>
@@ -158,6 +170,16 @@ class PalettePreviewBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final style = LineType.meta.copyWith(
+      fontWeight: FontWeight.w600,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final side = style.copyWith(
+      fontWeight: FontWeight.w700,
+      color: theme.colorScheme.onSurface,
+    );
+    Widget words(String text, TextStyle style) =>
+        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     return ExcludeSemantics(
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -166,14 +188,34 @@ class PalettePreviewBand extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: LineType.meta.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurfaceVariant,
+          // The old words are out in 60 ms before the new ones come (80 ms).
+          child: AnimatedSwitcher(
+            duration: AppMotion.respectReducedMotion(
+              context,
+              const Duration(milliseconds: 140),
             ),
+            switchInCurve: const Interval(60 / 140, 1),
+            switchOutCurve: const Interval(80 / 140, 1),
+            // Unkeyed, unlike the default: going back mid-fade shows a child twice.
+            transitionBuilder: (child, animation) =>
+                FadeTransition(opacity: animation, child: child),
+            layoutBuilder: (current, previous) => Stack(
+              fit: StackFit.passthrough,
+              children: [...previous, ?current],
+            ),
+            child: comparing
+                ? Row(
+                    key: const ValueKey('sides'),
+                    children: [
+                      Expanded(child: words(tried, side)),
+                      const SizedBox(width: 12),
+                      words(L10n.current.paletteYoursNow(yours), side),
+                    ],
+                  )
+                : KeyedSubtree(
+                    key: const ValueKey('preview'),
+                    child: words(text, style),
+                  ),
           ),
         ),
       ),
@@ -188,40 +230,49 @@ class PalettePreviewBand extends StatelessWidget {
 /// colour (a picture, so the page's Use stays its one filled action).
 ///
 /// Built from Home's own widgets on [world]; a picture only: pointer and
-/// semantics are off, and one label says what it shows.
+/// semantics are off, and one label says what it shows. Without
+/// [semanticsLabel] it says nothing, as a copy under another one.
 class PaletteTodayPreview extends StatelessWidget {
   final PalettePreviewWorld world;
-  final String semanticsLabel;
+  final String? semanticsLabel;
+
+  /// Keeps the drawn page when the widget around it changes.
+  final Key? bodyKey;
 
   const PaletteTodayPreview({
     super.key,
     required this.world,
     required this.semanticsLabel,
+    this.bodyKey,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final said = semanticsLabel != null;
     return Semantics(
-      container: true,
-      image: true,
+      container: said,
+      image: said ? true : null,
       label: semanticsLabel,
       child: ExcludeSemantics(
         child: IgnorePointer(
-          child: ColoredBox(
-            color: theme.scaffoldBackgroundColor,
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: theme.colorScheme.onSurface),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                    child: _Today(world: world),
-                  ),
-                  const SizedBox(height: 10),
-                  const _SlimDock(),
-                ],
+          child: RepaintBoundary(
+            key: bodyKey,
+            child: ColoredBox(
+              color: theme.scaffoldBackgroundColor,
+              child: DefaultTextStyle.merge(
+                style: TextStyle(color: theme.colorScheme.onSurface),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                      child: _Today(world: world),
+                    ),
+                    const SizedBox(height: 10),
+                    const _SlimDock(),
+                  ],
+                ),
               ),
             ),
           ),

@@ -4,7 +4,9 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../dashboard/presentation/line/coming_up.dart' show RollingText;
 import '../../domain/entities/loan.dart';
 import '../../domain/services/loan_ledger.dart';
 import '../../domain/services/loans_overview.dart';
@@ -14,6 +16,8 @@ import 'loan_switch.dart';
 
 /// "Owed to you | You owe": each half is that side's total, what it was
 /// out of, and what is overdue or due next. Choosing one lists its loans.
+/// The totals roll as a loan or a repayment changes them, and the words
+/// under them cross-fade.
 class LoanSideSwitch extends StatelessWidget {
   final List<LoanLedger> loans;
   final DateTime today;
@@ -80,9 +84,8 @@ class LoanSideSwitch extends StatelessWidget {
             for (final amount in owed)
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
+                child: _Rolling(
                   amount,
-                  maxLines: 1,
                   style: AppTypography.figureAt(
                     context.appTypography.moneyTitle,
                     size: owed.length > 1 ? 20 : 26,
@@ -91,42 +94,77 @@ class LoanSideSwitch extends StatelessWidget {
                 ),
               ),
             if (of != null)
-              Text(
-                of,
-                textAlign: TextAlign.center,
-                style: LineType.meta.copyWith(
-                  color: ink,
-                  fontWeight: FontWeight.w500,
+              FadeSwap(
+                swapKey: of,
+                alignment: Alignment.topCenter,
+                child: Text(
+                  of,
+                  textAlign: TextAlign.center,
+                  style: LineType.meta.copyWith(
+                    color: ink,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             const SizedBox(height: 2),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (late != null) ...[
-                  LoanOverdueCross(
-                    color: ink,
-                    size: AppSizes.inlineIcon(context, 16),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    late ?? next,
-                    textAlign: TextAlign.center,
-                    style: LineType.meta.copyWith(
+            FadeSwap(
+              swapKey: late ?? next,
+              alignment: Alignment.topCenter,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (late != null) ...[
+                    LoanOverdueCross(
                       color: ink,
-                      fontWeight: FontWeight.w600,
+                      size: AppSizes.inlineIcon(context, 16),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      late ?? next,
+                      textAlign: TextAlign.center,
+                      style: LineType.meta.copyWith(
+                        color: ink,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// A figure that rolls to its new value over the room its text takes at
+/// rest. The switch asks how tall its answers are, which a rolling figure
+/// can't say. It reads left to right in every language: rolling splits it
+/// into digits, which right-to-left text would set in the wrong order.
+class _Rolling extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+
+  const _Rolling(this.text, {required this.style});
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Visibility.maintain(
+          visible: false,
+          child: Text(text, maxLines: 1, style: style),
+        ),
+        // As wide as it needs: a digit takes all the width it is given.
+        Positioned(left: 0, top: 0, child: RollingText(text, style: style)),
+      ],
+    ),
+  );
 }
 
 /// "All 4 | Active 2 | Overdue 1 | Settled 1": which loans are listed, with
@@ -160,27 +198,29 @@ class LoanFilterSwitch extends StatelessWidget {
           ),
           builder: (context, ink) => FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: LoanCopy.filter(filter),
-                    style: TextStyle(
-                      fontWeight: filter == selected
-                          ? FontWeight.w700
-                          : FontWeight.w600,
-                    ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  LoanCopy.filter(filter),
+                  maxLines: 1,
+                  style: LineType.body.copyWith(
+                    color: ink,
+                    fontWeight: filter == selected
+                        ? FontWeight.w700
+                        : FontWeight.w600,
                   ),
-                  TextSpan(
-                    text: ' ${count(filter)}',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                ),
+                _Rolling(
+                  // The space is on the name's side.
+                  Directionality.of(context) == TextDirection.rtl
+                      ? '${count(filter)} '
+                      : ' ${count(filter)}',
+                  style: LineType.body.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                ],
-              ),
-              maxLines: 1,
-              style: LineType.body.copyWith(color: ink),
+                ),
+              ],
             ),
           ),
         ),

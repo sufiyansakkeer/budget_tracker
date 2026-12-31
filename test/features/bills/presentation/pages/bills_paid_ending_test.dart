@@ -141,7 +141,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     repository = _DbLikeRepository(only ?? _world);
-    final bloc = buildTestBillBloc(repository);
+    final bloc = buildTestBillBloc(repository, clock: () => _now);
     addTearDown(bloc.close);
     Widget list() => BlocProvider<BillBloc>.value(
       value: bloc,

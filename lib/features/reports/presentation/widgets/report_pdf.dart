@@ -26,8 +26,7 @@ abstract final class ReportPdf {
 
   /// The budget a file of this page is about: only when the page follows
   /// one. Other dates belong to no budget, so their files name none.
-  static String? budgetName(ReportsState state) =>
-      state.followsBudget ? state.budget?.name : null;
+  static String? budgetName(ReportsState state) => state.budget?.name;
 
   /// The daily average an ended budget's page shows, without the bills it
   /// set aside, and those bills; null on any other page, whose files keep

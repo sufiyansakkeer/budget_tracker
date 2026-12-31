@@ -17,6 +17,8 @@ import 'day_by_day_table.dart';
 import 'day_figures.dart';
 import 'report_copy.dart';
 
+part 'day_compare_chart.dart';
+
 /// The chart's geometry at the spec's 320 × 188 reference (§3.4), which the
 /// painter scales to its width: days run from x 62 to 308, money from y 146
 /// (₹0) up to y 14 (the top of the scale).
@@ -250,17 +252,60 @@ class DayByDay extends StatelessWidget {
   static bool _sameDay(DateTime a, DateTime? b) =>
       b != null && a.year == b.year && a.month == b.month && a.day == b.day;
 
+  /// [days] as the chart and the table show them; the one that equals
+  /// [today] is in progress.
+  static List<DayFigures> figuresOf(
+    List<DayTarget> days, {
+    required DateTime? today,
+    required String currency,
+  }) => [
+    for (final d in days)
+      DayFigures.of(d, currency: currency, isToday: _sameDay(d.date, today)),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final figures = [
-      for (final d in days)
-        DayFigures.of(d, currency: currency, isToday: _sameDay(d.date, today)),
-    ];
-    final inProgress = figures.where((d) => d.isToday).firstOrNull;
+    final figures = figuresOf(days, today: today, currency: currency);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ChartCard(days: figures, currency: currency),
+        DayByDayList(
+          days: figures,
+          currency: currency,
+          budgetId: budgetId,
+          tableLimit: tableLimit,
+          onOpenDay: onOpenDay,
+        ),
+      ],
+    );
+  }
+}
+
+/// What [DayByDay] lists under its chart: the note for an expense just
+/// recorded today, the table's key and the table.
+class DayByDayList extends StatelessWidget {
+  final List<DayFigures> days;
+  final String currency;
+  final String? budgetId;
+  final int? tableLimit;
+  final ValueChanged<DateTime>? onOpenDay;
+
+  const DayByDayList({
+    super.key,
+    required this.days,
+    required this.currency,
+    this.budgetId,
+    this.tableLimit = 7,
+    this.onOpenDay,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final inProgress = days.where((d) => d.isToday).firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (inProgress != null) ...[
           // "Dinner out ₹700 recorded. Today is ₹131.82 over …" once an
           // added expense lands in today (spec §5 demo 5).
@@ -277,7 +322,7 @@ class DayByDay extends StatelessWidget {
         const DayByDayTableKey(),
         const SizedBox(height: 6),
         DayByDayTable(
-          days: figures,
+          days: days,
           currency: currency,
           limit: tableLimit,
           onOpenDay: onOpenDay,
@@ -323,6 +368,10 @@ class _ChartColors {
   final Color stopRing;
   final Color hair;
   final Color muted;
+
+  /// The line of the budget behind: the quiet `track` tone, 3:1 on the card
+  /// in every palette. Its name is `muted`, as text.
+  final Color behind;
   final double targetWidth;
 
   const _ChartColors({
@@ -333,6 +382,7 @@ class _ChartColors {
     required this.stopRing,
     required this.hair,
     required this.muted,
+    required this.behind,
     required this.targetWidth,
   });
 
@@ -349,6 +399,7 @@ class _ChartColors {
       stopRing: dark ? theme.scaffoldBackgroundColor : surface,
       hair: line.hair,
       muted: theme.colorScheme.onSurfaceVariant,
+      behind: line.track,
       // 6 dp, dark 5 (spec §3.4).
       targetWidth: dark ? 5 : 6,
     );
@@ -364,6 +415,7 @@ class _ChartColors {
       other.stopRing == stopRing &&
       other.hair == hair &&
       other.muted == muted &&
+      other.behind == behind &&
       other.targetWidth == targetWidth;
 
   @override
@@ -375,6 +427,7 @@ class _ChartColors {
     stopRing,
     hair,
     muted,
+    behind,
     targetWidth,
   );
 }
@@ -389,9 +442,7 @@ class _ChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final colors = _ChartColors.of(context);
-    final dark = theme.brightness == Brightness.dark;
     final finished = [
       for (final d in days)
         if (!d.isToday) d,
@@ -430,6 +481,116 @@ class _ChartCard extends StatelessWidget {
       todayInProgress: hasToday,
     );
 
+    return _ChartFrame(
+      colors: colors,
+      label: label,
+      legend: _Legend(colors: colors, showToday: hasToday, full: large),
+      plot: (context, width) {
+        final scale = width / DayByDayScale.width;
+        final start = DayByDayScale.plotStart(
+          widestLabel: widestLabel,
+          scale: scale,
+        );
+        final stops = DayByDayScale.stops(
+          count: days.length,
+          scale: scale,
+          start: start,
+        );
+        final drawing = Stack(
+          fit: StackFit.expand,
+          children: [
+            // A new scale (today's spending passing the
+            // top) or another period cross-fades the axis and
+            // bars over 160 ms instead of jumping; today's
+            // stop moves on its own layer.
+            FadeSwap(
+              swapKey: (max, period),
+              child: CustomPaint(
+                painter: _DayByDayPainter(
+                  days: days,
+                  max: max,
+                  start: start,
+                  stops: stops,
+                  moneyLabels: moneyLabels,
+                  colors: colors,
+                  labelStyle: labelStyle,
+                  axisLabel: ReportCopy.dayAxis([for (final d in days) d.date]),
+                  rtl: rtl,
+                ),
+              ),
+            ),
+            if (hasToday)
+              // Another period: today's stop fades in with
+              // the new days rather than appearing.
+              FadeOnChange(
+                changeKey: period,
+                child: _TodayLayer(
+                  days: days,
+                  max: max,
+                  start: start,
+                  stops: stops,
+                  colors: colors,
+                  rtl: rtl,
+                ),
+              ),
+          ],
+        );
+        // The drawing sweeps in from the start edge once a
+        // visit (300 ms lineOut, the lines drawing as they
+        // go); its two labels fade in after what they name
+        // (200 ms). Reduced motion: drawn at once.
+        return ChartReveal(
+          builder: (context, t, revealing) => Stack(
+            fit: StackFit.expand,
+            children: [
+              ClipRect(
+                clipper: _SweepClipper(
+                  t: t,
+                  rtl: rtl,
+                  from: (start - 10) * scale,
+                ),
+                child: drawing,
+              ),
+              if (!large)
+                AnimatedOpacity(
+                  opacity: revealing ? 0 : 1,
+                  duration: AppMotion.standard,
+                  curve: AppMotion.lineOut,
+                  child: _PlotLabels(
+                    days: days,
+                    max: max,
+                    scale: scale,
+                    stops: stops,
+                    colors: colors,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The card a chart sits in: `surface`, radius 16 (dark: a 1 dp `hair`
+/// border), the drawing at 320 × 188 scaled to its width, said as one
+/// image, and the legend under it.
+class _ChartFrame extends StatelessWidget {
+  final _ChartColors colors;
+  final String label;
+  final Widget Function(BuildContext context, double width) plot;
+  final Widget legend;
+
+  const _ChartFrame({
+    required this.colors,
+    required this.label,
+    required this.plot,
+    required this.legend,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -447,101 +608,17 @@ class _ChartCard extends StatelessWidget {
               label: label,
               child: ExcludeSemantics(
                 child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final scale = constraints.maxWidth / DayByDayScale.width;
-                    final start = DayByDayScale.plotStart(
-                      widestLabel: widestLabel,
-                      scale: scale,
-                    );
-                    final stops = DayByDayScale.stops(
-                      count: days.length,
-                      scale: scale,
-                      start: start,
-                    );
-                    final drawing = Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        // A new scale (today's spending passing the
-                        // top) or another period cross-fades the axis and
-                        // bars over 160 ms instead of jumping; today's
-                        // stop moves on its own layer.
-                        FadeSwap(
-                          swapKey: (max, period),
-                          child: CustomPaint(
-                            painter: _DayByDayPainter(
-                              days: days,
-                              max: max,
-                              start: start,
-                              stops: stops,
-                              moneyLabels: moneyLabels,
-                              colors: colors,
-                              labelStyle: labelStyle,
-                              axisLabel: ReportCopy.dayAxis([
-                                for (final d in days) d.date,
-                              ]),
-                              rtl: rtl,
-                            ),
-                          ),
-                        ),
-                        if (hasToday)
-                          // Another period: today's stop fades in with
-                          // the new days rather than appearing.
-                          FadeOnChange(
-                            changeKey: period,
-                            child: _TodayLayer(
-                              days: days,
-                              max: max,
-                              start: start,
-                              stops: stops,
-                              colors: colors,
-                              rtl: rtl,
-                            ),
-                          ),
-                      ],
-                    );
-                    // The drawing sweeps in from the start edge once a
-                    // visit (300 ms lineOut, the lines drawing as they
-                    // go); its two labels fade in after what they name
-                    // (200 ms). Reduced motion: drawn at once.
-                    return AspectRatio(
-                      key: DayByDay.plotKey,
-                      aspectRatio: DayByDayScale.width / DayByDayScale.height,
-                      child: ChartReveal(
-                        builder: (context, t, revealing) => Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ClipRect(
-                              clipper: _SweepClipper(
-                                t: t,
-                                rtl: rtl,
-                                from: (start - 10) * scale,
-                              ),
-                              child: drawing,
-                            ),
-                            if (!large)
-                              AnimatedOpacity(
-                                opacity: revealing ? 0 : 1,
-                                duration: AppMotion.standard,
-                                curve: AppMotion.lineOut,
-                                child: _PlotLabels(
-                                  days: days,
-                                  max: max,
-                                  scale: scale,
-                                  stops: stops,
-                                  colors: colors,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                  builder: (context, constraints) => AspectRatio(
+                    key: DayByDay.plotKey,
+                    aspectRatio: DayByDayScale.width / DayByDayScale.height,
+                    child: plot(context, constraints.maxWidth),
+                  ),
                 ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: _Legend(colors: colors, showToday: hasToday, full: large),
+              child: legend,
             ),
           ],
         ),
@@ -559,10 +636,14 @@ class _Legend extends StatelessWidget {
   final bool showToday;
   final bool full;
 
+  /// The grey line's name, when the plot doesn't carry it.
+  final String? behind;
+
   const _Legend({
     required this.colors,
     required this.showToday,
     required this.full,
+    this.behind,
   });
 
   @override
@@ -621,6 +702,18 @@ class _Legend extends StatelessWidget {
               ),
             ),
             ReportCopy.legendToday,
+          ),
+        if (behind case final name?)
+          item(
+            Container(
+              width: 18,
+              height: 2,
+              decoration: BoxDecoration(
+                color: colors.behind,
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+            name,
           ),
       ],
     );
@@ -921,68 +1014,57 @@ class _DayByDayPainter extends CustomPainter {
     Offset c,
     bool over,
     StopSizes stops,
-    _ChartColors colors,
-  ) {
+    _ChartColors colors, {
+    double opacity = 1,
+  }) {
+    Color faded(Color color) =>
+        opacity >= 1 ? color : color.withValues(alpha: color.a * opacity);
     if (over) {
-      canvas.drawCircle(c, stops.over, Paint()..color = colors.surface);
+      canvas.drawCircle(c, stops.over, Paint()..color = faded(colors.surface));
       canvas.drawCircle(
         c,
         stops.over,
         Paint()
-          ..color = colors.over
+          ..color = faded(colors.over)
           ..style = PaintingStyle.stroke
           ..strokeWidth = stops.overRing,
       );
       final cross = Paint()
-        ..color = colors.over
+        ..color = faded(colors.over)
         ..strokeWidth = stops.crossStroke
         ..strokeCap = StrokeCap.round;
       final x = stops.cross;
       canvas.drawLine(c.translate(-x, -x), c.translate(x, x), cross);
       canvas.drawLine(c.translate(x, -x), c.translate(-x, x), cross);
     } else {
-      canvas.drawCircle(c, stops.under, Paint()..color = colors.spent);
+      canvas.drawCircle(c, stops.under, Paint()..color = faded(colors.spent));
       canvas.drawCircle(
         c,
         stops.under,
         Paint()
-          ..color = colors.stopRing
+          ..color = faded(colors.stopRing)
           ..style = PaintingStyle.stroke
           ..strokeWidth = stops.underRing,
       );
     }
   }
 
-  /// [text] with its baseline at [baseline] (as SVG text sits), starting
-  /// at its x (ending there, right to left) or centred on it. Figures are
-  /// laid out left to right in every language; [words] follow the reading
-  /// direction.
+  /// [_chartText] in the chart's label style.
   void _text(
     Canvas canvas,
     String text,
     Offset baseline, {
     bool center = false,
     bool words = false,
-  }) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: labelStyle),
-      textDirection: rtl && words ? TextDirection.rtl : TextDirection.ltr,
-      textScaler: TextScaler.noScaling,
-    )..layout();
-    final ascent = painter.computeDistanceToActualBaseline(
-      TextBaseline.alphabetic,
-    );
-    painter.paint(
-      canvas,
-      Offset(
-        center
-            ? baseline.dx - painter.width / 2
-            : (rtl ? baseline.dx - painter.width : baseline.dx),
-        baseline.dy - ascent,
-      ),
-    );
-    painter.dispose();
-  }
+  }) => _chartText(
+    canvas,
+    text,
+    baseline,
+    style: labelStyle,
+    rtl: rtl,
+    center: center,
+    words: words,
+  );
 
   @override
   bool shouldRepaint(_DayByDayPainter old) =>
@@ -995,6 +1077,39 @@ class _DayByDayPainter extends CustomPainter {
       old.labelStyle != labelStyle ||
       old.axisLabel != axisLabel ||
       old.rtl != rtl;
+}
+
+/// [text] with its baseline at [baseline] (as SVG text sits), starting
+/// at its x (ending there, right to left) or centred on it. Figures are
+/// laid out left to right in every language; [words] follow the reading
+/// direction.
+void _chartText(
+  Canvas canvas,
+  String text,
+  Offset baseline, {
+  required TextStyle style,
+  required bool rtl,
+  bool center = false,
+  bool words = false,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: rtl && words ? TextDirection.rtl : TextDirection.ltr,
+    textScaler: TextScaler.noScaling,
+  )..layout();
+  final ascent = painter.computeDistanceToActualBaseline(
+    TextBaseline.alphabetic,
+  );
+  painter.paint(
+    canvas,
+    Offset(
+      center
+          ? baseline.dx - painter.width / 2
+          : (rtl ? baseline.dx - painter.width : baseline.dx),
+      baseline.dy - ascent,
+    ),
+  );
+  painter.dispose();
 }
 
 /// What today's layer draws now, for tests.
@@ -1018,6 +1133,9 @@ abstract interface class TodayStopView {
 /// period) or reduced motion jumps.
 class _TodayLayer extends StatefulWidget {
   final List<DayFigures> days;
+
+  /// How many days the axis has when it runs past [days].
+  final int? axisDays;
   final double max;
   final double start;
   final StopSizes stops;
@@ -1026,6 +1144,7 @@ class _TodayLayer extends StatefulWidget {
 
   const _TodayLayer({
     required this.days,
+    this.axisDays,
     required this.max,
     required this.start,
     required this.stops,
@@ -1058,6 +1177,7 @@ class _TodayLayerState extends State<_TodayLayer>
         old.days.length == widget.days.length &&
         old.days[i].isToday &&
         old.days[i].date == widget.days[i].date &&
+        old.axisDays == widget.axisDays &&
         old.start == widget.start &&
         old.stops == widget.stops;
     if (!sameDays || AppMotion.isReduced(context)) {
@@ -1090,6 +1210,7 @@ class _TodayLayerState extends State<_TodayLayer>
       key: DayByDay.todayKey,
       painter: _TodayStopPainter(
         days: widget.days,
+        axisDays: widget.axisDays,
         max: widget.max,
         start: widget.start,
         stops: widget.stops,
@@ -1114,6 +1235,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
   static const double _fadeMs = 160;
 
   final List<DayFigures> days;
+  final int? axisDays;
   final double max;
   final double start;
   final StopSizes stops;
@@ -1126,6 +1248,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
 
   _TodayStopPainter({
     required this.days,
+    this.axisDays,
     required this.max,
     required this.start,
     required this.stops,
@@ -1195,7 +1318,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
     final i = _today;
     if (i < 0) return;
     final s = size.width / DayByDayScale.width;
-    final count = days.length;
+    final count = axisDays ?? days.length;
     final today = days[i];
     double mx(double x) => rtl ? size.width - x : x;
     final x = mx(DayByDayScale.x(i, count, start: start) * s);
@@ -1284,6 +1407,7 @@ class _TodayStopPainter extends CustomPainter implements TodayStopView {
   @override
   bool shouldRepaint(_TodayStopPainter old) =>
       !listEquals(old.days, days) ||
+      old.axisDays != axisDays ||
       old.max != max ||
       old.start != start ||
       old.stops != stops ||

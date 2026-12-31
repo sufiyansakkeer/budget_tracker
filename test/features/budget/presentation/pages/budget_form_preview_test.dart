@@ -94,8 +94,9 @@ void main() {
     expect(find.text('₹659.09'), findsOneWidget);
     // 20,800 ÷ 21, floored.
     expect(find.text('About ₹990.47'), findsOneWidget);
+    // Said at once, while its figure still rolls.
     expect(
-      find.textContaining('₹26,000 left in this budget', findRichText: true),
+      find.bySemanticsLabel(RegExp('₹26,000 left in this budget')),
       findsOneWidget,
     );
 
@@ -107,6 +108,10 @@ void main() {
         .single;
     expect(painter.fromPieces, isNotNull);
     await tester.pumpAndSettle();
+    expect(
+      find.textContaining('₹26,000 left in this budget', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a budget for later shows its first day in muted ink, not for '

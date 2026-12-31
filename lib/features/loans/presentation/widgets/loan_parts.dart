@@ -127,6 +127,33 @@ class _LoanArrivalState extends State<LoanArrival>
       FadeTransition(opacity: _opacity, child: widget.child);
 }
 
+/// A part of a row that is there only sometimes: one that comes later
+/// fades in at its place. Takes no room while [child] is null.
+class LoanSometimes extends StatefulWidget {
+  final Widget? child;
+
+  const LoanSometimes({super.key, required this.child});
+
+  @override
+  State<LoanSometimes> createState() => _LoanSometimesState();
+}
+
+class _LoanSometimesState extends State<LoanSometimes> {
+  bool _arrives = false;
+
+  @override
+  void didUpdateWidget(LoanSometimes old) {
+    super.didUpdateWidget(old);
+    if (old.child == null && widget.child != null) _arrives = true;
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (widget.child) {
+    null => const SizedBox.shrink(),
+    final child => LoanArrival(animate: _arrives, child: child),
+  };
+}
+
 /// One piece of a list that changes in place: it glides when [token]
 /// changes and moves it, and fades in when it [arrives] later.
 class LoanMoving extends StatelessWidget {

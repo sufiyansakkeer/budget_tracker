@@ -397,6 +397,18 @@ abstract final class ReportCopy {
     required int underDays,
     required bool todayInProgress,
   }) {
+    final middle = _chartMiddle(overDays, underDays, todayInProgress);
+    return middle == null
+        ? _t.reportChartLabelPlain
+        : _t.reportChartLabel(middle);
+  }
+
+  /// Which days went over and which didn't; null with no day to speak of.
+  static String? _chartMiddle(
+    List<DateTime> overDays,
+    int underDays,
+    bool todayInProgress,
+  ) {
     String? middle;
     if (overDays.isNotEmpty) {
       final days = _dayList(overDays);
@@ -411,10 +423,36 @@ abstract final class ReportCopy {
           ? _t.reportChartToday
           : _t.reportChartWithToday(middle);
     }
-    return middle == null
-        ? _t.reportChartLabelPlain
-        : _t.reportChartLabel(middle);
+    return middle;
   }
+
+  /// The label of a chart two budgets share: [chartLabel]'s sentences,
+  /// without the last when no table lists the days ([listedBelow]), then
+  /// "November is the grey line behind it." ([behind]).
+  static String compareLabel({
+    required List<DateTime> overDays,
+    required int underDays,
+    required bool todayInProgress,
+    required String? behind,
+    required bool listedBelow,
+  }) {
+    final middle = _chartMiddle(overDays, underDays, todayInProgress);
+    return [
+      if (middle == null)
+        _t.reportChartLabelPlain
+      else if (listedBelow)
+        _t.reportChartLabel(middle)
+      else
+        _t.reportChartLabelShort(middle),
+      if (behind != null) _t.reportChartBehind(behind),
+    ].join(' ');
+  }
+
+  /// The day axis two budgets share: "Day of the budget".
+  static String get dayOfBudget => _t.reportDayOfBudget;
+
+  /// A running budget's line behind another: "December so far".
+  static String soFar(String name) => _t.reportSoFar(name);
 
   /// "1 and 3 December", "1, 3 and 5 December", "30 November and 2
   /// December".

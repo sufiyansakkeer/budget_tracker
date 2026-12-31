@@ -243,7 +243,14 @@ void main() {
   testWidgets('the paid row waits for the drop, fades, then its space '
       'closes and the count rolls on', (tester) async {
     final bloc = await pumpHome(tester, homeWithPhone());
-    String count() => tester.widget<RollingText>(find.byType(RollingText)).text;
+    String count() => tester
+        .widget<RollingText>(
+          find.descendant(
+            of: find.byType(ComingUpSection),
+            matching: find.byType(RollingText),
+          ),
+        )
+        .text;
     final before = count();
     await tester.tap(
       find.byKey(const Key('comingUp_notLinked_phone_2026-12-05')),
@@ -276,7 +283,14 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.pump();
-    String count() => tester.widget<RollingText>(find.byType(RollingText)).text;
+    String count() => tester
+        .widget<RollingText>(
+          find.descendant(
+            of: find.byType(ComingUpSection),
+            matching: find.byType(RollingText),
+          ),
+        )
+        .text;
     final before = count();
     final row = find.byKey(const Key('comingUp_notLinked_phone_2026-12-05'));
     await tester.tap(row);

@@ -17,6 +17,7 @@ import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dar
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:monivo/features/dashboard/presentation/bloc/dashboard_state.dart';
+import 'package:monivo/features/dashboard/presentation/line/coming_up.dart';
 import 'package:monivo/features/dashboard/presentation/pages/dashboard_screen.dart';
 import 'package:monivo/features/pay_later/presentation/bloc/pay_later_summary_cubit.dart';
 import 'package:monivo/features/settings/domain/entities/app_settings.dart';
@@ -415,7 +416,7 @@ void main() {
     expect(find.textContaining('December’s figures'), findsOneWidget);
     expect(find.text('Spent today'), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const Key('spentTodayAside'))).data,
+      tester.widget<RollingText>(find.byKey(const Key('spentTodayAside'))).text,
       '₹180',
     );
     expect(find.byKey(const ValueKey('recent_lunch')), findsOneWidget);

@@ -3456,11 +3456,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String planDayOf(String day, String total) {
-    return 'Day $day of $total';
-  }
-
-  @override
   String get planEditBudget => 'Edit budget';
 
   @override
@@ -3468,11 +3463,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planPaidEarly => 'Paid early? Start new budget period';
-
-  @override
-  String planStripToday(int day) {
-    return 'Today, day $day';
-  }
 
   @override
   String get planOtherBudgets => 'Other budgets';
@@ -4821,6 +4811,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get budgetLastDay => 'Last day';
+
+  @override
+  String budgetDaysMoreEach(String amount) {
+    return '+$amount each';
+  }
+
+  @override
+  String budgetDaysLessEach(String amount) {
+    return '−$amount each';
+  }
+
+  @override
+  String budgetDaysMoreEachSpoken(String amount) {
+    return '$amount more each day';
+  }
+
+  @override
+  String budgetDaysLessEachSpoken(String amount) {
+    return '$amount less each day';
+  }
 
   @override
   String budgetDaysLeft(int count) {
@@ -10308,6 +10318,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Spent each day against that day\'s Safe Spending. The table below lists every value.';
 
   @override
+  String reportChartLabelShort(String middle) {
+    return 'Spent each day against that day\'s Safe Spending. $middle.';
+  }
+
+  @override
+  String reportChartBehind(String name) {
+    return '$name is the grey line behind it.';
+  }
+
+  @override
+  String reportSoFar(String name) {
+    return '$name so far';
+  }
+
+  @override
+  String get reportDayOfBudget => 'Day of the budget';
+
+  @override
   String reportChartOverUnder(String days) {
     return 'Over on $days, under on the other finished days';
   }
@@ -11647,6 +11675,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get palettePreviewBand => 'Preview, until you tap Use';
+
+  @override
+  String paletteYoursNow(String name) {
+    return '$name, yours now';
+  }
+
+  @override
+  String paletteCompareSpoken(String name) {
+    return 'Compare with $name, your palette now';
+  }
+
+  @override
+  String paletteCompareValue(int percent, String tried, String yours) {
+    return '$percent% $tried, the rest $yours';
+  }
 
   @override
   String get paletteTodayWord => 'today';
@@ -14205,6 +14248,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String loanTailShort(String budget, String amount) {
     return '$budget is $amount short.';
+  }
+
+  @override
+  String loanPayoffMore(String amount, String day) {
+    return '$amount more a day, to $day';
+  }
+
+  @override
+  String loanPayoffLess(String amount, String day) {
+    return '$amount less a day, to $day';
+  }
+
+  @override
+  String loanPayoffMoreIn(String amount, String budget, String day) {
+    return '$amount more a day in $budget, to $day';
+  }
+
+  @override
+  String loanPayoffLessIn(String amount, String budget, String day) {
+    return '$amount less a day in $budget, to $day';
   }
 
   @override

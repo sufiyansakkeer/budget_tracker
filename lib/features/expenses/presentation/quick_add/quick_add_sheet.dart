@@ -24,6 +24,7 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_amount_pad.dart';
 import '../../../../core/widgets/app_animated_size.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/fade_slide_in.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
@@ -885,22 +886,35 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 onChanged: _setPayLater,
               ),
             ),
-          if (_payLater && !locked)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: TabSelector(
-                key: const Key('tabSelector'),
-                tabs: _loadingTabs ? null : _tabs,
-                failed: _tabsFailed,
-                onRetry: _loadTabs,
-                currency: currency,
-                selectedTabId: _tabId,
-                errorText: _tabError,
-                onSelected: (id) => setState(() {
-                  _tabId = id;
-                  _tabError = null;
-                }),
-                onCreateTab: () => _createTab(budget),
+          // Opens under the switch as it fades in and closes once it has
+          // faded out; what is below moves with it. The pad is docked, so
+          // its keys stay where they are.
+          if (!locked)
+            AppAnimatedSize(
+              duration: AppMotion.standard,
+              curve: AppMotion.lineOut,
+              alignment: Alignment.topCenter,
+              child: AppFadeSwap(
+                duration: AppMotion.micro,
+                child: _payLater
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                        child: TabSelector(
+                          key: const Key('tabSelector'),
+                          tabs: _loadingTabs ? null : _tabs,
+                          failed: _tabsFailed,
+                          onRetry: _loadTabs,
+                          currency: currency,
+                          selectedTabId: _tabId,
+                          errorText: _tabError,
+                          onSelected: (id) => setState(() {
+                            _tabId = id;
+                            _tabError = null;
+                          }),
+                          onCreateTab: () => _createTab(budget),
+                        ),
+                      )
+                    : const SizedBox(width: double.infinity),
               ),
             ),
         ],

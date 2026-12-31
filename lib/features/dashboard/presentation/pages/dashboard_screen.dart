@@ -345,20 +345,22 @@ class _DashboardContent extends StatelessWidget {
                 RecordAgain.record(context, p, e, refocus: refocus),
           ),
           // The map's key (spec §3.1): what was spent today, each expense
-          // a row with the platform's spent dot.
-          SpentTodayHeading(entity: e),
-          // The rows fade in when they change (160 ms, spec §5 demo 1).
+          // a row with the platform's spent dot. Another budget's amount
+          // shows at once: only spending rolls it.
+          SpentTodayHeading(key: ValueKey('spent_${e.budgetId}'), entity: e),
+          // The rows fade in when they change (160 ms, spec §5 demo 1), the
+          // day's first one too.
           _BudgetAxis(
             budgetId: e.budgetId,
             order: order,
-            child: expenses.isEmpty
-                ? const SizedBox.shrink()
-                : FadeOnChange(
-                    changeKey: Object.hashAll([
-                      for (final t in expenses)
-                        (t.expense.id, t.expense.amount, t.expense.note),
-                    ]),
-                    child: TodayRows(
+            child: FadeOnChange(
+              changeKey: Object.hashAll([
+                for (final t in expenses)
+                  (t.expense.id, t.expense.amount, t.expense.note),
+              ]),
+              child: expenses.isEmpty
+                  ? const SizedBox.shrink()
+                  : TodayRows(
                       expenses: expenses,
                       currency: e.currency,
                       onExpense: (t) => _openExpense(context, t, e.currency),
@@ -369,7 +371,7 @@ class _DashboardContent extends StatelessWidget {
                         onExpense: (t) => _openExpense(context, t, e.currency),
                       ),
                     ),
-                  ),
+            ),
           ),
           if (e.committedSpentToday > 0)
             Padding(

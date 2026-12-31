@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/widgets/change_motion.dart';
 
 /// A settings row's leading icon (spec §3.5, as Tools draws its rows): a
 /// plain 22 dp icon in ink, no tile, in a [width] dp column. Muted when the
@@ -52,7 +53,7 @@ class SettingsTile extends StatelessWidget {
   final String title;
 
   /// A line about where things stand ("Last backed up Thu 3 Dec"), in the
-  /// text colour, above [subtitle].
+  /// text colour, above [subtitle]. It cross-fades (160 ms) when it changes.
   final String? state;
   final String? subtitle;
 
@@ -132,9 +133,14 @@ class SettingsTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (state != null)
-                  Text(
-                    state!,
-                    style: TextStyle(color: enabled ? scheme.onSurface : null),
+                  FadeSwap(
+                    swapKey: state,
+                    child: Text(
+                      state!,
+                      style: TextStyle(
+                        color: enabled ? scheme.onSurface : null,
+                      ),
+                    ),
                   ),
                 if (subtitle != null) Text(subtitle!),
                 if (valueUnder) Text(value),

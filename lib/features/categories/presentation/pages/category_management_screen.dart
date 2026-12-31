@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/category_icons/category_glyph.dart';
@@ -69,6 +70,10 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
     if (result == null || !context.mounted) return;
     switch (result) {
       case CategoryDraft(:final id, :final name, :final icon, :final colorHex):
+        // Its row waits for the sheet to drop before it arrives.
+        if (id == null && !AppMotion.isReduced(context)) {
+          MotionHold.hold(AppMotion.sheetExit);
+        }
         bloc.add(
           CategorySave(id: id, name: name, icon: icon, colorHex: colorHex),
         );
@@ -205,10 +210,13 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
 /// The two lists. Archiving or unarchiving moves a row between them in
 /// three steps rather than in one frame: the row fades out where it was
 /// (160 ms, ease-in), then its list closes up and the other opens
-/// ([AppAnimatedSize], 160 ms) as the row fades in at its new place
-/// (160 ms, ease-out). The counts cross-fade, and the Archived section
-/// fades in or out with its first or last row. A move back while the row
-/// is leaving brings it back where it was. Reduced motion: at once.
+/// ([AppAnimatedSize], 200 ms) as the row fades in at its new place
+/// (160 ms, ease-out, once the rows it moves have made room). The counts
+/// cross-fade, and the Archived section fades in or out with its first or
+/// last row. A move back while the row is leaving brings it back where it
+/// was. A category just added arrives the same way once its sheet has
+/// dropped, and the list scrolls to it if it is out of sight. The rows
+/// under a change glide ([Glide], 200 ms). Reduced motion: at once.
 class _CategoryList extends StatefulWidget {
   final CategoryState state;
   final VoidCallback onNew;
@@ -223,7 +231,7 @@ class _CategoryList extends StatefulWidget {
     required this.onRestore,
   });
 
-  /// One step of a move: the fade out, the close, the fade in.
+  /// One step of a move: the fade out, the fade in.
   static const Duration step = AppMotion.crossFade;
 
   @override
@@ -240,6 +248,9 @@ class _CategoryListState extends State<_CategoryList> {
   /// Rows that fade in as they join their new list.
   final Set<String> _arriving = {};
 
+  /// The category just added, to scroll to once its row is laid out.
+  String? _revealing;
+
   /// Whether the lists have been drawn: the Archived heading fades in only
   /// when it appears later.
   bool _drawn = false;
@@ -247,13 +258,23 @@ class _CategoryListState extends State<_CategoryList> {
   @override
   void didUpdateWidget(_CategoryList old) {
     super.didUpdateWidget(old);
+    final before = {for (final c in old.state.categories) c.id: c};
+    // By its id: the state's own `added` goes with the notice, which is
+    // taken before this frame. The first load adds nothing.
+    final added = before.isEmpty
+        ? null
+        : widget.state.categories
+              .where((c) => !before.containsKey(c.id))
+              .firstOrNull
+              ?.id;
+    if (added != null) _revealing = added;
     if (AppMotion.isReduced(context)) {
       _leaving.clear();
       _waiting.clear();
       _arriving.clear();
       return;
     }
-    final before = {for (final c in old.state.categories) c.id: c};
+    if (added != null) _arrive(added);
     for (final c in widget.state.categories) {
       final was = before[c.id];
       if (was == null || was.isArchived == c.isArchived) continue;
@@ -273,6 +294,51 @@ class _CategoryListState extends State<_CategoryList> {
     _waiting.retainAll(ids);
     _leaving.removeWhere((id, _) => !ids.contains(id));
   }
+
+  /// The new category's row joins the list, once its sheet has dropped.
+  void _arrive(String id) {
+    if (!MotionHold.active) {
+      _arriving.add(id);
+      return;
+    }
+    _waiting.add(id);
+    MotionHold.after(() {
+      if (!mounted || !_waiting.contains(id)) return;
+      setState(() {
+        _waiting.remove(id);
+        _arriving.add(id);
+      });
+    });
+  }
+
+  /// Scrolls to [row], just added, if it isn't in sight above its notice.
+  /// [opening]: its space is still opening, so the list will be longer.
+  void _reveal(BuildContext row, {required bool opening}) {
+    final box = row.findRenderObject();
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    final position = Scrollable.maybeOf(row)?.position;
+    if (box is! RenderBox || viewport == null || position == null) return;
+    final top = viewport.getOffsetToReveal(box, 0).offset;
+    final bottom = viewport.getOffsetToReveal(box, 1).offset + _noticeRoom;
+    if (position.pixels >= bottom && position.pixels <= top) return;
+    final end = position.maxScrollExtent + (opening ? box.size.height : 0);
+    final to = viewport
+        .getOffsetToReveal(box, 0.5)
+        .offset
+        .clamp(position.minScrollExtent, end);
+    if (opening) {
+      position.animateTo(
+        to,
+        duration: Glide.duration,
+        curve: AppMotion.lineOut,
+      );
+    } else {
+      position.jumpTo(to);
+    }
+  }
+
+  /// What the "added" notice covers at the foot of the list.
+  static const double _noticeRoom = 96;
 
   /// The old copy has faded out: the row joins its new list.
   void _left(String id) {
@@ -306,13 +372,26 @@ class _CategoryListState extends State<_CategoryList> {
 
   /// A row's fade. An arriving row's fade-in is read once, when it is
   /// built at its new place, so its id is used up here.
-  Widget _fade(ExpenseCategory c, bool shown, Widget row) => _RowFade(
-    key: ValueKey(c.id),
-    shown: shown,
-    appear: shown && _arriving.remove(c.id),
-    onHidden: () => _left(c.id),
-    child: row,
-  );
+  Widget _fade(ExpenseCategory c, bool shown, Widget row, Object order) {
+    final appear = shown && _arriving.remove(c.id);
+    final reveal = _revealing == c.id;
+    if (reveal) _revealing = null;
+    return Glide(
+      key: ValueKey(c.id),
+      token: order,
+      child: _RowFade(
+        shown: shown,
+        appear: appear,
+        onShown: reveal ? (row) => _reveal(row, opening: appear) : null,
+        onHidden: () => _left(c.id),
+        child: row,
+      ),
+    );
+  }
+
+  /// Changes when rows join, leave or change places.
+  static Object _orderOf(List<(ExpenseCategory, bool)> rows) =>
+      Object.hashAll([for (final (c, _) in rows) c.id]);
 
   @override
   Widget build(BuildContext context) {
@@ -321,6 +400,8 @@ class _CategoryListState extends State<_CategoryList> {
     final state = widget.state;
     final active = _rows(state.active, archived: false);
     final archived = _rows(state.archived, archived: true);
+    final activeOrder = _orderOf(active);
+    final archivedOrder = _orderOf(archived);
     final archivedShown = archived.any((r) => r.$2);
     final drawn = _drawn;
     _drawn = true;
@@ -348,7 +429,8 @@ class _CategoryListState extends State<_CategoryList> {
           ),
           const SizedBox(height: AppSpacing.xs),
           AppAnimatedSize(
-            duration: _CategoryList.step,
+            duration: Glide.duration,
+            curve: AppMotion.lineOut,
             alignment: AlignmentDirectional.topStart,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -366,12 +448,14 @@ class _CategoryListState extends State<_CategoryList> {
                       trailing: const CategoryEditMark(),
                       onTap: () => widget.onEdit(c),
                     ),
+                    activeOrder,
                   ),
               ],
             ),
           ),
           AppAnimatedSize(
-            duration: _CategoryList.step,
+            duration: Glide.duration,
+            curve: AppMotion.lineOut,
             alignment: AlignmentDirectional.topStart,
             child: archived.isEmpty
                 ? const SizedBox(width: double.infinity)
@@ -399,7 +483,12 @@ class _CategoryListState extends State<_CategoryList> {
                         ),
                       ),
                       for (final (i, (c, shown)) in archived.indexed)
-                        _fade(c, shown, _archivedRow(c, first: i == 0)),
+                        _fade(
+                          c,
+                          shown,
+                          _archivedRow(c, first: i == 0),
+                          archivedOrder,
+                        ),
                     ],
                   ),
           ),
@@ -437,18 +526,25 @@ class _CategoryListState extends State<_CategoryList> {
 
 /// A row that fades in (160 ms, ease-out) while [shown] and out (160 ms,
 /// ease-in) once not, then calls [onHidden]; out of reach while it goes.
-/// With [appear] it fades in when it is first built. A change mid-fade
+/// With [appear] it fades in when it is first built, [_makeRoom] later.
+/// [onShown] is told once its first frame is laid out. A change mid-fade
 /// turns round from where it is. At once with reduced motion.
 class _RowFade extends StatefulWidget {
   final bool shown;
   final bool appear;
   final VoidCallback? onHidden;
+  final ValueChanged<BuildContext>? onShown;
   final Widget child;
+
+  /// How long an arriving row waits for the rows it moves to clear its
+  /// place.
+  static const Duration _makeRoom = Duration(milliseconds: 60);
 
   const _RowFade({
     super.key,
     required this.shown,
     this.appear = false,
+    this.onShown,
     this.onHidden,
     required this.child,
   });
@@ -465,16 +561,28 @@ class _RowFadeState extends State<_RowFade>
   @override
   void initState() {
     super.initState();
+    final wait = widget.appear ? _RowFade._makeRoom : Duration.zero;
+    final total = wait + _CategoryList.step;
     _c = AnimationController(
       vsync: this,
-      duration: _CategoryList.step,
+      duration: total,
+      reverseDuration: _CategoryList.step,
       value: widget.shown && !widget.appear ? 1 : 0,
     )..addStatusListener(_onStatus);
     _opacity = CurvedAnimation(
       parent: _c,
-      curve: AppMotion.lineOut,
+      curve: Interval(
+        wait.inMicroseconds / total.inMicroseconds,
+        1,
+        curve: AppMotion.lineOut,
+      ),
       reverseCurve: AppMotion.lineIn,
     );
+    if (widget.onShown case final onShown?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) onShown(context);
+      });
+    }
   }
 
   @override

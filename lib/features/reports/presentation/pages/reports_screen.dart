@@ -32,6 +32,7 @@ import '../widgets/daily_columns_chart.dart';
 import '../widgets/day_by_day_chart.dart';
 import '../widgets/day_figures.dart';
 import '../widgets/empty_reports_state.dart';
+import '../widgets/report_budget_view.dart';
 import '../widgets/report_copy.dart';
 import '../widgets/report_cycle.dart';
 import '../widgets/report_export_action.dart';
@@ -86,7 +87,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     super.initState();
     // Opens on the active budget, or in a new budget's first days on the
     // one that ended; with no budget, on this month.
-    context.read<ReportsBloc>().add(const ReportsLoad(followBudget: true));
+    context.read<ReportsBloc>().add(
+      const ReportsLoad(followBudget: true, compareBudgets: true),
+    );
     _openOn(widget.budgetId);
   }
 
@@ -224,6 +227,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
               !identical(prev.activeDays, curr.activeDays) ||
               prev.period != curr.period ||
               prev.followsBudget != curr.followsBudget ||
+              prev.followedBudgetId != curr.followedBudgetId ||
+              !identical(prev.comparison, curr.comparison) ||
               prev.budget != curr.budget ||
               prev.previousBudget != curr.previousBudget ||
               prev.otherBudgets != curr.otherBudgets ||
@@ -336,9 +341,10 @@ class _ReportContent extends StatelessWidget {
 
   /// "Other dates: This week" while a calendar stretch shows.
   String? _showing() {
-    if (state.followsBudget) return null;
+    if (state.budget != null) return null;
+    // The dates on screen, not the ones being read.
     final range = data.range;
-    return switch (state.period) {
+    return switch (range.period) {
       ReportPeriod.thisWeek => ReportCopy.thisWeek,
       ReportPeriod.last30Days => ReportCopy.last30Days,
       ReportPeriod.thisMonth => ReportCopy.thisMonth,
@@ -401,7 +407,7 @@ class _ReportContent extends StatelessWidget {
     final bloc = context.read<ReportsBloc>();
     final currency = data.currency ?? data.currentBudget?.currency ?? '';
     final active = state.activeBudget;
-    final followed = state.followsBudget ? state.budget : null;
+    final followed = state.budget;
     final mode = state.pageKind;
     final change = ReportChangeFigures.of(data);
     final now = bloc.clock();
@@ -417,6 +423,16 @@ class _ReportContent extends StatelessWidget {
       ?active,
     ];
     final others = state.otherBudgets;
+
+    // The period asked for is marked at the tap, before its report lands;
+    // when the report can't be read, the one still on screen is.
+    final asked = state.followsBudget
+        ? state.followedBudgetId ?? active?.id
+        : null;
+    final chosen =
+        failed || (state.followsBudget && periods.every((b) => b.id != asked))
+        ? followed?.id
+        : asked;
 
     Widget whereItWent() => ReportSection(
       title: ReportCopy.whereItWent,
@@ -460,11 +476,58 @@ class _ReportContent extends StatelessWidget {
             onAddExpense: () => QuickAddSheet.show(context),
           );
 
+    // Beside another budget, the page stays in place when the other is
+    // chosen; without one, it cross-fades.
+    final comparison =
+        data.isEmpty || followed == null || mode == ReportPageKind.dates
+        ? null
+        : state.comparison;
+
     final List<Widget> body;
     switch (mode) {
       case ReportPageKind.ended:
         final days = state.budgetDays!;
         final running = state.activeDays?.safeToSpend;
+        final Widget? handOver = running == null || active == null
+            ? null
+            : running.status == SafeToSpendStatus.notStarted
+            ? ReportStartsHandOver(
+                endedName: followed!.name,
+                endedResult: days.safeToSpend!,
+                next: running,
+                nextName: active.name,
+                today: now,
+              )
+            : running.isRunning
+            ? ReportHandOver(
+                endedName: followed!.name,
+                endedResult: days.safeToSpend!,
+                running: running,
+                runningName: active.name,
+                onSee: () => bloc.add(const ReportsBudgetPeriodSelected()),
+              )
+            : null;
+        if (comparison != null) {
+          body = [
+            ReportBudgetView(
+              budget: followed!,
+              days: days,
+              comparison: comparison,
+              currency: currency,
+              summary: ReportOutcome(
+                name: followed.name,
+                result: days.safeToSpend!,
+                days: days.days,
+                change: change,
+              ),
+              whereItWent: whereItWent(),
+              handOver: handOver,
+              onOpenDay: (day) =>
+                  _openDay(context, day, days.days, currency, null),
+            ),
+          ];
+          break;
+        }
         body = [
           _EndedReport(
             key: ValueKey('ended_${followed!.id}'),
@@ -476,46 +539,42 @@ class _ReportContent extends StatelessWidget {
                 _openDay(context, day, days.days, currency, null),
           ),
           if (!data.isEmpty) _section(whereItWent()),
-          if (running != null &&
-              active != null &&
-              running.status == SafeToSpendStatus.notStarted)
-            _section(
-              ReportStartsHandOver(
-                endedName: followed.name,
-                endedResult: days.safeToSpend!,
-                next: running,
-                nextName: active.name,
-                today: now,
-              ),
-            ),
-          if (running != null && active != null && running.isRunning)
-            _section(
-              ReportHandOver(
-                endedName: followed.name,
-                endedResult: days.safeToSpend!,
-                running: running,
-                runningName: active.name,
-                onSee: () => bloc.add(const ReportsBudgetPeriodSelected()),
-              ),
-            ),
+          if (handOver != null) _section(handOver),
         ];
       case ReportPageKind.running:
         final days = state.budgetDays!;
         final forecast = days.forecast;
         final margin = forecast?.projectedMargin;
         final average = forecast?.averageDaily;
+        final summary = ReportRunningSummary(
+          e: days.safeToSpend!,
+          change: change,
+          forecast:
+              forecast != null &&
+                  forecast.isReliable &&
+                  margin != null &&
+                  average != null
+              ? (margin: margin, average: average)
+              : null,
+        );
+        if (comparison != null) {
+          body = [
+            ReportBudgetView(
+              budget: followed!,
+              days: days,
+              comparison: comparison,
+              currency: currency,
+              summary: summary,
+              whereItWent: whereItWent(),
+              handOver: null,
+              onOpenDay: (day) =>
+                  _openDay(context, day, days.days, currency, days.today),
+            ),
+          ];
+          break;
+        }
         body = [
-          ReportRunningSummary(
-            e: days.safeToSpend!,
-            change: change,
-            forecast:
-                forecast != null &&
-                    forecast.isReliable &&
-                    margin != null &&
-                    average != null
-                ? (margin: margin, average: average)
-                : null,
-          ),
+          summary,
           if (data.isEmpty)
             _section(empty)
           else ...[
@@ -621,7 +680,7 @@ class _ReportContent extends StatelessWidget {
                   ),
                 ),
             ],
-            selected: followed?.id,
+            selected: chosen,
             onSelected: (id) => bloc.add(
               ReportsBudgetPeriodSelected(
                 budgetId: id == active?.id ? null : id,
@@ -663,12 +722,15 @@ class _ReportContent extends StatelessWidget {
           ),
         // Switching period cross-fades the page below (160 ms; reduced
         // motion swaps at once). A refresh of the same period rebuilds in
-        // place.
+        // place, and so does choosing one of two budgets on one chart: the
+        // page moves from one to the other itself ([ReportBudgetView]).
         AppFadeSwap(
           child: Column(
             key: ValueKey(
-              '${mode.name}_${followed?.id ?? state.period.name}_'
-              '${data.range.start}_${data.isEmpty}',
+              comparison != null
+                  ? 'budgets_${data.currency}'
+                  : '${mode.name}_${followed?.id ?? data.range.period.name}_'
+                        '${data.range.start}_${data.isEmpty}',
             ),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: body,

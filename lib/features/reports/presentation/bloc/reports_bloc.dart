@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/report_budget_days.dart';
+import '../../domain/entities/report_comparison.dart';
 import '../../domain/entities/report_failure.dart';
 import '../../domain/services/report_insight_generator.dart';
 import '../../domain/usecases/get_report_data_usecase.dart';
@@ -48,6 +49,25 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
   /// Bumped by every load. Events run concurrently, so a slow load (a year)
   /// can finish after a newer one (a week); only the newest may publish.
   int _loadToken = 0;
+
+  /// The budget last shown, and the one shown before it: what the next
+  /// budget's chart is set beside ([ReportBudgets.comparison]).
+  String? _shownId;
+  String? _shownBeforeId;
+
+  /// Whether a budget is set beside another ([ReportsLoad.compareBudgets]).
+  bool _compares = false;
+
+  /// Bumped when what was spent, or what is counted, may have changed: a
+  /// budget's days read before that are out of date.
+  int _daysGeneration = 0;
+
+  /// The generation each budget's days in the state were read in.
+  final Map<String, int> _daysReadIn = {};
+
+  /// Budgets whose days couldn't be read for the comparison: they are set
+  /// beside another again only once their days arrive.
+  final Set<String> _unreadable = {};
   StreamSubscription<void>? _budgetSwitchSubscription;
   StreamSubscription<void>? _dayChangeSubscription;
   StreamSubscription<void>? _billsSubscription;
@@ -98,6 +118,8 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
   }
 
   Future<void> _onLoad(ReportsLoad event, Emitter<ReportsState> emit) async {
+    _compares = _compares || event.compareBudgets;
+    _daysGeneration++;
     emit(
       state.copyWith(
         status: ReportsStatus.loading,
@@ -149,6 +171,7 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     ReportsRefresh event,
     Emitter<ReportsState> emit,
   ) async {
+    _daysGeneration++;
     await _load(emit, showLoading: true);
   }
 
@@ -163,9 +186,10 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
         customEnd: event.customEnd,
         status: ReportsStatus.loading,
         clearError: true,
+        // The budget on screen stays with its report until the new one
+        // lands (see [_load]).
         followsBudget: false,
         clearFollowed: true,
-        clearBudget: true,
       ),
     );
     await _load(emit, showLoading: false);
@@ -229,6 +253,7 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     ReportsFilterChanged event,
     Emitter<ReportsState> emit,
   ) async {
+    _daysGeneration++;
     emit(
       state.copyWith(
         filter: event.filter,
@@ -239,11 +264,15 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     await _load(emit, showLoading: false);
   }
 
+  /// Loads what was asked for. The budget, its dates and its data are
+  /// emitted together: until then the last report stays on screen whole,
+  /// never one budget's name over another's figures.
   Future<void> _load(
     Emitter<ReportsState> emit, {
     required bool showLoading,
   }) async {
     final token = ++_loadToken;
+    final generation = _daysGeneration;
     if (showLoading) {
       emit(state.copyWith(status: ReportsStatus.refreshing, clearError: true));
     }
@@ -252,6 +281,10 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
     // moves it. Switching the active budget follows the new one: the
     // budget reviewed before belonged to the old one.
     var budgets = const _Budgets(null, []);
+    var period = state.period;
+    var start = state.customStart;
+    var end = state.customEnd;
+    BudgetEntity? shown;
     if (state.followsBudget) {
       final (BudgetEntity, DateTime, DateTime)? resolved;
       try {
@@ -294,37 +327,32 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
         );
         return;
       }
-      final (budget, start, end) = resolved;
-      final isActive = budget.id == budgets.active?.id;
-      emit(
-        state.copyWith(
-          period: ReportPeriod.custom,
-          customStart: start,
-          customEnd: end,
-          budget: budget,
-          // A followed budget that is gone falls back to the active one.
-          followedBudgetId: isActive ? null : budget.id,
-          clearFollowed: isActive,
-        ),
-      );
+      final (budget, from, to) = resolved;
+      period = ReportPeriod.custom;
+      start = from;
+      end = to;
+      shown = budget;
     } else {
       budgets = await _readBudgetsQuietly();
       if (token != _loadToken) return;
+      period = state.period;
+      start = state.customStart;
+      end = state.customEnd;
     }
 
     final active = budgets.active;
     final result = await getReportDataUseCase(
-      period: state.period,
+      period: period,
       filter: state.filter,
-      customStart: state.customStart,
-      customEnd: state.customEnd,
+      customStart: start,
+      customEnd: end,
       referenceDate: clock(),
       // A budget's own period is compared with the previous budget.
-      budget: state.followsBudget ? state.budget : null,
+      budget: shown,
       // Calendar stretches count every budget they touch.
-      acrossBudgets: !state.followsBudget,
+      acrossBudgets: shown == null,
     );
-    final followed = state.followsBudget ? state.budget : active;
+    final followed = shown ?? active;
     final days = await _budgetDays(followed);
     // Following an ended budget, the running one is handed over to.
     final activeDays =
@@ -358,15 +386,66 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
             errorMessage: failure.message,
             isEmpty: false,
             clearData: otherBudget,
+            clearBudget: otherBudget,
             activeBudget: active,
             clearActiveBudget: active == null,
           ),
         );
       case ReportSuccess(:final data):
         final insights = insightGenerator.generate(data);
+        if (shown != null && shown.id != _shownId) {
+          _shownBeforeId = _shownId;
+          _shownId = shown.id;
+        }
+        final other =
+            !_compares ||
+                shown == null ||
+                data.isEmpty ||
+                !_drawable(days, shown)
+            ? null
+            : ReportBudgets.comparison(
+                shown,
+                shownBeforeId: _shownBeforeId,
+                all: budgets.all,
+                today: now,
+              );
+        // Its days may be in hand already: the running budget's, just read
+        // for the hand-over, or those of the report being left.
+        final fresh = other != null && other.id == active?.id
+            ? activeDays
+            : null;
+        final known = other == null
+            ? null
+            : fresh ??
+                  (other.id == state.budget?.id
+                      ? state.budgetDays
+                      : other.id == state.comparison?.budget.id
+                      ? state.comparison?.days
+                      : null);
+        final otherDays = _drawable(known, other) ? known : null;
+        final current = fresh != null || _daysReadIn[other?.id] == generation;
+        // Room is kept for a line on its way, not for one that couldn't be
+        // read last time.
+        final comparison =
+            other == null ||
+                (otherDays == null && _unreadable.contains(other.id))
+            ? null
+            : ReportComparison(budget: other, days: otherDays);
+        if (shown != null && days != null) _daysReadIn[shown.id] = generation;
+        final isActive = shown?.id == active?.id;
         emit(
           state.copyWith(
             status: ReportsStatus.loaded,
+            period: period,
+            customStart: start,
+            customEnd: end,
+            budget: shown,
+            clearBudget: shown == null,
+            // A followed budget that is gone falls back to the active one.
+            followedBudgetId: isActive ? null : shown?.id,
+            clearFollowed: shown == null || isActive,
+            comparison: comparison,
+            clearComparison: comparison == null,
             data: data,
             insights: insights,
             isEmpty: data.isEmpty,
@@ -383,8 +462,35 @@ class ReportsBloc extends Bloc<ReportsEvent, ReportsState> {
             otherBudgets: others,
           ),
         );
+        // The other line is read after the report is out, so it never holds
+        // it up; days that are out of date are drawn until then.
+        if (other == null || (otherDays != null && current)) return;
+        final read = await _budgetDays(other);
+        if (token != _loadToken) return;
+        final drawable = _drawable(read, other);
+        if (drawable) {
+          _unreadable.remove(other.id);
+          _daysReadIn[other.id] = generation;
+        } else {
+          _unreadable.add(other.id);
+        }
+        emit(
+          state.copyWith(
+            comparison: drawable
+                ? ReportComparison(budget: other, days: read)
+                : null,
+            clearComparison: !drawable,
+          ),
+        );
     }
   }
+
+  /// Whether [days] are [budget]'s own and enough for a line.
+  static bool _drawable(ReportBudgetDays? days, BudgetEntity? budget) =>
+      days != null &&
+      budget != null &&
+      days.safeToSpend?.budgetId == budget.id &&
+      days.days.length >= 2;
 
   /// [period]'s dates as of the bloc's clock, for "Other dates".
   ReportRange rangeOf(ReportPeriod period) => getReportDataUseCase.repository

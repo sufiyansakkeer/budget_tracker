@@ -14,8 +14,9 @@ import '../../../dashboard/presentation/widgets/safe_to_spend_copy.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../../reports/presentation/widgets/report_headline.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_entity.dart';
-import 'budget_track.dart';
+import 'days_left_section.dart';
 import 'money_map.dart';
+import 'rolling_phrase.dart';
 import '../../../../l10n/l10n.dart';
 
 /// Another budget for the "Other budgets" list: its figures when they could
@@ -23,8 +24,8 @@ import '../../../../l10n/l10n.dart';
 typedef OtherBudget = (BudgetEntity budget, SafeToSpendEntity? figures);
 
 /// Plan → Budget (spec §3.5): the budget's total, the whole budget in the
-/// platform grammar with its bracket and key, how today's amount is worked
-/// out, one cell per day of the period, the forecast, the actions ("Edit
+/// platform grammar with its bracket and key, a block for each day left, how
+/// today's amount is worked out, the forecast, the actions ("Edit
 /// budget", "Start new budget period") and the other budgets, each worked
 /// out on its own.
 ///
@@ -83,6 +84,7 @@ class BudgetPeriodView extends StatelessWidget {
     this.footer = const [],
     this.note,
     this.showDaily = false,
+    this.daysLeftKey,
   });
 
   /// What an expense just added changed, under the track (spec §5 demo 4).
@@ -90,6 +92,9 @@ class BudgetPeriodView extends StatelessWidget {
 
   /// The daily amount in the key (a budget that isn't the active one).
   final bool showDaily;
+
+  /// Names the row of days left, for scrolling it into view.
+  final Key? daysLeftKey;
 
   @override
   Widget build(BuildContext context) {
@@ -109,29 +114,19 @@ class BudgetPeriodView extends StatelessWidget {
         ?title,
         Text(PlanCopy.activeRange(e), style: sub),
         const SizedBox(height: 14),
-        // A new total (Change target, an edit) cross-fades in place, as the
-        // key's figures beside it do.
-        FadeSwap(
-          key: const Key('budgetTotalSwap'),
-          swapKey: total,
-          child: Text.rich(
-            TextSpan(
-              children: [
-                if (around.before.isNotEmpty) TextSpan(text: around.before),
-                TextSpan(
-                  text: total,
-                  style: type.sheetFigure.copyWith(
-                    color: ink,
-                    letterSpacing: -0.96,
-                  ),
-                ),
-                TextSpan(text: around.after),
-              ],
-            ),
-            style: TextStyle(fontSize: 15, color: muted),
-            semanticsLabel: CurrencyFormatter.forSpeech(
-              PlanCopy.budgetAmount(total),
-            ),
+        // A new total (Change target, an edit) rolls in place.
+        RollingPhrase(
+          key: const Key('budgetTotal'),
+          before: around.before,
+          figure: total,
+          after: around.after,
+          style: TextStyle(fontSize: 15, color: muted),
+          figureStyle: type.sheetFigure.copyWith(
+            color: ink,
+            letterSpacing: -0.96,
+          ),
+          semanticsLabel: CurrencyFormatter.forSpeech(
+            PlanCopy.budgetAmount(total),
           ),
         ),
         const SizedBox(height: 6),
@@ -151,35 +146,31 @@ class BudgetPeriodView extends StatelessWidget {
                 ),
           showDaily: showDaily,
         ),
-        _Section(
-          title: PlanCopy.howWorkedOut,
-          child: Container(
-            margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: BoxDecoration(
-              color: theme.cardTheme.color ?? theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(LineShapes.card),
-              border: dark ? Border.all(color: line.hair) : null,
-            ),
-            child: SafeToSpendWorkingList(entity: e, showNote: false),
-          ),
-        ),
-        _Section(
-          title: PlanCopy.daysLeft(e),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 12),
-              // The strip says what it shows on itself: today's mark and
-              // the period's two ends, labelled (no caption).
-              BudgetDayCells(
-                totalDays: e.totalDays,
-                day: e.daysPassed,
-                todayLabel: PlanCopy.stripToday(e.daysPassed),
-                startLabel: AppDates.dayMonth(e.startDate),
-                endLabel: AppDates.dayMonth(e.endDate),
+        DaysLeftSection(
+          e: e,
+          rowKey: daysLeftKey,
+          below: (landed) => _Section(
+            title: PlanCopy.howWorkedOut,
+            child: Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: theme.cardTheme.color ?? theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(LineShapes.card),
+                border: dark ? Border.all(color: line.hair) : null,
               ),
-            ],
+              // The sum is set again as today's slice lands.
+              child: FadeOnChange(
+                changeKey: (
+                  landed.budgetId,
+                  landed.budgetAmount,
+                  landed.reservedAmount,
+                  landed.savingsTarget,
+                ),
+                from: 0.25,
+                child: SafeToSpendWorkingList(entity: landed, showNote: false),
+              ),
+            ),
           ),
         ),
         Padding(

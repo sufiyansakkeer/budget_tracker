@@ -393,6 +393,22 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     for (final n in _binNudges.values) {
       n.dispose();
     }
+    // Left while a row was folding away: its delete still happens, and its
+    // notice (with Undo) shows on the page under this one.
+    for (final row in _foldingAway.values) {
+      row.timer.cancel();
+      if (_messenger case final messenger?) {
+        unawaited(
+          ExpenseUndo.delete(
+            messenger,
+            row.expense,
+            title: row.title,
+            currency: row.currency,
+            undoable: !_confirmedDeletes.contains(row.expense.id),
+          ),
+        );
+      }
+    }
     super.dispose();
   }
 
@@ -445,12 +461,24 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
               !_tinted.contains(e.id))
             e.id: i++,
       };
+      // Moved to another day: it tints where it lands. Ranked lists don't
+      // go by day, so nothing has moved there.
+      if (!ExpenseHistoryBloc.isRankedSort(state.sort)) {
+        final days = {for (final e in _enteringSource!) e.id: e.date};
+        _moved.addAll([
+          for (final e in loaded)
+            if (days[e.id] case final was? when !_isSameDay(was, e.date)) e.id,
+        ]);
+      }
     }
     _knownIds = ids;
     _enteringSource = loaded;
     _enteringVisible = state.visibleExpenses;
     _enteringCriteria = criteria;
   }
+
+  static bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   /// Scrolls to the top when the list is about to show different content
   /// (a new filter, sort or search), never on a plain refresh.
@@ -565,6 +593,33 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
   /// the tint plays on).
   final Set<String> _tinted = {};
 
+  /// Rows whose expense was moved to another day, which tint where they
+  /// landed. The edit is made on a page over the list, so they wait for the
+  /// list to be on screen again.
+  final Set<String> _moved = {};
+
+  /// Those of [_moved] tinting now (this frame only; the tint plays on). A
+  /// place out of sight isn't scrolled to, and doesn't tint later.
+  Set<String> _landing = const {};
+
+  /// Rows of deleted expenses, folding away, by id. Each has the timer that
+  /// deletes it should its row have been scrolled out of the list or its
+  /// tab left, and what its notice needs should the page be left first.
+  final Map<
+    String,
+    ({Timer timer, ExpenseEntity expense, String title, String? currency})
+  >
+  _foldingAway = {};
+
+  /// Where notices show; it outlives this page.
+  ScaffoldMessengerState? _messenger;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
   /// Once a restore has landed and the list has read it again: a row back
   /// on the list tints for 200 ms in place of a notice (a screen reader
   /// has heard "Lunch ₹120 is back"); one the search or filters hide says
@@ -627,6 +682,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
   void _deleteWithUndo(ExpenseEntity expense, {bool undoable = true}) {
     final expenseBloc = context.read<ExpenseBloc?>();
     if (expenseBloc == null) return;
+    _foldingAway.remove(expense.id)?.timer.cancel();
     _swipes[expense.id] = (_swipes[expense.id] ?? 0) + 1;
     context.read<ExpenseHistoryBloc>().add(
       ExpenseHistoryExpenseRemoved(expense.id),
@@ -727,12 +783,13 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     );
     if (undoable == null || !mounted) return false;
     AppHaptics.confirm();
-    if (!undoable) _confirmedDeletes.add(expense.id);
+    _foldAway(expense, undoable: undoable);
     return true;
   }
 
   /// Delete from the long-press actions or a screen reader's Delete
-  /// action: the same question as a swipe; the row then leaves at once.
+  /// action: the same question as a swipe, and the row leaves as a swiped
+  /// one does ([SwipeToDelete.leaving]).
   Future<void> _deleteAsked(ExpenseEntity expense, Offset? origin) async {
     final expenseBloc = context.read<ExpenseBloc?>();
     if (expenseBloc == null) return;
@@ -743,7 +800,33 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
     );
     if (undoable == null || !mounted) return;
     AppHaptics.confirm();
-    _deleteWithUndo(expense, undoable: undoable);
+    if (AppMotion.isReduced(context) || !TickerMode.of(context)) {
+      _deleteWithUndo(expense, undoable: undoable);
+      return;
+    }
+    setState(() => _foldAway(expense, undoable: undoable));
+  }
+
+  /// Keeps [expense]'s delete safe while its row folds away: it happens
+  /// even if the row never finishes, or the page is left first.
+  void _foldAway(ExpenseEntity expense, {required bool undoable}) {
+    if (!undoable) _confirmedDeletes.add(expense.id);
+    _foldingAway[expense.id] = (
+      timer: Timer(
+        const Duration(milliseconds: 600),
+        () => _foldedAway(expense),
+      ),
+      expense: expense,
+      title: _titleOf(expense),
+      currency: _currencyOf(expense),
+    );
+  }
+
+  /// A row has folded away, or its time to is up: delete its expense, once
+  /// whichever comes first.
+  void _foldedAway(ExpenseEntity expense) {
+    if (!_foldingAway.containsKey(expense.id)) return;
+    _deleteWithUndo(expense, undoable: !_confirmedDeletes.remove(expense.id));
   }
 
   /// The centre of the row [rowContext] draws, where the question grows
@@ -2034,6 +2117,12 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
 
   List<Widget> _buildList(BuildContext context, ExpenseHistoryState state) {
     _trackEntering(state);
+    // On screen: no page over the list, and no details in its place.
+    if (_moved.isNotEmpty && TickerMode.of(context) && _detailsEntry == null) {
+      _landing = Set.of(_moved);
+      _moved.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _landing = const {});
+    }
     _resetScrollIfCriteriaChanged(state);
     if (ExpenseHistoryBloc.isRankedSort(state.sort)) {
       return _buildRanked(context, state);
@@ -2362,8 +2451,10 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
       builder: (rowContext) {
         Offset? origin() => _centreOf(rowContext);
         return _BackTint(
-          play: _tinted.contains(expense.id),
+          play: _tinted.contains(expense.id) || _landing.contains(expense.id),
+          settles: _landing.contains(expense.id),
           child: SwipeToDelete(
+            leaving: _foldingAway.containsKey(expense.id),
             key: Key(
               _swipes.containsKey(expense.id)
                   ? 'dismiss_${expense.id}_${_swipes[expense.id]}'
@@ -2378,10 +2469,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen>
                   .value++;
             },
             confirm: () => _confirmSwipe(expense, origin()),
-            onDeleted: () => _deleteWithUndo(
-              expense,
-              undoable: !_confirmedDeletes.remove(expense.id),
-            ),
+            onDeleted: () => _foldedAway(expense),
             background: Container(
               alignment: AlignmentDirectional.centerEnd,
               padding: const EdgeInsetsDirectional.only(end: AppSpacing.lg),
@@ -2592,14 +2680,22 @@ class _BinNudgeState extends State<_BinNudge>
   );
 }
 
-/// A row back from an Undo: it tints with the raised colour and clears
-/// over 200 ms ([AppMotion.standard], ease out) when [play] is set as it
-/// appears; with reduced motion it simply appears.
+/// A row back from an Undo, or landed on another day: it tints with the
+/// raised colour and clears over 200 ms ([AppMotion.standard], ease out)
+/// when [play] is set as it appears; with reduced motion it simply appears.
 class _BackTint extends StatefulWidget {
   final bool play;
+
+  /// The page over the list is only just leaving: the tint holds until it
+  /// has gone ([AppMotion.standard]), then clears.
+  final bool settles;
   final Widget child;
 
-  const _BackTint({required this.play, required this.child});
+  const _BackTint({
+    required this.play,
+    this.settles = false,
+    required this.child,
+  });
 
   @override
   State<_BackTint> createState() => _BackTintState();
@@ -2612,6 +2708,9 @@ class _BackTintState extends State<_BackTint>
     duration: AppMotion.standard,
     value: 1,
   );
+
+  /// How much of the run the tint holds before it clears.
+  double _hold = 0;
 
   @override
   void didChangeDependencies() {
@@ -2627,6 +2726,8 @@ class _BackTintState extends State<_BackTint>
 
   void _start() {
     if (AppMotion.isReduced(context)) return;
+    _hold = widget.settles ? 0.5 : 0;
+    _c.duration = AppMotion.standard * (widget.settles ? 2 : 1);
     _c.forward(from: 0);
   }
 
@@ -2644,7 +2745,11 @@ class _BackTintState extends State<_BackTint>
       child: widget.child,
       builder: (context, child) {
         // The same box at rest (clear), so the row below keeps its state.
-        final t = AppMotion.lineOut.transform(_c.value);
+        final t = Interval(
+          _hold,
+          1,
+          curve: AppMotion.lineOut,
+        ).transform(_c.value);
         return DecoratedBox(
           key: const Key('rowBackTint'),
           decoration: BoxDecoration(

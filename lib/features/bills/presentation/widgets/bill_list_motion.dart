@@ -232,7 +232,8 @@ class RenderBillFlip extends RenderProxyBox {
     return _from * (1 - AppMotion.lineOut.transform(_t));
   }
 
-  double get _opacity => _entering ? _enterCurve.transform(_t) : 1;
+  /// How far it has faded in, as painted.
+  double get seenOpacity => _entering ? _enterCurve.transform(_t) : 1;
 
   /// Where it is seen now, in global coordinates.
   Rect get seenRect => (localToGlobal(Offset.zero) + shift) & size;
@@ -282,7 +283,7 @@ class RenderBillFlip extends RenderProxyBox {
     final child = this.child;
     if (child == null) return;
     final d = shift;
-    final o = _opacity;
+    final o = seenOpacity;
     if (o <= 0) return;
     if (o < 1) {
       context.pushOpacity(

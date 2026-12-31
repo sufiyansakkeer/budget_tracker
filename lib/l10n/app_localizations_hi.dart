@@ -3437,11 +3437,6 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String planDayOf(String day, String total) {
-    return '$total में से दिन $day';
-  }
-
-  @override
   String get planEditBudget => 'बजट बदलें';
 
   @override
@@ -3449,11 +3444,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get planPaidEarly => 'पैसे जल्दी मिल गए? बजट की नई अवधि शुरू करें';
-
-  @override
-  String planStripToday(int day) {
-    return 'आज, दिन $day';
-  }
 
   @override
   String get planOtherBudgets => 'दूसरे बजट';
@@ -4793,6 +4783,26 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get budgetLastDay => 'आख़िरी दिन';
+
+  @override
+  String budgetDaysMoreEach(String amount) {
+    return '+$amount हर दिन';
+  }
+
+  @override
+  String budgetDaysLessEach(String amount) {
+    return '−$amount हर दिन';
+  }
+
+  @override
+  String budgetDaysMoreEachSpoken(String amount) {
+    return 'हर दिन $amount ज़्यादा';
+  }
+
+  @override
+  String budgetDaysLessEachSpoken(String amount) {
+    return 'हर दिन $amount कम';
+  }
 
   @override
   String budgetDaysLeft(int count) {
@@ -10240,6 +10250,24 @@ class AppLocalizationsHi extends AppLocalizations {
       'हर दिन का ख़र्च, उस दिन के सुरक्षित ख़र्च के मुक़ाबले। नीचे की तालिका में हर आँकड़ा है।';
 
   @override
+  String reportChartLabelShort(String middle) {
+    return 'हर दिन का ख़र्च, उस दिन के सुरक्षित ख़र्च के मुक़ाबले। $middle।';
+  }
+
+  @override
+  String reportChartBehind(String name) {
+    return 'इसके पीछे की स्लेटी रेखा $name की है।';
+  }
+
+  @override
+  String reportSoFar(String name) {
+    return '$name, अब तक';
+  }
+
+  @override
+  String get reportDayOfBudget => 'बजट के दिन';
+
+  @override
   String reportChartOverUnder(String days) {
     return '$days को ज़्यादा, बाक़ी पूरे दिनों में कम';
   }
@@ -11562,6 +11590,21 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get palettePreviewBand => 'झलक, इस्तेमाल करें पर टैप करने तक';
+
+  @override
+  String paletteYoursNow(String name) {
+    return '$name, अभी आपके रंग';
+  }
+
+  @override
+  String paletteCompareSpoken(String name) {
+    return '$name से तुलना करें, जो अभी आपके रंग हैं';
+  }
+
+  @override
+  String paletteCompareValue(int percent, String tried, String yours) {
+    return '$percent% $tried, बाक़ी $yours';
+  }
 
   @override
   String get paletteTodayWord => 'आज';
@@ -14109,6 +14152,26 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String loanTailShort(String budget, String amount) {
     return '$budget में $amount कम हैं।';
+  }
+
+  @override
+  String loanPayoffMore(String amount, String day) {
+    return '$day तक रोज़ $amount ज़्यादा';
+  }
+
+  @override
+  String loanPayoffLess(String amount, String day) {
+    return '$day तक रोज़ $amount कम';
+  }
+
+  @override
+  String loanPayoffMoreIn(String amount, String budget, String day) {
+    return '$budget में $day तक रोज़ $amount ज़्यादा';
+  }
+
+  @override
+  String loanPayoffLessIn(String amount, String budget, String day) {
+    return '$budget में $day तक रोज़ $amount कम';
   }
 
   @override

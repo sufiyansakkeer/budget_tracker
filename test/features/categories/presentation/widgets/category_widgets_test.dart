@@ -806,6 +806,130 @@ void main() {
       });
     });
 
+    group('a category just added', () {
+      Finder row(String id) => find.byKey(Key('category_row_$id'));
+      double opacityOf(WidgetTester tester, Finder finder) => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(of: finder, matching: find.byType(FadeTransition))
+                .first,
+          )
+          .opacity
+          .value;
+
+      /// Twenty-odd categories, more than fit on screen.
+      void fill() {
+        for (var i = 0; i < 24; i++) {
+          final name = String.fromCharCode(65 + i);
+          repo.store['l$i'] = cat('l$i', name: '$name$name');
+        }
+      }
+
+      Future<void> add(WidgetTester tester, String name) async {
+        await tester.tap(find.text('New category'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('categoryNameField')),
+          name,
+        );
+        await tester.pump();
+        final save = find.byKey(const Key('saveCategoryButton'));
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      testWidgets('waits for the sheet, then fades in as the rows below '
+          'glide', (tester) async {
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        final food = tester.getTopLeft(row('food')).dy;
+        await add(tester, 'Dance');
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.store, contains('n1'));
+        expect(row('n1'), findsNothing, reason: 'the sheet is still dropping');
+
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        // Food is still near its old place, on its way down.
+        final end = tester.getTopLeft(row('food')).dy;
+        expect(end, inExclusiveRange(food, food + 48));
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(opacityOf(tester, row('n1')), inExclusiveRange(0, 1));
+
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacityOf(tester, row('n1')), 1);
+        expect(
+          tester.getTopLeft(row('food')).dy,
+          closeTo(tester.getBottomLeft(row('n1')).dy, 1),
+        );
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      testWidgets('out of sight, the list scrolls to it, clear of the notice', (
+        tester,
+      ) async {
+        fill();
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        await add(tester, 'Xylophone');
+        await tester.pump(const Duration(milliseconds: 200));
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final at = tester.getRect(row('n1'));
+        expect(at.top, greaterThan(56));
+        expect(at.bottom, lessThan(600 - 60));
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      testWidgets('in sight, the list stays where it is', (tester) async {
+        fill();
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        await add(tester, 'Aardvark');
+        await tester.pump(const Duration(milliseconds: 600));
+        final position = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
+        expect(position.pixels, 0);
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      testWidgets('reduced motion: in its place and in sight at once', (
+        tester,
+      ) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        fill();
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        await add(tester, 'Xylophone');
+        await tester.pump();
+        expect(opacityOf(tester, row('n1')), 1);
+        expect(tester.getRect(row('n1')).bottom, lessThan(600));
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      testWidgets('the page left while the sheet drops: nothing throws', (
+        tester,
+      ) async {
+        await tester.pumpWidget(harness());
+        await tester.pumpAndSettle();
+        await add(tester, 'Dance');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+        expect(repo.store, contains('n1'));
+      });
+    });
+
     testWidgets('an error uses the default snackbar', (tester) async {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();

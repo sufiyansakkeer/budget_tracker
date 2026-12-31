@@ -7,6 +7,7 @@ import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/presentation/widgets/transaction_row.dart';
 import 'package:monivo/features/reports/domain/entities/category_analytics.dart';
 import 'package:monivo/features/reports/presentation/widgets/category_ranking.dart';
+import 'package:monivo/features/reports/presentation/widgets/report_headline.dart';
 
 void main() {
   ExpenseEntity spent(String id, String categoryId, int day) {
@@ -77,6 +78,36 @@ void main() {
     for (final track in tracks) {
       expect(track.trackColor, Colors.transparent);
     }
+  });
+
+  testWidgets('the arrow beside each change points the way it went', (
+    tester,
+  ) async {
+    Future<IconData> arrow(double change) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: CategoryRanking(
+              analytics: const [food],
+              categories: defaultCategories,
+              expenses: const [],
+              onOpenExpense: (_) {},
+              currency: 'INR',
+              changes: {'food': change},
+              previous: '1 – 9 Nov',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<ReportTrendIcon>(find.byType(ReportTrendIcon)).icon;
+    }
+
+    expect(await arrow(40), Icons.north_east_rounded);
+    expect(await arrow(-40), Icons.south_east_rounded);
+    expect(await arrow(0), Icons.east_rounded);
+    expect(find.text('The same as 1 – 9 Nov'), findsOneWidget);
   });
 
   testWidgets('UX-090: an expense in the category list opens', (tester) async {

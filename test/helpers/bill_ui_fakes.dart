@@ -158,6 +158,7 @@ BillBloc buildTestBillBloc(
   BillRepository repository, {
   PayBillUseCase? payBill,
   ExpenseRepository? expenses,
+  DateTime Function()? clock,
 }) {
   final expenseRepository = expenses ?? InMemoryExpenseRepository();
   return BillBloc(
@@ -166,7 +167,10 @@ BillBloc buildTestBillBloc(
     deleteBillUseCase: DeleteBillUseCase(repository: repository),
     getBillsUseCase: GetBillsUseCase(repository: repository),
     getBillByIdUseCase: GetBillByIdUseCase(repository: repository),
-    markBillPaidUseCase: MarkBillPaidUseCase(repository: repository),
+    markBillPaidUseCase: MarkBillPaidUseCase(
+      repository: repository,
+      clock: clock,
+    ),
     markBillUnpaidUseCase: MarkBillUnpaidUseCase(
       repository: repository,
       expenseRepository: expenseRepository,

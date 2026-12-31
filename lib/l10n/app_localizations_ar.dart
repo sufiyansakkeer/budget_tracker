@@ -3614,11 +3614,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String planDayOf(String day, String total) {
-    return 'اليوم ‎$day من ‎$total';
-  }
-
-  @override
   String get planEditBudget => 'تعديل الميزانية';
 
   @override
@@ -3626,11 +3621,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get planPaidEarly => 'قبضت مبكرًا؟ ابدأ فترة ميزانية جديدة';
-
-  @override
-  String planStripToday(int day) {
-    return 'اليوم، يوم $day';
-  }
 
   @override
   String get planOtherBudgets => 'ميزانيات أخرى';
@@ -5052,6 +5042,26 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get budgetLastDay => 'اليوم الأخير';
+
+  @override
+  String budgetDaysMoreEach(String amount) {
+    return '‎+$amount لكل يوم';
+  }
+
+  @override
+  String budgetDaysLessEach(String amount) {
+    return '‎−$amount لكل يوم';
+  }
+
+  @override
+  String budgetDaysMoreEachSpoken(String amount) {
+    return '‎$amount زيادة لكل يوم';
+  }
+
+  @override
+  String budgetDaysLessEachSpoken(String amount) {
+    return '‎$amount أقل لكل يوم';
+  }
 
   @override
   String budgetDaysLeft(int count) {
@@ -10822,6 +10832,24 @@ class AppLocalizationsAr extends AppLocalizations {
       'المصروف كل يوم مقابل الصرف الآمن لذلك اليوم. يعرض الجدول أدناه كل القيم.';
 
   @override
+  String reportChartLabelShort(String middle) {
+    return 'المصروف كل يوم مقابل الصرف الآمن لذلك اليوم. ‎$middle.';
+  }
+
+  @override
+  String reportChartBehind(String name) {
+    return '‎$name هي الخط الرمادي خلفه.';
+  }
+
+  @override
+  String reportSoFar(String name) {
+    return '‎$name حتى الآن';
+  }
+
+  @override
+  String get reportDayOfBudget => 'أيام الميزانية';
+
+  @override
   String reportChartOverUnder(String days) {
     return 'فوق الحد في ‎$days، ودون الحد في بقية الأيام المكتملة';
   }
@@ -12246,6 +12274,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get palettePreviewBand => 'معاينة، حتى تضغط استخدام';
+
+  @override
+  String paletteYoursNow(String name) {
+    return '$name، ألوانك الآن';
+  }
+
+  @override
+  String paletteCompareSpoken(String name) {
+    return 'قارن مع $name، ألوانك الآن';
+  }
+
+  @override
+  String paletteCompareValue(int percent, String tried, String yours) {
+    return '‎$percent% $tried، والباقي $yours';
+  }
 
   @override
   String get paletteTodayWord => 'اليوم';
@@ -14871,6 +14914,26 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String loanTailShort(String budget, String amount) {
     return 'تنقص ‎$budget بمقدار ‎$amount.';
+  }
+
+  @override
+  String loanPayoffMore(String amount, String day) {
+    return 'زيادة ‎$amount في اليوم حتى ‎$day';
+  }
+
+  @override
+  String loanPayoffLess(String amount, String day) {
+    return 'نقص ‎$amount في اليوم حتى ‎$day';
+  }
+
+  @override
+  String loanPayoffMoreIn(String amount, String budget, String day) {
+    return 'زيادة ‎$amount في اليوم في ‎$budget حتى ‎$day';
+  }
+
+  @override
+  String loanPayoffLessIn(String amount, String budget, String day) {
+    return 'نقص ‎$amount في اليوم في ‎$budget حتى ‎$day';
   }
 
   @override

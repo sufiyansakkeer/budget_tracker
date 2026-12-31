@@ -44,8 +44,14 @@ void main() {
     clock: () => now,
   );
 
-  Future<ReportsState> loaded(ReportsBloc reports) =>
-      reports.stream.firstWhere((s) => s.status == ReportsStatus.loaded);
+  /// The next loaded report; [budget]'s when given (the days it is set
+  /// beside land in a later state).
+  Future<ReportsState> loaded(ReportsBloc reports, {String? budget}) =>
+      reports.stream.firstWhere(
+        (s) =>
+            s.status == ReportsStatus.loaded &&
+            (budget == null || s.budget?.id == budget),
+      );
 
   setUp(() => expenses = MemoryExpenseRepository());
 
@@ -121,13 +127,13 @@ void main() {
     expect(state.budget?.id, 'december');
     expect(state.pageKind, ReportPageKind.running);
 
-    done = loaded(reports);
+    done = loaded(reports, budget: 'november');
     reports.add(const ReportsBudgetPeriodSelected(budgetId: 'november'));
     state = await done;
     expect(state.budget?.id, 'november');
     expect(state.followedBudgetId, 'november');
 
-    done = loaded(reports);
+    done = loaded(reports, budget: 'december');
     reports.add(const ReportsBudgetPeriodSelected());
     state = await done;
     expect(state.budget?.id, 'december');

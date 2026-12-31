@@ -22,6 +22,7 @@ import '../helpers/bill_ui_fakes.dart';
 import 'golden_harness.dart';
 import '../helpers/pay_later_fakes.dart';
 import '../features/reports/presentation/reports_demo_fixture.dart';
+import '../features/reports/presentation/two_budgets_harness.dart';
 
 void main() {
   // The demo (docs/design/design-spec.md §8), on fixed dates read through
@@ -76,6 +77,32 @@ void main() {
     await expectGoldenMatrix(
       tester,
       'reports',
+      BlocProvider<ReportsBloc>.value(
+        value: reports,
+        child: const ReportsScreen(),
+      ),
+      size: const Size(360, 2000),
+    );
+  }, skip: goldenSkip);
+
+  // The same day with November's own days read too: December in front,
+  // November the grey line behind it, on one day axis.
+  testWidgets('reports_two_budgets', (tester) async {
+    budgets = ListBudgetRepository(ReportsDemo.endedBudgets(), 'december');
+    expenses.store.clear();
+    for (final e in TwoBudgets.defaultExpenses()) {
+      expenses.store[e.id] = e;
+    }
+    final reports = bloc(
+      now: ReportsDemo.now,
+      days: (id) async => id == 'november'
+          ? ReportsDemo.novemberBudgetDays()
+          : ReportsDemo.budgetDays(),
+    );
+    addTearDown(reports.close);
+    await expectGoldenMatrix(
+      tester,
+      'reports_two_budgets',
       BlocProvider<ReportsBloc>.value(
         value: reports,
         child: const ReportsScreen(),

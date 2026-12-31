@@ -5,13 +5,14 @@ import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
+import 'package:monivo/features/budget/presentation/widgets/days_left_section.dart';
 import 'package:monivo/features/budget/presentation/widgets/money_map.dart';
 import 'package:monivo/features/plan/presentation/plan_copy.dart';
 
 import '../../../dashboard/presentation/widgets/home_spec_fixtures.dart';
 
 /// Plan → Budget (spec §3.5): the whole budget in the platform grammar,
-/// its bracket, its key and the day cells.
+/// its bracket, its key and the days left.
 void main() {
   BudgetEntity budgetOf(SafeToSpendEntity e) => BudgetEntity(
     id: e.budgetId,
@@ -197,7 +198,7 @@ void main() {
     expect(pieces.last.right, closeTo(320 - BudgetTrack.stopInset, 0.001));
   });
 
-  testWidgets('day_cells', (tester) async {
+  testWidgets('days_left_row', (tester) async {
     final e = homeEntity(HomeScenario.home);
     await pump(
       tester,
@@ -217,22 +218,25 @@ void main() {
       ),
     );
 
-    expect(find.text('22 days left, today included'), findsWidgets);
-    expect(find.bySemanticsLabel('Day 9 of 30'), findsOneWidget);
-    for (var i = 0; i < 30; i++) {
-      expect(find.byKey(Key('budgetDay_$i')), findsOneWidget, reason: '$i');
-    }
-    expect(find.byKey(const Key('budgetDay_30')), findsNothing);
-    // The strip is labelled where it is: today above its cell, the
-    // period's first and last days at its ends.
+    expect(find.text('22 days left'), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const Key('budgetDayTodayLabel'))).data,
-      'Today, day 9',
+      find.bySemanticsLabel('22 days left, ₹868.18 a day'),
+      findsOneWidget,
     );
-    expect(find.text('1 Dec'), findsOneWidget);
+    // One block for each day, from today to the last.
+    final painter = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((p) => p.painter)
+        .whereType<DaysLeftPainter>()
+        .single;
+    expect(painter.frame().count, 22);
+    expect(painter.frame().isPlain, isTrue);
+    // The row is labelled where it is: today and its amount under the first
+    // block, the last day at its end.
+    expect(find.text('Today  ₹868.18', findRichText: true), findsOneWidget);
     expect(find.text('30 Dec'), findsWidgets);
     expect(find.textContaining('One mark for each day'), findsNothing);
-    // The spec's order: total, track, key, working, days, forecast,
+    // The spec's order: total, track, key, days, working,
     // actions, other budgets.
     double y(Finder f) => tester.getTopLeft(f.first).dy;
     expect(
@@ -241,14 +245,14 @@ void main() {
     );
     expect(
       y(find.byType(BudgetTrack)),
+      lessThan(y(find.byKey(const Key('daysLeftRow')))),
+    );
+    expect(
+      y(find.byKey(const Key('daysLeftRow'))),
       lessThan(y(find.text('How it’s worked out'))),
     );
     expect(
       y(find.text('How it’s worked out')),
-      lessThan(y(find.byKey(const Key('budgetDay_0')))),
-    );
-    expect(
-      y(find.byKey(const Key('budgetDay_0'))),
       lessThan(y(find.text('Edit budget'))),
     );
     expect(

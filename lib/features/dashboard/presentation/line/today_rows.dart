@@ -8,9 +8,9 @@ import '../../../../core/feedback/row_undo.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/money_shape.dart';
-import '../../../../core/currency/currency_formatter.dart';
 import '../../../budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import '../../domain/entities/today_expense.dart';
+import 'coming_up.dart' show RollingText;
 import 'home_copy.dart';
 import 'line_copy.dart';
 import '../../../../core/theme/line_type.dart';
@@ -344,10 +344,12 @@ class SpentTodayHeading extends StatelessWidget {
               ),
             ),
           ),
-          Text(
+          // Rolls to each new amount, from "Nothing yet" too.
+          RollingText(
             aside,
             key: const Key('spentTodayAside'),
-            semanticsLabel: CurrencyFormatter.speechLabel(aside),
+            rollsWords: true,
+            atEnd: true,
             style: (spent ? LineType.rowTitle : LineType.body).copyWith(
               fontWeight: FontWeight.w600,
               color: spent
