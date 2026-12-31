@@ -21,6 +21,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/domain/entities/budget_entity.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/widgets/app_amount_field.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_form_action_bar.dart';
 import '../../../../core/theme/app_tone.dart';
@@ -775,44 +776,52 @@ class _BillFormScreenState extends State<BillFormScreen> {
   }
 
   /// Common bills, while a new bill has no name: one tap fills the name
-  /// and the category.
+  /// and the category. At the first letter they fade out and the form closes
+  /// up under the name field, which stays where it is.
   Widget _commonBillChips() {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: _titleController,
-      builder: (context, value, _) {
-        if (_isEditing || value.text.trim().isNotEmpty) {
-          return const SizedBox.shrink();
-        }
-        return Semantics(
-          container: true,
-          explicitChildNodes: true,
-          label: context.l10n.billCommonBillsLabel,
-          child: SingleChildScrollView(
-            key: const Key('billCommonBills'),
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(top: AppSpacing.smd),
-            child: Row(
-              children: [
-                for (final bill in _commonBills) ...[
-                  ActionChip(
-                    key: Key('billCommon_${bill.$1}'),
-                    avatar: Icon(
-                      bill.$2,
-                      size: 18,
-                      color: AppTheme.chipInk(context, selected: false),
-                    ),
-                    label: Text(bill.$3.label),
-                    onPressed: () => _pickCommonBill(bill),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (context, value, _) => AppAnimatedSize(
+        duration: AppMotion.standard,
+        curve: AppMotion.lineOut,
+        alignment: Alignment.topCenter,
+        child: AppFadeSwap(
+          duration: AppMotion.micro,
+          child: _isEditing || value.text.trim().isNotEmpty
+              ? const SizedBox(width: double.infinity)
+              : _commonBillRow(),
+        ),
+      ),
     );
   }
+
+  Widget _commonBillRow() => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    label: context.l10n.billCommonBillsLabel,
+    child: SingleChildScrollView(
+      key: const Key('billCommonBills'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.only(top: AppSpacing.smd),
+      child: Row(
+        children: [
+          for (final bill in _commonBills) ...[
+            ActionChip(
+              key: Key('billCommon_${bill.$1}'),
+              avatar: Icon(
+                bill.$2,
+                size: 18,
+                color: AppTheme.chipInk(context, selected: false),
+              ),
+              label: Text(bill.$3.label),
+              onPressed: () => _pickCommonBill(bill),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
+        ],
+      ),
+    ),
+  );
 
   /// The amount and the due date side by side, stacked from 1.5× text so
   /// neither label is cut.

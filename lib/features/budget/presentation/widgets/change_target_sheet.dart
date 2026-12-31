@@ -67,12 +67,17 @@ class ChangeTargetSheet extends StatefulWidget {
   /// budget's expenses); null or a failed read leaves [input] as it is.
   final Future<BudgetDraftSources?> Function()? readSources;
 
+  /// The sheet is gone, however it went: closed, or taken away by
+  /// navigation, even while it saves.
+  final VoidCallback? onGone;
+
   const ChangeTargetSheet({
     super.key,
     required this.input,
     required this.onApply,
     this.budget,
     this.readSources,
+    this.onGone,
   });
 
   /// The sheet over [context]; completes with what to tell the user once
@@ -84,6 +89,7 @@ class ChangeTargetSheet extends StatefulWidget {
     required Future<bool> Function(TargetChange change) onApply,
     BudgetEntity? budget,
     Future<BudgetDraftSources?> Function()? readSources,
+    VoidCallback? onGone,
   }) {
     final key = GlobalKey<_ChangeTargetSheetState>();
     return AppBottomSheet.show<String>(
@@ -96,6 +102,7 @@ class ChangeTargetSheet extends StatefulWidget {
         budget: budget,
         onApply: onApply,
         readSources: readSources,
+        onGone: onGone,
       ),
     );
   }
@@ -139,6 +146,7 @@ class _ChangeTargetSheetState extends State<ChangeTargetSheet> {
     _savings.dispose();
     _kept.dispose();
     _amount.dispose();
+    widget.onGone?.call();
     super.dispose();
   }
 

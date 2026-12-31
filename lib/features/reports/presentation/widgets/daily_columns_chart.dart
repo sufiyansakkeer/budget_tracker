@@ -50,6 +50,9 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
   /// Width reserved for the amount axis, at the start side.
   static const double _leftAxis = 40;
 
+  /// Height reserved for the day labels, under the columns.
+  static const double _dayAxis = 24;
+
   @override
   void didUpdateWidget(covariant DailyColumnsChart oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -227,10 +230,11 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                     ? 0.0
                     : (constraints.maxWidth - _leftAxis) / n;
                 final reach = math.max(4.0, (slot - barWidth) / 2);
-                // The columns grow once, scaleY from the axis (R-05: a
-                // transform, never a height tween); a new period's columns
-                // are drawn at their heights.
-                return _GrowUp(
+                // The columns rise from the axis once (never a height
+                // tween); a new period's columns are drawn at their heights.
+                return _ColumnsRise(
+                  startAxis: _leftAxis,
+                  bottomAxis: _dayAxis,
                   child: BarChart(
                     duration: Duration.zero,
                     BarChartData(
@@ -291,7 +295,7 @@ class _DailyColumnsChartState extends State<DailyColumnsChart> {
                         bottomTitles: AxisTitles(
                           sideTitles: SideTitles(
                             showTitles: true,
-                            reservedSize: 24,
+                            reservedSize: _dayAxis,
                             getTitlesWidget: (value, meta) {
                               final i = value.toInt();
                               if (i < 0 || i >= n || i % step != 0) {
@@ -385,19 +389,29 @@ class _DashPainter extends CustomPainter {
   bool shouldRepaint(_DashPainter old) => old.color != color;
 }
 
-/// Grows [child] from its bottom edge once (scaleY 0 → 1, 200 ms ease-out),
-/// on first view only; reduced motion shows it in place.
-class _GrowUp extends StatefulWidget {
+/// Uncovers the plot in [child] from its axis up, once (200 ms ease-out),
+/// on first view only: the columns rise while the day labels under them
+/// ([bottomAxis] high) and the amounts beside them ([startAxis] wide) stand
+/// still. A clip read at paint time, so nothing is stretched or rebuilt.
+/// Reduced motion shows it in place.
+class _ColumnsRise extends StatefulWidget {
+  final double startAxis;
+  final double bottomAxis;
   final Widget child;
 
-  const _GrowUp({required this.child});
+  const _ColumnsRise({
+    required this.startAxis,
+    required this.bottomAxis,
+    required this.child,
+  });
 
   @override
-  State<_GrowUp> createState() => _GrowUpState();
+  State<_ColumnsRise> createState() => _ColumnsRiseState();
 }
 
-class _GrowUpState extends State<_GrowUp> with SingleTickerProviderStateMixin {
-  late final AnimationController _grow = AnimationController(
+class _ColumnsRiseState extends State<_ColumnsRise>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _rise = AnimationController(
     vsync: this,
     duration: AppMotion.standard,
   );
@@ -409,30 +423,72 @@ class _GrowUpState extends State<_GrowUp> with SingleTickerProviderStateMixin {
     if (_started) return;
     _started = true;
     if (AppMotion.isReduced(context)) {
-      _grow.value = 1;
+      _rise.value = 1;
     } else {
-      _grow.forward();
+      _rise.forward();
     }
   }
 
   @override
   void dispose() {
-    _grow.dispose();
+    _rise.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _grow,
-    builder: (context, child) => Transform(
-      alignment: Alignment.bottomCenter,
-      transform: Matrix4.diagonal3Values(
-        1,
-        AppMotion.lineOut.transform(_grow.value),
-        1,
-      ),
-      child: child,
+  Widget build(BuildContext context) => ClipPath(
+    clipper: _PlotClipper(
+      _rise,
+      startAxis: widget.startAxis,
+      bottomAxis: widget.bottomAxis,
+      rtl: Directionality.of(context) == TextDirection.rtl,
     ),
+    clipBehavior: Clip.hardEdge,
     child: widget.child,
   );
+}
+
+class _PlotClipper extends CustomClipper<Path> {
+  final Animation<double> rise;
+  final double startAxis;
+  final double bottomAxis;
+  final bool rtl;
+
+  _PlotClipper(
+    this.rise, {
+    required this.startAxis,
+    required this.bottomAxis,
+    required this.rtl,
+  }) : super(reclip: rise);
+
+  /// Room for labels drawn a little past the chart's edges.
+  static const double _around = 100;
+
+  @override
+  Path getClip(Size size) {
+    final all = (Offset.zero & size).inflate(_around);
+    if (rise.isCompleted) return Path()..addRect(all);
+    final axis = size.height - bottomAxis;
+    final top = axis * (1 - AppMotion.lineOut.transform(rise.value));
+    final start = rtl ? size.width - startAxis : startAxis;
+    return Path()
+      ..addRect(Rect.fromLTRB(all.left, axis, all.right, all.bottom))
+      ..addRect(
+        rtl
+            ? Rect.fromLTRB(start, all.top, all.right, axis)
+            : Rect.fromLTRB(all.left, all.top, start, axis),
+      )
+      ..addRect(
+        rtl
+            ? Rect.fromLTRB(all.left, top, start, axis)
+            : Rect.fromLTRB(start, top, all.right, axis),
+      );
+  }
+
+  @override
+  bool shouldReclip(_PlotClipper old) =>
+      old.rise != rise ||
+      old.startAxis != startAxis ||
+      old.bottomAxis != bottomAxis ||
+      old.rtl != rtl;
 }

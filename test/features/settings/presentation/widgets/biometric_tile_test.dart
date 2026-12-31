@@ -147,6 +147,72 @@ void main() {
       );
     });
 
+    testWidgets('"Authenticating…" takes the description\'s place while the '
+        'phone asks, so the rows below stay still', (tester) async {
+      for (final reduced in [false, true]) {
+        Widget tile({required bool busy}) => MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: Scaffold(
+              body: Column(
+                children: [
+                  BiometricTile(
+                    enabled: false,
+                    isBusy: busy,
+                    onChanged: (_) {},
+                  ),
+                  const Text('below'),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpWidget(tile(busy: false));
+        await tester.pump(const Duration(seconds: 1));
+        final below = tester.getTopLeft(find.text('below'));
+        final words = find.text('Authenticating...');
+        double opacity() => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(of: words, matching: find.byType(FadeTransition))
+                  .first,
+            )
+            .opacity
+            .value;
+
+        await tester.pumpWidget(tile(busy: true));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.getTopLeft(find.text('below')), below);
+        if (!reduced) expect(opacity(), inExclusiveRange(0, 1));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.getTopLeft(find.text('below')), below);
+        expect(words, findsOneWidget);
+        final description = find.textContaining('Locks after 30 seconds');
+        expect(tester.getTopLeft(words), tester.getTopLeft(description));
+        expect(
+          tester
+              .widget<AnimatedOpacity>(
+                find.ancestor(
+                  of: description,
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              )
+              .opacity,
+          0,
+        );
+
+        await tester.pumpWidget(tile(busy: false));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(words, reduced ? findsNothing : findsOneWidget);
+        expect(tester.getTopLeft(find.text('below')), below);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+        expect(words, findsNothing);
+        expect(tester.getTopLeft(find.text('below')), below);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('no screen lock: says so, with the way to set one up', (
       tester,
     ) async {

@@ -70,8 +70,13 @@ abstract final class AppDates {
     );
   }
 
+  /// Where "the current year" comes from when a caller passes no `now`.
+  /// Tests set it, so their dates read the same in any real year.
+  @visibleForTesting
+  static DateTime Function() yearClock = DateTime.now;
+
   static bool _thisYear(DateTime d, DateTime? now) =>
-      d.year == (now ?? DateTime.now()).year;
+      d.year == (now ?? yearClock()).year;
 
   /// "5 Nov", or "5 Nov 2025" outside the current year.
   static String day(DateTime d, {DateTime? now}) =>

@@ -986,6 +986,77 @@ void main() {
       expect(find.byType(QuickAddSheet), findsNothing);
     });
 
+    /// The top of a pad key and of what is under the switch.
+    (double, double) places(WidgetTester tester) => (
+      tester.getTopLeft(find.byKey(const Key('amountPad_5'))).dy,
+      tester.getTopLeft(find.byKey(const Key('quickAddMoreDetails'))).dy,
+    );
+
+    testWidgets('the picker opens and closes under the switch, a step at a '
+        'time, and the pad never moves', (tester) async {
+      // Short, so the form scrolls and what is below the switch moves down.
+      await open(tester, tabPurchases: purchases, size: const Size(360, 640));
+      final later = find.byKey(const Key('quickPaid_later'));
+      await tester.ensureVisible(later);
+      await tester.pumpAndSettle();
+      final (pad, rest) = places(tester);
+
+      Future<List<double>> follow(Finder tap) async {
+        await tester.tap(tap);
+        final seen = <double>[];
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final (key, below) = places(tester);
+          expect(key, pad, reason: 'the pad stays under the finger');
+          seen.add(below);
+        }
+        return seen;
+      }
+
+      final opening = await follow(later);
+      final open_ = opening.last;
+      expect(open_, greaterThan(rest + 60));
+      expect(
+        opening.where((y) => y > rest + 1 && y < open_ - 1),
+        isNotEmpty,
+        reason: 'it glides rather than jumps',
+      );
+      final closing = await follow(find.byKey(const Key('quickPaid_now')));
+      expect(closing.last, closeTo(rest, 0.5));
+      expect(closing.where((y) => y > rest + 1 && y < open_ - 1), isNotEmpty);
+      expect(find.byKey(const Key('tabSelector')), findsNothing);
+    });
+
+    testWidgets('changed back mid-move it ends closed', (tester) async {
+      await open(tester, tabPurchases: purchases);
+      await tester.tap(find.byKey(const Key('quickPaid_later')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(find.byKey(const Key('quickPaid_now')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tabSelector')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('reduced motion: the picker is there at once', (tester) async {
+      // The platform's own setting: the sheet is on the root navigator.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await open(tester, tabPurchases: purchases);
+      final (pad, _) = places(tester);
+      await tester.tap(find.byKey(const Key('quickPaid_later')));
+      await tester.pump();
+      await tester.pump();
+      final (key, below) = places(tester);
+      expect(find.byKey(const Key('tab_t1')), findsOneWidget);
+      expect(key, pad);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(places(tester).$2, below);
+    });
+
     testWidgets('New tab opens the tab form over the sheet and comes back '
         'with the new tab chosen', (tester) async {
       tester.view.physicalSize = const Size(400, 900);

@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../bills/presentation/widgets/bill_list_motion.dart';
 import '../../domain/entities/expense_tag.dart';
 import '../../domain/validators/expense_validator.dart';
 import '../quick_add/add_parts.dart';
@@ -19,6 +21,10 @@ import '../quick_add/add_parts.dart';
 /// note under the field names it ("Already added as #work") and its chip is
 /// outlined in ink for 600 ms. A new tag stops at [ExpenseTag.maxLength]
 /// characters; tags saved before keep their text.
+///
+/// A new chip fades in; a removed one fades out where it is, then the ones
+/// after it glide into its place ([BillFlipBoard]) and the field under them
+/// follows. Reduced motion: at once.
 class TagInputField extends StatefulWidget {
   final List<String> initialTags;
   final ValueChanged<List<String>> onTagsChanged;
@@ -38,6 +44,11 @@ class TagInputFieldState extends State<TagInputField> {
   static const Duration outlineFor = Duration(milliseconds: 600);
 
   late final List<String> _tags = List.of(widget.initialTags);
+
+  /// The chips drawn: [_tags], and the removed ones still fading out.
+  late final List<String> _drawn = List.of(widget.initialTags);
+  final Map<String, Timer> _leaving = {};
+  final BillFlipBoard _board = BillFlipBoard();
   final TextEditingController _controller = TextEditingController();
 
   /// The line under the field: why a tag wasn't added. Ink, not crimson.
@@ -50,6 +61,9 @@ class TagInputFieldState extends State<TagInputField> {
   @override
   void dispose() {
     _outlineTimer?.cancel();
+    for (final t in _leaving.values) {
+      t.cancel();
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -92,7 +106,12 @@ class TagInputFieldState extends State<TagInputField> {
     final tooLong = ExpenseValidator.validateNewTag(text);
     if (tooLong != null) return _say(tooLong);
 
-    setState(() {
+    _changeChips(() {
+      // Added again while it was still fading out.
+      _leaving.remove(text)?.cancel();
+      _drawn
+        ..remove(text)
+        ..add(text);
       _tags.add(text);
       _controller.clear();
       _note = null;
@@ -135,11 +154,30 @@ class TagInputFieldState extends State<TagInputField> {
   }
 
   void _removeTag(String tag) {
+    if (_leaving.containsKey(tag)) return;
     setState(() {
       _tags.remove(tag);
       _note = null;
+      if (AppMotion.isReduced(context)) {
+        _drawn.remove(tag);
+      } else {
+        _leaving[tag] = Timer(BillFlip.leave, () {
+          _changeChips(() {
+            _leaving.remove(tag);
+            _drawn.remove(tag);
+          });
+        });
+      }
     });
     widget.onTagsChanged(List.unmodifiable(_tags));
+  }
+
+  /// Runs [change], the chips gliding from where they are now to where it
+  /// puts them.
+  void _changeChips(VoidCallback change) {
+    _board.capture();
+    setState(change);
+    _board.arm(reduced: AppMotion.isReduced(context));
   }
 
   @override
@@ -149,27 +187,21 @@ class TagInputFieldState extends State<TagInputField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_tags.isNotEmpty) ...[
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              for (final tag in _tags)
-                AddChip(
-                  key: Key('tag_$tag'),
-                  label: ExpenseTag.label(tag),
-                  semanticsLabel: context.l10n.expenseRemoveTag(
-                    ExpenseTag.shown(tag),
+        AppAnimatedSize(
+          duration: BillFlipBoard.move,
+          curve: AppMotion.lineOut,
+          alignment: Alignment.topCenter,
+          child: _drawn.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [for (final tag in _drawn) _chip(context, tag)],
                   ),
-                  icon: null,
-                  trailingIcon: Icons.close_rounded,
-                  outlined: tag == _outlined,
-                  onTap: () => _removeTag(tag),
                 ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-        ],
+        ),
         TextFormField(
           key: const Key('tagInputField'),
           controller: _controller,
@@ -189,6 +221,35 @@ class TagInputFieldState extends State<TagInputField> {
         ),
         if (_note case final note?) _noteLine(context, note),
       ],
+    );
+  }
+
+  /// "#work ×", out of reach while it fades out.
+  Widget _chip(BuildContext context, String tag) {
+    final leaving = _leaving.containsKey(tag);
+    return BillFlip(
+      key: ValueKey(tag),
+      board: _board,
+      id: tag,
+      leaving: leaving,
+      enterRise: 0,
+      child: IgnorePointer(
+        ignoring: leaving,
+        child: ExcludeSemantics(
+          excluding: leaving,
+          child: AddChip(
+            key: Key('tag_$tag'),
+            label: ExpenseTag.label(tag),
+            semanticsLabel: context.l10n.expenseRemoveTag(
+              ExpenseTag.shown(tag),
+            ),
+            icon: null,
+            trailingIcon: Icons.close_rounded,
+            outlined: tag == _outlined,
+            onTap: () => _removeTag(tag),
+          ),
+        ),
+      ),
     );
   }
 

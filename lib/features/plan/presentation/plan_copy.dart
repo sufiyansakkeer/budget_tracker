@@ -167,18 +167,12 @@ abstract final class PlanCopy {
   static String daysLeft(SafeToSpendEntity e) =>
       _t.planDaysLeft(e.remainingDays);
 
-  /// "Day 9 of 30".
-  static String dayOf(int day, int total) => _t.planDayOf('$day', '$total');
-
   static String get editBudget => _t.planEditBudget;
   static String get startNewPeriod => _t.planStartNewPeriod;
 
   /// The link under the track, worded as the sheet it opens: "Paid
   /// early? Start new budget period".
   static String get paidEarly => _t.planPaidEarly;
-
-  /// Above today's mark on the strip of days: "Today, day 9".
-  static String stripToday(int day) => _t.planStripToday(day);
 
   static String get otherBudgets => _t.planOtherBudgets;
   static String get allBudgets => _t.planAllBudgets;

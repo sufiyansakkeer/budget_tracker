@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/services/loan_ledger.dart';
 import '../loan_copy.dart';
+import 'loan_flight.dart';
 import 'loan_mark.dart';
 import 'loan_parts.dart';
 import 'loan_row.dart';
@@ -23,12 +25,17 @@ class LoanLineList extends StatefulWidget {
   final ValueChanged<LoanLedger> onOpen;
   final ValueChanged<LoanLedger> onRecord;
 
+  /// Where a loan added from here comes down: its row stays empty until
+  /// it does. The list is built again when that changes.
+  final LoanLanding? landing;
+
   const LoanLineList({
     super.key,
     required this.loans,
     required this.today,
     required this.onOpen,
     required this.onRecord,
+    this.landing,
   });
 
   @override
@@ -48,7 +55,27 @@ class _LoanLineListState extends State<LoanLineList> {
   Widget _moving(String key, Object token, Widget child) => LoanMoving(
     key: ValueKey(key),
     token: token,
-    arrives: _settled,
+    arrives: _arrives(key),
+    child: child,
+  );
+
+  /// One that lands isn't faded in as well. When its flight gave up before
+  /// the list had it, it is, even with a list that is new itself.
+  bool _arrives(String key) {
+    final landing = widget.landing;
+    if (landing == null || key != landing.id) return _settled;
+    if (!landing.rowLate) return _settled && !landing.away;
+    WidgetsBinding.instance.addPostFrameCallback((_) => landing.arrived());
+    return true;
+  }
+
+  /// What a landing row shows: nothing until its loan is down. It is there
+  /// for a screen reader from the start.
+  Widget _landing(LoanLanding landing, Widget child) => AnimatedOpacity(
+    opacity: landing.away ? 0 : 1,
+    duration: landing.fades ? AppMotion.crossFade : Duration.zero,
+    curve: AppMotion.lineOut,
+    alwaysIncludeSemantics: true,
     child: child,
   );
 
@@ -74,6 +101,7 @@ class _LoanLineListState extends State<LoanLineList> {
     // Any change to what is listed, or how tall a row is.
     final token = Object.hashAll(widget.loans);
     final last = open.length;
+    final landing = widget.landing;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,8 +136,11 @@ class _LoanLineListState extends State<LoanLineList> {
                 l.loan.id,
                 token,
                 LoanStop(
-                  mark: LoanMark(LoanMarkKind.of(l)),
-                  markTop: 11,
+                  key: l.loan.id == landing?.id ? landing!.target : null,
+                  mark: l.loan.id == landing?.id
+                      ? _landing(landing!, LoanMark(LoanMarkKind.of(l)))
+                      : LoanMark(LoanMarkKind.of(l)),
+                  markTop: LoanRow.markTop,
                   before: i == 0
                       ? null
                       : i < late
@@ -120,7 +151,9 @@ class _LoanLineListState extends State<LoanLineList> {
                       : i < late
                       ? line.spent
                       : line.track,
-                  child: _row(l, marked: false),
+                  child: l.loan.id == landing?.id
+                      ? _landing(landing!, _row(l, marked: false))
+                      : _row(l, marked: false),
                 ),
               ),
         if (finished.isNotEmpty) ...[

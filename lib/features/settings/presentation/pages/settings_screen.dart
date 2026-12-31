@@ -89,6 +89,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// read, or when it can't be.
   int? _categoryCount;
 
+  /// The last state's backup date, and whether it was at work.
+  DateTime? _lastBackupAt;
+  bool _wasBusy = false;
+
+  /// A backup ended here less than a minute ago: its row says "Backed up
+  /// just now" instead of the date.
+  Timer? _justBackedUp;
+
+  void _onBackedUp() {
+    _justBackedUp?.cancel();
+    setState(() {
+      _justBackedUp = Timer(const Duration(minutes: 1), () {
+        if (mounted) setState(() {});
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _justBackedUp?.cancel();
+    super.dispose();
+  }
+
   /// The Vibration switch.
   bool _haptics = AppHaptics.enabled;
 
@@ -109,6 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _lastBackupAt = context.read<SettingsBloc>().state.lastBackupAt;
     context.read<SettingsBloc>().add(const SettingsLoadEvent());
     _readCategoryCount();
   }
@@ -359,6 +383,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 prev.isBiometricBusy != curr.isBiometricBusy ||
                 prev.biometricMessage != curr.biometricMessage,
             listener: (context, state) {
+              // The saved date read with the settings isn't a new backup.
+              if (state.lastBackupAt != _lastBackupAt) {
+                final ended = _wasBusy && state.lastBackupAt != null;
+                _lastBackupAt = state.lastBackupAt;
+                if (ended) _onBackedUp();
+              }
+              _wasBusy = state.isBusy;
               final messenger = ScaffoldMessenger.of(context);
               if (state.integrityResult != null) {
                 final result = state.integrityResult!;
@@ -502,6 +533,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: l10n.settingsBackUp,
                   state: backedUp == null
                       ? l10n.settingsNeverBackedUp
+                      : _justBackedUp?.isActive ?? false
+                      ? l10n.settingsIntegrityBackedUp
                       : l10n.settingsLastBackedUp(
                           AppDates.weekday(
                             backedUp,

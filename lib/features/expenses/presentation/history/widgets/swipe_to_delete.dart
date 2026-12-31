@@ -15,8 +15,9 @@ import '../../../../../core/theme/line_tokens.dart';
 /// springs the row back from where it is; Delete (true) slides it out,
 /// folds its height away and then calls [onDeleted], which must take the
 /// row off the list in the same frame (as `Dismissible.onDismissed` does).
-/// Letting go short of the threshold springs back. Reduced motion: each
-/// move happens at once.
+/// Letting go short of the threshold springs back. [leaving] sends the row
+/// away the same way without a swipe (deleted from its actions). Reduced
+/// motion: each move happens at once.
 class SwipeToDelete extends StatefulWidget {
   final Widget child;
   final Widget background;
@@ -26,6 +27,9 @@ class SwipeToDelete extends StatefulWidget {
 
   /// The row has folded away: remove it now.
   final VoidCallback onDeleted;
+
+  /// Deleted without a swipe: once true, the row leaves as a swiped one.
+  final bool leaving;
 
   /// The swipe passed the point where letting go asks.
   final VoidCallback? onReached;
@@ -39,6 +43,7 @@ class SwipeToDelete extends StatefulWidget {
     required this.background,
     required this.confirm,
     required this.onDeleted,
+    this.leaving = false,
     this.onReached,
     this.threshold = 0.4,
   });
@@ -71,6 +76,18 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 
   /// The row is held open (raised) while the question is up.
   bool get _held => _asking;
+
+  @override
+  void didUpdateWidget(SwipeToDelete old) {
+    super.didUpdateWidget(old);
+    if (widget.leaving && !old.leaving && !_asking) {
+      _asking = true;
+      // Not mid-build: with reduced motion it is gone at once.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _leave();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -122,6 +139,11 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
       _springBack();
       return;
     }
+    await _leave();
+  }
+
+  /// Slides the row out, folds its height away, then hands it over.
+  Future<void> _leave() async {
     await _move
         .animateTo(
           _width,

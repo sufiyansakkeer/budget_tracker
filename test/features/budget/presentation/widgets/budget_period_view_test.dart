@@ -4,50 +4,14 @@ import 'package:monivo/core/domain/entities/budget_entity.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
-import 'package:monivo/features/budget/presentation/widgets/budget_track.dart';
+import 'package:monivo/features/dashboard/presentation/line/coming_up.dart';
 import 'package:monivo/features/dashboard/presentation/line/line_copy.dart';
 
 import '../../../dashboard/presentation/widgets/home_spec_fixtures.dart';
 
-/// The day cells (spec §3.5 item 7) fit the row for any period length:
-/// one cell per day, today outlined, the cells inside the row.
+/// Plan → Budget's running budget when its figures change.
 void main() {
-  for (final (total, day) in [(30, 9), (31, 1), (31, 31), (90, 45)]) {
-    testWidgets('every day of a $total-day period is a cell inside the row '
-        '(day $day)', (tester) async {
-      tester.view.physicalSize = const Size(360, 400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: Scaffold(
-            body: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: BudgetDayCells(totalDays: total, day: day),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final row = tester.getRect(find.byType(BudgetDayCells));
-      for (var i = 0; i < total; i++) {
-        final cell = find.byKey(Key('budgetDay_$i'));
-        expect(cell, findsOneWidget, reason: 'day $i');
-        final r = tester.getRect(cell);
-        expect(r.width, greaterThan(0), reason: 'day $i');
-        expect(r.left, greaterThanOrEqualTo(row.left - 0.01));
-        expect(r.right, lessThanOrEqualTo(row.right + 0.01));
-      }
-      expect(find.bySemanticsLabel('Day $day of $total'), findsOneWidget);
-    });
-  }
-
-  group('a new total cross-fades in place, as the key beside it does', () {
+  group('a new total rolls in place', () {
     BudgetEntity budgetOf(SafeToSpendEntity e) => BudgetEntity(
       id: e.budgetId,
       name: e.budgetName,
@@ -103,35 +67,32 @@ void main() {
       return shown;
     }
 
-    testWidgets('the old total fades out under the new one, then leaves', (
+    testWidgets('the figure rolls to the new total, said once and at once', (
       tester,
     ) async {
       final shown = await pumpView(tester);
       expect(header(before), findsOneWidget);
+      Finder rolling() => find.descendant(
+        of: find.byKey(const Key('budgetTotal')),
+        matching: find.byType(RollingText),
+      );
+      expect(rolling(), findsNothing);
+      final spoken = find.bySemanticsLabel(
+        '${LineCopy.amount(after.budgetAmount, after.currency)} budget',
+      );
 
       shown.value = after;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 60));
-      expect(header(before), findsOneWidget, reason: 'still fading out');
-      expect(header(after), findsOneWidget);
-      final fade = tester.widget<FadeTransition>(
-        find
-            .ancestor(of: header(before), matching: find.byType(FadeTransition))
-            .first,
-      );
-      expect(fade.opacity.value, inExclusiveRange(0, 1));
+      expect(rolling(), findsOneWidget);
+      expect(spoken, findsOneWidget);
 
       await tester.pumpAndSettle();
+      expect(rolling(), findsNothing);
       expect(header(before), findsNothing);
       expect(header(after), findsOneWidget);
-      // Said once, as before.
-      expect(
-        find.bySemanticsLabel(
-          '${LineCopy.amount(after.budgetAmount, after.currency)} budget',
-        ),
-        findsOneWidget,
-      );
+      expect(spoken, findsOneWidget);
     });
 
     testWidgets('with reduced motion the new total is there at once', (

@@ -93,7 +93,7 @@ void main() {
         reason: 'Initial palette should be Default',
       );
 
-      // ── Switch to Lagoon ──
+      // ── Switch to Pool (lagoon) ──
       bloc.add(const ColorPaletteChanged(ColorPalette.lagoon));
       await tester.pump();
       await tester.pump();
@@ -113,7 +113,7 @@ void main() {
             'After switching to Lagoon, theme primary should be $lagoonPrimary but got $allTexts',
       );
 
-      // ── Switch to Gilt (oliveGrove) ──
+      // ── Switch to Pistachio (oliveGrove) ──
       bloc.add(const ColorPaletteChanged(ColorPalette.oliveGrove));
       await tester.pump();
       await tester.pump();
@@ -130,7 +130,7 @@ void main() {
         texts2.any((t) => t.contains('$oliveGrovePrimary')),
         isTrue,
         reason:
-            'After switching to Gilt, theme primary should be $oliveGrovePrimary but got $texts2',
+            'After switching to Pistachio, theme primary should be $oliveGrovePrimary but got $texts2',
       );
 
       // Closing is fire-and-forget: awaiting a bloc close inside the fake

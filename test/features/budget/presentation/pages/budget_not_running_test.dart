@@ -13,8 +13,10 @@ import 'package:monivo/features/budget/domain/services/safe_to_spend_calculator.
 import 'package:monivo/features/budget/domain/usecases/manage_budget_usecase.dart';
 import 'package:monivo/features/budget/presentation/pages/budget_details_screen.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_not_running_view.dart';
+import 'package:monivo/features/budget/presentation/widgets/rolling_phrase.dart';
 import 'package:monivo/features/budget/presentation/widgets/start_period_sheet.dart';
 import 'package:monivo/features/dashboard/domain/usecases/get_safe_to_spend_usecase.dart';
+import 'package:monivo/features/dashboard/presentation/line/coming_up.dart';
 import 'package:monivo/features/expenses/domain/entities/expense_entity.dart';
 import 'package:monivo/features/expenses/domain/repository/expense_repository.dart';
 
@@ -240,6 +242,63 @@ void main() {
       expect(budgets.activeId, 'dec');
       expect(expenses.store['lunch']!.budgetId, 'dec');
       expect(bills.store['rent']!.budgetId, 'dec');
+    });
+
+    /// The sheet's amount a day, on its way or there.
+    Finder figure() => find.byKey(const Key('newPeriodFigure'));
+    Finder rolling() =>
+        find.descendant(of: figure(), matching: find.byType(RollingText));
+    String spoken(WidgetTester tester) =>
+        tester.widget<RollingPhrase>(figure()).semanticsLabel;
+    Future<void> openSheet(WidgetTester tester) async {
+      final today = DateTime(2026, 12, 28);
+      await register([december], 'dec', today);
+      await pump(tester, 'dec');
+      await tester.ensureVisible(find.byKey(const Key('budgetStartNewPeriod')));
+      await tester.tap(find.byKey(const Key('budgetStartNewPeriod')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the amount a day rolls to the picked answer\'s, said once as '
+        'it will be', (tester) async {
+      await openSheet(tester);
+      final before = spoken(tester);
+      expect(rolling(), findsNothing);
+
+      await tester.tap(find.byKey(const Key('newPeriodOption_today')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 60));
+      final after = spoken(tester);
+      expect(after, isNot(before));
+      expect(rolling(), findsOneWidget);
+
+      // Back before it has got there: it ends on the first one again.
+      await tester.tap(find.byKey(const Key('newPeriodOption_afterCurrent')));
+      await tester.pumpAndSettle();
+      expect(rolling(), findsNothing);
+      expect(spoken(tester), before);
+      expect(
+        find.descendant(
+          of: figure(),
+          matching: find.textContaining(before, findRichText: true),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('with reduced motion it is there at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await openSheet(tester);
+      final before = spoken(tester);
+      await tester.tap(find.byKey(const Key('newPeriodOption_today')));
+      await tester.pump();
+      expect(spoken(tester), isNot(before));
+      expect(rolling(), findsNothing);
     });
 
     // Opens the sheet on December and starts January today.

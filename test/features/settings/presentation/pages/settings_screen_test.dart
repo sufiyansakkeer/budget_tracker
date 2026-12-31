@@ -274,7 +274,7 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(
-        find.descendant(of: row, matching: find.text('Dark, Gilt')),
+        find.descendant(of: row, matching: find.text('Dark, Pistachio')),
         findsOneWidget,
       );
     });
@@ -352,6 +352,40 @@ void main() {
         state: loadedSettings.copyWith(lastBackupAt: DateTime(2026, 12, 3)),
       );
       expect(find.text('Last backed up Thu 3 Dec'), findsOneWidget);
+    });
+
+    testWidgets('a backup ends by fading to "Backed up just now", for a '
+        'minute; the saved date read on opening does not', (tester) async {
+      SettingsScreen.clock = () => DateTime(2026, 12, 5);
+      addTearDown(() => SettingsScreen.clock = DateTime.now);
+      final (settings, _) = await pump(tester);
+      settings.push(
+        loadedSettings.copyWith(lastBackupAt: DateTime(2026, 12, 3)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Last backed up Thu 3 Dec'), findsOneWidget);
+
+      settings.push(settings.state.copyWith(isBusy: true));
+      await tester.pump(const Duration(milliseconds: 200));
+      settings.push(
+        settings.state.copyWith(
+          isBusy: false,
+          lastBackupAt: DateTime(2026, 12, 5),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      // Both are on their way.
+      expect(find.text('Last backed up Thu 3 Dec'), findsOneWidget);
+      expect(find.text('Backed up just now'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Last backed up Thu 3 Dec'), findsNothing);
+      expect(find.text('Backed up just now'), findsOneWidget);
+
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Backed up just now'), findsNothing);
+      expect(find.textContaining('Last backed up'), findsOneWidget);
     });
 
     testWidgets('Back up, Export all data, then Import or restore', (

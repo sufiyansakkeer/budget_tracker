@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import '../../../../core/widgets/recorded_note.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import 'package:go_router/go_router.dart';
@@ -43,6 +44,7 @@ import '../widgets/active_budget_selector.dart';
 import '../widgets/budget_period_view.dart';
 import '../widgets/budget_tab_title.dart';
 import '../widgets/change_target_sheet.dart';
+import '../widgets/days_left_section.dart';
 import '../widgets/delete_budget_dialog.dart';
 import '../../domain/entities/safe_to_spend/safe_to_spend_input.dart';
 import '../widgets/budget_visuals.dart';
@@ -138,6 +140,19 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
   /// pop animation. A failed delete clears it, so the screen stays live.
   bool _deleting = false;
 
+  /// Set while the target sheet leaves after a saved change: the new
+  /// figures are read meanwhile and shown once it has gone, so what moves
+  /// is seen. Only ever set while that sheet is there, which completes it
+  /// however it goes.
+  Completer<void>? _sheetLeaving;
+  Timer? _sheetGone;
+
+  /// The saved change's notice, waiting for the page to have shown it.
+  Timer? _noticeDue;
+  VoidCallback? _notice;
+
+  final GlobalKey _daysLeft = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -162,6 +177,13 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       s.cancel();
     }
     _fabCollapse.dispose();
+    _sheetGone?.cancel();
+    _showHeld();
+    _noticeDue?.cancel();
+    // Left before the notice: it still says the change was saved.
+    if (_notice case final notice?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => notice());
+    }
     super.dispose();
   }
 
@@ -194,6 +216,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       final carriedOnBy = budget == null
           ? null
           : await _readCarriedOnBy(budget);
+      await _sheetLeaving?.future;
       if (!mounted) return;
       setState(() {
         _carriedOnBy = carriedOnBy;
@@ -706,12 +729,18 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
       await context.pushUnique(edit);
       return;
     }
+    // Navigation may take the sheet away while it saves.
+    var open = true;
     // Every lever stays in the sheet; Apply saves them together.
     final notice = await ChangeTargetSheet.show(
       context,
       input: input,
       budget: budget,
       readSources: () => _draftSources(budget.id),
+      onGone: () {
+        open = false;
+        _showHeld();
+      },
       onApply: (change) async {
         final error = _manageBudget.validate(
           budget.name,
@@ -740,11 +769,69 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
           debugPrint("[error] Changing Today's Safe Spending: $e");
           return false;
         }
+        if (open && mounted) _sheetLeaving ??= Completer<void>();
         RefreshBuses.budgets.notifyChanged();
         return true;
       },
     );
-    if (notice != null && mounted) _notify(notice);
+    if (mounted) _afterTarget(notice);
+  }
+
+  /// Lets the figures held behind the target sheet show.
+  void _showHeld() {
+    _sheetLeaving?.complete();
+    _sheetLeaving = null;
+  }
+
+  /// The target sheet is leaving: the new figures show once it has gone,
+  /// with the days they are shared over in view, and [notice] (null when
+  /// nothing was saved) after them. At once with reduced motion.
+  void _afterTarget(String? notice) {
+    if (notice == null || AppMotion.isReduced(context)) {
+      _showHeld();
+      if (notice != null) _notify(notice);
+      return;
+    }
+    _revealDays();
+    _sheetGone?.cancel();
+    _sheetGone = Timer(AppMotion.sheetExit, _showHeld);
+    _noticeDue?.cancel();
+    final messenger = ScaffoldMessenger.of(context);
+    _notice = () {
+      _notice = null;
+      if (messenger.mounted) AppSnack.showOn(messenger, notice);
+    };
+    _noticeDue = Timer(
+      _running == null
+          ? AppMotion.sheetExit
+          : AppMotion.sheetExit + DaysLeftSection.settled,
+      _notice!,
+    );
+  }
+
+  /// Scrolls the row of days left into view under the leaving sheet, if
+  /// part of it is out of view.
+  void _revealDays() {
+    final row = _daysLeft.currentContext;
+    final box = row?.findRenderObject();
+    if (row == null || box == null) return;
+    final position = Scrollable.of(row).position;
+    final viewport = RenderAbstractViewport.of(box);
+    // Clear of the add button over a budget opened from the list.
+    final clear = widget.asTab ? AppSpacing.md : 88.0;
+    final atEnd = viewport.getOffsetToReveal(box, 1).offset + clear;
+    final atStart = viewport.getOffsetToReveal(box, 0).offset;
+    final to = position.pixels < atEnd ? atEnd : position.pixels;
+    final target = (to > atStart ? atStart : to).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((target - position.pixels).abs() < 1) return;
+    position.animateTo(
+      target,
+      duration: AppMotion.sheetExit,
+      curve: AppMotion.lineInOut,
+    );
   }
 
   /// What a new end date is worked out with in the target sheet: every
@@ -937,6 +1024,7 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
             others: _others,
             title: title,
             showDaily: notActive,
+            daysLeftKey: _daysLeft,
             // "Dinner ₹250 recorded. Spent is now …" once an added expense
             // lands (spec §5 demo 4).
             note: Column(

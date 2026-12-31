@@ -249,4 +249,78 @@ void main() {
       expect(find.text(passed), findsNothing);
     });
   });
+
+  group('the common bills', () {
+    final name = find.widgetWithText(TextField, 'Bill name');
+    final chips = find.byKey(const Key('billCommonBills'));
+    // What is under them.
+    final amount = find.widgetWithText(TextField, 'Amount');
+
+    testWidgets('fold away at the first letter; the name keeps its place and '
+        'its focus', (tester) async {
+      await pumpForm(tester);
+      await tester.tap(name);
+      await tester.pumpAndSettle();
+      final at = tester.getTopLeft(name);
+      final open = tester.getTopLeft(amount).dy;
+
+      await tester.enterText(name, 'R');
+      final seen = <double>[];
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.getTopLeft(name), at);
+        seen.add(tester.getTopLeft(amount).dy);
+      }
+      expect(chips, findsNothing);
+      expect(seen.last, lessThan(open - 40));
+      expect(
+        seen.where((y) => y < open - 1 && y > seen.last + 1),
+        isNotEmpty,
+        reason: 'it folds a step at a time',
+      );
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: name, matching: find.byType(EditableText)),
+            )
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+
+      // Cleared part-way through a fold or after it: they come back.
+      await tester.enterText(name, '');
+      await tester.pumpAndSettle();
+      expect(chips, findsOneWidget);
+      expect(tester.getTopLeft(amount).dy, closeTo(open, 0.5));
+    });
+
+    testWidgets('cleared mid-fold they are whole again', (tester) async {
+      await pumpForm(tester);
+      final open = tester.getTopLeft(amount).dy;
+      await tester.enterText(name, 'R');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.enterText(name, '');
+      await tester.pumpAndSettle();
+      expect(chips, findsOneWidget);
+      expect(tester.getTopLeft(amount).dy, closeTo(open, 0.5));
+    });
+
+    testWidgets('reduced motion: gone at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await pumpForm(tester);
+      await tester.enterText(name, 'R');
+      await tester.pump();
+      await tester.pump();
+      final y = tester.getTopLeft(amount).dy;
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(chips, findsNothing);
+      expect(tester.getTopLeft(amount).dy, y);
+    });
+  });
 }

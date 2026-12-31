@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/notifications/notification_permission_notice.dart';
+import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/currency/exact_decimal.dart';
@@ -33,6 +34,7 @@ import '../../../settings/presentation/widgets/currency_selector.dart';
 import '../../domain/entities/loan.dart';
 import '../../domain/services/loan_budgets.dart';
 import '../../domain/services/loan_form_values.dart';
+import '../../domain/services/loan_ledger.dart';
 import '../../domain/services/loan_reminders.dart';
 import '../../domain/usecases/manage_loan_usecase.dart';
 import '../bloc/loan_form_cubit.dart';
@@ -40,6 +42,7 @@ import '../loan_actions.dart';
 import '../loan_copy.dart';
 import '../widgets/loan_budget_sheet.dart';
 import '../widgets/loan_change_rows.dart';
+import '../widgets/loan_flight.dart';
 import '../widgets/loan_mark.dart';
 import '../widgets/loan_stop.dart';
 import '../widgets/loan_switch.dart';
@@ -89,6 +92,7 @@ class _LoanFormScreenState extends State<LoanFormScreen> {
     final t = context.l10n;
     final amount = LoanCopy.money(saved.original, saved.loan.currency);
     final manage = getIt<ManageLoanUseCase>();
+    final flies = original == null && _fly(saved);
     _leave(saved.loan.direction);
     LoanActions.announce(
       messenger,
@@ -98,10 +102,31 @@ class _LoanFormScreenState extends State<LoanFormScreen> {
           ? t.loanLentNotice(amount, saved.loan.person.name)
           : t.loanBorrowedNotice(amount, saved.loan.person.name),
       tail: LoanActions.tail(state.budgets, saved),
+      after: flies ? LoanFlight.beforeNotice : Duration.zero,
       undo: () => original != null
           ? manage.update(LoanActions.draftOf(original))
           : manage.delete(saved.loan.id),
     );
+  }
+
+  /// Sends the new loan to its place in the list this was opened from.
+  /// False when it can't: there is no such list, it has no due date to lift
+  /// off from, or that is out of view.
+  bool _fly(LoanLedger saved) {
+    final landing = LoanLanding.open;
+    if (landing == null || AppMotion.isReduced(context)) return false;
+    final form = _form.currentState;
+    final lift = form?.lift();
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (form == null || lift == null || overlay == null) return false;
+    LoanFlight.launch(
+      overlay,
+      landing: landing,
+      loan: saved,
+      from: lift,
+      onLifted: form.letGo,
+    );
+    return true;
   }
 
   @override
@@ -184,6 +209,7 @@ class _LoanFormState extends State<_LoanForm> {
   final _name = TextEditingController();
   final _contact = TextEditingController();
   final _note = TextEditingController();
+  final _dueMark = GlobalKey();
   final _amountFocus = FocusNode();
   final _nameFocus = FocusNode();
 
@@ -360,6 +386,60 @@ class _LoanFormState extends State<_LoanForm> {
     context.read<LoanFormCubit>().save(_v.draft(_budgets));
   }
 
+  // ── Leaving for the list ───────────────────────────────────────────────
+
+  /// The due ring, the name and the amount are on their way to the list.
+  bool _lifted = false;
+
+  void letGo() {
+    if (mounted) setState(() => _lifted = true);
+  }
+
+  /// Where the new loan's parts are on screen; null without a due date, or
+  /// with it out of view.
+  LoanLift? lift() {
+    if (_v.due == null) return null;
+    final context = _dueMark.currentContext;
+    final mark = context?.findRenderObject();
+    if (context == null || mark is! RenderBox) return null;
+    final ring = mark.localToGlobal(Offset.zero) & mark.size;
+    final view = Scrollable.of(context).context.findRenderObject()!;
+    if (view is! RenderBox) return null;
+    final page = view.localToGlobal(Offset.zero) & view.size;
+    if (ring.top < page.top || ring.bottom > page.bottom) return null;
+    return LoanLift(
+      ring: ring,
+      name: _typed(_nameFocus, page),
+      amount: _typed(_amountFocus, page),
+    );
+  }
+
+  /// Where the text typed in a field is, and its size; null when it is
+  /// scrolled out of [page].
+  static (Rect, double)? _typed(FocusNode field, Rect page) {
+    final text = field.context?.findAncestorStateOfType<EditableTextState>();
+    final box = text?.renderEditable;
+    if (box == null || !box.hasSize) return null;
+    final length = box.text?.toPlainText().length ?? 0;
+    final boxes = box.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: length),
+    );
+    if (boxes.isEmpty) return null;
+    final rect = boxes
+        .map((b) => b.toRect())
+        .reduce((a, b) => a.expandToInclude(b))
+        .intersect(Offset.zero & box.size);
+    final shown = rect.shift(box.localToGlobal(Offset.zero));
+    if (rect.width <= 0 || shown.top < page.top || shown.bottom > page.bottom) {
+      return null;
+    }
+    return (shown, box.text?.style?.fontSize ?? 15);
+  }
+
+  /// [child] as it is, unseen once it has lifted off.
+  Widget _leaves(Widget child) =>
+      Visibility.maintain(visible: !_lifted, child: child);
+
   /// Asks before discarding; closes at once when nothing changed. The
   /// dialog grows out of [origin]; [leave] goes elsewhere than back.
   Future<void> requestClose(Offset origin, {VoidCallback? leave}) async {
@@ -447,7 +527,13 @@ class _LoanFormState extends State<_LoanForm> {
                       child: _moved(),
                     ),
                     LoanStop(
-                      mark: FadeSwap(swapKey: mark, child: LoanMark(mark)),
+                      mark: _leaves(
+                        FadeSwap(
+                          key: _dueMark,
+                          swapKey: mark,
+                          child: LoanMark(mark),
+                        ),
+                      ),
                       markTop: 4,
                       before: line.spent,
                       after: null,
@@ -579,16 +665,18 @@ class _LoanFormState extends State<_LoanForm> {
     final hasChoice =
         _v.budgetId != null ||
         _budgets.choices(currency: _v.currency, date: _v.date).isNotEmpty;
-    final amount = AppAmountField(
-      key: const Key('loanAmount'),
-      controller: _amount,
-      focusNode: _amountFocus,
-      currency: _v.currency,
-      label: t.commonAmount,
-      errorText: _tried ? _amountError : null,
-      textInputAction: TextInputAction.next,
-      onChanged: _onAmount,
-      onSubmitted: (_) => _nameFocus.requestFocus(),
+    final amount = _leaves(
+      AppAmountField(
+        key: const Key('loanAmount'),
+        controller: _amount,
+        focusNode: _amountFocus,
+        currency: _v.currency,
+        label: t.commonAmount,
+        errorText: _tried ? _amountError : null,
+        textInputAction: TextInputAction.next,
+        onChanged: _onAmount,
+        onSubmitted: (_) => _nameFocus.requestFocus(),
+      ),
     );
     final date = _DateField(
       key: const Key('loanDate'),
@@ -635,17 +723,19 @@ class _LoanFormState extends State<_LoanForm> {
             ],
           ),
         const SizedBox(height: AppSpacing.smd),
-        TextField(
-          key: const Key('loanName'),
-          controller: _name,
-          focusNode: _nameFocus,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(
-            labelText: _v.isLent ? t.loanLentTo : t.loanBorrowedFrom,
-            errorText: _tried ? _nameError : null,
+        _leaves(
+          TextField(
+            key: const Key('loanName'),
+            controller: _name,
+            focusNode: _nameFocus,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: _v.isLent ? t.loanLentTo : t.loanBorrowedFrom,
+              errorText: _tried ? _nameError : null,
+            ),
+            onChanged: _onName,
           ),
-          onChanged: _onName,
         ),
         _people(),
         const SizedBox(height: AppSpacing.sm),
@@ -766,26 +856,28 @@ class _LoanFormState extends State<_LoanForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: FadeSwap(
-            swapKey: title,
-            child: SizedBox(
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _heading(title),
-                  Text(
-                    sub,
-                    style: late
-                        ? _quiet.copyWith(
-                            color: context.line.over,
-                            fontWeight: FontWeight.w600,
-                          )
-                        : _quiet,
-                  ),
-                ],
+        _leaves(
+          Semantics(
+            liveRegion: true,
+            child: FadeSwap(
+              swapKey: title,
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _heading(title),
+                    Text(
+                      sub,
+                      style: late
+                          ? _quiet.copyWith(
+                              color: context.line.over,
+                              fontWeight: FontWeight.w600,
+                            )
+                          : _quiet,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -72,13 +72,13 @@ void main() {
   test('default_dark_matches_spec', () {
     final theme = themeOf(ColorPalette.defaultPalette, Brightness.dark);
     final t = lineOf(theme);
-    expect(t.brand, const Color(0xFFC94716));
-    expect(t.action, const Color(0xFFE0531B));
+    expect(t.brand, const Color(0xFFF5501A));
+    expect(t.action, const Color(0xFFF5501A));
     expect(t.over, const Color(0xFFFFC4D9));
-    expect(t.spent, const Color(0xFFAFBDF0));
+    expect(t.spent, const Color(0xFF6B76BD));
     expect(fields(t), {
-      'brand': '#C94716',
-      'action': '#E0531B',
+      'brand': '#F5501A',
+      'action': '#F5501A',
       'onBrand': '#0A1230',
       'brandInk': '#FF915F',
       'bills': '#7E9BFF',
@@ -86,7 +86,7 @@ void main() {
       'keptInk': '#FFD042',
       'savings': '#2BB88C',
       'over': '#FFC4D9',
-      'spent': '#AFBDF0',
+      'spent': '#6B76BD',
       'raised': '#18244F',
       'hair': '#2A3766',
       'track': '#5E6CA3',
@@ -160,7 +160,12 @@ void main() {
     expectPairs(
       themeOf(ColorPalette.defaultPalette, Brightness.dark),
       'default/dark',
-      floors: {'onBrand/action': 4.75, 'over/brand': 3.22, 'brandInk/bg': 8.29},
+      floors: {
+        'onBrand/action': 5.28,
+        'brand/bg': 5.28,
+        'over/brand': 2.33,
+        'brandInk/bg': 8.29,
+      },
     );
   });
 
@@ -170,9 +175,11 @@ void main() {
         expectPairs(
           themeOf(palette, brightness),
           '${palette.name}/${brightness.name}',
-          // The spec's target for the line against over is 2:1 (§1.2); the
-          // other palettes are written to it. Default clears 3:1.
-          floors: palette == ColorPalette.defaultPalette
+          // The spec's target for the line against over is 2:1 (§1.2), and
+          // the palettes are written to it. Default's light clears 3:1.
+          floors:
+              palette == ColorPalette.defaultPalette &&
+                  brightness == Brightness.light
               ? const {}
               : const {'over/brand': 2.0},
         );
@@ -180,8 +187,8 @@ void main() {
     }
   });
 
-  // Lightness alone can't tell the line from spent in dark (about 2.5:1 in
-  // every palette, Default included), so hue has to: the line stays at
+  // Lightness alone can't tell the line from spent in dark (they sit close
+  // in most palettes, Default included), so hue has to: the line stays at
   // least ΔE 35 from every money colour in every palette and theme.
   test('every_palette_line_stands_apart_from_the_money_colours', () {
     for (final palette in ColorPalette.values) {
@@ -204,6 +211,18 @@ void main() {
         }
       }
     }
+  });
+
+  // The line is what you can still spend: in dark it must not look duller
+  // than what is gone.
+  test('in Default dark the line outshines spent', () {
+    final theme = themeOf(ColorPalette.defaultPalette, Brightness.dark);
+    final t = lineOf(theme);
+    final bg = theme.scaffoldBackgroundColor;
+    expect(
+      Contrast.ratio(t.brand, bg),
+      greaterThan(Contrast.ratio(t.spent, bg) * 1.1),
+    );
   });
 
   test('deltaE matches CIE76 reference values', () {
@@ -240,12 +259,12 @@ void main() {
   // moves it is a decision, not an accident.
   test('each palette keeps its picked line', () {
     const picked = {
-      ColorPalette.defaultPalette: ('#F5501A', '#C94716'),
-      ColorPalette.auroraVioletPalette: ('#926DF9', '#A286FD'),
-      ColorPalette.midnightIndigo: ('#457CE5', '#6496F4'),
-      ColorPalette.lagoon: ('#029AA1', '#42E5ED'),
-      ColorPalette.oliveGrove: ('#AC8501', '#FBCB4C'),
-      ColorPalette.graphiteCopper: ('#049E74', '#00AE80'),
+      ColorPalette.defaultPalette: ('#F5501A', '#F5501A'),
+      ColorPalette.auroraVioletPalette: ('#438500', '#A3E157'),
+      ColorPalette.midnightIndigo: ('#5253F9', '#666AF9'),
+      ColorPalette.lagoon: ('#B11CA5', '#D446CD'),
+      ColorPalette.oliveGrove: ('#D03580', '#D64090'),
+      ColorPalette.graphiteCopper: ('#008268', '#69E2B2'),
     };
     expect(picked.keys.toSet(), ColorPalette.values.toSet());
     for (final MapEntry(key: palette, value: (light, dark)) in picked.entries) {
@@ -263,7 +282,9 @@ void main() {
   });
 
   test('lerp_is_complete', () {
-    const a = LineTokens.light;
+    // Default's line is one tangerine in both themes: a palette with no
+    // colour in common shows that every field is lerped.
+    const a = LineTokens.lilacLight;
     const b = LineTokens.dark;
     final mid = a.lerp(b, 0.5);
     final fa = fields(a), fm = fields(mid);

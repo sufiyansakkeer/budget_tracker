@@ -17,14 +17,12 @@ import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_page_body.dart';
 import '../../../../core/widgets/app_state_switcher.dart';
-import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/fact_rows.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../../l10n/l10n.dart';
-import '../../../dashboard/presentation/line/home_figure.dart';
 import '../../../dashboard/presentation/line/the_sum.dart';
 import '../../../plan/presentation/plan_tab.dart';
 import '../../domain/services/loan_ledger.dart';
@@ -33,7 +31,10 @@ import '../bloc/loans_cubit.dart';
 import '../bloc/loans_state.dart';
 import '../loan_actions.dart';
 import '../loan_copy.dart';
+import '../loan_payoff.dart';
 import '../loan_routes.dart';
+import '../widgets/loan_change_motion.dart';
+import '../widgets/loan_figure.dart';
 import '../widgets/loan_history_line.dart';
 import '../widgets/loan_mark.dart';
 import '../widgets/loan_parts.dart';
@@ -54,7 +55,11 @@ class LoanScreen extends StatefulWidget {
   State<LoanScreen> createState() => _LoanScreenState();
 }
 
-class _LoanScreenState extends State<LoanScreen> {
+class _LoanScreenState extends State<LoanScreen>
+    with SingleTickerProviderStateMixin {
+  /// What moves when the loan does.
+  late final LoanChange _change;
+
   final ScrollController _scroll = ScrollController();
   final GlobalKey _record = GlobalKey();
 
@@ -63,6 +68,12 @@ class _LoanScreenState extends State<LoanScreen> {
 
   /// The loan as last shown, kept while its page leaves after a delete.
   LoanLedger? _last;
+
+  /// The loan as last open: what the pinned button says as it leaves.
+  LoanLedger? _lastOpen;
+
+  /// Repayments folded away on the line were asked for.
+  bool _unfolded = false;
   bool _leaving = false;
   bool _busy = false;
 
@@ -73,25 +84,38 @@ class _LoanScreenState extends State<LoanScreen> {
   @override
   void initState() {
     super.initState();
+    _change = LoanChange(this);
+    _change.clock.addStatusListener(_onChangeStatus);
     _scroll.addListener(_checkPinned);
     context.read<LoansCubit>().load();
   }
 
   @override
   void dispose() {
+    _change.dispose();
     _copiedTimer?.cancel();
     _scroll.dispose();
     _pinned.dispose();
     super.dispose();
   }
 
+  /// The parts have settled where they stay, so the button may have moved.
+  void _onChangeStatus(AnimationStatus status) {
+    if (!status.isCompleted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkPinned());
+  }
+
   void _checkPinned() {
     if (!mounted) return;
+    if (!(_last?.isOpen ?? false)) {
+      _pinned.value = false;
+      return;
+    }
     final button = _record.currentContext?.findRenderObject();
     final page = context.findRenderObject();
     if (button is! RenderBox || page is! RenderBox || !button.hasSize) {
-      // Scrolled out of the list's reach, or nothing to record.
-      _pinned.value = _last?.isOpen ?? false;
+      // Scrolled out of the list's reach.
+      _pinned.value = true;
       return;
     }
     final top = button.localToGlobal(Offset.zero, ancestor: page).dy;
@@ -99,6 +123,22 @@ class _LoanScreenState extends State<LoanScreen> {
     final under =
         MediaQuery.paddingOf(context).top + kToolbarHeight - button.size.height;
     _pinned.value = top + button.size.height > bottom || top < under;
+  }
+
+  /// Starts the motion before the page builds with the loan as it is now.
+  void _onLoans(BuildContext context, LoansState state) {
+    final before = _last;
+    final after = state.byId(widget.loanId);
+    if (_leaving || before == null || after == null || before == after) return;
+    _change.begin(
+      reduced: AppMotion.isReduced(context),
+      back: after.outstanding > before.outstanding,
+    );
+  }
+
+  void _unfold() {
+    _change.begin(reduced: AppMotion.isReduced(context));
+    setState(() => _unfolded = true);
   }
 
   // ── Actions ────────────────────────────────────────────────────────────
@@ -188,10 +228,12 @@ class _LoanScreenState extends State<LoanScreen> {
   // ── Build ──────────────────────────────────────────────────────────────
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<LoansCubit, LoansState>(
+  Widget build(BuildContext context) => BlocConsumer<LoansCubit, LoansState>(
+    listener: _onLoans,
     builder: (context, state) {
       final ledger = _leaving ? _last : state.byId(widget.loanId);
       _last = ledger;
+      if (ledger?.isOpen ?? false) _lastOpen = ledger;
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkPinned());
       final t = context.l10n;
       return Scaffold(
@@ -293,17 +335,6 @@ class _LoanScreenState extends State<LoanScreen> {
   }
 
   Widget _content(BuildContext context, LoansState state, LoanLedger l) {
-    final t = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
-    final muted = LineType.bodyLarge.copyWith(color: scheme.onSurfaceVariant);
-    final note = l.loan.note?.trim() ?? '';
-    final others = [
-      for (final other in state.loans)
-        if (other.loan.id != l.loan.id &&
-            other.isOpen &&
-            other.loan.person.id == l.loan.person.id)
-          other,
-    ];
     // Room for the pinned button over the last row.
     final foot = l.isOpen
         ? MediaQuery.textScalerOf(context).scale(20) + 68
@@ -318,101 +349,168 @@ class _LoanScreenState extends State<LoanScreen> {
               bottom: padding.bottom + foot,
             ),
             children: [
-              if (note.isNotEmpty) Text(note, style: muted),
-              FadeSwap(
-                swapKey: (LoanCopy.figure(l), l.status),
-                child: _Figure(l),
+              LoanMotionColumn(
+                change: _change,
+                items: _items(context, state, l),
               ),
-              if (l.isOpen && l.repaid > 0)
-                Text(
-                  LoanCopy.ofRepaid(l),
-                  semanticsLabel: CurrencyFormatter.forSpeech(
-                    LoanCopy.ofRepaid(l),
-                  ),
-                  style: muted,
-                ),
-              if (l.status == LoanStatus.overdue) _late(context, l),
-              if (l.loan.isCancelled)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    children: [
-                      const LoanMark(LoanMarkKind.cancelled),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          t.loanLeftOut,
-                          style: LineType.action.copyWith(
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.md),
-              LoanHistoryLine(
-                key: ValueKey(l.loan.id),
-                ledger: l,
-                budgetName: state.budgetName,
-                onEntry: (e) async =>
-                    _toTop(await RepaymentSheet.edit(context, l, e)),
-                onLetGo: () => _countAgain(l),
-                onRecord: () => _recordRepayment(l),
-                recordKey: _record,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              _facts(context, l),
-              for (final other in others) _other(context, other),
-              if (_inAll(l, others) case final total?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: LoudText(
-                    total,
-                    style: LineType.bodyLarge.copyWith(color: scheme.onSurface),
-                    loud: loanAmountStyle(context, size: 15),
-                  ),
-                ),
-              if (l.isOpen)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: LineTextLink(
-                    key: const Key('loanSettle'),
-                    label: t.loanMarkSettled,
-                    onTap: () => _settle(l),
-                  ),
-                ),
-              if (l.loan.isCancelled) ...[
-                const SizedBox(height: AppSpacing.md),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: LineOutlineButton(
-                    key: const Key('loanBringBack'),
-                    icon: Icons.undo_rounded,
-                    label: t.loanBringBack,
-                    labelAlign: TextAlign.center,
-                    onPressed: _busy ? null : () => _bringBack(l),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
-        if (l.isOpen)
+        // Once the loan is settled it stays to slide away.
+        if (_lastOpen case final open?)
           PositionedDirectional(
             start: 0,
             end: 0,
             bottom: 0,
             child: _PinnedRecord(
               shown: _pinned,
-              label: t.loanRecordLeft(
-                LoanCopy.money(l.outstanding, l.loan.currency),
+              label: context.l10n.loanRecordLeft(
+                LoanCopy.money(open.outstanding, open.loan.currency),
               ),
-              onPressed: () => _recordRepayment(l),
+              onPressed: () => _recordRepayment(open),
             ),
           ),
       ],
     );
+  }
+
+  /// The page from top to bottom, each part known by what it says: after a
+  /// change the parts that stay travel to their places, and the rest fade.
+  List<LoanMotionItem> _items(
+    BuildContext context,
+    LoansState state,
+    LoanLedger l,
+  ) {
+    final t = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final muted = LineType.bodyLarge.copyWith(color: scheme.onSurfaceVariant);
+    final note = l.loan.note?.trim() ?? '';
+    final others = [
+      for (final other in state.loans)
+        if (other.loan.id != l.loan.id &&
+            other.isOpen &&
+            other.loan.person.id == l.loan.person.id)
+          other,
+    ];
+    final ofRepaid = LoanCopy.ofRepaid(l);
+    final inAll = _inAll(l, others);
+    return [
+      if (note.isNotEmpty)
+        LoanMotionItem(
+          id: 'note $note',
+          child: Text(note, style: muted),
+        ),
+      LoanMotionItem(
+        id: 'figure',
+        child: LoanFigure(
+          key: const Key('loanFigure'),
+          change: _change,
+          figure: LoanCopy.money(LoanCopy.figure(l), l.loan.currency),
+          word: LoanCopy.figureWord(l),
+          later: l.loan.isCancelled,
+        ),
+      ),
+      if (l.isOpen && l.repaid > 0)
+        LoanMotionItem(
+          id: 'repaid $ofRepaid',
+          child: Text(
+            ofRepaid,
+            semanticsLabel: CurrencyFormatter.forSpeech(ofRepaid),
+            style: muted,
+          ),
+        ),
+      if (l.status == LoanStatus.overdue)
+        LoanMotionItem(id: 'late', child: _late(context, l)),
+      if (l.loan.isCancelled)
+        LoanMotionItem(
+          id: 'leftOut',
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                const LoanMark(LoanMarkKind.cancelled),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    t.loanLeftOut,
+                    style: LineType.action.copyWith(color: scheme.onSurface),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      LoanMotionItem(
+        id: 'line',
+        child: Padding(
+          padding: const EdgeInsets.only(
+            top: AppSpacing.md,
+            bottom: AppSpacing.lg,
+          ),
+          child: LoanHistoryLine(
+            key: ValueKey(l.loan.id),
+            ledger: l,
+            change: _change,
+            budgetName: state.budgetName,
+            payoff: LoanPayoff.of(l, state.budgets),
+            onEntry: (e) async =>
+                _toTop(await RepaymentSheet.edit(context, l, e)),
+            onLetGo: () => _countAgain(l),
+            onRecord: () => _recordRepayment(l),
+            recordKey: _record,
+            unfolded: _unfolded,
+            onUnfold: _unfold,
+          ),
+        ),
+      ),
+      ..._facts(context, l),
+      for (final other in others)
+        LoanMotionItem(
+          id: 'other ${other.loan.id}',
+          child: _other(context, other),
+        ),
+      if (inAll != null)
+        LoanMotionItem(
+          id: inAll,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: LoudText(
+              inAll,
+              style: LineType.bodyLarge.copyWith(color: scheme.onSurface),
+              loud: loanAmountStyle(context, size: 15),
+            ),
+          ),
+        ),
+      if (l.isOpen)
+        LoanMotionItem(
+          id: 'settle',
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LineTextLink(
+              key: const Key('loanSettle'),
+              label: t.loanMarkSettled,
+              onTap: () => _settle(l),
+            ),
+          ),
+        ),
+      if (l.loan.isCancelled)
+        LoanMotionItem(
+          id: 'bringBack',
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.md),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LineOutlineButton(
+                key: const Key('loanBringBack'),
+                icon: Icons.undo_rounded,
+                label: t.loanBringBack,
+                labelAlign: TextAlign.center,
+                onPressed: _busy ? null : () => _bringBack(l),
+              ),
+            ),
+          ),
+        ),
+    ];
   }
 
   /// "4 days late", and the way to change that.
@@ -446,30 +544,61 @@ class _LoanScreenState extends State<LoanScreen> {
     );
   }
 
-  Widget _facts(BuildContext context, LoanLedger l) {
+  /// The reminder and the contact, each on its own so the one that stays
+  /// travels when the other goes.
+  List<LoanMotionItem> _facts(BuildContext context, LoanLedger l) {
     final t = context.l10n;
     final contact = l.loan.person.contact?.trim() ?? '';
-    final rows = [
-      if (l.isOpen && l.loan.dueDate != null)
-        FactRow(label: t.billReminder, value: _reminder(context, l)),
-      if (contact.isNotEmpty)
-        FactRow(
-          key: const Key('loanContact'),
-          label: t.loanContact,
-          value: _copied ? t.loanCopied : LoanCopy.ltr(contact),
-          trailing: Icon(
-            _copied ? Icons.check_rounded : Icons.copy_rounded,
-            size: 18,
-            semanticLabel: MaterialLocalizations.of(context).copyButtonLabel,
+    final reminds = l.isOpen && l.loan.dueDate != null;
+    return [
+      if (reminds)
+        LoanMotionItem(
+          id: 'reminder',
+          // Once the contact has made way for it.
+          delay: 160,
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: contact.isEmpty ? AppSpacing.sm : 0,
+            ),
+            child: FactRows(
+              rows: [
+                FactRow(label: t.billReminder, value: _reminder(context, l)),
+              ],
+            ),
           ),
-          onTap: () => _copy(contact),
+        ),
+      if (contact.isNotEmpty)
+        LoanMotionItem(
+          id: 'contact',
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: reminds
+                    ? Border(top: BorderSide(color: context.line.hair))
+                    : null,
+              ),
+              child: FactRows(
+                rows: [
+                  FactRow(
+                    key: const Key('loanContact'),
+                    label: t.loanContact,
+                    value: _copied ? t.loanCopied : LoanCopy.ltr(contact),
+                    trailing: Icon(
+                      _copied ? Icons.check_rounded : Icons.copy_rounded,
+                      size: 18,
+                      semanticLabel: MaterialLocalizations.of(
+                        context,
+                      ).copyButtonLabel,
+                    ),
+                    onTap: () => _copy(contact),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
     ];
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: FactRows(rows: rows),
-    );
   }
 
   String _reminder(BuildContext context, LoanLedger l) {
@@ -562,36 +691,6 @@ class _LoanScreenState extends State<LoanScreen> {
               color: scheme.onSurfaceVariant,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// "₹7,000 still to come back".
-class _Figure extends StatelessWidget {
-  final LoanLedger ledger;
-
-  const _Figure(this.ledger);
-
-  @override
-  Widget build(BuildContext context) {
-    final figure = LoanCopy.money(
-      LoanCopy.figure(ledger),
-      ledger.loan.currency,
-    );
-    final word = LoanCopy.figureWord(ledger);
-    return Semantics(
-      key: const Key('loanFigure'),
-      label: CurrencyFormatter.forSpeech('$figure $word'),
-      excludeSemantics: true,
-      child: SizedBox(
-        width: double.infinity,
-        child: HomeFigure(
-          figure: figure,
-          word: word,
-          later: ledger.loan.isCancelled,
-          wraps: true,
         ),
       ),
     );

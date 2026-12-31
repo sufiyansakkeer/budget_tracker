@@ -20,7 +20,6 @@ import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spe
 import 'package:monivo/features/budget/presentation/widgets/budget_not_running_view.dart';
 import 'package:monivo/features/budget/presentation/widgets/budget_period_view.dart';
 import 'package:monivo/features/plan/presentation/pages/plan_screen.dart';
-import 'package:monivo/features/plan/presentation/plan_copy.dart';
 import 'package:monivo/features/plan/presentation/plan_tab.dart';
 import 'package:monivo/l10n/l10n.dart';
 
@@ -462,7 +461,10 @@ void main() {
       expect(find.text(ar.commonBudget), findsWidgets);
       expect(find.text(ar.planTabPayLater), findsOneWidget);
       expect(find.text(ar.planHowWorkedOut), findsOneWidget);
-      expect(find.text(PlanCopy.daysLeft(running)), findsOneWidget);
+      expect(
+        find.text(ar.budgetDaysLeft(running.remainingDays)),
+        findsOneWidget,
+      );
       expect(find.text('Pay later'), findsNothing);
       expect(find.text('How it’s worked out'), findsNothing);
     });

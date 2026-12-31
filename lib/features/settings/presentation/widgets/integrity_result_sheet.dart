@@ -207,6 +207,7 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final issues = widget.result.issues;
     final count = issues.length;
+    final backupAction = _backupAction(context);
     final l10n = context.l10n;
 
     return ConstrainedBox(
@@ -246,7 +247,9 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
                     icon: Icons.report_problem_rounded,
                     title: l10n.settingsIntegrityIssues(count),
                     message: l10n.settingsIntegrityBackUpFirst,
-                    action: _backupAction(context),
+                    action: backupAction == null
+                        ? null
+                        : _settles(backupAction),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   for (final issue in issues.take(_maxListed))
@@ -267,6 +270,36 @@ class _IntegrityResultBodyState extends State<_IntegrityResultBody> {
       ),
     );
   }
+
+  /// The backup's end: its line fades in (160 ms) as the button it replaces
+  /// fades out over the closing room. At once with reduced motion.
+  Widget _settles(Widget action) => AppAnimatedSize(
+    duration: AppMotion.crossFade,
+    alignment: AlignmentDirectional.topStart,
+    child: AnimatedSwitcher(
+      duration: AppMotion.respectReducedMotion(context, AppMotion.crossFade),
+      switchInCurve: AppMotion.lineOut,
+      switchOutCurve: AppMotion.lineIn,
+      // Unkeyed, unlike the default: going back mid-fade shows a child twice.
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
+      layoutBuilder: (current, previous) => Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.passthrough,
+        children: [
+          for (final child in previous)
+            PositionedDirectional(
+              top: 0,
+              start: 0,
+              end: 0,
+              child: IgnorePointer(child: ExcludeSemantics(child: child)),
+            ),
+          ?current,
+        ],
+      ),
+      child: KeyedSubtree(key: ValueKey(_backupLine), child: action),
+    ),
+  );
 
   Widget? _backupAction(BuildContext context) {
     final line = _backupLine;

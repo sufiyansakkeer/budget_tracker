@@ -103,7 +103,7 @@ void main() {
     );
     expect(
       tester.getSemantics(find.byKey(const Key('palettePreview'))).label,
-      contains('Delft'),
+      contains('Butter'),
     );
   });
 
@@ -119,7 +119,7 @@ void main() {
 
     await tester.tap(chip(ColorPalette.graphiteCopper));
     await tester.pump();
-    expect(find.text('Use this palette'), findsOneWidget);
+    expect(find.text('Use Rose'), findsOneWidget);
 
     await tester.tap(find.byKey(PaletteSelectionScreen.useKey));
     await tester.pump();
@@ -132,11 +132,16 @@ void main() {
 
   test('the button says what Use does', () {
     expect(
-      PaletteSelectionScreen.useLabel(paletteChanged: true, themeChanged: true),
-      'Use this palette',
+      PaletteSelectionScreen.useLabel(
+        palette: 'Rose',
+        paletteChanged: true,
+        themeChanged: true,
+      ),
+      'Use Rose',
     );
     expect(
       PaletteSelectionScreen.useLabel(
+        palette: 'Rose',
         paletteChanged: false,
         themeChanged: true,
       ),
@@ -144,6 +149,7 @@ void main() {
     );
     expect(
       PaletteSelectionScreen.useLabel(
+        palette: 'Rose',
         paletteChanged: false,
         themeChanged: false,
       ),
@@ -151,29 +157,95 @@ void main() {
     );
   });
 
-  testWidgets('the tried palette is marked for sight and screen readers', (
+  testWidgets('Undo puts back the palette and the theme', (tester) async {
+    final bloc = await pump(tester);
+    await tester.tap(find.text('Dark'));
+    await tester.tap(chip(ColorPalette.graphiteCopper));
+    await tester.pump();
+    await tester.tap(find.byKey(PaletteSelectionScreen.useKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Rose is on'), findsOneWidget);
+    await tester.tap(find.byKey(PaletteSelectionScreen.undoKey));
+    await tester.pump();
+
+    expect(bloc.received, [
+      const ThemeChanged(AppThemeMode.dark),
+      const ColorPaletteChanged(ColorPalette.graphiteCopper),
+      const ThemeChanged(AppThemeMode.light),
+      const ColorPaletteChanged(ColorPalette.defaultPalette),
+    ]);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a new theme alone shows no notice', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Dark'));
+    await tester.pump();
+    await tester.tap(find.byKey(PaletteSelectionScreen.useKey));
+    await tester.pump();
+
+    expect(find.byKey(PaletteSelectionScreen.undoKey), findsNothing);
+  });
+
+  testWidgets('the check stays on the palette in use while another is tried', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await pump(tester, selected: ColorPalette.lagoon);
-
-    expect(
-      find.descendant(
-        of: chip(ColorPalette.lagoon),
-        matching: find.byIcon(Icons.check_rounded),
-      ),
-      findsOneWidget,
+    Finder check(ColorPalette p) => find.descendant(
+      of: chip(p),
+      matching: find.byIcon(Icons.check_rounded),
     );
-    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    Finder outline(ColorPalette p) => find.descendant(
+      of: chip(p),
+      matching: find.byKey(const ValueKey('tried')),
+    );
+    expect(outline(ColorPalette.lagoon), findsOneWidget);
+
+    await tester.tap(chip(ColorPalette.oliveGrove));
+    await tester.pumpAndSettle();
+
+    expect(check(ColorPalette.lagoon), findsOneWidget);
+    expect(check(ColorPalette.oliveGrove), findsNothing);
+    expect(outline(ColorPalette.lagoon), findsNothing);
+    expect(outline(ColorPalette.oliveGrove), findsOneWidget);
     expect(
       tester.getSemantics(chip(ColorPalette.lagoon)),
-      containsSemantics(isSelected: true, isButton: true),
+      containsSemantics(
+        label: 'Pool palette, Grape on pool blue, in use',
+        isSelected: false,
+        isButton: true,
+      ),
     );
     expect(
       tester.getSemantics(chip(ColorPalette.oliveGrove)),
-      containsSemantics(isSelected: false, isButton: true),
+      containsSemantics(
+        label: 'Pistachio palette, Raspberry on pistachio',
+        isSelected: true,
+        isButton: true,
+      ),
     );
     semantics.dispose();
+  });
+
+  testWidgets('each tile is painted in its own page, in the tried theme', (
+    tester,
+  ) async {
+    await pump(tester);
+    Color page(ColorPalette p) => tester
+        .widget<Material>(
+          find.descendant(of: chip(p), matching: find.byType(Material)).first,
+        )
+        .color!;
+    for (final p in ColorPalette.values) {
+      expect(page(p), AppTheme.buildLightTheme(p).scaffoldBackgroundColor);
+    }
+    await tester.tap(find.text('Dark'));
+    await tester.pump();
+    for (final p in ColorPalette.values) {
+      expect(page(p), AppTheme.buildDarkTheme(p).scaffoldBackgroundColor);
+    }
   });
 
   testWidgets('System says which way the phone is set', (tester) async {

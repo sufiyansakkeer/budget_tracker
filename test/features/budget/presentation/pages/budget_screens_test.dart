@@ -987,7 +987,7 @@ void main() {
         ),
       );
       await pumpRouted(tester, '/app/budgets/household');
-      expect(find.text('23 days left, today included'), findsWidgets);
+      expect(find.text('23 days left'), findsWidgets);
     });
   });
 
@@ -1468,7 +1468,7 @@ void main() {
       expect(find.byType(FloatingActionButton), findsNothing);
     });
 
-    testWidgets('the key in the track\'s order, then the working, the days '
+    testWidgets('the key in the track\'s order, then the days, the working '
         'and the actions', (tester) async {
       await tab(tester);
 
@@ -1489,10 +1489,18 @@ void main() {
       }
       expect(find.text('₹34,897'), findsWidgets);
       expect(find.text('How it’s worked out'), findsOneWidget);
-      expect(find.byKey(const Key('budgetDay_0')), findsOneWidget);
-      // The strip is labelled where it is, with no caption under it.
-      expect(find.byKey(const Key('budgetDayTodayLabel')), findsOneWidget);
+      expect(find.byKey(const Key('daysLeftRow')), findsOneWidget);
+      // The row is labelled where it is, with no caption under it.
+      expect(find.byKey(const Key('daysLeftToday')), findsOneWidget);
       expect(find.textContaining('One mark for each day'), findsNothing);
+      expect(
+        y(find.byKey(const Key('budgetKey_Free to spend'))),
+        lessThan(y(find.byKey(const Key('daysLeftRow')))),
+      );
+      expect(
+        y(find.byKey(const Key('daysLeftRow'))),
+        lessThan(y(find.text('How it’s worked out'))),
+      );
       expect(find.text('Edit budget'), findsOneWidget);
       // 23 days left: starting early is in ⋯, said in one line.
       expect(find.byKey(const Key('budgetPaidEarly')), findsOneWidget);
@@ -1528,6 +1536,9 @@ void main() {
       await tester.pump();
       await tester.ensureVisible(find.text('Apply'));
       await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      // The notice waits for the days to have taken their share.
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
 
       expect(find.text('From tomorrow'), findsNothing);
@@ -1589,7 +1600,7 @@ void main() {
       tester,
     ) async {
       await tab(tester);
-      expect(find.text('23 days left, today included'), findsWidgets);
+      expect(find.text('23 days left'), findsWidgets);
 
       final tomorrow = DateTime.now().add(const Duration(days: 1));
       BudgetDetailsScreen.clock = () => tomorrow;
@@ -1597,7 +1608,7 @@ void main() {
       RefreshBuses.day.notifyChanged();
       await tester.pumpAndSettle();
 
-      expect(find.text('22 days left, today included'), findsWidgets);
+      expect(find.text('22 days left'), findsWidgets);
     });
 
     testWidgets('with no budget it offers to create one', (tester) async {

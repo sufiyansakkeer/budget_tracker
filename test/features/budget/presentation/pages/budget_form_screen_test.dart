@@ -110,7 +110,10 @@ void main() {
     ).thenAnswer((_) async => budget);
     await pumpEditScreen(tester, budgetId: budget.id);
 
-    final endText = AppDates.weekday(DateTime(2026, 8, 31));
+    final endText = AppDates.weekday(
+      DateTime(2026, 8, 31),
+      now: DateTime.now(),
+    );
     final end = find.byKey(const Key('budgetEndField'));
     await tester.ensureVisible(end);
     await tester.tap(end);

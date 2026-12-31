@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:monivo/core/events/refresh_bus.dart';
 import 'package:monivo/core/theme/app_theme.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_entity.dart';
 import 'package:monivo/features/budget/domain/entities/safe_to_spend/safe_to_spend_input.dart';
@@ -18,11 +22,13 @@ import 'package:monivo/features/expenses/domain/usecases/page_expenses_usecase.d
 import 'package:monivo/features/expenses/domain/usecases/search_expenses_usecase.dart';
 import 'package:monivo/features/expenses/domain/usecases/sort_expenses_usecase.dart';
 import 'package:monivo/features/expenses/presentation/bloc/expense_bloc.dart';
+import 'package:monivo/features/expenses/presentation/expense_copy.dart';
 import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_bloc.dart';
 import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_event.dart';
 import 'package:monivo/features/expenses/presentation/history/bloc/expense_history_state.dart';
 import 'package:monivo/features/expenses/presentation/history/pages/expense_history_screen.dart';
 import 'package:monivo/features/expenses/presentation/history/widgets/expense_history_item.dart';
+import 'package:monivo/features/expenses/presentation/widgets/expense_undo.dart';
 
 import '../expense_test_fakes.dart';
 
@@ -116,7 +122,13 @@ void main() {
     budgetRepository: budgets,
   );
 
-  Future<void> pump(WidgetTester tester, {bool reduceMotion = false}) async {
+  /// [shown]: whether the page is the tab in front (its motion stops when
+  /// it is not).
+  Future<void> pump(
+    WidgetTester tester, {
+    bool reduceMotion = false,
+    ValueListenable<bool>? shown,
+  }) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -146,7 +158,14 @@ void main() {
             BlocProvider<ExpenseHistoryBloc>.value(value: history),
             BlocProvider<ExpenseBloc>.value(value: expenseBloc),
           ],
-          child: const ExpenseHistoryScreen(),
+          child: shown == null
+              ? const ExpenseHistoryScreen()
+              : ValueListenableBuilder<bool>(
+                  valueListenable: shown,
+                  child: const ExpenseHistoryScreen(),
+                  builder: (_, on, child) =>
+                      TickerMode(enabled: on, child: child!),
+                ),
         ),
       ),
     );
@@ -359,6 +378,255 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Lunch ₹120 is back'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('deleted from its actions', () {
+    Future<void> deleteLunch(WidgetTester tester) async {
+      await tester.longPress(find.text('Lunch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('expenseAction_delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('deleteExpenseConfirm')));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    /// The row's left edge and height as it leaves.
+    (double, double) row(WidgetTester tester) => (
+      tester.getTopLeft(find.text('Lunch')).dx,
+      tester.getSize(find.byKey(const Key('dismiss_a'))).height,
+    );
+
+    testWidgets('the row slides out, then folds, then Undo brings it back', (
+      tester,
+    ) async {
+      await pump(tester);
+      final (x, height) = row(tester);
+      await deleteLunch(tester);
+
+      final seen = <(double, double)>[];
+      for (var i = 0; i < 60 && find.text('Lunch').evaluate().isNotEmpty; i++) {
+        seen.add(row(tester));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(
+        seen.where((r) => r.$1 < x - 4 && r.$1 > x - 390 && r.$2 == height),
+        isNotEmpty,
+        reason: 'it slides at its full height',
+      );
+      expect(
+        seen.where((r) => r.$2 > 1 && r.$2 < height - 1),
+        isNotEmpty,
+        reason: 'then folds a step at a time',
+      );
+      await frames(tester);
+      expect(find.text('Lunch'), findsNothing);
+      expect(expenses.store, isNot(contains('a')));
+
+      await tester.tap(find.byKey(const Key('undoDeleteAction')));
+      await tester.pumpAndSettle();
+      expect(expenses.store, contains('a'));
+      expect(find.text('Lunch'), findsOneWidget);
+    });
+
+    testWidgets('reduced motion: gone at once', (tester) async {
+      await pump(tester, reduceMotion: true);
+      await deleteLunch(tester);
+      await tester.pump();
+      expect(find.text('Lunch'), findsNothing);
+      await frames(tester);
+      expect(expenses.store, isNot(contains('a')));
+    });
+
+    testWidgets('the page left while the row folds: it is still deleted, '
+        'once', (tester) async {
+      final original = ExpenseUndo.blocFactory;
+      addTearDown(() => ExpenseUndo.blocFactory = original);
+      ExpenseUndo.blocFactory = () => memoryExpenseBloc(expenses, budgets);
+      await pump(tester);
+      await deleteLunch(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(expenses.store, contains('a'));
+
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester);
+      expect(expenses.store.keys, ['b']);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('swiped, then the page left while the row folds', () {
+    Future<void> swipeAndDelete(WidgetTester tester) async {
+      await swipeLunch(tester);
+      await tester.tap(find.byKey(const Key('deleteExpenseConfirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(expenses.store, contains('a'));
+    }
+
+    testWidgets('it is still deleted, once', (tester) async {
+      final original = ExpenseUndo.blocFactory;
+      addTearDown(() => ExpenseUndo.blocFactory = original);
+      ExpenseUndo.blocFactory = () => memoryExpenseBloc(expenses, budgets);
+      await pump(tester);
+      await swipeAndDelete(tester);
+
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester);
+      expect(expenses.store.keys, ['b']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('hidden behind another tab, it is still deleted', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await pump(tester, shown: shown);
+      await swipeAndDelete(tester);
+
+      shown.value = false;
+      await frames(tester);
+      expect(expenses.store.keys, ['b']);
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('moved to another day', () {
+    Color? tint(WidgetTester tester, String title) =>
+        (tester
+                    .widget<DecoratedBox>(
+                      find
+                          .ancestor(
+                            of: find.text(title),
+                            matching: find.byKey(const Key('rowBackTint')),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration)
+            .color;
+
+    /// Opens a page over the list, moves Lunch to [day] on it, and goes
+    /// back.
+    Future<void> move(WidgetTester tester, {int day = 7}) async {
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expenses.store['a'] = _expense('a', 120, note: 'Lunch', day: day);
+      RefreshBuses.expenses.notifyChanged();
+      await tester.pumpAndSettle();
+      navigator.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    testWidgets('the row tints where it landed once the list is back, then '
+        'clears', (tester) async {
+      await pump(tester);
+      await move(tester);
+      expect(tint(tester, 'Lunch'), isNotNull);
+      expect(tint(tester, 'Taxi'), isNull);
+      expect(
+        tester.getTopLeft(find.text('Lunch')).dy,
+        greaterThan(tester.getTopLeft(find.text('Taxi')).dy),
+      );
+      // Still there when the page over it has gone.
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(tint(tester, 'Lunch'), isNotNull);
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(tint(tester, 'Lunch'), isNull);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('kept on its day: nothing tints', (tester) async {
+      await pump(tester);
+      await move(tester, day: 9);
+      expect(tint(tester, 'Lunch'), isNull);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('reduced motion: it is simply there', (tester) async {
+      await pump(tester, reduceMotion: true);
+      await move(tester);
+      expect(tint(tester, 'Lunch'), isNull);
+      expect(
+        tester.getTopLeft(find.text('Lunch')).dy,
+        greaterThan(tester.getTopLeft(find.text('Taxi')).dy),
+      );
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('left while it tints: nothing throws', (tester) async {
+      await pump(tester);
+      await move(tester);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('the page left while a row deleted from its actions folds', () {
+    late ExpenseBloc Function() original;
+    setUp(() {
+      original = ExpenseUndo.blocFactory;
+      ExpenseUndo.blocFactory = () => memoryExpenseBloc(expenses, budgets);
+    });
+    tearDown(() => ExpenseUndo.blocFactory = original);
+
+    /// Deletes Lunch, and another page takes this one's place mid-fold.
+    Future<void> deleteAndLeave(WidgetTester tester) async {
+      await tester.longPress(find.text('Lunch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('expenseAction_delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('deleteExpenseConfirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(expenses.store, contains('a'));
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .pushReplacement(
+              PageRouteBuilder<void>(
+                transitionDuration: Duration.zero,
+                pageBuilder: (_, _, _) => const Scaffold(body: Text('Next')),
+              ),
+            ),
+      );
+      await frames(tester);
+      expect(find.byType(ExpenseHistoryScreen), findsNothing);
+      expect(find.text('Next'), findsOneWidget);
+    }
+
+    testWidgets('the next page offers Undo, which brings it back', (
+      tester,
+    ) async {
+      await pump(tester);
+      await deleteAndLeave(tester);
+      expect(expenses.store, isNot(contains('a')));
+      expect(find.text('Lunch ₹120 deleted'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('undoDeleteAction')));
+      await frames(tester);
+      expect(expenses.store, contains('a'));
+      expect(find.text('Lunch ₹120 is back'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a delete that fails says so there', (tester) async {
+      await pump(tester);
+      expenses.failWrites = 'disk full';
+      await deleteAndLeave(tester);
+      expect(expenses.store, contains('a'));
+      expect(find.text(ExpenseCopy.deleteFailed), findsOneWidget);
+      expect(find.byKey(const Key('undoDeleteAction')), findsNothing);
       await tester.pumpAndSettle();
     });
   });

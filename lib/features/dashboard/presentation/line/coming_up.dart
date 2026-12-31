@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
@@ -241,13 +243,28 @@ class HomeSectionHeading extends StatelessWidget {
 /// length ([LineMotion.rollPlan]). A figure that changes length rolls whole
 /// ([LineMotion.rollsWhole]): the old one leaves upward as the new one rises
 /// in; a change mid-roll carries on from what is on screen. Any other
-/// change (words) shows at once. Reduced motion: at once. Said once, as the
-/// new text.
+/// change (words) shows at once, unless [rollsWords]. While something is
+/// leaving in front ([MotionHold]) the old text stays until it has gone.
+/// Reduced motion: at once. Said once, as the new text.
 class RollingText extends StatefulWidget {
   final String text;
   final TextStyle style;
 
-  const RollingText(this.text, {super.key, required this.style});
+  /// Words and a figure take each other's place as two figures do
+  /// ("Nothing yet" → "₹120").
+  final bool rollsWords;
+
+  /// The text ends its row: the one leaving keeps its end where it was, and
+  /// may run past the new one's start.
+  final bool atEnd;
+
+  const RollingText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.rollsWords = false,
+    this.atEnd = false,
+  });
 
   @override
   State<RollingText> createState() => _RollingTextState();
@@ -293,12 +310,32 @@ class _RollingTextState extends State<RollingText>
   /// The whole-figure roll ([LineMotion.rollsWhole]): the figure leaving,
   /// while it rolls; null otherwise.
   String? _wholeFrom;
+  TextStyle? _wholeFromStyle;
   late final CurvedAnimation _wholeOut;
   late final CurvedAnimation _wholeIn;
 
   /// The leaving figure's opacity: from what it showed when the roll began
   /// (a figure still rising in when it changes again leaves from there).
   Animation<double> _leaving = const AlwaysStoppedAnimation(0);
+
+  /// What stays on screen while a roll waits for [MotionHold]; null once it
+  /// runs.
+  (String, TextStyle)? _waiting;
+
+  /// Starts the roll, once nothing is leaving in front of it.
+  void _roll((String, TextStyle) from) {
+    if (!MotionHold.active) {
+      _c.forward(from: 0);
+      return;
+    }
+    _c.value = 0;
+    _waiting = from;
+    MotionHold.after(() {
+      if (!mounted || _waiting != from) return;
+      _waiting = null;
+      _c.forward(from: 0);
+    });
+  }
 
   /// The roll in flight: index → its column; null at rest.
   Map<int, (DigitRoll, CurvedAnimation)>? _plan;
@@ -315,18 +352,25 @@ class _RollingTextState extends State<RollingText>
     super.didUpdateWidget(old);
     if (old.text == widget.text) return;
     final reduced = AppMotion.isReduced(context);
-    final plan = reduced ? null : LineMotion.rollPlan(old.text, widget.text);
+    // A roll still waiting never showed the text it was waiting with.
+    final from = _waiting ?? (old.text, old.style);
+    _waiting = null;
+    final plan = reduced ? null : LineMotion.rollPlan(from.$1, widget.text);
     // How much of the old text is on screen: all of it, unless it was
     // itself still rising in.
     final shown = _wholeFrom != null && _c.isAnimating ? _wholeIn.value : 1.0;
     _wholeFrom = null;
     if (plan == null) {
       _setPlan(null);
-      if (!reduced && LineMotion.rollsWhole(old.text, widget.text)) {
-        _wholeFrom = old.text;
+      final whole =
+          LineMotion.rollsWhole(from.$1, widget.text) ||
+          (widget.rollsWords && from.$1 != widget.text);
+      if (!reduced && whole) {
+        _wholeFrom = from.$1;
+        _wholeFromStyle = from.$2;
         _leaving = Tween(begin: shown, end: 0.0).animate(_wholeOut);
         _c.duration = LineMotion.rollWholeLength;
-        _c.forward(from: 0);
+        _roll(from);
         return;
       }
       _c.value = 0;
@@ -350,7 +394,7 @@ class _RollingTextState extends State<RollingText>
         ),
     });
     _c.duration = length;
-    _c.forward(from: 0);
+    _roll(from);
   }
 
   @override
@@ -361,6 +405,9 @@ class _RollingTextState extends State<RollingText>
     _c.dispose();
     super.dispose();
   }
+
+  /// A digit whose column is drawn over it.
+  static const TextStyle _blank = TextStyle(color: Color(0x00000000));
 
   @override
   Widget build(BuildContext context) {
@@ -375,35 +422,40 @@ class _RollingTextState extends State<RollingText>
     return Semantics(
       label: spoken,
       excludeSemantics: true,
-      child: Text.rich(
-        TextSpan(
-          children: [
-            for (var i = 0; i < text.length; i++)
-              if (plan[i] case (final r, final a))
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: ClipRect(
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      heightFactor: 0.5,
-                      child: PaintShift(
-                        animation: a,
-                        offset: (size) =>
-                            Offset(0, -0.5 * a.value * size.height),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [digit(r.from), digit(r.to)],
-                        ),
-                      ),
-                    ),
+      child: _RollingDigits(
+        indexes: [for (final i in plan.keys) i],
+        children: [
+          // The new text as it will rest, its rolling digits left blank: it
+          // alone gives the size, the line breaks and each digit's place.
+          Text.rich(
+            TextSpan(
+              children: [
+                for (var i = 0; i < text.length; i++)
+                  TextSpan(
+                    text: text[i],
+                    style: plan.containsKey(i) ? _blank : null,
                   ),
-                )
-              else
-                TextSpan(text: text[i]),
-          ],
-        ),
-        style: widget.style,
+              ],
+            ),
+            style: widget.style,
+          ),
+          for (final (r, a) in plan.values)
+            ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                widthFactor: 1,
+                heightFactor: 0.5,
+                child: PaintShift(
+                  animation: a,
+                  offset: (size) => Offset(0, -0.5 * a.value * size.height),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [digit(r.from), digit(r.to)],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -415,6 +467,7 @@ class _RollingTextState extends State<RollingText>
     label: spoken ?? text,
     excludeSemantics: true,
     child: ClipRect(
+      clipper: widget.atEnd ? const _RowClip() : null,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -428,7 +481,8 @@ class _RollingTextState extends State<RollingText>
             ),
           ),
           PositionedDirectional(
-            start: 0,
+            start: widget.atEnd ? null : 0,
+            end: widget.atEnd ? 0 : null,
             top: 0,
             child: PaintShift(
               animation: _wholeOut,
@@ -437,7 +491,7 @@ class _RollingTextState extends State<RollingText>
                 opacity: _leaving,
                 child: Text(
                   from,
-                  style: widget.style,
+                  style: _wholeFromStyle,
                   maxLines: 1,
                   softWrap: false,
                 ),
@@ -448,6 +502,148 @@ class _RollingTextState extends State<RollingText>
       ),
     ),
   );
+}
+
+/// The first child, a text, with a rolling column over the digit at each of
+/// [indexes] (the children after it, in the same order). It is laid out as
+/// the text alone, so a roll never changes its size, and each column sits
+/// where the text puts its digit: on any line, in either reading direction.
+class _RollingDigits extends MultiChildRenderObjectWidget {
+  final List<int> indexes;
+
+  const _RollingDigits({required this.indexes, required super.children});
+
+  @override
+  _RenderRollingDigits createRenderObject(BuildContext context) =>
+      _RenderRollingDigits(indexes);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderRollingDigits renderObject,
+  ) => renderObject.indexes = indexes;
+}
+
+class _DigitParentData extends ContainerBoxParentData<RenderBox> {
+  /// False when the text doesn't show this digit (cut off).
+  bool shown = true;
+}
+
+class _RenderRollingDigits extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _DigitParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _DigitParentData> {
+  _RenderRollingDigits(this._indexes);
+
+  List<int> _indexes;
+  set indexes(List<int> v) {
+    if (listEquals(v, _indexes)) return;
+    _indexes = v;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _DigitParentData) {
+      child.parentData = _DigitParentData();
+    }
+  }
+
+  /// The text [box] draws, or the first one in it.
+  static RenderParagraph? _paragraph(RenderObject box) {
+    if (box is RenderParagraph) return box;
+    RenderParagraph? found;
+    box.visitChildren((c) => found ??= _paragraph(c));
+    return found;
+  }
+
+  static Rect? _glyph(RenderParagraph? text, int index) => text
+      ?.getBoxesForSelection(
+        TextSelection(baseOffset: index, extentOffset: index + 1),
+      )
+      .firstOrNull
+      ?.toRect();
+
+  @override
+  void performLayout() {
+    final text = firstChild!..layout(constraints, parentUsesSize: true);
+    size = text.size;
+    final paragraph = _paragraph(text);
+    var column = childAfter(text);
+    for (final index in _indexes) {
+      if (column == null) return;
+      column.layout(const BoxConstraints(), parentUsesSize: true);
+      final data = column.parentData! as _DigitParentData;
+      final place = _glyph(paragraph, index);
+      final own = _glyph(_paragraph(column), 0);
+      data.shown = place != null && own != null;
+      if (place != null && own != null) {
+        data.offset = Offset(
+          place.center.dx - column.size.width / 2,
+          place.top - own.top,
+        );
+      }
+      column = childAfter(column);
+    }
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      firstChild!.getDryLayout(constraints);
+
+  @override
+  double? computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => firstChild!.getDryBaseline(constraints, baseline);
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      firstChild!.getDistanceToActualBaseline(baseline);
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      firstChild!.getMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      firstChild!.getMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      firstChild!.getMinIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      firstChild!.getMaxIntrinsicHeight(width);
+
+  @override
+  bool hitTestSelf(Offset position) => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (
+      RenderBox? child = firstChild;
+      child != null;
+      child = childAfter(child)
+    ) {
+      final data = child.parentData! as _DigitParentData;
+      if (data.shown) context.paintChild(child, offset + data.offset);
+    }
+  }
+}
+
+/// Clips to the row's height only: a text at the row's end leaves above it,
+/// but may be wider than the one taking its place.
+class _RowClip extends CustomClipper<Rect> {
+  const _RowClip();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-size.width * 8, 0, size.width * 9, size.height);
+
+  @override
+  bool shouldReclip(_RowClip old) => false;
 }
 
 /// Home's Coming up: one row per thing due before the budget ends, each

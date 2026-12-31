@@ -8,12 +8,16 @@ import '../../../../core/widgets/app_money.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_track.dart';
+import '../../../../core/widgets/change_motion.dart';
+import '../../../../core/widgets/fade_slide_in.dart';
+import '../../../dashboard/presentation/line/coming_up.dart';
 import '../../../expenses/domain/entities/expense_category.dart';
 import '../../../expenses/domain/entities/expense_entity.dart';
 import '../../../expenses/presentation/history/widgets/expense_history_item.dart';
 import '../../domain/entities/category_analytics.dart';
 import 'report_copy.dart';
 import 'report_headline.dart';
+import 'report_period_motion.dart';
 
 /// Where the money went (spec §3.4 item 8): every category ranked by
 /// amount, each row its rank, icon, name, amount and share, an 8 dp
@@ -22,7 +26,12 @@ import 'report_headline.dart';
 /// expense there opens it.
 ///
 /// The five largest show first; the rest are one tap away, so a long tail
-/// never pushes the rest of the report down.
+/// never pushes the rest of the report down. The rest unfolds and folds
+/// away in place ([ReportFold]).
+///
+/// When the figures change, each category goes on as itself: its row glides
+/// to its new rank while its bar and figures move, and one that is new to
+/// the list fades in.
 class CategoryRanking extends StatefulWidget {
   final List<CategoryAnalytics> analytics;
   final List<ExpenseCategory> categories;
@@ -63,6 +72,17 @@ class CategoryRanking extends StatefulWidget {
 class _CategoryRankingState extends State<CategoryRanking> {
   bool _all = false;
 
+  /// The categories the last change brought in.
+  Set<String> _new = const {};
+
+  @override
+  void didUpdateWidget(CategoryRanking old) {
+    super.didUpdateWidget(old);
+    if (identical(old.analytics, widget.analytics)) return;
+    _new = {for (final a in widget.analytics) a.categoryId}
+      ..removeAll([for (final a in old.analytics) a.categoryId]);
+  }
+
   ExpenseCategory? _category(String id) {
     for (final c in widget.categories) {
       if (c.id == id) return c;
@@ -90,32 +110,61 @@ class _CategoryRankingState extends State<CategoryRanking> {
   @override
   Widget build(BuildContext context) {
     final ranked = widget.analytics;
-    final shown = _all || ranked.length <= CategoryRanking.collapsed
-        ? ranked
-        : ranked.take(CategoryRanking.collapsed).toList();
     final largest = ranked.isEmpty ? 0.0 : ranked.first.totalAmount;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < shown.length; i++)
-          CategoryRankRow(
-            key: ValueKey('rank_${shown[i].categoryId}'),
+    Widget row(int i) {
+      final a = ranked[i];
+      return Glide(
+        key: ValueKey('rankPlace_${a.categoryId}'),
+        token: ranked,
+        child: FadeSlideIn(
+          animate: _new.contains(a.categoryId),
+          offset: 4,
+          child: CategoryRankRow(
+            key: ValueKey('rank_${a.categoryId}'),
             rank: i + 1,
             divided: i > 0,
-            analytics: shown[i],
-            category: _category(shown[i].categoryId),
+            analytics: a,
+            category: _category(a.categoryId),
             // Bars are relative to the largest, so the ranking is easy to
             // read even when one category dominates. They have no track:
             // on one a 37% category drawn full width read as a full
             // budget (UX-088).
-            fraction: largest <= 0 ? 0 : shown[i].totalAmount / largest,
+            fraction: largest <= 0 ? 0 : a.totalAmount / largest,
             currency: widget.currency,
-            change: widget.changes?[shown[i].categoryId],
+            change: widget.changes?[a.categoryId],
             previous: widget.previous,
-            onTap: () => _open(shown[i]),
+            onTap: () => _open(a),
           ),
-        if (ranked.length > CategoryRanking.collapsed)
+        ),
+      );
+    }
+
+    const top = CategoryRanking.collapsed;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The rows glide within this layer: what moves the whole list
+        // moves them with it.
+        RepaintBoundary(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < ranked.length && i < top; i++) row(i),
+            ],
+          ),
+        ),
+        if (ranked.length > top) ...[
+          ReportFold(
+            open: _all,
+            child: RepaintBoundary(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (var i = top; i < ranked.length; i++) row(i)],
+              ),
+            ),
+          ),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
@@ -127,6 +176,7 @@ class _CategoryRankingState extends State<CategoryRanking> {
               ),
             ),
           ),
+        ],
       ],
     );
   }
@@ -179,11 +229,12 @@ class CategoryRankRow extends StatelessWidget {
 
     String? changeText;
     var less = false;
+    var same = false;
     final diff = change;
     final before = previous;
     if (diff != null && before != null) {
       final figure = AppMoney.format(diff.abs(), currency: currency);
-      final same = figure == AppMoney.format(0, currency: currency);
+      same = figure == AppMoney.format(0, currency: currency);
       less = diff < 0;
       changeText = ReportCopy.rankChange(
         figure,
@@ -290,7 +341,7 @@ class CategoryRankRow extends StatelessWidget {
                                   role: MoneyRole.body,
                                   color: ink,
                                 ),
-                                Text(
+                                RollingText(
                                   '$percent%',
                                   style: AppTypography.figureAt(
                                     type.moneyCaption,
@@ -313,18 +364,23 @@ class CategoryRankRow extends StatelessWidget {
                         ),
                         if (changeText != null) ...[
                           const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              ReportTrendIcon(
-                                less
-                                    ? Icons.south_east_rounded
-                                    : Icons.north_east_rounded,
-                                size: 15,
-                                color: ink,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(child: Text(changeText, style: small)),
-                            ],
+                          FadeOnChange(
+                            changeKey: changeText,
+                            child: Row(
+                              children: [
+                                ReportTrendIcon(
+                                  same
+                                      ? Icons.east_rounded
+                                      : (less
+                                            ? Icons.south_east_rounded
+                                            : Icons.north_east_rounded),
+                                  size: 15,
+                                  color: ink,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(child: Text(changeText, style: small)),
+                              ],
+                            ),
                           ),
                         ],
                       ],

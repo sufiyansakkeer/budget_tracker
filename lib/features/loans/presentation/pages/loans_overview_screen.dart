@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -18,6 +21,7 @@ import '../bloc/loans_cubit.dart';
 import '../bloc/loans_state.dart';
 import '../loan_copy.dart';
 import '../loan_routes.dart';
+import '../widgets/loan_flight.dart';
 import '../widgets/loan_list.dart';
 import '../widgets/loan_mark.dart';
 import '../widgets/loan_parts.dart';
@@ -35,15 +39,36 @@ class LoansOverviewScreen extends StatefulWidget {
 }
 
 class _LoansOverviewScreenState extends State<LoansOverviewScreen> {
+  /// Where a loan added from here comes down.
+  final LoanLanding _landing = LoanLanding();
+
   @override
   void initState() {
     super.initState();
+    _landing.addListener(_onLanding);
     context.read<LoansCubit>().load();
   }
 
+  @override
+  void dispose() {
+    _landing.dispose();
+    super.dispose();
+  }
+
+  void _onLanding() => setState(() {});
+
   Future<void> _add(LoanDirection side) async {
     final cubit = context.read<LoansCubit>();
+    LoanLanding.open = _landing;
+    // As AppPageBody sets them.
+    _landing.width = math.min(
+      MediaQuery.sizeOf(context).width -
+          MediaQuery.paddingOf(context).horizontal -
+          AppSpacing.pagePadding.horizontal,
+      AppSizes.contentMaxWidth,
+    );
     final saved = await LoanRoutes.add(context, side);
+    if (identical(LoanLanding.open, _landing)) LoanLanding.open = null;
     if (saved != null && !cubit.isClosed) cubit.showAdded(saved);
   }
 
@@ -67,10 +92,30 @@ class _LoansOverviewScreenState extends State<LoansOverviewScreen> {
     ),
   );
 
+  /// The loans the sums and the counts are of: without one still in the
+  /// air, so they change as it lands. One that brings a new line of sums is
+  /// counted at once, or its row would move under it.
+  List<LoanLedger> _counted(LoansState state) {
+    if (!_landing.away) return state.loans;
+    final down = [
+      for (final l in state.loans)
+        if (l.loan.id != _landing.id) l,
+    ];
+    List<String> sums(List<LoanLedger> loans) => [
+      for (final t in LoansOverview.totals(loans, state.side))
+        if (t.outstanding > 0) t.currency,
+    ];
+    final before = sums(down);
+    return before.isNotEmpty && listEquals(before, sums(state.loans))
+        ? down
+        : state.loans;
+  }
+
   Widget _content(LoansState state) {
     final cubit = context.read<LoansCubit>();
     final side = state.side;
     final today = state.today!;
+    final counted = _counted(state);
     final shown = LoansOverview.shown(
       state.loans,
       direction: side,
@@ -83,7 +128,7 @@ class _LoansOverviewScreenState extends State<LoansOverviewScreen> {
         padding: padding,
         children: [
           LoanSideSwitch(
-            loans: state.loans,
+            loans: counted,
             today: today,
             fallbackCurrency: state.loans.first.loan.currency,
             selected: side,
@@ -120,7 +165,7 @@ class _LoansOverviewScreenState extends State<LoansOverviewScreen> {
             selected: state.filter,
             onChanged: cubit.showFilter,
             count: (filter) => LoansOverview.shown(
-              state.loans,
+              counted,
               direction: side,
               filter: filter,
             ).length,
@@ -137,6 +182,7 @@ class _LoansOverviewScreenState extends State<LoansOverviewScreen> {
               today: today,
               onOpen: (l) => LoanRoutes.open(context, l.loan.id),
               onRecord: (LoanLedger l) => RepaymentSheet.record(context, l),
+              landing: _landing,
             ),
         ],
       ),

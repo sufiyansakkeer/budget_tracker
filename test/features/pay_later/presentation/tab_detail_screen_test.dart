@@ -493,6 +493,13 @@ void main() {
     await tester.pump();
   }
 
+  /// Tall enough for the whole page, so nothing scrolls under a test.
+  void tallScreen(WidgetTester tester) {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
   void reduceMotion(WidgetTester tester) {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
@@ -640,6 +647,70 @@ void main() {
       expect(settleLabel(3.5), findsNothing);
       expect(settleLabel(2.5), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('what sits under the branch, as a payment lengthens it', () {
+    setUp(() {
+      repo
+        ..addTab(payLaterTab('t1'))
+        ..addPurchase('t1', purchase('e1', 1.5, DateTime(2026, 10, 30)))
+        ..addPurchase('t1', purchase('e2', 2, DateTime(2026, 11, 1)));
+    });
+
+    double addTop(WidgetTester tester) =>
+        tester.getTopLeft(find.byKey(const Key('tabAddButton'))).dy;
+
+    /// Pumps short frames until the payment's row is on the branch.
+    Future<void> untilRecorded(WidgetTester tester) async {
+      final row = paymentTile(repo.payments.values.single.id);
+      for (var i = 0; i < 60 && row.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      expect(row, findsOneWidget);
+    }
+
+    testWidgets('glides to its new place', (tester) async {
+      tallScreen(tester);
+      await pump(tester);
+      final before = addTop(tester);
+      await recordPart(tester, '1');
+      await untilRecorded(tester);
+
+      // The row is there, and the button hasn't jumped.
+      expect(addTop(tester), moreOrLessEquals(before, epsilon: 8));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 70));
+      final mid = addTop(tester);
+      await tester.pumpAndSettle();
+      final after = addTop(tester);
+      expect(after, greaterThan(before + 20));
+      expect(mid, inExclusiveRange(before, after));
+    });
+
+    testWidgets('can be left mid-glide', (tester) async {
+      tallScreen(tester);
+      await pump(tester);
+      await recordPart(tester, '1');
+      await untilRecorded(tester);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('is there at once with reduced motion', (tester) async {
+      tallScreen(tester);
+      reduceMotion(tester);
+      await pump(tester);
+      final before = addTop(tester);
+      await recordPart(tester, '1');
+      await untilRecorded(tester);
+
+      final at = addTop(tester);
+      expect(at, greaterThan(before + 20));
+      await tester.pumpAndSettle();
+      expect(addTop(tester), at);
     });
   });
 

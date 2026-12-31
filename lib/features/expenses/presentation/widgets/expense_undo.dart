@@ -80,6 +80,36 @@ abstract final class ExpenseUndo {
     });
   }
 
+  /// Deletes [expense] for a screen that has closed, then says so on
+  /// [messenger] as that screen would have: [offer], "Expense deleted" when
+  /// not [undoable], or why it couldn't be.
+  static Future<void> delete(
+    ScaffoldMessengerState messenger,
+    ExpenseEntity expense, {
+    required String title,
+    required String? currency,
+    bool undoable = true,
+  }) async {
+    final outcome = await run(ExpenseDelete(expense.id, undoable: undoable));
+    if (!messenger.mounted) return;
+    if (outcome?.status != ExpenseBlocStatus.success) {
+      final failed = outcome?.message ?? ExpenseCopy.deleteFailed;
+      if (!showInLiveBatch(messenger, failed)) {
+        AppSnack.showOn(messenger, failed);
+      }
+    } else if (outcome?.lastDeleted case final deleted?) {
+      offer(
+        messenger,
+        deleted,
+        title: title,
+        currency: currency,
+        link: outcome?.lastDeletedLink,
+      );
+    } else {
+      AppSnack.showOn(messenger, ExpenseCopy.deleted);
+    }
+  }
+
   /// Shows [message] (a failure) at once in the delete notice that is up
   /// on [messenger], keeping its Undo for the deletes still waiting; false
   /// when no delete notice is up.

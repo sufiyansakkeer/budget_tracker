@@ -4959,12 +4959,6 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{{count} day left, today included} other{{count} days left, today included}}'**
   String planDaysLeft(int count);
 
-  /// No description provided for @planDayOf.
-  ///
-  /// In en, this message translates to:
-  /// **'Day {day} of {total}'**
-  String planDayOf(String day, String total);
-
   /// No description provided for @planEditBudget.
   ///
   /// In en, this message translates to:
@@ -4982,12 +4976,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Paid early? Start new budget period'**
   String get planPaidEarly;
-
-  /// No description provided for @planStripToday.
-  ///
-  /// In en, this message translates to:
-  /// **'Today, day {day}'**
-  String planStripToday(int day);
 
   /// No description provided for @planOtherBudgets.
   ///
@@ -6817,6 +6805,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Last day'**
   String get budgetLastDay;
+
+  /// Beside “22 days left”: what each of those days gained when the budget was raised, “+₹136.36 each”.
+  ///
+  /// In en, this message translates to:
+  /// **'+{amount} each'**
+  String budgetDaysMoreEach(String amount);
+
+  /// Beside “22 days left”: what each of those days lost when the budget was lowered.
+  ///
+  /// In en, this message translates to:
+  /// **'−{amount} each'**
+  String budgetDaysLessEach(String amount);
+
+  /// No description provided for @budgetDaysMoreEachSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} more each day'**
+  String budgetDaysMoreEachSpoken(String amount);
+
+  /// No description provided for @budgetDaysLessEachSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} less each day'**
+  String budgetDaysLessEachSpoken(String amount);
 
   /// No description provided for @budgetDaysLeft.
   ///
@@ -14157,6 +14169,30 @@ abstract class AppLocalizations {
   /// **'Spent each day against that day\'s Safe Spending. The table below lists every value.'**
   String get reportChartLabelPlain;
 
+  /// Spoken: the chart when no table lists its days. {middle} is one of reportChart….
+  ///
+  /// In en, this message translates to:
+  /// **'Spent each day against that day\'s Safe Spending. {middle}.'**
+  String reportChartLabelShort(String middle);
+
+  /// Spoken after the chart’s label: the budget it is set beside.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is the grey line behind it.'**
+  String reportChartBehind(String name);
+
+  /// The grey line’s name when its budget is still running: "December so far".
+  ///
+  /// In en, this message translates to:
+  /// **'{name} so far'**
+  String reportSoFar(String name);
+
+  /// No description provided for @reportDayOfBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'Day of the budget'**
+  String get reportDayOfBudget;
+
   /// No description provided for @reportChartOverUnder.
   ///
   /// In en, this message translates to:
@@ -15770,65 +15806,65 @@ abstract class AppLocalizations {
   /// **'Tangerine & navy'**
   String get paletteDefaultDetail;
 
-  /// A palette name: violet.
+  /// A palette name: the page is pale purple.
   ///
   /// In en, this message translates to:
-  /// **'Iris'**
-  String get paletteIris;
+  /// **'Lilac'**
+  String get paletteLilac;
 
-  /// No description provided for @paletteIrisDetail.
+  /// No description provided for @paletteLilacDetail.
   ///
   /// In en, this message translates to:
-  /// **'Violet on slate'**
-  String get paletteIrisDetail;
+  /// **'Leaf green on lilac'**
+  String get paletteLilacDetail;
 
-  /// A palette name: Delft blue china.
+  /// A palette name: the page is the yellow of butter.
   ///
   /// In en, this message translates to:
-  /// **'Delft'**
-  String get paletteDelft;
+  /// **'Butter'**
+  String get paletteButter;
 
-  /// No description provided for @paletteDelftDetail.
+  /// No description provided for @paletteButterDetail.
   ///
   /// In en, this message translates to:
-  /// **'Blue on porcelain'**
-  String get paletteDelftDetail;
+  /// **'Ultramarine on butter'**
+  String get paletteButterDetail;
 
-  /// No description provided for @paletteLagoon.
+  /// A palette name: a swimming pool; the page is light blue.
   ///
   /// In en, this message translates to:
-  /// **'Lagoon'**
-  String get paletteLagoon;
+  /// **'Pool'**
+  String get palettePool;
 
-  /// No description provided for @paletteLagoonDetail.
+  /// No description provided for @palettePoolDetail.
   ///
   /// In en, this message translates to:
-  /// **'Aqua on deep teal'**
-  String get paletteLagoonDetail;
+  /// **'Grape on pool blue'**
+  String get palettePoolDetail;
 
-  /// No description provided for @paletteGilt.
+  /// A palette name: the page is pale green.
   ///
   /// In en, this message translates to:
-  /// **'Gilt'**
-  String get paletteGilt;
+  /// **'Pistachio'**
+  String get palettePistachio;
 
-  /// No description provided for @paletteGiltDetail.
+  /// No description provided for @palettePistachioDetail.
   ///
   /// In en, this message translates to:
-  /// **'Gold on bottle green'**
-  String get paletteGiltDetail;
+  /// **'Raspberry on pistachio'**
+  String get palettePistachioDetail;
 
-  /// A palette name: the green stone.
+  /// A palette name: the page is pink.
   ///
   /// In en, this message translates to:
-  /// **'Jade'**
-  String get paletteJade;
+  /// **'Rose'**
+  String get paletteRose;
 
-  /// No description provided for @paletteJadeDetail.
+  /// No description provided for @paletteRoseDetail.
   ///
   /// In en, this message translates to:
-  /// **'Jade on graphite'**
-  String get paletteJadeDetail;
+  /// **'Bottle green on rose'**
+  String get paletteRoseDetail;
 
   /// No description provided for @paletteTitle.
   ///
@@ -15839,8 +15875,14 @@ abstract class AppLocalizations {
   /// No description provided for @paletteUsePalette.
   ///
   /// In en, this message translates to:
-  /// **'Use this palette'**
-  String get paletteUsePalette;
+  /// **'Use {name}'**
+  String paletteUsePalette(String name);
+
+  /// No description provided for @paletteIsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is on'**
+  String paletteIsOn(String name);
 
   /// No description provided for @paletteUseTheme.
   ///
@@ -15878,6 +15920,12 @@ abstract class AppLocalizations {
   /// **'Follows your phone, {mode} now.'**
   String themeFollowsPhone(String mode);
 
+  /// No description provided for @paletteChipInUseSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} palette, {description}, in use'**
+  String paletteChipInUseSpoken(String name, String description);
+
   /// No description provided for @paletteChipSpoken.
   ///
   /// In en, this message translates to:
@@ -15907,6 +15955,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Preview, until you tap Use'**
   String get palettePreviewBand;
+
+  /// No description provided for @paletteYoursNow.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, yours now'**
+  String paletteYoursNow(String name);
+
+  /// No description provided for @paletteCompareSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with {name}, your palette now'**
+  String paletteCompareSpoken(String name);
+
+  /// No description provided for @paletteCompareValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% {tried}, the rest {yours}'**
+  String paletteCompareValue(int percent, String tried, String yours);
 
   /// No description provided for @paletteTodayWord.
   ///
@@ -19671,6 +19737,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{budget} is {amount} short.'**
   String loanTailShort(String budget, String amount);
+
+  /// No description provided for @loanPayoffMore.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} more a day, to {day}'**
+  String loanPayoffMore(String amount, String day);
+
+  /// No description provided for @loanPayoffLess.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} less a day, to {day}'**
+  String loanPayoffLess(String amount, String day);
+
+  /// No description provided for @loanPayoffMoreIn.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} more a day in {budget}, to {day}'**
+  String loanPayoffMoreIn(String amount, String budget, String day);
+
+  /// No description provided for @loanPayoffLessIn.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} less a day in {budget}, to {day}'**
+  String loanPayoffLessIn(String amount, String budget, String day);
 
   /// No description provided for @loanReminderChannelName.
   ///

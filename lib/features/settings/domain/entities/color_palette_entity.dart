@@ -33,20 +33,20 @@ class PaletteOption extends Equatable {
 
   String get label => switch (palette) {
     ColorPalette.defaultPalette => L10n.current.paletteDefault,
-    ColorPalette.auroraVioletPalette => L10n.current.paletteIris,
-    ColorPalette.midnightIndigo => L10n.current.paletteDelft,
-    ColorPalette.lagoon => L10n.current.paletteLagoon,
-    ColorPalette.oliveGrove => L10n.current.paletteGilt,
-    ColorPalette.graphiteCopper => L10n.current.paletteJade,
+    ColorPalette.auroraVioletPalette => L10n.current.paletteLilac,
+    ColorPalette.midnightIndigo => L10n.current.paletteButter,
+    ColorPalette.lagoon => L10n.current.palettePool,
+    ColorPalette.oliveGrove => L10n.current.palettePistachio,
+    ColorPalette.graphiteCopper => L10n.current.paletteRose,
   };
 
   String get description => switch (palette) {
     ColorPalette.defaultPalette => L10n.current.paletteDefaultDetail,
-    ColorPalette.auroraVioletPalette => L10n.current.paletteIrisDetail,
-    ColorPalette.midnightIndigo => L10n.current.paletteDelftDetail,
-    ColorPalette.lagoon => L10n.current.paletteLagoonDetail,
-    ColorPalette.oliveGrove => L10n.current.paletteGiltDetail,
-    ColorPalette.graphiteCopper => L10n.current.paletteJadeDetail,
+    ColorPalette.auroraVioletPalette => L10n.current.paletteLilacDetail,
+    ColorPalette.midnightIndigo => L10n.current.paletteButterDetail,
+    ColorPalette.lagoon => L10n.current.palettePoolDetail,
+    ColorPalette.oliveGrove => L10n.current.palettePistachioDetail,
+    ColorPalette.graphiteCopper => L10n.current.paletteRoseDetail,
   };
 
   @override

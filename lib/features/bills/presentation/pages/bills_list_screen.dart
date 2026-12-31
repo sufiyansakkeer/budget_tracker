@@ -187,9 +187,12 @@ class _BillsListScreenState extends State<BillsListScreen>
       vsync: this,
       duration: BillTravelLayer.duration,
     );
-    context.read<BillBloc>().add(const BillLoadAll());
+    final bloc = context.read<BillBloc>();
+    _listed = bloc.state.allBills;
+    bloc.add(const BillLoadAll());
     _loadBudgets();
     _subscriptions
+      ..add(bloc.stream.listen(_onBills))
       ..add(
         RefreshBuses.budgets.changes.listen((_) {
           if (mounted) _loadBudgets();
@@ -206,6 +209,22 @@ class _BillsListScreenState extends State<BillsListScreen>
           setState(() {});
         }),
       );
+  }
+
+  /// The bills the list was last given.
+  List<BillEntity> _listed = const [];
+
+  /// A bill that joins the list on screen (Undo after a delete) fades in at
+  /// its place while the pieces it moves glide to theirs, as they do when a
+  /// bill is paid. Told before the frame that lists it.
+  void _onBills(BillState state) {
+    final before = {for (final b in _listed) b.id};
+    _listed = state.allBills;
+    if (!mounted || before.isEmpty) return;
+    if (state.allBills.every((b) => before.contains(b.id))) return;
+    _board
+      ..capture()
+      ..arm(reduced: AppMotion.isReduced(context));
   }
 
   @override

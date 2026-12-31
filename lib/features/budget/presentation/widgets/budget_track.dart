@@ -8,12 +8,12 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
-import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/money_shape.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../../plan/presentation/plan_copy.dart';
 import '../../../../l10n/l10n.dart';
+import 'rolling_phrase.dart';
 
 /// The kinds of money on the budget track, in their order on it.
 enum BudgetPieceKind { spent, lent, bill, kept, save, free }
@@ -476,6 +476,7 @@ class _BudgetTrackState extends State<BudgetTrack>
                 words: widget.words,
                 currency: widget.currency,
                 width: width,
+                budget: widget.budget,
                 motion: _c,
                 fromStart: from?.bracket,
                 fromIndent: from?.indent,
@@ -502,6 +503,9 @@ class _Bracket extends StatelessWidget {
   final String currency;
   final double width;
 
+  /// The budget's amount.
+  final double budget;
+
   /// The track's change: the bracket and the words slide (and the bracket
   /// stretches) from [fromStart] / [fromIndent] to where they are.
   final Animation<double> motion;
@@ -517,6 +521,7 @@ class _Bracket extends StatelessWidget {
     this.words,
     required this.currency,
     required this.width,
+    required this.budget,
     required this.motion,
     required this.fromStart,
     required this.fromIndent,
@@ -525,7 +530,6 @@ class _Bracket extends StatelessWidget {
 
   /// [child] moved from [dx] px away back into place as [motion] runs.
   Widget _flip(Widget child, {required double dx}) {
-    if (dx.abs() < 0.01) return child;
     double e() => AppMotion.lineOut.transform(motion.value);
     return PaintShift(
       animation: motion,
@@ -611,12 +615,19 @@ class _Bracket extends StatelessWidget {
             ),
           ),
         Padding(
+          key: const ValueKey('words'),
           padding: EdgeInsetsDirectional.only(top: 4, start: indent),
           child: _flip(
             dx: oldIndent == null ? 0 : oldIndent - indent,
-            Text.rich(
-              span,
+            RollingPhrase(
+              before: around.before,
+              figure: LineCopy.amount(left.abs(), currency),
+              after: around.after,
+              style: words,
+              figureStyle: figure,
               semanticsLabel: CurrencyFormatter.forSpeech(span.toPlainText()),
+              // A new budget amount rolls it; an expense slides it.
+              rollKey: budget,
             ),
           ),
         ),
@@ -1096,225 +1107,6 @@ class BudgetKey extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// One cell per day of the period (spec §3.5 item 7): days gone in
-/// `spent`, today in `brand` outlined 2 dp in `fg`, days to come in
-/// `track`. Read as one image, "Day 9 of 30".
-///
-/// With labels (the spec) the strip says what it shows on itself, so it
-/// needs no caption: [todayLabel] ("Today, day 9") above today's cell, a
-/// 2 dp rule running down to it, and the period's two ends ([startLabel],
-/// [endLabel]: "1 Dec", "30 Dec") under its ends. Today's label starts at
-/// its cell, or ends there when it would run past the strip's end.
-class BudgetDayCells extends StatelessWidget {
-  final int totalDays;
-
-  /// Today's place in the period, 1-based.
-  final int day;
-
-  final String? todayLabel;
-  final String? startLabel;
-  final String? endLabel;
-
-  const BudgetDayCells({
-    super.key,
-    required this.totalDays,
-    required this.day,
-    this.todayLabel,
-    this.startLabel,
-    this.endLabel,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final line = context.line;
-    final ink = theme.colorScheme.onSurface;
-    final muted = theme.colorScheme.onSurfaceVariant;
-    final n = math.max(1, totalDays);
-    final direction = Directionality.of(context);
-    final todayStyle = LineType.meta.copyWith(
-      fontWeight: FontWeight.w700,
-      height: 1.2,
-      color: ink,
-    );
-    final endStyle = LineType.meta.copyWith(
-      fontWeight: FontWeight.w600,
-      color: muted,
-    );
-    return Semantics(
-      image: true,
-      label: PlanCopy.dayOf(day, totalDays),
-      excludeSemantics: true,
-      child: LayoutBuilder(
-        builder: (context, c) {
-          // 3 dp apart while the cells stay wide enough to read; closer for
-          // long periods, so a 90-day budget still fits the row.
-          final gap = (c.maxWidth - 3 * (n - 1)) / n >= 4
-              ? 3.0
-              : (c.maxWidth - (n - 1)) / n >= 2
-              ? 1.0
-              : 0.0;
-          final cells = SizedBox(
-            height: 22,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < n; i++) ...[
-                  if (i > 0) SizedBox(width: gap),
-                  Expanded(
-                    child: _DayCell(
-                      key: Key('budgetDay_$i'),
-                      color: i + 1 < day
-                          ? line.spent
-                          : i + 1 == day
-                          ? line.brand
-                          : line.track,
-                      outline: i + 1 == day ? ink : null,
-                      ground: theme.scaffoldBackgroundColor,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          );
-          final today = todayLabel;
-          final start = startLabel;
-          final end = endLabel;
-          if (today == null && start == null && end == null) return cells;
-
-          Widget? todayRow;
-          if (today != null && day >= 1 && day <= n) {
-            final cell = (c.maxWidth - gap * (n - 1)) / n;
-            final cellStart = (day - 1) * (cell + gap);
-            final painter = TextPainter(
-              text: TextSpan(
-                text: today,
-                style: DefaultTextStyle.of(context).style.merge(todayStyle),
-              ),
-              textDirection: direction,
-              textScaler: MediaQuery.textScalerOf(context),
-              maxLines: 1,
-            )..layout();
-            final width = painter.width + 8;
-            final height = painter.height;
-            painter.dispose();
-            // Past the strip's end, it ends at today's cell instead, its
-            // rule on the end side.
-            final flip = cellStart + width > c.maxWidth;
-            final ruleAt = flip ? cellStart + cell : cellStart;
-            final words = Text(
-              today,
-              key: const Key('budgetDayTodayLabel'),
-              style: todayStyle,
-              maxLines: 1,
-              softWrap: false,
-            );
-            todayRow = SizedBox(
-              height: height + 6,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  PositionedDirectional(
-                    start: flip
-                        ? math.max(0, ruleAt - width).toDouble()
-                        : ruleAt,
-                    top: 0,
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        start: flip ? 0 : 6,
-                        end: flip ? 6 : 0,
-                      ),
-                      child: words,
-                    ),
-                  ),
-                  PositionedDirectional(
-                    start: flip ? ruleAt - 2 : ruleAt,
-                    top: 3,
-                    bottom: -6,
-                    width: 2,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: ink,
-                        borderRadius: BorderRadius.circular(1),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ?todayRow,
-              if (todayRow != null) const SizedBox(height: 4),
-              cells,
-              if (start != null || end != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    children: [
-                      if (start != null) Text(start, style: endStyle),
-                      const Spacer(),
-                      if (end != null) Text(end, style: endStyle),
-                    ],
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _DayCell extends StatelessWidget {
-  final Color color;
-  final Color? outline;
-  final Color ground;
-
-  const _DayCell({
-    super.key,
-    required this.color,
-    required this.outline,
-    required this.ground,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cell = DecoratedBox(
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(2),
-      ),
-    );
-    final ring = outline;
-    if (ring == null) return cell;
-    // Today: outlined 2 dp, 1 dp clear of the cell.
-    return Stack(
-      clipBehavior: Clip.none,
-      fit: StackFit.expand,
-      children: [
-        Positioned(
-          left: -3,
-          right: -3,
-          top: -3,
-          bottom: -3,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: ground,
-              border: Border.all(color: ring, width: 2),
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-        ),
-        cell,
-      ],
     );
   }
 }

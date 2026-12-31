@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/biometric/biometric_gate_screen.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/platform/phone_settings.dart';
+import '../../../../core/widgets/app_animated_size.dart';
+import '../../../../core/widgets/app_fade_swap.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import 'settings_tile.dart';
 import '../../../../core/constants/app_motion.dart';
@@ -36,15 +38,16 @@ class BiometricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // The description stays; a status or failure is a line of its own,
-    // announced when it appears.
+    // A failure, or the way out when there is no screen lock, is a line of
+    // its own under the description, announced when it appears.
     final noLock = onSetUpLock != null && !enabled;
     final l10n = context.l10n;
-    final note = isBusy
-        ? l10n.settingsAuthenticating
-        : noLock
+    final note = noLock
         ? PhoneSettings.screenLockHint
+        : isBusy
+        ? null
         : message;
+    final ink = TextStyle(color: theme.colorScheme.onSurface);
 
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
@@ -53,25 +56,59 @@ class BiometricTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Said as it works: a quick trip away inside the grace period
-          // doesn't lock.
-          Text(
-            noLock
-                ? l10n.settingsAppLockNoLock
-                : l10n.settingsAppLockSub(
-                    BiometricGateScreen.lockGracePeriod.inSeconds,
+          // doesn't lock. "Authenticating…" takes its place while the phone
+          // asks; the description stays laid out under it, so nothing moves.
+          Stack(
+            children: [
+              ExcludeSemantics(
+                excluding: isBusy,
+                child: AnimatedOpacity(
+                  opacity: isBusy ? 0 : 1,
+                  duration: AppMotion.respectReducedMotion(
+                    context,
+                    AppMotion.crossFade,
                   ),
-          ),
-          if (note != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xxs),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  note,
-                  style: TextStyle(color: theme.colorScheme.onSurface),
+                  curve: isBusy
+                      ? const Interval(0, 0.4)
+                      : const Interval(0.4, 1),
+                  child: Text(
+                    noLock
+                        ? l10n.settingsAppLockNoLock
+                        : l10n.settingsAppLockSub(
+                            BiometricGateScreen.lockGracePeriod.inSeconds,
+                          ),
+                  ),
                 ),
               ),
+              AppFadeSwap(
+                alignment: AlignmentDirectional.topStart,
+                child: isBusy
+                    ? Semantics(
+                        key: const ValueKey('authenticating'),
+                        liveRegion: true,
+                        child: Text(l10n.settingsAuthenticating, style: ink),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+          AppAnimatedSize(
+            duration: AppMotion.standard,
+            alignment: AlignmentDirectional.topStart,
+            child: AppFadeSwap(
+              alignment: AlignmentDirectional.topStart,
+              child: note == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      key: ValueKey(note),
+                      padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(note, style: ink),
+                      ),
+                    ),
             ),
+          ),
           if (noLock)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),

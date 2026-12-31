@@ -16,8 +16,9 @@ import '../../l10n/l10n.dart';
 /// button keeps its primary colour so the action still looks intentional,
 /// and it ignores taps so a double tap can't fire the action twice. After a
 /// save, [isDone] shows a check mark and [doneLabel] the same way, until the
-/// screen closes. Only a button with nothing to do ([onPressed] null) greys
-/// out. Disabled buttons never run the press animation.
+/// screen closes; the mark lands as the + button's does. Only a button with
+/// nothing to do ([onPressed] null) greys out. Disabled buttons never run
+/// the press animation.
 class PrimaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -76,7 +77,11 @@ class PrimaryButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (shownIcon != null) ...[
-                  Icon(shownIcon, size: AppSizes.iconMd),
+                  isDone
+                      ? _LandingTick(
+                          child: Icon(shownIcon, size: AppSizes.iconMd),
+                        )
+                      : Icon(shownIcon, size: AppSizes.iconMd),
                   const SizedBox(width: AppSpacing.sm),
                 ],
                 Flexible(
@@ -125,4 +130,55 @@ class PrimaryButton extends StatelessWidget {
     }
     return pressable;
   }
+}
+
+/// The done mark: it scales 0.6 → 1 and fades in over 160 ms on
+/// [AppMotion.lineOut] as it appears (as the + button's tick), in its full
+/// space from the start. Reduced motion: there at once.
+class _LandingTick extends StatefulWidget {
+  final Widget child;
+
+  const _LandingTick({required this.child});
+
+  @override
+  State<_LandingTick> createState() => _LandingTickState();
+}
+
+class _LandingTickState extends State<_LandingTick>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: AppMotion.crossFade,
+  );
+  late final CurvedAnimation _in = CurvedAnimation(
+    parent: _c,
+    curve: AppMotion.lineOut,
+  );
+  late final Animation<double> _scale = Tween<double>(
+    begin: 0.6,
+    end: 1,
+  ).animate(_in);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.isReduced(context)) {
+      _c.value = 1;
+    } else if (_c.isDismissed) {
+      _c.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _in.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _in,
+    child: ScaleTransition(scale: _scale, child: widget.child),
+  );
 }

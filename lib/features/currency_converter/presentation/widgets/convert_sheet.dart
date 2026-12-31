@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -10,6 +13,7 @@ import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../core/widgets/app_animated_size.dart';
 import '../../../../core/widgets/app_amount_pad.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/line_outline_button.dart';
@@ -25,6 +29,7 @@ import '../../domain/entities/rate_lookup.dart';
 import '../bloc/currency_converter_bloc.dart';
 import '../../../../l10n/l10n.dart';
 import 'converter_copy.dart';
+import 'swap_motion.dart';
 
 /// A conversion to record as an expense: the amount in the budget's
 /// currency (rounded up) and its note, "$25 at ₹88.42".
@@ -35,7 +40,8 @@ typedef ConvertedExpense = ({double amount, String note, String currency});
 /// long-press on the dock's +.
 ///
 /// It answers and nothing more: the amount on its own pad with the From
-/// pill (the last currency used), a 48 dp Swap, "is about ₹442.10" with
+/// pill at the end of its line (the last currency used), a 48 dp Swap that
+/// makes the two pills trade lines ([SwapMotion]), "is about ₹442.10" with
 /// the To pill, which starts at the budget's currency, and the rate's own
 /// date. Its one filled button, "Use ₹442.10 in a new expense", closes it
 /// and opens New expense with that amount; only the budget's currency is
@@ -207,7 +213,8 @@ class ConvertSheet extends StatefulWidget {
   State<ConvertSheet> createState() => _ConvertSheetState();
 }
 
-class _ConvertSheetState extends State<ConvertSheet> {
+class _ConvertSheetState extends State<ConvertSheet>
+    with SingleTickerProviderStateMixin {
   String? _budgetCurrency;
   bool _budgetRead = false;
 
@@ -219,8 +226,54 @@ class _ConvertSheetState extends State<ConvertSheet> {
   /// Says why a pad key did nothing.
   final RefusedKeyController _refused = RefusedKeyController();
 
+  late final SwapMotion _motion = SwapMotion(this);
+
+  /// Whether the last thing changed was the pair, by a swap: its figures
+  /// turn, and its codes come with their pills instead of fading.
+  bool _swapped = false;
+
+  /// The swaps seen so far.
+  int _swapCount = 0;
+
+  /// The last state whose rate belonged to its pair.
+  CurrencyConverterState? _answered;
+
+  /// The last state seen, so a swap knows what it began from.
+  late CurrencyConverterState _seen;
+
+  /// The answer of the pair a swap turned round, kept on show for
+  /// [_holdFor] while the swap waits for its rate: a saved rate lands within
+  /// it, so nothing blinks. After it, the sheet says it is getting the rate.
+  /// Null when that pair had no answer, or once the time is up.
+  CurrencyConverterState? _held;
+  Timer? _hold;
+  static const Duration _holdFor = AppMotion.micro;
+
+  /// Whether the answer's figure has a line of its own.
+  bool _ownLine = false;
+
+  static bool _hasOwnRate(CurrencyConverterState state) =>
+      state.rate?.rate.baseCurrency == state.source.code &&
+      state.rate?.rate.quoteCurrency == state.target.code;
+
+  void _onSwapped() {
+    _swapped = true;
+    _motion.swap(
+      reduced: AppMotion.isReduced(context),
+      direction: Directionality.of(context),
+    );
+    // Swapped again before its rate came: what is held is still on show.
+    if (_hasOwnRate(_seen)) _held = _seen;
+    _hold?.cancel();
+    _hold = Timer(_holdFor, () {
+      if (mounted) setState(() => _held = null);
+    });
+  }
+
   @override
   void dispose() {
+    _hold?.cancel();
+    _motion.dispose();
     _refused.dispose();
     super.dispose();
   }
@@ -228,7 +281,11 @@ class _ConvertSheetState extends State<ConvertSheet> {
   @override
   void initState() {
     super.initState();
-    _entry = _entryFrom(context.read<CurrencyConverterBloc>().state);
+    final state = context.read<CurrencyConverterBloc>().state;
+    _entry = _entryFrom(state);
+    _swapCount = state.swapCount;
+    _seen = state;
+    if (_hasOwnRate(state)) _answered = state;
     _readBudget();
   }
 
@@ -274,6 +331,7 @@ class _ConvertSheetState extends State<ConvertSheet> {
   void _onKey(AmountPadKey key) {
     if (_entry.refusal(key) case final why?) return _refused.refuse(why);
     setState(() {
+      _swapped = false;
       _entry = switch (key) {
         DigitKey(:final digit) => _entry.digit(digit),
         DecimalKey() => _entry.decimal(),
@@ -284,7 +342,10 @@ class _ConvertSheetState extends State<ConvertSheet> {
   }
 
   void _onClear() {
-    setState(() => _entry = _entry.clear());
+    setState(() {
+      _swapped = false;
+      _entry = _entry.clear();
+    });
     _sendAmount();
   }
 
@@ -349,6 +410,29 @@ class _ConvertSheetState extends State<ConvertSheet> {
     return MultiBlocListener(
       listeners: [
         BlocListener<CurrencyConverterBloc, CurrencyConverterState>(
+          listenWhen: (a, b) =>
+              a.swapCount != b.swapCount ||
+              a.source.code != b.source.code ||
+              a.target.code != b.target.code,
+          // Told apart from a picked currency by the count.
+          listener: (_, state) {
+            if (state.swapCount == _swapCount) {
+              _swapped = false;
+              _held = null;
+              return;
+            }
+            _swapCount = state.swapCount;
+            _onSwapped();
+          },
+        ),
+        BlocListener<CurrencyConverterBloc, CurrencyConverterState>(
+          // After the one above, which needs the state before.
+          listener: (_, state) {
+            _seen = state;
+            if (_hasOwnRate(state)) _answered = state;
+          },
+        ),
+        BlocListener<CurrencyConverterBloc, CurrencyConverterState>(
           listenWhen: (a, b) => !a.isRestored && b.isRestored,
           listener: (_, state) {
             setState(() => _entry = _entryFrom(state));
@@ -399,7 +483,9 @@ class _ConvertSheetState extends State<ConvertSheet> {
                 Flexible(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                    child: Column(
+                    child: SwapRows(
+                      key: _motion.rows,
+                      firstOnTop: _motion.fromOnTop,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _amountRow(context, state),
@@ -414,6 +500,7 @@ class _ConvertSheetState extends State<ConvertSheet> {
                   onKey: _onKey,
                   onClear: _onClear,
                   useLabel: saved == null ? null : widget.useLabel(saved),
+                  noUse: _noUse(state),
                   onUse: expense == null
                       ? null
                       : () => Navigator.of(context).pop(expense),
@@ -426,8 +513,38 @@ class _ConvertSheetState extends State<ConvertSheet> {
     );
   }
 
-  /// The amount as typed (46 / 800, its symbol at half size) and the From
-  /// pill.
+  /// Text at 150 % and up: the answer takes a line of its own.
+  static bool _isLarge(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+
+  /// A line's height, with a 48 dp pill at its end.
+  static const double _lineHeight = 56;
+
+  /// [side]'s pill, drawn on its way there after a swap.
+  Widget _pill(CurrencyConverterState state, {required bool from}) {
+    final theme = Theme.of(context);
+    final currency = from ? state.source : state.target;
+    return _motion.seat(
+      onFrom: from,
+      pill: _Pill(
+        key: Key(from ? 'convertFrom' : 'convertTo'),
+        label: currency.code,
+        labelFades: !_swapped,
+        ground:
+            theme.bottomSheetTheme.backgroundColor ?? theme.colorScheme.surface,
+        semanticLabel: from
+            ? context.l10n.converterCurrencySpoken(currency.name)
+            : currency.code == _budgetCurrency
+            ? context.l10n.converterIntoBudgetSpoken(currency.name)
+            : context.l10n.converterIntoSpoken(currency.name),
+        onPressed: () => _pick(state, from: from),
+      ),
+    );
+  }
+
+  /// The amount as typed (46 / 800, its symbol at half size), and the From
+  /// pill at the end of the line. The symbol's room is the wider of the
+  /// pair's two, so a swap never moves the digits.
   Widget _amountRow(BuildContext context, CurrencyConverterState state) {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
@@ -437,6 +554,15 @@ class _ConvertSheetState extends State<ConvertSheet> {
       size: 46,
       weight: FontWeight.w800,
     ).copyWith(color: ink, letterSpacing: -1.38, height: 1.1);
+    final sign = AppTypography.figureAt(
+      context.appTypography.moneyBody,
+      size: 23,
+      weight: FontWeight.w700,
+    ).copyWith(color: muted);
+    final signWidth = math.max(
+      _textWidth(context, state.source.symbol, sign),
+      _textWidth(context, state.target.symbol, sign),
+    );
     final amount = Semantics(
       label: context.l10n.converterAmountSpoken(
         '${CurrencyFormatter.speechLabel('${state.source.symbol}${_entry.display}')}',
@@ -448,22 +574,25 @@ class _ConvertSheetState extends State<ConvertSheet> {
       child: SizedBox(
         key: const Key('convertAmount'),
         // 64 dp at 200 % text (the spec's large-text figure).
-        height: MediaQuery.textScalerOf(context).scale(1) >= 1.5 ? 72 : 56,
+        height: _isLarge(context) ? 72 : _lineHeight,
         child: FittedBox(
           fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 2, top: 6),
-                child: Text(
-                  state.source.symbol,
-                  style: AppTypography.figureAt(
-                    context.appTypography.moneyBody,
-                    size: 23,
-                    weight: FontWeight.w700,
-                  ).copyWith(color: muted),
+                child: SizedBox(
+                  width: signWidth,
+                  child: TurningFigure(
+                    state.source.symbol,
+                    style: sign,
+                    turns: _swapped,
+                    delay: () => _motion.figuresDelay,
+                    atEnd: true,
+                  ),
                 ),
               ),
               Text(_entry.display, style: figure),
@@ -477,39 +606,57 @@ class _ConvertSheetState extends State<ConvertSheet> {
       controller: _refused,
       figure: Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 4,
+        child: Row(
           children: [
-            amount,
-            _Pill(
-              key: const Key('convertFrom'),
-              label: state.source.code,
-              semanticLabel: context.l10n.converterCurrencySpoken(
-                state.source.name,
-              ),
-              onPressed: () => _pick(state, from: true),
-            ),
+            Expanded(child: amount),
+            const SizedBox(width: 12),
+            _pill(state, from: true),
           ],
         ),
       ),
     );
   }
 
-  /// Swap between two hairlines: a 48 dp circle whose icon turns a
-  /// half-turn (200 ms) on each swap.
+  /// Between "is about" and its figure, and before the line's pill.
+  static const double _wordsGap = 10;
+  static const double _pillGap = 12;
+
+  static double _textWidth(
+    BuildContext context,
+    String text,
+    TextStyle style,
+  ) => _textSize(context, text, style, maxLines: 1).width;
+
+  static Size _textSize(
+    BuildContext context,
+    String text,
+    TextStyle style, {
+    double maxWidth = double.infinity,
+    int? maxLines,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: maxLines,
+    )..layout(maxWidth: maxWidth);
+    final size = Size(painter.width.ceilToDouble(), painter.height);
+    painter.dispose();
+    return size;
+  }
+
+  /// Swap, then a hairline: a 48 dp circle whose icon turns a half-turn
+  /// (200 ms) on each swap, and back when the pills are turned round.
   Widget _swapRow(BuildContext context, CurrencyConverterState state) {
     final line = context.line;
     final ink = Theme.of(context).colorScheme.onSurface;
-    final hair = Expanded(child: Container(height: 1, color: line.hair));
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(
         children: [
-          hair,
-          const SizedBox(width: 8),
           Semantics(
             button: true,
             label: context.l10n.converterSwapSpoken(
@@ -531,19 +678,21 @@ class _ConvertSheetState extends State<ConvertSheet> {
                   splashFactory: NoSplash.splashFactory,
                 ),
                 child: AnimatedRotation(
-                  turns: state.swapCount * 0.5,
+                  turns: _motion.turns,
                   duration: AppMotion.respectReducedMotion(
                     context,
                     AppMotion.standard,
                   ),
-                  curve: AppMotion.enter,
+                  curve: _motion.turnedRound
+                      ? AppMotion.lineOut
+                      : AppMotion.lineInOut,
                   child: const Icon(Icons.swap_vert_rounded, size: 22),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          hair,
+          const SizedBox(width: 12),
+          Expanded(child: Container(height: 1, color: line.hair)),
         ],
       ),
     );
@@ -553,34 +702,30 @@ class _ConvertSheetState extends State<ConvertSheet> {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
-    final lookup = state.rate;
     // A retry keeps the failure on screen (the button says it is trying)
     // so the sheet does not collapse and regrow.
     final retrying = state.rateStatus == RateStatus.loading;
     final failure = state.rateStatus == RateStatus.error || retrying
         ? state.rateFailure
         : null;
-    final toPill = _Pill(
-      key: const Key('convertTo'),
-      label: state.target.code,
-      semanticLabel: state.target.code == _budgetCurrency
-          ? context.l10n.converterIntoBudgetSpoken(state.target.name)
-          : context.l10n.converterIntoSpoken(state.target.name),
-      onPressed: () => _pick(state, from: false),
-    );
 
-    if (lookup == null && failure != null) {
+    if (state.rate == null && failure != null) {
       final offline = failure.isOffline;
       return [
-        const SizedBox(height: 12),
-        Text(
-          offline
-              ? ConverterCopy.noRateTitle(state.source.name, state.source.code)
-              : ConverterCopy.failureTitle(failure),
-          key: const Key('convertNoRate'),
-          textAlign: TextAlign.center,
-          style: LineType.word.copyWith(color: ink),
+        const SizedBox(height: 6),
+        _answerLine(
+          state,
+          kind: 'noRate',
+          words: Text(
+            offline
+                ? ConverterCopy.noRateTitle(
+                    state.source.name,
+                    state.source.code,
+                  )
+                : ConverterCopy.failureTitle(failure),
+            key: const Key('convertNoRate'),
+            style: LineType.word.copyWith(color: ink),
+          ),
         ),
         const SizedBox(height: 2),
         Text(
@@ -591,68 +736,104 @@ class _ConvertSheetState extends State<ConvertSheet> {
                   base: state.source.code,
                   quote: state.target.code,
                 ),
-          textAlign: TextAlign.center,
           style: LineType.meta.copyWith(color: muted),
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            toPill,
-            if (failure != ExchangeRateFailure.unsupportedCurrency)
-              LineOutlineButton(
-                key: const Key('convertGetRate'),
-                label: retrying
-                    ? context.l10n.converterGettingRate
-                    : context.l10n.converterGetRate,
-                icon: Icons.refresh_rounded,
-                onPressed: retrying
-                    ? null
-                    : () => context.read<CurrencyConverterBloc>().add(
-                        const CurrencyConverterRetried(),
-                      ),
-              ),
-          ],
-        ),
+        if (failure != ExchangeRateFailure.unsupportedCurrency) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LineOutlineButton(
+              key: const Key('convertGetRate'),
+              label: retrying
+                  ? context.l10n.converterGettingRate
+                  : context.l10n.converterGetRate,
+              icon: Icons.refresh_rounded,
+              onPressed: retrying
+                  ? null
+                  : () => context.read<CurrencyConverterBloc>().add(
+                      const CurrencyConverterRetried(),
+                    ),
+            ),
+          ),
+        ],
       ];
     }
 
-    final amount = state.amount;
-    final result = state.result;
-    final String answer;
-    if (lookup == null) {
-      answer = context.l10n.converterGettingRate;
-    } else if (amount == null || result == null) {
-      answer = context.l10n.converterTypeAmount;
-    } else {
-      answer = ConvertSheet.money(result, state.target);
-    }
+    final large = _isLarge(context);
+    // A swap keeps the last answer until its own is here (see [_held]).
+    final shown = state.rate == null && _swapped ? _held ?? state : state;
+    final lookup = shown.rate;
+    final amount = shown.amount;
+    final result = shown.result;
     final hasFigure = lookup != null && amount != null && result != null;
-    final figure = AnimatedSwitcher(
-      duration: AppMotion.respectReducedMotion(context, AppMotion.micro),
-      switchInCurve: AppMotion.enter,
-      switchOutCurve: AppMotion.exit,
-      layoutBuilder: (current, previous) =>
-          Stack(alignment: Alignment.center, children: [...previous, ?current]),
-      child: Text(
-        answer,
-        key: ValueKey(answer),
-        style: hasFigure
-            ? AppTypography.figureAt(
-                context.appTypography.moneyBody,
-                size: 28,
-                weight: FontWeight.w800,
-              ).copyWith(color: ink, letterSpacing: -0.56)
-            : LineType.bodyLarge.copyWith(color: muted),
-      ),
+    final answer = lookup == null
+        ? context.l10n.converterGettingRate
+        : hasFigure
+        ? ConvertSheet.money(result, shown.target)
+        : context.l10n.converterTypeAmount;
+    final figureStyle = AppTypography.figureAt(
+      context.appTypography.moneyBody,
+      size: 28,
+      weight: FontWeight.w800,
+    ).copyWith(color: ink, letterSpacing: -0.56);
+    final figure = hasFigure
+        ? TurningFigure(
+            answer,
+            style: figureStyle,
+            turns: _swapped,
+            delay: () => _motion.figuresDelay,
+          )
+        : null;
+    final wordStyle = LineType.bodyLarge.copyWith(
+      color: muted,
+      fontWeight: hasFigure ? FontWeight.w600 : null,
     );
+    final words = Text(
+      hasFigure ? context.l10n.converterIsAbout : answer,
+      style: wordStyle,
+    );
+    // Whether [figures] fit beside "is about" at their asked size.
+    bool fit(double width, List<String> figures) {
+      final code = theme.textTheme.labelLarge ?? const TextStyle();
+      final taken =
+          _textWidth(context, context.l10n.converterIsAbout, wordStyle) +
+          _wordsGap +
+          _pillGap +
+          _Pill.widthFor(
+            math.max(
+              _textWidth(context, state.source.code, _Pill.words(code)),
+              _textWidth(context, state.target.code, _Pill.words(code)),
+            ),
+          );
+      return figures.every(
+        (f) => _textWidth(context, f, figureStyle) <= width - taken,
+      );
+    }
+
+    bool ownLine(double width) {
+      if (large) return true;
+      // Getting the rate: as it was, so the sheet stays still.
+      if (lookup == null) return _ownLine;
+      if (!hasFigure) return _ownLine = false;
+      // A swap keeps the lines as they are, so typing makes room for the
+      // answer the other way round too.
+      if (_swapped) return _ownLine = _ownLine || !fit(width, [answer]);
+      return _ownLine = !fit(width, [
+        answer,
+        if (!lookup.rate.rate.isZero)
+          ConvertSheet.money(
+            amount * lookup.rate.inverted().rate,
+            shown.source,
+          ),
+      ]);
+    }
+
     final budget = _budgetCurrency;
     // From already in the budget's currency: the amount can be recorded
-    // as it is, so there is nothing to bring back.
+    // as it is, so there is nothing to bring back. Said whether or not the
+    // answer is here yet, so the sheet keeps its height.
     final otherCurrency =
-        hasFigure &&
+        _targetSet &&
         budget != null &&
         state.target.code != budget &&
         state.source.code != budget;
@@ -660,53 +841,35 @@ class _ConvertSheetState extends State<ConvertSheet> {
 
     return [
       const SizedBox(height: 6),
-      Semantics(
-        liveRegion: true,
-        label: hasFigure
-            ? context.l10n.converterIsAboutSpoken(
-                ConvertSheet.sourceText(amount, state.source),
-                answer,
-              )
-            : answer,
-        excludeSemantics: true,
-        child: Wrap(
-          key: const Key('convertAnswer'),
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 4,
-          children: [
-            if (hasFigure)
-              Text(
-                context.l10n.converterIsAbout,
-                style: LineType.bodyLarge.copyWith(
-                  color: muted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            figure,
-          ],
+      LayoutBuilder(
+        builder: (context, constraints) => _answerLine(
+          state,
+          kind: hasFigure ? 'figure' : answer,
+          words: words,
+          figure: figure,
+          figureLine: !ownLine(constraints.maxWidth)
+              ? null
+              // Of both signs, so a swap keeps it.
+              : _textSize(
+                  context,
+                  '0${shown.source.symbol}${shown.target.symbol}',
+                  figureStyle,
+                ).height,
+          spoken: hasFigure
+              ? context.l10n.converterIsAboutSpoken(
+                  ConvertSheet.sourceText(amount, shown.source),
+                  answer,
+                )
+              : answer,
         ),
       ),
-      const SizedBox(height: 4),
-      Center(child: toPill),
-      if (lookup != null) ...[
-        const SizedBox(height: 6),
-        _rateLine(context, state, lookup, large: large),
-      ],
+      const SizedBox(height: 6),
+      _rateLine(context, shown, large: large),
       if (otherCurrency && budgetEntity != null) ...[
         const SizedBox(height: 8),
         Text(
           large
-              ? context.l10n.converterCantGoInto(
-                  _capital(
-                    ConverterCopy.currencyWords(
-                      state.target.name,
-                      state.target.code,
-                    ),
-                  ),
-                  ConverterCopy.currencyWord(budgetEntity.name, budget),
-                )
+              ? _cantGoInto(state, budgetEntity)
               : context.l10n.converterBudgetIsIn(
                   ConverterCopy.currencyWords(budgetEntity.name, budget),
                   ConverterCopy.currencyWord(
@@ -736,24 +899,183 @@ class _ConvertSheetState extends State<ConvertSheet> {
     ];
   }
 
+  /// The second line: [words] ("is about", or why there is no answer) and
+  /// the [figure], with the To pill at its end. With [figureLine] (large
+  /// text, or a figure that doesn't fit beside the words) the figure has a
+  /// line of its own under them, that high, kept whether or not there is
+  /// one: more text or a longer amount never makes it smaller. Words of
+  /// another [kind] cross-fade (120 ms); [spoken] is said when it changes.
+  Widget _answerLine(
+    CurrencyConverterState state, {
+    required String kind,
+    required Widget words,
+    Widget? figure,
+    double? figureLine,
+    String? spoken,
+  }) {
+    final ownLine = figureLine != null;
+    Widget live(Widget child) => spoken == null
+        ? child
+        : Semantics(
+            key: const Key('convertAnswer'),
+            liveRegion: true,
+            label: spoken,
+            excludeSemantics: true,
+            child: child,
+          );
+    Widget swaps(Widget child) => AnimatedSwitcher(
+      duration: AppMotion.respectReducedMotion(context, AppMotion.micro),
+      switchInCurve: AppMotion.enter,
+      switchOutCurve: AppMotion.exit,
+      // Unkeyed, unlike the default: going back mid-fade shows a child twice.
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [...previous, ?current],
+      ),
+      child: KeyedSubtree(key: ValueKey((kind, ownLine)), child: child),
+    );
+    // One line at any amount: a long figure is fitted down, never wrapped.
+    Widget? fitted = figure == null
+        ? null
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: figure,
+          );
+    // Keyed around the fade, not in it: two answers can be fading at once.
+    final beside = KeyedSubtree(
+      key: _motion.answer,
+      child: swaps(
+        fitted == null || ownLine
+            ? words
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  words,
+                  const SizedBox(width: _wordsGap),
+                  Flexible(child: fitted),
+                ],
+              ),
+      ),
+    );
+    final line = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _lineHeight),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ownLine ? ExcludeSemantics(child: beside) : live(beside),
+            ),
+          ),
+          const SizedBox(width: _pillGap),
+          _pill(state, from: false),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        line,
+        AppAnimatedSize(
+          duration: AppMotion.crossFade,
+          alignment: AlignmentDirectional.topStart,
+          child: !ownLine
+              ? const SizedBox(width: double.infinity)
+              : live(
+                  SizedBox(
+                    height: figureLine,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: swaps(fitted ?? const SizedBox.shrink()),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  /// "US dollars can’t go into a rupee budget."
+  String _cantGoInto(CurrencyConverterState state, CurrencyEntity budget) =>
+      context.l10n.converterCantGoInto(
+        _capital(
+          ConverterCopy.currencyWords(state.target.name, state.target.code),
+        ),
+        ConverterCopy.currencyWord(budget.name, budget.code),
+      );
+
+  /// What stands in the Use button's place when the answer is in another
+  /// currency than the budget's; null when the sheet says it above.
+  String? _noUse(CurrencyConverterState state) {
+    final budget = _budgetCurrency;
+    if (!_targetSet || budget == null) return null;
+    if (state.source.code != budget || state.target.code == budget) return null;
+    return _cantGoInto(state, _entity(state, budget));
+  }
+
+  /// The rate, its date and when it was checked. Two lines are kept for it,
+  /// empty while there is none, so the sheet never resizes under it.
   Widget _rateLine(
+    BuildContext context,
+    CurrencyConverterState shown, {
+    required bool large,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final has = shown.rate != null;
+    final state = has ? shown : _answered;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight:
+            2 * scaler.scale(LineType.meta.fontSize!) * LineType.meta.height!,
+      ),
+      child: state == null
+          ? const SizedBox(width: double.infinity)
+          : ExcludeSemantics(
+              excluding: !has,
+              child: AnimatedOpacity(
+                opacity: has ? 1 : 0,
+                duration: AppMotion.respectReducedMotion(
+                  context,
+                  AppMotion.micro,
+                ),
+                child: _rateWords(context, state, state.rate!, large: large),
+              ),
+            ),
+    );
+  }
+
+  Widget _rateWords(
     BuildContext context,
     CurrencyConverterState state,
     RateLookup lookup, {
     required bool large,
   }) {
     final theme = Theme.of(context);
-    final rate = context.l10n.converterRateFor(
-      ConvertSheet.rateText(lookup, state.target),
-      ConvertSheet.sourceText(ExactDecimal.one, state.source),
-    );
-    final text = ConverterCopy.rateLine(
-      context,
-      lookup,
-      rate: rate,
-      now: widget.clock(),
-      short: large,
-    );
+    String line(ExactDecimal rate, CurrencyEntity of, CurrencyEntity one) =>
+        ConverterCopy.rateLine(
+          context,
+          lookup,
+          rate: context.l10n.converterRateFor(
+            CurrencyFormatter.formatRate(
+              rate,
+              symbol: of.symbol,
+              code: of.code,
+            ),
+            ConvertSheet.sourceText(ExactDecimal.one, one),
+          ),
+          now: widget.clock(),
+          short: large,
+        );
+    final rate = lookup.rate.rate;
+    final text = line(rate, state.target, state.source);
+    // The line the other way round, whose room is kept: it can wrap once
+    // more, and a swap must not resize the sheet.
+    final turned = rate.isZero
+        ? text
+        : line(lookup.rate.inverted().rate, state.source, state.target);
     final saved = lookup.isFallback;
     final style = LineType.meta.copyWith(
       color: saved
@@ -767,22 +1089,60 @@ class _ConvertSheetState extends State<ConvertSheet> {
       textAlign: saved ? TextAlign.start : TextAlign.center,
       style: style,
     );
-    if (!saved) return words;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(
-            Icons.cloud_off_rounded,
-            size: 16,
-            color: theme.colorScheme.onSurface,
-          ),
+    // Two small lines on top of each other can't be read: the old ones are
+    // gone in 60 ms, before the new ones come (100 ms).
+    final shown = AnimatedSwitcher(
+      duration: AppMotion.respectReducedMotion(context, AppMotion.crossFade),
+      switchInCurve: const Interval(60 / 160, 1),
+      switchOutCurve: const Interval(100 / 160, 1),
+      // Unkeyed, unlike the default: going back mid-fade shows a child twice.
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          for (final child in [...previous, ?current])
+            ExcludeSemantics(
+              key: child.key,
+              excluding: !identical(child, current),
+              child: child,
+            ),
+        ],
+      ),
+      child: KeyedSubtree(
+        key: ValueKey(text),
+        child: !saved
+            ? words
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.cloud_off_rounded,
+                      size: 16,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(child: words),
+                ],
+              ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: _textSize(
+            context,
+            turned,
+            style,
+            maxWidth: constraints.maxWidth - (saved ? 22 : 0),
+          ).height,
         ),
-        const SizedBox(width: 6),
-        Flexible(child: words),
-      ],
+        child: shown,
+      ),
     );
   }
 
@@ -805,13 +1165,15 @@ class _ConvertSheetState extends State<ConvertSheet> {
 }
 
 /// The number pad and "Use … in a new expense" (the Add sheet's dock, spec
-/// §3.2.7): on `nav-bg` under a `hair` line. Without [onUse] it is the pad
-/// alone.
+/// §3.2.7): on `nav-bg` under a `hair` line. The button's place is always
+/// kept, so the pad never moves: without [onUse] it is empty, or says why
+/// ([noUse]).
 class _PadDock extends StatelessWidget {
   final bool showDecimal;
   final ValueChanged<AmountPadKey> onKey;
   final VoidCallback onClear;
   final String? useLabel;
+  final String? noUse;
   final VoidCallback? onUse;
 
   const _PadDock({
@@ -819,21 +1181,23 @@ class _PadDock extends StatelessWidget {
     required this.onKey,
     required this.onClear,
     required this.useLabel,
+    required this.noUse,
     required this.onUse,
   });
 
+  /// The button's sides, inside its label.
+  static const double _inset = 16;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final line = context.line;
-    final label = useLabel;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: line.navBg,
         border: Border(top: BorderSide(color: line.hair)),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 6, 16, label == null ? 20 : 12),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -843,38 +1207,131 @@ class _PadDock extends StatelessWidget {
               onKey: onKey,
               onClear: onClear,
             ),
-            if (label != null) ...[
-              const SizedBox(height: 6),
-              Theme(
-                data: theme.copyWith(
-                  filledButtonTheme: FilledButtonThemeData(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: line.action,
-                      foregroundColor: line.onBrand,
-                      minimumSize: const Size.fromHeight(52),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(LineShapes.save),
-                      ),
-                      textStyle:
-                          (theme.textTheme.titleMedium ?? const TextStyle())
-                              .copyWith(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
-                    ),
-                  ),
-                ),
-                child: PrimaryButton(
-                  buttonKey: const Key('convertUse'),
-                  label: label,
-                  pressedScale: 0.96,
-                  onPressed: onUse,
-                ),
-              ),
-            ],
+            const SizedBox(height: 6),
+            _use(context),
           ],
         ),
       ),
+    );
+  }
+
+  /// The button's place: 52 dp, or two lines of its words at large text.
+  Widget _use(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = context.line;
+    final label = useLabel;
+    final why = noUse;
+    final style = (theme.textTheme.titleMedium ?? const TextStyle()).copyWith(
+      fontSize: 17,
+      fontWeight: FontWeight.w700,
+    );
+    final whyStyle = LineType.meta.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    final height = math.max(
+      52.0,
+      (2 * scaler.scale(17) * (style.height ?? 1.4)).ceilToDouble(),
+    );
+    return SizedBox(
+      height: height,
+      child: LayoutBuilder(
+        builder: (context, box) => Stack(
+          fit: StackFit.expand,
+          children: [
+            KeptPlace(
+              child: why == null || label != null
+                  ? null
+                  : _fitted(
+                      context,
+                      text: why,
+                      style: whyStyle,
+                      room: box.biggest,
+                      child: Center(
+                        child: Text(
+                          why,
+                          key: const Key('convertNoUse'),
+                          textAlign: TextAlign.center,
+                          style: whyStyle,
+                        ),
+                      ),
+                    ),
+            ),
+            KeptPlace(
+              child: label == null
+                  ? null
+                  : _fitted(
+                      context,
+                      text: label,
+                      style: style,
+                      room: Size(box.maxWidth - 2 * _inset, height),
+                      child: Theme(
+                        data: theme.copyWith(
+                          filledButtonTheme: FilledButtonThemeData(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: line.action,
+                              foregroundColor: line.onBrand,
+                              minimumSize: const Size.fromHeight(52),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: _inset,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LineShapes.save,
+                                ),
+                              ),
+                              textStyle: style,
+                            ),
+                          ),
+                        ),
+                        child: PrimaryButton(
+                          buttonKey: const Key('convertUse'),
+                          label: label,
+                          pressedScale: 0.96,
+                          onPressed: onUse,
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// [child] at the largest text size, up to the phone's, at which [text]
+  /// fits [room]: long words give way instead of moving the pad.
+  static Widget _fitted(
+    BuildContext context, {
+    required String text,
+    required TextStyle style,
+    required Size room,
+    required Widget child,
+  }) {
+    final phone = MediaQuery.textScalerOf(context).scale(1);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: Directionality.of(context),
+    );
+    var scale = phone;
+    while (scale > 0.6) {
+      painter
+        ..textScaler = TextScaler.linear(scale)
+        ..layout(maxWidth: room.width);
+      if (painter.height <= room.height) break;
+      scale -= 0.1;
+    }
+    painter.dispose();
+    if (scale == phone) return child;
+    return MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(scale)),
+      child: child,
     );
   }
 }
@@ -942,11 +1399,15 @@ class _TextLink extends StatelessWidget {
 
 /// A quiet pill: 48 dp, fully round, a 1.5 dp `track` border, fg 700,
 /// a chevron after the code. Its label cross-fades (160 ms) when it
-/// changes, as the codes do on Swap.
+/// changes, unless [labelFades] is off.
 class _Pill extends StatelessWidget {
   final String label;
   final String semanticLabel;
   final IconData? leading;
+  final bool labelFades;
+
+  /// Behind the words, for a pill that passes over others.
+  final Color? ground;
   final VoidCallback onPressed;
 
   const _Pill({
@@ -954,8 +1415,26 @@ class _Pill extends StatelessWidget {
     required this.label,
     required this.semanticLabel,
     this.leading,
+    this.labelFades = true,
+    this.ground,
     required this.onPressed,
   });
+
+  static const double _start = 14;
+  static const double _end = 10;
+  static const double _arrow = 18;
+  static const double _arrowGap = 4;
+
+  /// The words' style, from the theme's button text so it keeps the app's
+  /// font.
+  static TextStyle words(TextStyle button) =>
+      button.copyWith(fontSize: 15, fontWeight: FontWeight.w700);
+
+  /// How wide a pill is around a code [words] wide.
+  static double widthFor(double words) => math.max(
+    AppSizes.touchTarget,
+    _start + words + _arrowGap + _arrow + _end,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -976,13 +1455,11 @@ class _Pill extends StatelessWidget {
                 AppSizes.touchTarget,
               ),
               padding: EdgeInsetsDirectional.only(
-                start: leading == null ? 14 : 12,
-                end: leading == null ? 10 : 14,
+                start: leading == null ? _start : 12,
+                end: leading == null ? _end : 14,
               ),
               shape: const StadiumBorder(),
-              // From the theme, so the pill keeps the app's font.
-              textStyle: (theme.textTheme.labelLarge ?? const TextStyle())
-                  .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+              textStyle: words(theme.textTheme.labelLarge ?? const TextStyle()),
               splashFactory: NoSplash.splashFactory,
             ).copyWith(
               side: WidgetStateProperty.resolveWith(
@@ -994,7 +1471,7 @@ class _Pill extends StatelessWidget {
                     : BorderSide(color: line.track, width: 1.5),
               ),
               backgroundColor: WidgetStateProperty.resolveWith(
-                (s) => s.contains(WidgetState.pressed) ? line.raised : null,
+                (s) => s.contains(WidgetState.pressed) ? line.raised : ground,
               ),
               overlayColor: const WidgetStatePropertyAll(Colors.transparent),
             ),
@@ -1005,16 +1482,19 @@ class _Pill extends StatelessWidget {
               Icon(leading, size: 18),
               const SizedBox(width: 6),
             ],
-            AnimatedSwitcher(
-              duration: AppMotion.respectReducedMotion(
-                context,
-                AppMotion.crossFade,
-              ),
-              child: Text(label, key: ValueKey(label)),
-            ),
+            if (labelFades)
+              AnimatedSwitcher(
+                duration: AppMotion.respectReducedMotion(
+                  context,
+                  AppMotion.crossFade,
+                ),
+                child: Text(label, key: ValueKey(label)),
+              )
+            else
+              Text(label),
             if (leading == null) ...[
-              const SizedBox(width: 4),
-              const Icon(Icons.expand_more_rounded, size: 18),
+              const SizedBox(width: _arrowGap),
+              const Icon(Icons.expand_more_rounded, size: _arrow),
             ],
           ],
         ),

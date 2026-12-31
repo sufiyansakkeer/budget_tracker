@@ -271,9 +271,17 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
     final ticks = _settling ? SettleUp.ticks(rowsOf(settling: false)) : 0;
     final owedText = AppMoney.format(ledger.owed, currency: tab.currency);
     final mutedBody = TextStyle(fontSize: 15, height: 1.45, color: muted);
+    // What a payment, an edit or an Undo makes taller or shorter moves what
+    // sits under it: each part glides to its new place.
+    final token = Object.hash(ledger, _settling);
+    Widget part(String key, Widget child) =>
+        Glide(key: ValueKey('tabPart_$key'), token: token, child: child);
     return AppPageBody(
       builder: (context, padding) => ListView(
         padding: padding,
+        // Each part brings its own: inside the list's it would never see
+        // itself move.
+        addRepaintBoundaries: false,
         children: [
           if (ledger.needsSettleDate) ...[
             AppNotice(
@@ -309,71 +317,91 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
-          Text(PlanCopy.tabKind(tab), style: mutedBody),
+          part('kind', Text(PlanCopy.tabKind(tab), style: mutedBody)),
           if (contact != null && contact.isNotEmpty)
-            Text(contact, style: mutedBody),
+            part('contact', Text(contact, style: mutedBody)),
           const SizedBox(height: 10),
           // What it owes cross-fades as it changes (₹1,240 owed → Settled).
-          FadeSwap(
-            swapKey: (ledger.owed, ledger.credit, ledger.purchases.isEmpty),
-            child: _Balance(key: const Key('tabBalance'), ledger: ledger),
+          part(
+            'balance',
+            FadeSwap(
+              swapKey: (ledger.owed, ledger.credit, ledger.purchases.isEmpty),
+              child: _Balance(key: const Key('tabBalance'), ledger: ledger),
+            ),
           ),
           // Stays through a settle-up (the label never moves): what was
           // bought was counted when it was bought.
           if (ledger.purchases.isNotEmpty) ...[
             const SizedBox(height: 4),
-            const AlreadyCountedLabel(key: Key('tabAlreadyCounted')),
+            part(
+              'counted',
+              const AlreadyCountedLabel(key: Key('tabAlreadyCounted')),
+            ),
           ],
           const SizedBox(height: 20),
-          TabBranch(
-            // Keeps its state (and sees its own settle-up) as what's
-            // above it changes.
-            key: const Key('tabBranch'),
-            name: tab.name,
-            rows: rows,
-            arm: false,
-            onRow: busy ? null : (row) => _openRow(state, ledger, row),
-            endAction: owes
-                ? FadeAway(
-                    gone: _settling,
-                    delay: SettleUp.beforeBranch(ticks) - SettleUp.buttonOut,
-                    child: LineOutlineButton(
-                      key: const Key('tabSettleAllButton'),
-                      label: PlanCopy.settleUpAmount(owedText),
-                      semanticLabel: CurrencyFormatter.forSpeech(
-                        PlanCopy.settleUpForAmount(tab.name, owedText),
+          part(
+            'branch',
+            TabBranch(
+              // Keeps its state (and sees its own settle-up) as what's
+              // above it changes.
+              key: const Key('tabBranch'),
+              name: tab.name,
+              rows: rows,
+              arm: false,
+              onRow: busy ? null : (row) => _openRow(state, ledger, row),
+              endAction: owes
+                  ? FadeAway(
+                      gone: _settling,
+                      delay: SettleUp.beforeBranch(ticks) - SettleUp.buttonOut,
+                      child: LineOutlineButton(
+                        key: const Key('tabSettleAllButton'),
+                        label: PlanCopy.settleUpAmount(owedText),
+                        semanticLabel: CurrencyFormatter.forSpeech(
+                          PlanCopy.settleUpForAmount(tab.name, owedText),
+                        ),
+                        icon: Icons.payments_outlined,
+                        // A part payment changes what it settles: the figure
+                        // cross-fades.
+                        fadeLabel: true,
+                        onPressed: busy ? null : () => _settleAll(ledger),
                       ),
-                      icon: Icons.payments_outlined,
-                      // A part payment changes what it settles: the figure
-                      // cross-fades.
-                      fadeLabel: true,
-                      onPressed: busy ? null : () => _settleAll(ledger),
-                    ),
-                  )
-                : null,
+                    )
+                  : null,
+            ),
           ),
           const SizedBox(height: 16),
           // Archived tabs can't take new purchases.
           if (!tab.isArchived)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: LineOutlineButton(
-                key: const Key('tabAddButton'),
-                label: _t.payLaterAddToTab,
-                icon: Icons.add_rounded,
-                onPressed: busy
-                    ? null
-                    : () =>
-                          context.pushUnique('/app/expenses/add?tab=${tab.id}'),
+            part(
+              'add',
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: LineOutlineButton(
+                  key: const Key('tabAddButton'),
+                  label: _t.payLaterAddToTab,
+                  icon: Icons.add_rounded,
+                  onPressed: busy
+                      ? null
+                      : () => context.pushUnique(
+                          '/app/expenses/add?tab=${tab.id}',
+                        ),
+                ),
               ),
             ),
           if (owes)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: LineTextLink(
-                key: const Key('tabRecordPaymentButton'),
-                label: _t.payLaterRecordPartPayment,
-                onTap: busy ? null : () => _recordPayment(state, ledger),
+            part(
+              'record',
+              FadeAway(
+                gone: _settling,
+                delay: SettleUp.beforeBranch(ticks) - SettleUp.buttonOut,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: LineTextLink(
+                    key: const Key('tabRecordPaymentButton'),
+                    label: _t.payLaterRecordPartPayment,
+                    onTap: busy ? null : () => _recordPayment(state, ledger),
+                  ),
+                ),
               ),
             ),
           // Their total doesn't match the tab: add the difference, or find
@@ -381,12 +409,15 @@ class _TabDetailScreenState extends State<TabDetailScreen> {
           if (_bloc.charges != null &&
               !tab.isArchived &&
               ledger.purchases.isNotEmpty)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: LineTextLink(
-                key: const Key('tabCheckTotalLink'),
-                label: TabChargeCopy.link,
-                onTap: busy ? null : () => _checkTotal(state, ledger),
+            part(
+              'check',
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: LineTextLink(
+                  key: const Key('tabCheckTotalLink'),
+                  label: TabChargeCopy.link,
+                  onTap: busy ? null : () => _checkTotal(state, ledger),
+                ),
               ),
             ),
           const SizedBox(height: AppSpacing.lg),

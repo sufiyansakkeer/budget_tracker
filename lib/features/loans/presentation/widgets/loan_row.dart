@@ -3,12 +3,17 @@ import 'package:flutter/material.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
+import '../../../../core/widgets/change_motion.dart';
 import '../../../../core/widgets/line_outline_button.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/services/loan_ledger.dart';
 import '../loan_copy.dart';
 import 'loan_mark.dart';
 import 'loan_parts.dart';
+
+/// The parts of a [LoanRow] that come together as a new loan flies to its
+/// place.
+enum LoanRowPart { name, amount, rest }
 
 /// One loan in a list: who, what is left and when it is due; a bar once
 /// something is repaid. An overdue loan carries its action.
@@ -21,13 +26,41 @@ class LoanRow extends StatelessWidget {
   final VoidCallback onRecord;
   final bool marked;
 
+  /// From a stop's top to its mark's, beside the name.
+  static const double markTop = 11;
+
+  /// Puts its own around each part; null leaves them as they are.
+  final Widget Function(LoanRowPart part, Widget child)? around;
+
   const LoanRow({
     super.key,
     required this.ledger,
     required this.onOpen,
     required this.onRecord,
     this.marked = true,
+    this.around,
   });
+
+  /// "₹4,500 left". The flight draws the figure and the words apart.
+  static Widget standing(
+    BuildContext context,
+    LoanLedger l, {
+    bool figure = true,
+    bool words = true,
+  }) {
+    TextStyle shown(TextStyle style, bool on) =>
+        on ? style : style.copyWith(color: Colors.transparent);
+    return LoudText(
+      LoanCopy.standing(l),
+      style: shown(
+        LineType.meta.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        words,
+      ),
+      loud: shown(loanAmountStyle(context, size: 15), figure),
+    );
+  }
 
   /// Under the due line: "₹3,000 of ₹10,000 repaid · Bike repair", or the
   /// note alone while nothing is repaid.
@@ -59,6 +92,8 @@ class LoanRow extends StatelessWidget {
     final meta = LineType.meta.copyWith(color: muted);
     final overdue = ledger.status == LoanStatus.overdue;
     final more = detail(ledger);
+    Widget part(LoanRowPart part, Widget child) =>
+        around?.call(part, child) ?? child;
     final divider = BoxDecoration(
       border: Border(bottom: BorderSide(color: line.hair)),
     );
@@ -89,37 +124,61 @@ class LoanRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          ledger.loan.person.name,
-                          style: LineType.rowTitle.copyWith(
-                            color: theme.colorScheme.onSurface,
+                        part(
+                          LoanRowPart.name,
+                          Text(
+                            ledger.loan.person.name,
+                            style: LineType.rowTitle.copyWith(
+                              color: theme.colorScheme.onSurface,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 2),
-                        LoudText(
-                          LoanCopy.due(ledger),
-                          style: meta,
-                          loud: LineType.status.copyWith(
-                            height: LineType.meta.height,
-                            color: line.over,
+                        part(
+                          LoanRowPart.rest,
+                          LoudText(
+                            LoanCopy.due(ledger),
+                            style: meta,
+                            loud: LineType.status.copyWith(
+                              height: LineType.meta.height,
+                              color: line.over,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    amount: LoudText(
-                      LoanCopy.standing(ledger),
-                      style: meta,
-                      loud: loanAmountStyle(context, size: 15),
+                    // A repayment changes these in place.
+                    amount: part(
+                      LoanRowPart.amount,
+                      FadeSwap(
+                        swapKey: LoanCopy.standing(ledger),
+                        alignment: AlignmentDirectional.topEnd,
+                        child: standing(context, ledger),
+                      ),
                     ),
                   ),
-                  if (ledger.isOpen && ledger.repaid > 0) ...[
-                    const SizedBox(height: 8),
-                    LoanBar(ledger),
-                  ],
-                  if (more != null) ...[
-                    const SizedBox(height: 4),
-                    Text(more, style: meta),
-                  ],
+                  LoanSometimes(
+                    child: ledger.isOpen && ledger.repaid > 0
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: LoanBar(ledger),
+                          )
+                        : null,
+                  ),
+                  LoanSometimes(
+                    child: more == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: part(
+                              LoanRowPart.rest,
+                              FadeSwap(
+                                swapKey: more,
+                                child: Text(more, style: meta),
+                              ),
+                            ),
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -142,14 +201,17 @@ class LoanRow extends StatelessWidget {
                     start: marked ? 36 : 0,
                     bottom: 14,
                   ),
-                  child: LineOutlineButton(
-                    key: Key('loanRecord_${ledger.loan.id}'),
-                    label: context.l10n.loanRecordRepayment,
-                    labelAlign: TextAlign.center,
-                    semanticLabel: context.l10n.loanRecordRepaymentFor(
-                      ledger.loan.person.name,
+                  child: part(
+                    LoanRowPart.rest,
+                    LineOutlineButton(
+                      key: Key('loanRecord_${ledger.loan.id}'),
+                      label: context.l10n.loanRecordRepayment,
+                      labelAlign: TextAlign.center,
+                      semanticLabel: context.l10n.loanRecordRepaymentFor(
+                        ledger.loan.person.name,
+                      ),
+                      onPressed: onRecord,
                     ),
-                    onPressed: onRecord,
                   ),
                 ),
               ],

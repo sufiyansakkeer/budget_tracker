@@ -11,15 +11,22 @@ import '../../../../l10n/l10n.dart';
 import '../../domain/entities/loan_entry.dart';
 import '../../domain/services/loan_ledger.dart';
 import '../loan_copy.dart';
+import 'loan_change_motion.dart';
 import 'loan_mark.dart';
 import 'loan_parts.dart';
 import 'loan_stop.dart';
 
 /// One loan as a line: the day the money moved, every repayment since, and
-/// at its end the due date with the action, or the day it was settled.
-class LoanHistoryLine extends StatefulWidget {
+/// at its end the due date with the action, or the day it was settled. A
+/// repayment sends the end stop down the line and lands where it was; the
+/// one that settles the loan fills the end stop as it arrives.
+class LoanHistoryLine extends StatelessWidget {
   final LoanLedger ledger;
+  final LoanChange change;
   final String? Function(String? budgetId) budgetName;
+
+  /// What settling did to today's amount, said at the end of the line.
+  final String? payoff;
 
   /// Opens a repayment to change it.
   final ValueChanged<LoanEntry> onEntry;
@@ -31,13 +38,21 @@ class LoanHistoryLine extends StatefulWidget {
   /// On the button in the due card, to know when it is out of view.
   final Key? recordKey;
 
+  /// Every repayment shows, however many.
+  final bool unfolded;
+  final VoidCallback onUnfold;
+
   const LoanHistoryLine({
     super.key,
     required this.ledger,
+    required this.change,
     required this.budgetName,
     required this.onEntry,
     required this.onLetGo,
     required this.onRecord,
+    required this.unfolded,
+    required this.onUnfold,
+    this.payoff,
     this.recordKey,
   });
 
@@ -45,31 +60,15 @@ class LoanHistoryLine extends StatefulWidget {
   static const int foldAbove = 3;
 
   @override
-  State<LoanHistoryLine> createState() => _LoanHistoryLineState();
-}
-
-class _LoanHistoryLineState extends State<LoanHistoryLine> {
-  bool _unfolded = false;
-  bool _settled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _settled = true);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final l = widget.ledger;
+    final l = ledger;
     final t = context.l10n;
-    final line = context.line;
-    final token = Object.hash(l, _unfolded);
     final counts = !l.loan.isCancelled;
     final repaid = [
       for (final e in l.repayments)
         if (e.kind == LoanEntryKind.repayment) e,
     ];
-    final folded = !_unfolded && repaid.length > LoanHistoryLine.foldAbove
+    final folded = !unfolded && repaid.length > foldAbove
         ? repaid.sublist(0, repaid.length - 2)
         : const <LoanEntry>[];
     final foldedIds = {for (final e in folded) e.id};
@@ -102,7 +101,7 @@ class _LoanHistoryLineState extends State<LoanHistoryLine> {
             ],
             amount: _less(_sum(folded)),
             icon: Icons.keyboard_arrow_down_rounded,
-            onTap: () => setState(() => _unfolded = true),
+            onTap: onUnfold,
           ),
         ),
       for (final e in l.repayments)
@@ -115,9 +114,9 @@ class _LoanHistoryLineState extends State<LoanHistoryLine> {
                 context,
                 key: Key('loanEntry_${e.id}'),
                 title: LoanCopy.repaidBy(l.loan),
-                subs: [_movement(e), _leftAfter(e)],
+                subs: [_movement(e), _leftAfter(context, e)],
                 amount: _less(e.amount),
-                onTap: counts ? () => widget.onEntry(e) : null,
+                onTap: counts ? () => onEntry(e) : null,
               ),
             )
           else
@@ -130,71 +129,98 @@ class _LoanHistoryLineState extends State<LoanHistoryLine> {
                 title: t.loanLetGo,
                 subs: [_movement(e)],
                 amount: _less(e.amount),
-                onTap: counts ? widget.onLetGo : null,
+                onTap: counts ? onLetGo : null,
               ),
             ),
-      if (l.isOpen)
-        (
-          'due',
-          LoanMark(LoanMarkKind.of(l)),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: _DueCard(
-              ledger: l,
-              setAsideIn: widget.budgetName(l.loan.setAsideBudgetId),
-              onRecord: widget.onRecord,
-              recordKey: widget.recordKey,
-            ),
-          ),
-        )
-      else if (l.status == LoanStatus.settled)
-        ('settled', const LoanMark(LoanMarkKind.done), _settledStop(context)),
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, (key, mark, words)) in stops.indexed)
-          LoanMoving(
-            key: ValueKey(key),
-            token: token,
-            arrives: _settled,
+    return LoanMotionColumn(
+      change: change,
+      rail: context.line.spent,
+      items: [
+        for (final (key, mark, words) in stops)
+          LoanMotionItem(
+            id: key,
+            markTop: 11,
+            // Its mark and its words come in on their own.
+            delay: 0,
+            length: 0,
             child: LoanStop(
-              mark: mark,
-              markTop: key == 'due' ? 14 : 11,
-              before: i == 0 ? null : line.spent,
-              after: i == stops.length - 1 ? null : line.spent,
-              child: words,
+              markTop: 11,
+              before: null,
+              after: null,
+              mark: LoanEnter(
+                change: change,
+                kind: LoanEnterKind.land,
+                delay: 80,
+                length: 280,
+                child: mark,
+              ),
+              child: LoanEnter(change: change, delay: 90, child: words),
+            ),
+          ),
+        if (l.isOpen || l.status == LoanStatus.settled)
+          LoanMotionItem(
+            // One stop, due or settled, so it travels as itself.
+            id: 'end',
+            markTop: l.isOpen ? 14 : 11,
+            child: LoanStop(
+              markTop: l.isOpen ? 14 : 11,
+              before: null,
+              after: null,
+              mark: _EndMark(ledger: l, change: change),
+              child: LoanMotionColumn(
+                change: change,
+                items: [
+                  if (l.isOpen)
+                    LoanMotionItem(
+                      id: 'due',
+                      delay: 130,
+                      leave: 70,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: _DueCard(
+                          ledger: l,
+                          setAsideIn: budgetName(l.loan.setAsideBudgetId),
+                          onRecord: onRecord,
+                          recordKey: recordKey,
+                        ),
+                      ),
+                    )
+                  else
+                    LoanMotionItem(
+                      id: 'settled',
+                      delay: 190,
+                      child: _settledStop(context),
+                    ),
+                ],
+              ),
             ),
           ),
       ],
     );
   }
 
-  String _movement(LoanEntry e) => LoanCopy.movement(
-    widget.ledger.loan,
-    e,
-    widget.budgetName(e.budgetId),
-    widget.ledger.today,
-  );
+  String _movement(LoanEntry e) =>
+      LoanCopy.movement(ledger.loan, e, budgetName(e.budgetId), ledger.today);
 
-  String _leftAfter(LoanEntry e) {
-    final left = widget.ledger.outstandingAfter(e);
+  String _leftAfter(BuildContext context, LoanEntry e) {
+    final left = ledger.outstandingAfter(e);
     return left > 0
         ? context.l10n.loanLeft(_money(left))
         : context.l10n.loanNothingLeft;
   }
 
-  String _money(double v) => LoanCopy.money(v, widget.ledger.loan.currency);
-  String _less(double v) => LoanCopy.less(v, widget.ledger.loan.currency);
+  String _money(double v) => LoanCopy.money(v, ledger.loan.currency);
+  String _less(double v) => LoanCopy.less(v, ledger.loan.currency);
 
   double _sum(List<LoanEntry> entries) {
-    final money = MoneyMath.forCurrency(widget.ledger.loan.currency);
+    final money = MoneyMath.forCurrency(ledger.loan.currency);
     return money.toAmount(money.sumUnits(entries.map((e) => e.amount)));
   }
 
   Widget _settledStop(BuildContext context) {
-    final l = widget.ledger;
+    final l = ledger;
     final t = context.l10n;
     final days = calendarDaysBetween(l.principal.date, l.lastDate);
     final repayments = l.repayments
@@ -213,6 +239,7 @@ class _LoanHistoryLineState extends State<LoanHistoryLine> {
               : t.loanDaysAfterBorrowed(days),
         ].join(t.commonListSeparator),
       ],
+      payoff: payoff,
       last: true,
     );
   }
@@ -226,6 +253,7 @@ class _LoanHistoryLineState extends State<LoanHistoryLine> {
     String? amount,
     IconData icon = Icons.chevron_right_rounded,
     VoidCallback? onTap,
+    String? payoff,
     bool last = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
@@ -251,6 +279,23 @@ class _LoanHistoryLineState extends State<LoanHistoryLine> {
                 ),
                 const SizedBox(height: 2),
                 for (final sub in subs) Text(sub, style: meta),
+                if (payoff != null)
+                  LoanEnter(
+                    change: change,
+                    kind: LoanEnterKind.rise,
+                    delay: 250,
+                    length: 160,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        payoff,
+                        key: const Key('loanPayoff'),
+                        style: LineType.action.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
             amount: Row(
@@ -275,10 +320,77 @@ class _LoanHistoryLineState extends State<LoanHistoryLine> {
     return LoanPressRow(
       key: key,
       semantics: CurrencyFormatter.forSpeech(
-        [title, ?amount, ...subs].join(context.l10n.commonListSeparator),
+        [
+          title,
+          ?amount,
+          ...subs,
+          ?payoff,
+        ].join(context.l10n.commonListSeparator),
       ),
       onTap: onTap,
       child: body,
+    );
+  }
+}
+
+/// The line's last mark: how the loan stands, filled by the tick once it is
+/// settled. The ring stays under the tick until that covers it, and is back
+/// at once when an Undo opens the loan again.
+class _EndMark extends StatefulWidget {
+  final LoanLedger ledger;
+  final LoanChange change;
+
+  const _EndMark({required this.ledger, required this.change});
+
+  @override
+  State<_EndMark> createState() => _EndMarkState();
+}
+
+class _EndMarkState extends State<_EndMark> {
+  /// The ring last shown.
+  LoanMarkKind? _ring;
+
+  @override
+  void initState() {
+    super.initState();
+    _ring = _open(widget.ledger);
+  }
+
+  static LoanMarkKind? _open(LoanLedger l) =>
+      l.isOpen ? LoanMarkKind.of(l) : null;
+
+  @override
+  void didUpdateWidget(_EndMark old) {
+    super.didUpdateWidget(old);
+    _ring = _open(widget.ledger) ?? _ring;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settled = !widget.ledger.isOpen;
+    return Stack(
+      children: [
+        if (_ring case final ring?)
+          LoanEnter(
+            key: const Key('loanEndRing'),
+            change: widget.change,
+            shown: !settled,
+            length: 0,
+            leaveDelay: 490,
+            leaveLength: 0,
+            child: LoanMark(ring),
+          ),
+        LoanEnter(
+          key: const Key('loanEndTick'),
+          change: widget.change,
+          kind: LoanEnterKind.fill,
+          shown: settled,
+          delay: 210,
+          length: 280,
+          leaveLength: 120,
+          child: const LoanMark(LoanMarkKind.done),
+        ),
+      ],
     );
   }
 }

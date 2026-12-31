@@ -14,8 +14,10 @@ import '../../../../l10n/l10n.dart';
 /// fails, no partial state is left in the database.
 class MarkBillPaidUseCase {
   final BillRepository repository;
+  final DateTime Function() _clock;
 
-  MarkBillPaidUseCase({required this.repository});
+  MarkBillPaidUseCase({required this.repository, DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   /// The bill after its current occurrence is paid at [now]: a recurring
   /// bill moves to its next due date and stays unpaid; a one-time bill is
@@ -47,7 +49,7 @@ class MarkBillPaidUseCase {
         );
       }
 
-      final now = DateTime.now();
+      final now = _clock();
 
       // Create a payment record.
       final payment = BillPaymentRecord(

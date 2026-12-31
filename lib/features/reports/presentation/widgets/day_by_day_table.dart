@@ -10,6 +10,7 @@ import '../../../../core/widgets/money_shape.dart';
 import 'day_figures.dart';
 import 'mini_platform.dart';
 import 'report_copy.dart';
+import 'report_period_motion.dart';
 
 /// The table under the chart (spec §3.4): "Day | Spent of that day’s
 /// amount | Result", newest first, each day a [MiniPlatform] above "₹300 of
@@ -19,7 +20,8 @@ import 'report_copy.dart';
 /// Each row is keyed by its date (`dayRow_2026-12-09`) and its cells are
 /// separate widgets, so today's cells can cross-fade when it changes.
 ///
-/// With [limit] only the latest days show, then "Show all 30 days"; with
+/// With [limit] only the latest days show, then "Show all 30 days", which
+/// folds away as the rest unfolds; with
 /// [onOpenDay] each row opens its day (a chevron says so).
 class DayByDayTable extends StatefulWidget {
   /// Oldest first; shown newest first unless [newestFirst] is false (then
@@ -83,8 +85,8 @@ class _DayByDayTableState extends State<DayByDayTable> {
     final currency = widget.currency;
     final ordered = widget.newestFirst ? days.reversed.toList() : days;
     final limit = widget.limit;
-    final cut = !_all && limit != null && ordered.length > limit;
-    final shown = cut ? ordered.take(limit).toList() : ordered;
+    final cut = limit != null && ordered.length > limit;
+    final shown = cut ? ordered.take(limit) : ordered;
     final theme = Theme.of(context);
     final hair = context.line.hair;
     final header = TextStyle(
@@ -96,6 +98,18 @@ class _DayByDayTableState extends State<DayByDayTable> {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final border = Border(bottom: BorderSide(color: hair));
+    Widget row(DayFigures day) => DecoratedBox(
+      key: ValueKey('dayRow_${DayByDayTable._iso(day.date)}'),
+      decoration: BoxDecoration(border: border),
+      child: _DayRow(
+        day: day,
+        currency: currency,
+        stacked: stacked,
+        onOpen: widget.onOpenDay == null
+            ? null
+            : () => widget.onOpenDay!(day.date),
+      ),
+    );
     // "Show all" sits after the table: a table's children are its rows.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,17 +168,15 @@ class _DayByDayTableState extends State<DayByDayTable> {
                       ),
                     ),
                   ),
-                for (final day in shown)
-                  DecoratedBox(
-                    key: ValueKey('dayRow_${DayByDayTable._iso(day.date)}'),
-                    decoration: BoxDecoration(border: border),
-                    child: _DayRow(
-                      day: day,
-                      currency: currency,
-                      stacked: stacked,
-                      onOpen: widget.onOpenDay == null
-                          ? null
-                          : () => widget.onOpenDay!(day.date),
+                for (final day in shown) row(day),
+                if (cut)
+                  ReportFold(
+                    open: _all,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final day in ordered.skip(limit)) row(day),
+                      ],
                     ),
                   ),
               ],
@@ -172,12 +184,15 @@ class _DayByDayTableState extends State<DayByDayTable> {
           ),
         ),
         if (cut)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              key: DayByDayTable.showAllKey,
-              onPressed: () => setState(() => _all = true),
-              child: Text(ReportCopy.showAllDays(ordered.length)),
+          ReportFold(
+            open: !_all,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: DayByDayTable.showAllKey,
+                onPressed: () => setState(() => _all = true),
+                child: Text(ReportCopy.showAllDays(ordered.length)),
+              ),
             ),
           ),
       ],
