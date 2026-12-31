@@ -12500,27 +12500,48 @@
   "themeDarkDetail": "Always use dark theme",
   "paletteDefault": "Default",
   "paletteDefaultDetail": "Tangerine & navy",
-  "paletteIris": "Iris",
-  "@paletteIris": {
-    "description": "A palette name: violet."
+  "paletteLilac": "Lilac",
+  "@paletteLilac": {
+    "description": "A palette name: the page is pale purple."
   },
-  "paletteIrisDetail": "Violet on slate",
-  "paletteDelft": "Delft",
-  "@paletteDelft": {
-    "description": "A palette name: Delft blue china."
+  "paletteLilacDetail": "Leaf green on lilac",
+  "paletteButter": "Butter",
+  "@paletteButter": {
+    "description": "A palette name: the page is the yellow of butter."
   },
-  "paletteDelftDetail": "Blue on porcelain",
-  "paletteLagoon": "Lagoon",
-  "paletteLagoonDetail": "Aqua on deep teal",
-  "paletteGilt": "Gilt",
-  "paletteGiltDetail": "Gold on bottle green",
-  "paletteJade": "Jade",
-  "@paletteJade": {
-    "description": "A palette name: the green stone."
+  "paletteButterDetail": "Ultramarine on butter",
+  "palettePool": "Pool",
+  "@palettePool": {
+    "description": "A palette name: a swimming pool; the page is light blue."
   },
-  "paletteJadeDetail": "Jade on graphite",
+  "palettePoolDetail": "Grape on pool blue",
+  "palettePistachio": "Pistachio",
+  "@palettePistachio": {
+    "description": "A palette name: the page is pale green."
+  },
+  "palettePistachioDetail": "Raspberry on pistachio",
+  "paletteRose": "Rose",
+  "@paletteRose": {
+    "description": "A palette name: the page is pink."
+  },
+  "paletteRoseDetail": "Bottle green on rose",
   "paletteTitle": "Colour palette",
-  "paletteUsePalette": "Use this palette",
+  "paletteUsePalette": "Use {name}",
+  "@paletteUsePalette": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paletteIsOn": "{name} is on",
+  "@paletteIsOn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "paletteUseTheme": "Use this theme",
   "paletteHeading": "Palette",
   "themeHeading": "Theme",
@@ -12533,6 +12554,17 @@
   "@themeFollowsPhone": {
     "placeholders": {
       "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "paletteChipInUseSpoken": "{name} palette, {description}, in use",
+  "@paletteChipInUseSpoken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "description": {
         "type": "String"
       }
     }

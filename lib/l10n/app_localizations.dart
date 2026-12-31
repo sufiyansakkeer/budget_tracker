@@ -15806,65 +15806,65 @@ abstract class AppLocalizations {
   /// **'Tangerine & navy'**
   String get paletteDefaultDetail;
 
-  /// A palette name: violet.
+  /// A palette name: the page is pale purple.
   ///
   /// In en, this message translates to:
-  /// **'Iris'**
-  String get paletteIris;
+  /// **'Lilac'**
+  String get paletteLilac;
 
-  /// No description provided for @paletteIrisDetail.
+  /// No description provided for @paletteLilacDetail.
   ///
   /// In en, this message translates to:
-  /// **'Violet on slate'**
-  String get paletteIrisDetail;
+  /// **'Leaf green on lilac'**
+  String get paletteLilacDetail;
 
-  /// A palette name: Delft blue china.
+  /// A palette name: the page is the yellow of butter.
   ///
   /// In en, this message translates to:
-  /// **'Delft'**
-  String get paletteDelft;
+  /// **'Butter'**
+  String get paletteButter;
 
-  /// No description provided for @paletteDelftDetail.
+  /// No description provided for @paletteButterDetail.
   ///
   /// In en, this message translates to:
-  /// **'Blue on porcelain'**
-  String get paletteDelftDetail;
+  /// **'Ultramarine on butter'**
+  String get paletteButterDetail;
 
-  /// No description provided for @paletteLagoon.
+  /// A palette name: a swimming pool; the page is light blue.
   ///
   /// In en, this message translates to:
-  /// **'Lagoon'**
-  String get paletteLagoon;
+  /// **'Pool'**
+  String get palettePool;
 
-  /// No description provided for @paletteLagoonDetail.
+  /// No description provided for @palettePoolDetail.
   ///
   /// In en, this message translates to:
-  /// **'Aqua on deep teal'**
-  String get paletteLagoonDetail;
+  /// **'Grape on pool blue'**
+  String get palettePoolDetail;
 
-  /// No description provided for @paletteGilt.
+  /// A palette name: the page is pale green.
   ///
   /// In en, this message translates to:
-  /// **'Gilt'**
-  String get paletteGilt;
+  /// **'Pistachio'**
+  String get palettePistachio;
 
-  /// No description provided for @paletteGiltDetail.
+  /// No description provided for @palettePistachioDetail.
   ///
   /// In en, this message translates to:
-  /// **'Gold on bottle green'**
-  String get paletteGiltDetail;
+  /// **'Raspberry on pistachio'**
+  String get palettePistachioDetail;
 
-  /// A palette name: the green stone.
+  /// A palette name: the page is pink.
   ///
   /// In en, this message translates to:
-  /// **'Jade'**
-  String get paletteJade;
+  /// **'Rose'**
+  String get paletteRose;
 
-  /// No description provided for @paletteJadeDetail.
+  /// No description provided for @paletteRoseDetail.
   ///
   /// In en, this message translates to:
-  /// **'Jade on graphite'**
-  String get paletteJadeDetail;
+  /// **'Bottle green on rose'**
+  String get paletteRoseDetail;
 
   /// No description provided for @paletteTitle.
   ///
@@ -15875,8 +15875,14 @@ abstract class AppLocalizations {
   /// No description provided for @paletteUsePalette.
   ///
   /// In en, this message translates to:
-  /// **'Use this palette'**
-  String get paletteUsePalette;
+  /// **'Use {name}'**
+  String paletteUsePalette(String name);
+
+  /// No description provided for @paletteIsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is on'**
+  String paletteIsOn(String name);
 
   /// No description provided for @paletteUseTheme.
   ///
@@ -15913,6 +15919,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Follows your phone, {mode} now.'**
   String themeFollowsPhone(String mode);
+
+  /// No description provided for @paletteChipInUseSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} palette, {description}, in use'**
+  String paletteChipInUseSpoken(String name, String description);
 
   /// No description provided for @paletteChipSpoken.
   ///

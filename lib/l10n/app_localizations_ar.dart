@@ -12195,40 +12195,47 @@ class AppLocalizationsAr extends AppLocalizations {
   String get paletteDefaultDetail => 'يوسفي وكحلي';
 
   @override
-  String get paletteIris => 'سوسن';
+  String get paletteLilac => 'ليلكي';
 
   @override
-  String get paletteIrisDetail => 'بنفسجي على رمادي أردوازي';
+  String get paletteLilacDetail => 'أخضر ورقي على ليلكي';
 
   @override
-  String get paletteDelft => 'دلفت';
+  String get paletteButter => 'زبدي';
 
   @override
-  String get paletteDelftDetail => 'أزرق على خزف';
+  String get paletteButterDetail => 'أزرق لازوردي على زبدي';
 
   @override
-  String get paletteLagoon => 'بحيرة';
+  String get palettePool => 'مسبح';
 
   @override
-  String get paletteLagoonDetail => 'أزرق مائي على فيروزي داكن';
+  String get palettePoolDetail => 'عنبي على أزرق المسبح';
 
   @override
-  String get paletteGilt => 'مُذهَّب';
+  String get palettePistachio => 'فستقي';
 
   @override
-  String get paletteGiltDetail => 'ذهبي على أخضر داكن';
+  String get palettePistachioDetail => 'توت أحمر على فستقي';
 
   @override
-  String get paletteJade => 'يشم';
+  String get paletteRose => 'وردي';
 
   @override
-  String get paletteJadeDetail => 'يشم على رمادي غامق';
+  String get paletteRoseDetail => 'أخضر داكن على وردي';
 
   @override
   String get paletteTitle => 'لوحة الألوان';
 
   @override
-  String get paletteUsePalette => 'استخدام هذه الألوان';
+  String paletteUsePalette(String name) {
+    return 'استخدام ألوان «$name»';
+  }
+
+  @override
+  String paletteIsOn(String name) {
+    return 'ألوان «$name» مفعّلة';
+  }
 
   @override
   String get paletteUseTheme => 'استخدام هذه السمة';
@@ -12248,6 +12255,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String themeFollowsPhone(String mode) {
     return 'تتبع هاتفك، ‎$mode الآن.';
+  }
+
+  @override
+  String paletteChipInUseSpoken(String name, String description) {
+    return 'ألوان ‎$name، ‎$description، مستخدمة الآن';
   }
 
   @override

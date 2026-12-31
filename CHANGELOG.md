@@ -37,6 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one.
 - When lending, not spending, takes a budget below zero, it reads "short"
   instead of "over budget".
+- **Five new colour palettes** in place of Iris, Delft, Lagoon, Gilt and Jade:
+  Lilac, Butter, Pool, Pistachio and Rose. The page itself is the colour, and
+  the line, spent and over change with it. If you use one of
+  the old five, you get the new one in its place.
+- **Default in dark mode** has a brighter line: the same tangerine as in light
+  mode, with spent in a quieter blue, so what you can still spend stands out.
+- **Settings → Colour palette** shows each palette on its own page colour, and
+  the check stays on the one in use while you try another. The button names
+  the palette ("Use Lilac"), and a notice offers Undo for 4 seconds.
 
 ### Fixed
 - **Restore could not see a backup sent from another phone.** The file picker

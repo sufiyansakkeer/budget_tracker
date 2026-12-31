@@ -11511,40 +11511,47 @@ class AppLocalizationsHi extends AppLocalizations {
   String get paletteDefaultDetail => 'नारंगी और गहरा नीला';
 
   @override
-  String get paletteIris => 'आइरिस';
+  String get paletteLilac => 'लाइलैक';
 
   @override
-  String get paletteIrisDetail => 'स्लेटी पर बैंगनी';
+  String get paletteLilacDetail => 'लाइलैक पर पत्ती जैसा हरा';
 
   @override
-  String get paletteDelft => 'डेल्फ़्ट';
+  String get paletteButter => 'मक्खन';
 
   @override
-  String get paletteDelftDetail => 'चीनी मिट्टी पर नीला';
+  String get paletteButterDetail => 'मक्खनी पर गहरा नीला';
 
   @override
-  String get paletteLagoon => 'लैगून';
+  String get palettePool => 'पूल';
 
   @override
-  String get paletteLagoonDetail => 'गहरे हरे-नीले पर हल्का नीला';
+  String get palettePoolDetail => 'पूल के नीले पर अंगूरी';
 
   @override
-  String get paletteGilt => 'सुनहरा';
+  String get palettePistachio => 'पिस्ता';
 
   @override
-  String get paletteGiltDetail => 'गहरे हरे पर सुनहरा';
+  String get palettePistachioDetail => 'पिस्ता पर रास्पबेरी';
 
   @override
-  String get paletteJade => 'जेड';
+  String get paletteRose => 'गुलाब';
 
   @override
-  String get paletteJadeDetail => 'ग्रेफ़ाइट पर जेड';
+  String get paletteRoseDetail => 'गुलाबी पर गहरा हरा';
 
   @override
   String get paletteTitle => 'रंग-पट्टी';
 
   @override
-  String get paletteUsePalette => 'ये रंग इस्तेमाल करें';
+  String paletteUsePalette(String name) {
+    return '$name इस्तेमाल करें';
+  }
+
+  @override
+  String paletteIsOn(String name) {
+    return '$name चालू है';
+  }
 
   @override
   String get paletteUseTheme => 'यह थीम इस्तेमाल करें';
@@ -11564,6 +11571,11 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String themeFollowsPhone(String mode) {
     return 'आपके फ़ोन जैसी, अभी $mode।';
+  }
+
+  @override
+  String paletteChipInUseSpoken(String name, String description) {
+    return '$name रंग, $description, अभी इस्तेमाल में';
   }
 
   @override

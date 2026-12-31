@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/app_motion.dart';
-import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/currency/currency_formatter.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/theme/line_type.dart';
 import '../../../../core/widgets/app_page_body.dart';
+import '../../../../core/widgets/app_snack.dart';
+import '../../../../core/widgets/pressable.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../dashboard/presentation/line/line_copy.dart';
 import '../../domain/entities/color_palette_entity.dart';
@@ -21,8 +22,9 @@ import '../../../../l10n/l10n.dart';
 
 /// Theme and palette (spec): the page is Today itself, at full size, in
 /// the palette and theme being tried, with a chooser docked under it (six
-/// palette chips, the Theme segment) and one filled button. Nothing
-/// changes until Use; Back leaves the look as it was.
+/// palettes, each on its own page colour, and the Theme segment) and one
+/// filled button in the tried palette's action colour. Nothing changes
+/// until Use, which offers Undo; Back leaves the look as it was.
 ///
 /// The preview is Home's own widgets inside the tried theme
 /// ([PaletteTodayPreview]). A chip tap runs an edge across it that leaves
@@ -46,14 +48,17 @@ class PaletteSelectionScreen extends StatefulWidget {
   /// `palette_lagoon`.
   static Key chipKey(ColorPalette p) => Key('palette_${p.name}');
 
-  /// The button's words: "Use this palette" when the palette changes (with
-  /// the theme or not), "Use this theme" when only the theme does, and
-  /// "Done" when nothing would change.
+  static const Key undoKey = Key('paletteUndo');
+
+  /// The button's words: "Use Lilac" when [palette] would change (with the
+  /// theme or not), "Use this theme" when only the theme does, and "Done"
+  /// when nothing would change.
   static String useLabel({
+    required String palette,
     required bool paletteChanged,
     required bool themeChanged,
   }) => paletteChanged
-      ? L10n.current.paletteUsePalette
+      ? L10n.current.paletteUsePalette(palette)
       : themeChanged
       ? L10n.current.paletteUseTheme
       : L10n.current.commonDone;
@@ -101,7 +106,22 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
     final bloc = context.read<ThemeBloc>();
     final applied = bloc.state;
     if (_mode != applied.mode) bloc.add(ThemeChanged(_mode));
-    if (_palette != applied.palette) bloc.add(ColorPaletteChanged(_palette));
+    if (_palette != applied.palette) {
+      bloc.add(ColorPaletteChanged(_palette));
+      AppSnack.presentUndo(
+        ScaffoldMessenger.of(context),
+        message: TextSpan(
+          text: L10n.current.paletteIsOn(
+            PaletteComparePreview.nameOf(_palette),
+          ),
+        ),
+        actionKey: PaletteSelectionScreen.undoKey,
+        onUndo: () {
+          if (_mode != applied.mode) bloc.add(ThemeChanged(applied.mode));
+          bloc.add(ColorPaletteChanged(applied.palette));
+        },
+      );
+    }
     Navigator.of(context).maybePop();
   }
 
@@ -191,6 +211,7 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
                 sliver: SliverToBoxAdapter(
                   child: _Chooser(
                     palette: _palette,
+                    inUse: applied.palette,
                     mode: _mode,
                     brightness: brightness,
                     platform: platform,
@@ -206,7 +227,9 @@ class _PaletteSelectionScreenState extends State<PaletteSelectionScreen> {
         },
       ),
       bottomNavigationBar: _UseBar(
+        look: look,
         label: PaletteSelectionScreen.useLabel(
+          palette: PaletteComparePreview.nameOf(_palette),
           paletteChanged: _palette != applied.palette,
           themeChanged: _mode != applied.mode,
         ),
@@ -240,7 +263,9 @@ class _BandDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrink, bool overlaps) =>
-      SizedBox.expand(
+      ColoredBox(
+        // The band's own height is a fraction of a dp short of this.
+        color: Theme.of(context).scaffoldBackgroundColor,
         child: Align(
           alignment: Alignment.topLeft,
           child: SizedBox(
@@ -263,10 +288,11 @@ class _BandDelegate extends SliverPersistentHeaderDelegate {
 }
 
 /// The chooser docked under the preview, in the look the app uses now:
-/// "Palette" and six chips, "Theme" and its segment, then the close-pair
+/// "Palette" and six tiles, "Theme" and its segment, then the close-pair
 /// note when the tried line needs it.
 class _Chooser extends StatelessWidget {
   final ColorPalette palette;
+  final ColorPalette inUse;
   final AppThemeMode mode;
   final Brightness brightness;
   final Brightness platform;
@@ -277,6 +303,7 @@ class _Chooser extends StatelessWidget {
 
   const _Chooser({
     required this.palette,
+    required this.inUse,
     required this.mode,
     required this.brightness,
     required this.platform,
@@ -291,7 +318,7 @@ class _Chooser extends StatelessWidget {
     final theme = Theme.of(context);
     final line = context.line;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
     final label = LineType.meta.copyWith(
       fontWeight: FontWeight.w700,
       color: muted,
@@ -317,15 +344,15 @@ class _Chooser extends StatelessWidget {
               header: true,
               child: Text(context.l10n.paletteHeading, style: label),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             for (final (r, row) in rows.indexed) ...[
-              if (r > 0) const SizedBox(height: 6),
+              if (r > 0) const SizedBox(height: 10),
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var i = 0; i < perRow; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
+                      if (i > 0) const SizedBox(width: 10),
                       Expanded(
                         child: i < row.length
                             ? _PaletteChip(
@@ -335,6 +362,7 @@ class _Chooser extends StatelessWidget {
                                 option: row[i],
                                 brightness: brightness,
                                 selected: row[i].palette == palette,
+                                inUse: row[i].palette == inUse,
                                 onTap: () => onPalette(row[i].palette),
                               )
                             : const SizedBox.shrink(),
@@ -375,14 +403,17 @@ class _Chooser extends StatelessWidget {
   }
 }
 
-/// One palette: a 32 dp dot in its line colour (in the brightness being
-/// tried) with a spent dot inside, and its name. The picked one is filled
-/// `raised`, outlined in ink, and its dot carries a check badge, which
-/// scales in (160 ms) and fades out (120 ms); at once with reduced motion.
+/// One palette, on its own page colour (in the brightness being tried): a
+/// small budget track (spent, the line, today between them) over its name.
+///
+/// The tried one stands inside an ink outline, which settles in over 160 ms
+/// and fades out over 120 ms; the one in use carries the check badge. Both
+/// at once with reduced motion.
 class _PaletteChip extends StatelessWidget {
   final PaletteOption option;
   final Brightness brightness;
   final bool selected;
+  final bool inUse;
   final VoidCallback onTap;
 
   const _PaletteChip({
@@ -390,141 +421,223 @@ class _PaletteChip extends StatelessWidget {
     required this.option,
     required this.brightness,
     required this.selected,
+    required this.inUse,
     required this.onTap,
   });
 
+  /// [mark] scales in from [from] and fades; it only fades out.
+  Widget _settles(
+    BuildContext context, {
+    required double from,
+    required Widget? mark,
+  }) => AnimatedSwitcher(
+    duration: AppMotion.respectReducedMotion(context, AppMotion.crossFade),
+    reverseDuration: AppMotion.respectReducedMotion(context, AppMotion.micro),
+    switchInCurve: AppMotion.lineOut,
+    switchOutCurve: AppMotion.lineIn,
+    layoutBuilder: (current, previous) =>
+        Stack(fit: StackFit.passthrough, children: [...previous, ?current]),
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: from, end: 1).animate(animation),
+        child: child,
+      ),
+    ),
+    child: mark ?? const SizedBox.shrink(),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
-    final line = context.line;
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final look = PaletteLooks.theme(option.palette, brightness);
     final tried = PaletteLooks.line(option.palette, brightness);
+    final page = look.scaffoldBackgroundColor;
+    final words = look.colorScheme.onSurface;
     const radius = BorderRadius.all(Radius.circular(14));
+    final l10n = context.l10n;
     return Semantics(
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: context.l10n.paletteChipSpoken(option.label, option.description),
+      label: inUse
+          ? l10n.paletteChipInUseSpoken(option.label, option.description)
+          : l10n.paletteChipSpoken(option.label, option.description),
       onTap: onTap,
       excludeSemantics: true,
-      child: Material(
-        color: selected ? line.raised : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(
-            color: selected ? ink : line.track,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 32,
-                    height: 32,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: tried.brand,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Container(
-                            width: 13,
-                            height: 13,
-                            decoration: BoxDecoration(
-                              color: tried.spent,
-                              shape: BoxShape.circle,
-                            ),
+      child: Pressable(
+        pressedScale: AppMotion.buttonPressedScale,
+        child: Stack(
+          clipBehavior: Clip.none,
+          fit: StackFit.passthrough,
+          children: [
+            Material(
+              color: page,
+              shape: RoundedRectangleBorder(
+                borderRadius: radius,
+                side: BorderSide(color: tried.track),
+              ),
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: radius,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _MiniTrack(line: tried, page: page, ink: words),
+                      const SizedBox(height: 8),
+                      // A long name at a large text size shrinks to fit
+                      // rather than break in two.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          option.label,
+                          maxLines: 1,
+                          style: LineType.rowTitle.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: words,
                           ),
                         ),
-                        PositionedDirectional(
-                          end: -6,
-                          bottom: -4,
-                          child: AnimatedSwitcher(
-                            duration: AppMotion.respectReducedMotion(
-                              context,
-                              AppMotion.crossFade,
-                            ),
-                            reverseDuration: AppMotion.respectReducedMotion(
-                              context,
-                              AppMotion.micro,
-                            ),
-                            switchInCurve: AppMotion.lineOut,
-                            switchOutCurve: AppMotion.lineIn,
-                            transitionBuilder: (child, animation) =>
-                                FadeTransition(
-                                  opacity: animation,
-                                  child: ScaleTransition(
-                                    scale: Tween<double>(
-                                      begin: 0.6,
-                                      end: 1,
-                                    ).animate(animation),
-                                    child: child,
-                                  ),
-                                ),
-                            child: selected
-                                ? _Badge(ring: line.raised)
-                                : const SizedBox.square(dimension: 22),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    option.label,
-                    textAlign: TextAlign.center,
-                    style: LineType.meta.copyWith(
-                      height: 1.2,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                      color: ink,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+            Positioned.fill(
+              left: -3,
+              top: -3,
+              right: -3,
+              bottom: -3,
+              child: IgnorePointer(
+                child: _settles(
+                  context,
+                  from: 0.96,
+                  mark: selected
+                      ? DecoratedBox(
+                          key: const ValueKey('tried'),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: ink, width: 2.5),
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(17),
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            PositionedDirectional(
+              top: -10,
+              end: -8,
+              child: IgnorePointer(
+                child: _settles(
+                  context,
+                  from: 0.6,
+                  mark: inUse ? const _Badge() : null,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// The check on the picked palette's dot: an 18 dp ink circle with a
-/// ground-coloured tick, ringed so it reads over the dot.
-class _Badge extends StatelessWidget {
-  final Color ring;
+/// A palette's budget track in small: spent, today, the line it can still
+/// spend, and the end of the budget.
+class _MiniTrack extends StatelessWidget {
+  final LineTokens line;
+  final Color page;
+  final Color ink;
 
-  const _Badge({required this.ring});
+  const _MiniTrack({required this.line, required this.page, required this.ink});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 20,
+      child: Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                flex: 34,
+                child: Container(
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: line.spent,
+                    borderRadius: const BorderRadiusDirectional.horizontal(
+                      start: Radius.circular(5),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 66,
+                child: ColoredBox(
+                  color: line.brand,
+                  child: const SizedBox(height: 10),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Container(
+                width: 3,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: ink,
+                  borderRadius: const BorderRadius.all(Radius.circular(1)),
+                ),
+              ),
+            ],
+          ),
+          Align(
+            // Over the joint of spent and the line.
+            alignment: const AlignmentDirectional(-0.41, 0),
+            child: Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(color: page, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: ink,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: line.brand, width: 4),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The check on the palette in use: an ink circle with a tick, ringed in
+/// the chooser's own surface so it reads over any tile.
+class _Badge extends StatelessWidget {
+  const _Badge();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final surface = theme.cardTheme.color ?? theme.colorScheme.surface;
     return Container(
-      width: 22,
-      height: 22,
+      width: 26,
+      height: 26,
       decoration: BoxDecoration(
         color: theme.colorScheme.onSurface,
         shape: BoxShape.circle,
-        border: Border.all(color: ring, width: 2),
+        border: Border.all(color: surface, width: 2),
       ),
-      child: Icon(
-        Icons.check_rounded,
-        size: 12,
-        color: theme.scaffoldBackgroundColor,
-      ),
+      child: Icon(Icons.check_rounded, size: 15, color: surface),
     );
   }
 }
@@ -578,13 +691,16 @@ class _CloseNote extends StatelessWidget {
   }
 }
 
-/// The pinned bar with the page's one filled action, on a 1 dp edge.
+/// The pinned bar with the page's one filled action, in the tried [look]'s
+/// colour, on a 1 dp edge.
 class _UseBar extends StatelessWidget {
+  final ThemeData look;
   final String label;
   final Color surface;
   final VoidCallback onPressed;
 
   const _UseBar({
+    required this.look,
     required this.label,
     required this.surface,
     required this.onPressed,
@@ -603,10 +719,13 @@ class _UseBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
           builder: (context, padding) => Padding(
             padding: padding,
-            child: PrimaryButton(
-              buttonKey: PaletteSelectionScreen.useKey,
-              label: label,
-              onPressed: onPressed,
+            child: Theme(
+              data: look,
+              child: PrimaryButton(
+                buttonKey: PaletteSelectionScreen.useKey,
+                label: label,
+                onPressed: onPressed,
+              ),
             ),
           ),
         ),

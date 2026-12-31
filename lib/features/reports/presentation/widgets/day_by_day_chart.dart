@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_motion.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/contrast.dart';
 import '../../../../core/theme/line_tokens.dart';
 import '../../../../core/widgets/app_money.dart';
 import '../../../../core/widgets/chart_reveal.dart';
@@ -372,6 +373,10 @@ class _ChartColors {
   /// The line of the budget behind: the quiet `track` tone, 3:1 on the card
   /// in every palette. Its name is `muted`, as text.
   final Color behind;
+
+  /// The line in front: `spent` where it stands well clear of [behind], ink
+  /// in the dark palettes whose `spent` is a mid tone like the grey.
+  final Color front;
   final double targetWidth;
 
   const _ChartColors({
@@ -383,6 +388,7 @@ class _ChartColors {
     required this.hair,
     required this.muted,
     required this.behind,
+    required this.front,
     required this.targetWidth,
   });
 
@@ -400,6 +406,11 @@ class _ChartColors {
       hair: line.hair,
       muted: theme.colorScheme.onSurfaceVariant,
       behind: line.track,
+      front:
+          Contrast.ratio(line.spent, surface) >
+              Contrast.ratio(line.track, surface) * 1.5
+          ? line.spent
+          : theme.colorScheme.onSurface,
       // 6 dp, dark 5 (spec §3.4).
       targetWidth: dark ? 5 : 6,
     );
@@ -416,6 +427,7 @@ class _ChartColors {
       other.hair == hair &&
       other.muted == muted &&
       other.behind == behind &&
+      other.front == front &&
       other.targetWidth == targetWidth;
 
   @override
@@ -428,6 +440,7 @@ class _ChartColors {
     hair,
     muted,
     behind,
+    front,
     targetWidth,
   );
 }
@@ -966,7 +979,7 @@ class _DayByDayPainter extends CustomPainter {
     ];
     if (finished.length > 1) {
       final spentLine = Paint()
-        ..color = colors.spent
+        ..color = colors.front
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5 * s
         ..strokeJoin = StrokeJoin.round;

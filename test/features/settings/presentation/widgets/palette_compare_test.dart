@@ -397,7 +397,7 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel(spoken)),
       containsSemantics(
         isSlider: true,
-        value: '100% Lagoon, the rest Default',
+        value: '100% Pool, the rest Default',
         hasDecreaseAction: true,
         hasIncreaseAction: false,
       ),
@@ -405,7 +405,7 @@ void main() {
     tester.semantics.decrease(slider);
     await tester.pumpAndSettle();
     expect(tester.getCenter(handle).dx, closeTo(rest - 36, 0.01));
-    expect(slider.evaluate().single.value, '88% Lagoon, the rest Default');
+    expect(slider.evaluate().single.value, '88% Pool, the rest Default');
     // The reader's box moves with it.
     final node = tester.getSemantics(find.bySemanticsLabel(spoken));
     expect(node.rect.width, 56);

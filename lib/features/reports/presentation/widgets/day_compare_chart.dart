@@ -796,8 +796,8 @@ class _GridPainter extends CustomPainter {
       old.rtl != rtl;
 }
 
-/// The thick line, then each budget's line, grey behind and `spent` in
-/// front with its stops, all read from [move] at [clock]'s time. Today's
+/// The thick line, then each budget's line, grey behind and [_ChartColors.front]
+/// in front with its stops, all read from [move] at [clock]'s time. Today's
 /// stop is [_TodayStopPainter]'s.
 class _DayComparePainter extends CustomPainter implements DayCompareView {
   final _ChartMove move;
@@ -831,7 +831,7 @@ class _DayComparePainter extends CustomPainter implements DayCompareView {
   double greyOf(String id) => _line(id)?.grey.at(_t) ?? 0;
 
   @override
-  (Color, Color) get lineColors => (colors.behind, colors.spent);
+  (Color, Color) get lineColors => (colors.behind, colors.front);
 
   @override
   List<double> get amounts => [
@@ -929,7 +929,7 @@ class _DayComparePainter extends CustomPainter implements DayCompareView {
             count,
             (i) => at(i, l.heights.at(i, t)),
           ),
-          stroke(_faded(colors.spent, front), 2.5),
+          stroke(_faded(colors.front, front), 2.5),
         );
       }
       for (var i = 0; i < count; i++) {
